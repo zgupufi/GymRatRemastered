@@ -12,10 +12,11 @@ cp -n .env.example .env
 sed -i "s|^JWT_KEY=\(\r\?\)$|JWT_KEY=$(openssl rand -base64 48)\1|; s|^PASSWORD_PEPPER=\(\r\?\)$|PASSWORD_PEPPER=$(openssl rand -base64 48)\1|" .env
 ```
 
-`cp -n` keeps an `infra/.env` you already have, and `sed` only fills lines that are empty. If your file has no `JWT_KEY` or `PASSWORD_PEPPER` line (for example it only holds the AI coach key), add them instead:
+`cp -n` keeps an `infra/.env` you already have, and `sed` only fills lines that are empty. If your file has no `JWT_KEY` or `PASSWORD_PEPPER` line (for example it only holds the AI coach key), run these too. Each adds its line only when the file does not have it, so an existing secret is never replaced:
 
 ```bash
-printf '\nJWT_KEY=%s\nPASSWORD_PEPPER=%s\n' "$(openssl rand -base64 48)" "$(openssl rand -base64 48)" >> .env
+grep -q '^JWT_KEY=' .env || printf '\nJWT_KEY=%s\n' "$(openssl rand -base64 48)" >> .env
+grep -q '^PASSWORD_PEPPER=' .env || printf '\nPASSWORD_PEPPER=%s\n' "$(openssl rand -base64 48)" >> .env
 ```
 
 While either value is missing or empty, every `docker compose` command, including `ps`, `logs` and `down`, stops with a message that names the variable.
