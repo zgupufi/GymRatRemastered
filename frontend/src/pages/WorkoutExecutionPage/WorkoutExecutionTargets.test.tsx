@@ -20,6 +20,7 @@ import { AuthContext, type AuthApi } from '../../auth/AuthContext'
 import { ToastProvider } from '../../components/ui/Toast'
 import { WorkoutExecutionPage } from './WorkoutExecutionPage'
 import { expectNoA11yViolations } from '../../test/a11y'
+import { setButton } from '../../test/setButton'
 
 vi.mock('../../api/sessions')
 vi.mock('../../api/split')
@@ -148,7 +149,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     expect(screen.getByLabelText('Set 2 weight')).toHaveValue('62.5')
     expect(screen.getByLabelText('Set 2 reps')).toHaveValue(8)
 
-    await user.click(screen.getByRole('button', { name: 'Complete set 1' }))
+    await user.click(setButton(1))
     await user.click(
       within(screen.getByRole('group', { name: 'Effort for set 1' })).getByRole('button', { name: 'Hard' }),
     )
@@ -169,6 +170,40 @@ describe('WorkoutExecutionPage targets and effort', () => {
     expect(screen.queryByRole('region', { name: "Today's target" })).not.toBeInTheDocument()
   })
 
+  it('logs a set that matches the target with one tap', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await user.click(screen.getByRole('button', { name: 'Log 62.5 kg × 8' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 62.5 }], {
+      weightKg: 62.5,
+      reps: 8,
+      reason: 'IncreaseWeight',
+    })
+    expect(screen.getByRole('group', { name: 'Set 2' })).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Set 1' })).not.toBeInTheDocument()
+  })
+
+  it('moves the weight by the exercise step and the reps by one', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 2.5 kg' }))
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('65')
+    await user.click(screen.getByRole('button', { name: 'Decrease set 1 reps' }))
+    expect(screen.getByLabelText('Set 1 reps')).toHaveValue(7)
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 reps' }))
+    await user.click(screen.getByRole('button', { name: 'Decrease set 1 weight by 2.5 kg' }))
+    await user.click(screen.getByRole('button', { name: 'Decrease set 1 weight by 2.5 kg' }))
+
+    await user.click(screen.getByRole('button', { name: 'Log 60 kg × 8' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }], expect.anything())
+  })
+
   it('toggles an effort off again and disables remove once the last set is done', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -176,7 +211,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     await user.type(screen.getByLabelText('Set 1 weight'), '60')
     await user.type(screen.getByLabelText('Set 1 reps'), '8')
-    await user.click(screen.getByRole('button', { name: 'Complete set 1' }))
+    await user.click(setButton(1))
     const effort = within(screen.getByRole('group', { name: 'Effort for set 1' }))
     await user.click(effort.getByRole('button', { name: 'Max' }))
     expect(effort.getByRole('button', { name: 'Max' })).toHaveAttribute('aria-pressed', 'true')
@@ -197,7 +232,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     await user.click(
       within(screen.getByRole('group', { name: 'Effort for set 1' })).getByRole('button', { name: 'Good' }),
     )
-    await user.click(screen.getByRole('button', { name: 'Complete set 1' }))
+    await user.click(setButton(1))
 
     await vi.waitFor(() =>
       expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60, repsInReserve: 2 }], {

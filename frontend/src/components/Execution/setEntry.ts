@@ -1,0 +1,80 @@
+import { WeightUnit } from '../../api/auth'
+import type { ExerciseTarget, SessionSet } from '../../api/sessions'
+import { displayWeight, restoredWeight, toKilograms, unitLabel } from '../../lib/weight'
+import { MAX_REPS, MAX_WEIGHT_KG, parseWeight, type SetDraft } from './sets'
+
+const POUND_STEPS: Record<number, number> = { 1: 2.5, 1.25: 2.5, 2: 5, 2.5: 5, 5: 10 }
+
+export interface SetSuggestion {
+  weight: string
+  reps: string
+  source: string | null
+}
+
+export interface SetValues {
+  weight: string
+  reps: string
+}
+
+export function suggestionFor(
+  target: ExerciseTarget | undefined,
+  last: SessionSet | undefined,
+  unit: WeightUnit,
+): SetSuggestion {
+  if (target && target.weightKg !== null) {
+    return {
+      weight: String(displayWeight(target.weightKg, unit)),
+      reps: String(target.reps),
+      source: "Today's target",
+    }
+  }
+  if (last) {
+    return { weight: String(restoredWeight(last.weightKg, unit)), reps: String(last.reps), source: 'Last time' }
+  }
+  return {
+    weight: '',
+    reps: target ? String(target.reps) : '',
+    source: target?.reason === 'NoHistory' ? 'First time' : null,
+  }
+}
+
+export function resolveValues(draft: SetDraft, suggestion: SetSuggestion): SetValues {
+  return { weight: draft.weight || suggestion.weight, reps: draft.reps || suggestion.reps }
+}
+
+export function weightStep(stepKg: number, unit: WeightUnit): number {
+  return unit === WeightUnit.Pounds ? (POUND_STEPS[stepKg] ?? displayWeight(stepKg, unit)) : stepKg
+}
+
+export function stepWeight(value: string, direction: 1 | -1, step: number, unit: WeightUnit): string | null {
+  const parsed = parseWeight(value)
+  const current = Number.isFinite(parsed) ? parsed : 0
+  if (direction === -1 && current <= 0) {
+    return null
+  }
+  const next = Math.max(0, Math.round((current + direction * step) * 100) / 100)
+  return toKilograms(next, unit) > MAX_WEIGHT_KG ? null : String(next)
+}
+
+export function stepReps(value: string, direction: 1 | -1): string | null {
+  const next = Math.trunc(Number(value)) + direction
+  return next >= 1 && next <= MAX_REPS ? String(next) : null
+}
+
+export function logLabel(values: SetValues, valid: boolean, unit: WeightUnit): string {
+  if (values.weight === '' && values.reps === '') {
+    return 'Enter weight and reps to log'
+  }
+  if (values.weight === '') {
+    return 'Enter a weight to log'
+  }
+  if (values.reps === '') {
+    return 'Enter reps to log'
+  }
+  if (!valid) {
+    return 'Check the weight and reps'
+  }
+  const weight = parseWeight(values.weight)
+  const shown = weight === 0 ? 'bodyweight' : `${weight} ${unitLabel(unit).toLowerCase()}`
+  return `Log ${shown} × ${Number(values.reps)}`
+}

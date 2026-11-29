@@ -10,8 +10,8 @@ export interface SetDraft {
 }
 
 const DEFAULT_SETS = 3
-const MAX_WEIGHT_KG = 2000
-const MAX_REPS = 1000
+export const MAX_WEIGHT_KG = 2000
+export const MAX_REPS = 1000
 export const MAX_SETS = 50
 
 export const EFFORT_OPTIONS = [
