@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setAccessToken } from './client'
 import { finishSession, getActiveSession, getLastSession, saveExerciseSets, startSession } from './sessions'
 
 function stubFetch(response: Response) {
@@ -46,6 +47,50 @@ describe('sessions api', () => {
 
     expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/s1/finish')
     expect(fetchMock.mock.calls[0][1]?.method).toBe('POST')
+  })
+
+  it.each([
+    ['a set save', () => saveExerciseSets('s1', 'e1', [{ reps: 8, weightKg: 60 }])],
+    ['finishing', () => finishSession('s1')],
+  ])('gives up on %s that gets no answer', async (_, call) => {
+    const controller = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(
+        (_input, init) =>
+          new Promise((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => reject(new DOMException('timed out', 'TimeoutError')))
+          }),
+      ),
+    )
+
+    const request = call()
+    controller.abort()
+
+    await expect(request).rejects.toMatchObject({ status: 0 })
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000)
+    timeout.mockRestore()
+  })
+
+  it('gives up on a set save while the token refresh gets no answer', async () => {
+    const controller = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    const fetchMock = vi.fn<typeof fetch>((input) =>
+      input === '/api/auth/refresh'
+        ? new Promise<Response>(() => undefined)
+        : Promise.resolve(new Response(null, { status: 401 })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    setAccessToken('expired')
+
+    const request = saveExerciseSets('s1', 'e1', [{ reps: 8, weightKg: 60 }])
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    controller.abort()
+
+    await expect(request).rejects.toMatchObject({ status: 0 })
+    setAccessToken(null)
+    timeout.mockRestore()
   })
 
   it('loads the last session of a workout', async () => {
