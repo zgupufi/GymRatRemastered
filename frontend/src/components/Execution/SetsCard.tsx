@@ -1,37 +1,60 @@
+import { useEffect, useRef } from 'react'
 import { Check, Minus, Plus } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget, SessionSet } from '../../api/sessions'
 import { press, spring } from '../../lib/motion'
-import { displayWeight, unitLabel } from '../../lib/weight'
+import { unitLabel } from '../../lib/weight'
 import { NumberInput } from '../ui/NumberInput'
-import { canRemoveLast, EFFORT_OPTIONS, isValidDraft, MAX_SETS, previousFor, type SetDraft } from './sets'
+import { EffortPicker } from './EffortPicker'
+import { SetEditor } from './SetEditor'
+import { suggestionFor, weightStep, type SetValues } from './setEntry'
+import { canRemoveLast, MAX_SETS, previousFor, type SetDraft } from './sets'
 
 interface SetsCardProps {
   drafts: SetDraft[]
   previous: SessionSet[] | undefined
   target?: ExerciseTarget
+  weightStepKg: number
   unit: WeightUnit
   onChange: (index: number, patch: Partial<SetDraft>) => void
-  onToggle: (index: number) => void
+  onToggle: (index: number, values?: SetValues) => void
   onAdd: () => void
   onRemove: () => void
 }
 
-function placeholders(target: ExerciseTarget | undefined, last: SessionSet | undefined, unit: WeightUnit) {
-  if (target && target.weightKg !== null) {
-    return { weight: String(displayWeight(target.weightKg, unit)), reps: String(target.reps) }
-  }
-  if (last) {
-    return { weight: String(displayWeight(last.weightKg, unit)), reps: String(last.reps) }
-  }
-  return { weight: '-', reps: target ? String(target.reps) : '-' }
-}
-
-export function SetsCard({ drafts, previous, target, unit, onChange, onToggle, onAdd, onRemove }: SetsCardProps) {
+export function SetsCard({
+  drafts,
+  previous,
+  target,
+  weightStepKg,
+  unit,
+  onChange,
+  onToggle,
+  onAdd,
+  onRemove,
+}: SetsCardProps) {
+  const card = useRef<HTMLElement>(null)
+  const toggled = useRef<number | null>(null)
   const firstOpen = drafts.findIndex((draft) => !draft.done)
+  const step = weightStep(weightStepKg, unit)
+
+  useEffect(() => {
+    if (toggled.current === null) {
+      return
+    }
+    card.current?.querySelector<HTMLElement>(`[data-set-toggle="${toggled.current}"]`)?.focus({ preventScroll: true })
+    card.current?.querySelector('.set-editor__log')?.scrollIntoView?.({ block: 'nearest' })
+    toggled.current = null
+  }, [drafts])
+
+  const toggle = (index: number, values?: SetValues) => {
+    toggled.current = index + 1
+    onToggle(index, values)
+  }
+
   return (
-    <section className="sets-card" aria-label="Sets">
+    <section ref={card} className="sets-card" aria-label="Sets">
       <div className="sets-card__columns" aria-hidden="true">
         <span>Set</span>
         <span>{unitLabel(unit)}</span>
@@ -40,9 +63,22 @@ export function SetsCard({ drafts, previous, target, unit, onChange, onToggle, o
       </div>
       {drafts.map((draft, index) => {
         const number = index + 1
-        const hint = placeholders(target, previousFor(previous, number), unit)
-        const ready = isValidDraft(draft, unit) && drafts.slice(0, index).every((earlier) => earlier.done)
-        const locked = draft.done && drafts.slice(index + 1).some((later) => later.done)
+        const suggestion = suggestionFor(target, previousFor(previous, number), unit)
+        if (index === firstOpen) {
+          return (
+            <SetEditor
+              key={number}
+              number={number}
+              draft={draft}
+              suggestion={suggestion}
+              step={step}
+              unit={unit}
+              onChange={(patch) => onChange(index, patch)}
+              onLog={(values) => toggle(index, values)}
+            />
+          )
+        }
+        const locked = drafts.slice(index + 1).some((later) => later.done)
         return (
           <div key={number} className={`sets-card__set${draft.done ? ' sets-card__set--done' : ''}`}>
             <div className={`sets-card__row${draft.done ? ' sets-card__row--done' : ''}`}>
@@ -51,45 +87,37 @@ export function SetsCard({ drafts, previous, target, unit, onChange, onToggle, o
                 aria-label={`Set ${number} weight`}
                 decimal
                 value={draft.weight}
-                placeholder={hint.weight}
+                placeholder={suggestion.weight || '-'}
                 disabled={draft.done}
                 onValueChange={(weight) => onChange(index, { weight })}
               />
               <NumberInput
                 aria-label={`Set ${number} reps`}
                 value={draft.reps}
-                placeholder={hint.reps}
+                placeholder={suggestion.reps || '-'}
                 disabled={draft.done}
                 onValueChange={(reps) => onChange(index, { reps })}
               />
               <motion.button
                 type="button"
                 className="sets-card__check"
+                data-set-toggle={number}
                 aria-label={draft.done ? `Undo set ${number}` : `Complete set ${number}`}
                 aria-pressed={draft.done}
-                disabled={draft.done ? locked : !ready}
+                disabled={!draft.done || locked}
                 whileTap={press}
                 transition={spring}
-                onClick={() => onToggle(index)}
+                onClick={() => toggle(index)}
               >
                 <Check size={18} aria-hidden="true" />
               </motion.button>
             </div>
-            {draft.done || index === firstOpen ? (
-              <div className="sets-card__effort" role="group" aria-label={`Effort for set ${number}`}>
-                <small aria-hidden="true">Effort</small>
-                {EFFORT_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className="sets-card__effort-option"
-                    aria-pressed={draft.effort === option.value}
-                    onClick={() => onChange(index, { effort: draft.effort === option.value ? null : option.value })}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+            {draft.done ? (
+              <EffortPicker
+                setNumber={number}
+                value={draft.effort}
+                onChange={(effort) => onChange(index, { effort })}
+              />
             ) : null}
           </div>
         )

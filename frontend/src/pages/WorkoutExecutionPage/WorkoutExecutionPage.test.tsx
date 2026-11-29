@@ -19,6 +19,7 @@ import { AuthContext, type AuthApi } from '../../auth/AuthContext'
 import { ToastProvider } from '../../components/ui/Toast'
 import { WorkoutExecutionPage } from './WorkoutExecutionPage'
 import { expectNoA11yViolations } from '../../test/a11y'
+import { setButton } from '../../test/setButton'
 
 vi.mock('../../api/sessions')
 vi.mock('../../api/split')
@@ -93,7 +94,7 @@ function renderPage(unit: WeightUnit = WeightUnit.Kilograms) {
 async function fillSet(user: ReturnType<typeof userEvent.setup>, set: number, weight: string, reps: string) {
   await user.type(screen.getByLabelText(`Set ${set} weight`), weight)
   await user.type(screen.getByLabelText(`Set ${set} reps`), reps)
-  await user.click(screen.getByRole('button', { name: `Complete set ${set}` }))
+  await user.click(setButton(set))
 }
 
 async function endWorkout(user: ReturnType<typeof userEvent.setup>) {
@@ -325,22 +326,73 @@ describe('WorkoutExecutionPage', () => {
     ])
   })
 
-  it('only enables the check once both fields are valid and can undo a set', async () => {
+  it('disables logging while a typed value is invalid and can undo a set', async () => {
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
 
-    const check = screen.getByRole('button', { name: 'Complete set 1' })
+    const check = setButton(1)
+    await user.type(screen.getByLabelText('Set 1 reps'), '0')
     expect(check).toBeDisabled()
+    expect(check).toHaveAccessibleName('Check the weight and reps')
+    await user.clear(screen.getByLabelText('Set 1 reps'))
     await user.type(screen.getByLabelText('Set 1 weight'), '60')
-    expect(check).toBeDisabled()
     await user.type(screen.getByLabelText('Set 1 reps'), '8')
     expect(check).toBeEnabled()
 
     await user.click(check)
     expect(screen.getByRole('button', { name: 'Undo set 1' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Undo set 1' })).toHaveFocus()
     await user.click(screen.getByRole('button', { name: 'Undo set 1' }))
-    expect(screen.getByRole('button', { name: 'Complete set 1' })).toBeEnabled()
+    expect(setButton(1)).toBeEnabled()
+    expect(setButton(1)).toHaveFocus()
+  })
+
+  it('logs last session values with one tap', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    expect(within(screen.getByRole('group', { name: 'Set 1' })).getByText('Last time')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Log 100 kg × 8' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 100 }])
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('100')
+    expect(screen.getByLabelText('Set 1 reps')).toHaveValue(8)
+  })
+
+  it('keeps logging disabled without a suggestion until a weight is chosen', async () => {
+    vi.mocked(getLastSession).mockResolvedValue({
+      sessionId: null,
+      startedAt: null,
+      durationSeconds: null,
+      exercises: [],
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    expect(screen.getByRole('button', { name: 'Enter weight and reps to log' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Decrease set 1 weight by 2.5 kg' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Decrease set 1 reps' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 reps' }))
+    expect(screen.getByRole('button', { name: 'Enter a weight to log' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 2.5 kg' }))
+
+    await user.click(screen.getByRole('button', { name: 'Log 2.5 kg × 1' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 2.5 }])
+  })
+
+  it('steps the weight in pounds', async () => {
+    const user = userEvent.setup()
+    renderPage(WeightUnit.Pounds)
+    await startToday(user)
+
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 5 lbs' }))
+
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('225.5')
+    expect(screen.getByRole('button', { name: 'Log 225.5 lbs × 8' })).toBeEnabled()
   })
 
   it('runs the rest timer after a set with extend, reduce and skip', async () => {
@@ -835,11 +887,11 @@ describe('WorkoutExecutionPage', () => {
     await user.type(screen.getByLabelText('Set 2 weight'), '60')
     await user.type(screen.getByLabelText('Set 2 reps'), '8')
 
-    expect(screen.getByRole('button', { name: 'Complete set 2' })).toBeDisabled()
+    expect(setButton(2)).toBeDisabled()
 
     await fillSet(user, 1, '60', '8')
-    expect(screen.getByRole('button', { name: 'Complete set 2' })).toBeEnabled()
-    await user.click(screen.getByRole('button', { name: 'Complete set 2' }))
+    expect(setButton(2)).toBeEnabled()
+    await user.click(setButton(2))
 
     expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Undo set 2' })).toBeEnabled()
@@ -859,7 +911,7 @@ describe('WorkoutExecutionPage', () => {
     })
 
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Complete set 2' })).toBeEnabled()
+    expect(setButton(2)).toBeEnabled()
     expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
   })
 

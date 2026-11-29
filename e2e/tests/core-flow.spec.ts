@@ -27,7 +27,7 @@ async function logSet(page: Page, weight: string, reps: string) {
   const saved = page.waitForResponse(
     (response) => response.url().includes('/exercises/') && response.url().endsWith('/sets') && response.request().method() === 'PUT',
   )
-  await page.getByRole('button', { name: 'Complete set 1' }).click()
+  await page.getByRole('button', { name: /^Log .+ × [0-9]+$/ }).click()
   expect((await saved).ok()).toBe(true)
 }
 

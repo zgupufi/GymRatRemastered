@@ -31,6 +31,7 @@ import {
   type SetDraft,
   type WorkoutResult,
 } from './sets'
+import type { SetValues } from './setEntry'
 import { SetsCard } from './SetsCard'
 import { TargetBanner } from './TargetBanner'
 
@@ -104,6 +105,8 @@ export function RunningWorkout({
   const total = workout.exercises.length
   const exercise = workout.exercises[index].exercise
   const isLast = index === total - 1
+  const allDone = drafts[exercise.id].every((draft) => draft.done)
+  const advanceVariant = allDone ? 'primary' : 'secondary'
   const previous = last.exercises.find((item) => item.exerciseId === exercise.id)?.sets
   const startedCount = workout.exercises.filter((entry) => drafts[entry.exercise.id].some((draft) => draft.done)).length
   const lastTime = previous && previous.length > 0 ? [...previous].sort((a, b) => a.setNumber - b.setNumber) : null
@@ -203,14 +206,14 @@ export function RunningWorkout({
     }
   }
 
-  const toggleSet = (row: number) => {
+  const toggleSet = (row: number, values?: SetValues) => {
     if (finishing.current) {
       return
     }
     const current = drafts[exercise.id]
     const completing = !current[row].done
     window.clearTimeout(advanceTimer.current)
-    patchSet(row, { done: completing })
+    patchSet(row, { ...values, done: completing })
     if (!completing) {
       persistSets(index, {
         ...drafts,
@@ -220,7 +223,7 @@ export function RunningWorkout({
     }
     setCompletedHaptic()
     rest.start(restSeconds)
-    const updated = current.map((draft, position) => (position === row ? { ...draft, done: true } : draft))
+    const updated = current.map((draft, position) => (position === row ? { ...draft, ...values, done: true } : draft))
     persistSets(index, { ...drafts, [exercise.id]: updated })
     if (updated.every((draft) => draft.done) && !isLast) {
       advanceTimer.current = window.setTimeout(async () => {
@@ -294,6 +297,7 @@ export function RunningWorkout({
         drafts={drafts[exercise.id]}
         previous={previous}
         target={target}
+        weightStepKg={workout.exercises[index].weightStepKg}
         unit={unit}
         onChange={changeSet}
         onToggle={toggleSet}
@@ -317,12 +321,12 @@ export function RunningWorkout({
           </Button>
         ) : null}
         {isLast ? (
-          <Button className="execution__next" loading={busy} onClick={finish}>
+          <Button variant={advanceVariant} className="execution__next" loading={busy} onClick={finish}>
             Finish
             <Check size={18} aria-hidden="true" />
           </Button>
         ) : (
-          <Button className="execution__next" disabled={busy} onClick={() => move(index + 1)}>
+          <Button variant={advanceVariant} className="execution__next" disabled={busy} onClick={() => move(index + 1)}>
             Next
             <ArrowRight size={18} aria-hidden="true" />
           </Button>
