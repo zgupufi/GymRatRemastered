@@ -1,7 +1,10 @@
 using GymRatService.Common.Enums;
 using System.Net;
 using System.Net.Http.Json;
+using GymRatService.Common.DTOs.Auth;
 using GymRatService.Common.DTOs.Exercises;
+using GymRatService.Common.DTOs.Sessions;
+using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Errors;
 using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
@@ -13,6 +16,80 @@ public sealed class ExercisesEndpointsTests : IDisposable
     private readonly GymRatApiFactory _factory = new();
 
     public void Dispose() => _factory.Dispose();
+
+    [Fact]
+    public async Task CustomExercise_IsPrivate_AndArchiveRetainsOwnerAccess()
+    {
+        await _factory.SeedAsync(_ => { });
+        using var owner = _factory.CreateBearerClient(await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("owner@example.com", "password123", "Ana", null, WeightUnit.Kilograms)));
+        using var other = _factory.CreateBearerClient(await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("other@example.com", "password123", "Dan", null, WeightUnit.Kilograms)));
+        var request = new { name = " Single-arm cable row ", mainMuscle = "Back", equipment = "Cable", note = "Use the low pulley", youtubeLink = "https://youtu.be/dQw4w9WgXcQ" };
+
+        var invalidVideo = await owner.PostAsJsonAsync("/api/exercises", request with { youtubeLink = "https://www.youtube.com.example.com/watch?v=dQw4w9WgXcQ" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidVideo.StatusCode);
+        Assert.Equal("YoutubeLink", Assert.Single((await invalidVideo.Content.ReadFromJsonAsync<ErrorResponse>())!.Errors!).Property);
+        var created = await owner.PostAsJsonAsync("/api/exercises", request);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+        var exercise = (await created.Content.ReadFromJsonAsync<ExerciseDto>())!;
+        var url = $"/api/exercises/{exercise.Id}";
+        Assert.Equal("Single-arm cable row", exercise.Name);
+        Assert.Equal("Use the low pulley", exercise.Note);
+        Assert.Equal(request.youtubeLink, exercise.YoutubeLink);
+        Assert.True(exercise.IsCustom);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/exercises", request with { name = "single-arm CABLE row" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await other.PostAsJsonAsync("/api/exercises", request)).StatusCode);
+        Assert.Equal(exercise.Id, Assert.Single((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises"))!.Items).Id);
+        Assert.DoesNotContain((await other.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?includeArchived=true"))!.Items, item => item.Id == exercise.Id);
+        Assert.Equal(HttpStatusCode.BadRequest, (await other.GetAsync(url)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await other.GetAsync($"{url}/progress")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await other.PatchAsJsonAsync(url, request)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await other.DeleteAsync(url)).StatusCode);
+
+        var edited = await owner.PatchAsJsonAsync(url, request with { name = "Low cable row" });
+        Assert.Equal("Low cable row", (await edited.Content.ReadFromJsonAsync<ExerciseDto>())!.Name);
+        var workoutRequest = new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(exercise.Id, 3)]);
+        var otherWorkoutId = await CreateWorkoutAsync(other);
+        Assert.Equal(HttpStatusCode.BadRequest, (await other.PutAsJsonAsync($"/api/workouts/{otherWorkoutId}/exercises", workoutRequest)).StatusCode);
+        var otherSession = await StartSessionAsync(other, otherWorkoutId);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SaveSetsAsync(other, otherSession, exercise.Id)).StatusCode);
+
+        var ownerWorkoutId = await CreateWorkoutAsync(owner);
+        var ownerWorkoutUrl = $"/api/workouts/{ownerWorkoutId}/exercises";
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync(ownerWorkoutUrl, workoutRequest)).StatusCode);
+        var session = await StartSessionAsync(owner, ownerWorkoutId);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(url)).StatusCode);
+        Assert.Empty((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises"))!.Items);
+        Assert.True((await owner.GetFromJsonAsync<ExerciseDto>(url))!.IsArchived);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/exercises", request with { name = "LOW cable row" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync(ownerWorkoutUrl, workoutRequest)).StatusCode);
+        var newWorkoutId = await CreateWorkoutAsync(owner);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/workouts/{newWorkoutId}/exercises", workoutRequest)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await SaveSetsAsync(owner, session, exercise.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"/api/sessions/{session}/finish", null)).StatusCode);
+        var point = Assert.Single((await owner.GetFromJsonAsync<IReadOnlyList<ExerciseProgressDto>>($"{url}/progress"))!);
+        Assert.Equal(25m, point.BestSet.WeightKg);
+        Assert.Equal(exercise.Id, Assert.Single((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?includeArchived=true"))!.Items).Id);
+    }
+
+    private static async Task<Guid> CreateWorkoutAsync(HttpClient client)
+    {
+        var response = await client.PostAsJsonAsync("/api/workouts", new CreateWorkoutRequest("Pull"));
+        return (await response.Content.ReadFromJsonAsync<CreateWorkoutResponse>())!.Id;
+    }
+
+    private static async Task<Guid> StartSessionAsync(HttpClient client, Guid workoutId)
+    {
+        var response = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        return (await response.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+    }
+
+    private static Task<HttpResponseMessage> SaveSetsAsync(HttpClient client, Guid sessionId, Guid exerciseId) =>
+        client.PutAsJsonAsync($"/api/sessions/{sessionId}/exercises/{exerciseId}/sets",
+            new SaveExerciseSetsRequest([new SessionSetRequest(10, 25m)]));
 
     [Fact]
     public async Task GetExercises_ReturnsUnauthorized_WhenTheCallerIsNotAuthenticated()

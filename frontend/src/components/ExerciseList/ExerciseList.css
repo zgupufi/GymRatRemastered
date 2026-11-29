@@ -5,6 +5,7 @@
 
 .exercise-list__controls {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-3);
   width: 100%;
   max-width: 47.5rem;
@@ -12,7 +13,7 @@
 }
 
 .exercise-list__controls .field {
-  flex: 1;
+  flex: 1 1 12rem;
 }
 
 .exercise-list__chips {

@@ -23,7 +23,7 @@ public class CoachServiceTests
     public CoachServiceTests()
     {
         var exerciseCards = Substitute.For<IExerciseCardsRepository>();
-        exerciseCards.GetByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+        exerciseCards.GetByIdsAsync(Arg.Any<Guid>(), Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns([new ExerciseCard { Id = _exerciseId, Name = "Bench Press", MainMuscle = MuscleGroup.Chest }]);
 
         _service = new CoachService(

@@ -252,7 +252,7 @@ public sealed class PlatformEndpointsTests
 
         using var response = await client.GetAsync("/api/exercises");
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         await logs.RequestCompleted.WaitAsync(TimeSpan.FromSeconds(5));
         var entry = Assert.Single(logs.Entries, entry => entry.Fields.ContainsKey("DurationMs"));
         Assert.Null(entry.Fields["UserId"]);

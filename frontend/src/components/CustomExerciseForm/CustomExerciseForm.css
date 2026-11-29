@@ -1,0 +1,33 @@
+.custom-exercise-form,
+.custom-exercise-form__classification {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.custom-exercise-form__classification {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.custom-exercise-form__control {
+  width: 100%;
+  min-height: 44px;
+  color: var(--text);
+  color-scheme: dark;
+  font: inherit;
+  padding: var(--space-3);
+}
+
+textarea.custom-exercise-form__control {
+  resize: vertical;
+}
+
+.custom-exercise-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+.custom-exercise-form p {
+  color: var(--text-2);
+}

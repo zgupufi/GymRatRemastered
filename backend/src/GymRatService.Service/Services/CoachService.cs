@@ -94,13 +94,14 @@ public class CoachService(
     {
         var workout = await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
 
-        var exerciseIds = request.Exercises.Select(entry => entry.ExerciseId).Distinct().ToList();
+        var requestedIds = request.Exercises.Select(entry => entry.ExerciseId).ToList();
+        var exerciseIds = requestedIds.Distinct().ToList();
 
         if (exerciseIds.Count > 0)
         {
-            var cards = await exerciseCardsRepository.GetByIdsAsync(exerciseIds, cancellationToken);
+            var cards = await exerciseCardsRepository.GetByIdsAsync(userId, exerciseIds, cancellationToken);
 
-            if (cards.Count != exerciseIds.Count)
+            if (cards.Count != exerciseIds.Count || !workout.CanRetainArchivedExercises(cards, requestedIds))
             {
                 throw new BusinessLogicException(ErrorCodes.WorkoutExerciseNotFound);
             }
@@ -342,7 +343,7 @@ public class CoachService(
 
         var exerciseNames = exerciseIds.Count == 0
             ? []
-            : (await exerciseCardsRepository.GetByIdsAsync(exerciseIds, cancellationToken)).ToDictionary(card => card.Id, card => card.Name);
+            : (await exerciseCardsRepository.GetByIdsAsync(userId, exerciseIds, cancellationToken)).ToDictionary(card => card.Id, card => card.Name);
 
         var splitDays = suggestions.Any(suggestion => suggestion.Kind == SuggestionKind.DeleteWorkout)
             ? await splitRepository.GetByUserAsync(userId, cancellationToken)

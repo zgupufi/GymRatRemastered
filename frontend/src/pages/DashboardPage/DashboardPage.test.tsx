@@ -38,6 +38,9 @@ function exercise(id: string, name: string): Exercise {
     setup: 'Set up.',
     execution: 'Do it.',
     youtubeLink: null,
+    isCustom: false,
+    isArchived: false,
+    note: null,
   }
 }
 

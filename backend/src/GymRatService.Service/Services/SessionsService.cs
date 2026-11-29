@@ -94,7 +94,13 @@ public class SessionsService(
     {
         var session = await GetOpenSessionAsync(userId, id, cancellationToken);
 
-        await EnsureExerciseExistsAsync(exerciseId, cancellationToken);
+        var exercise = await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
+        if (exercise.ArchivedAt.HasValue &&
+            (session.WorkoutId is not { } workoutId ||
+                !(await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken)).Exercises.Any(entry => entry.ExerciseId == exerciseId)))
+        {
+            throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exerciseId);
+        }
 
         var sets = request.Sets
             .Select((set, index) => new SessionSet
@@ -135,7 +141,7 @@ public class SessionsService(
 
     public async Task<IReadOnlyList<ExerciseProgressDto>> GetExerciseProgressAsync(Guid userId, Guid exerciseId, ProgressFilter filter, CancellationToken cancellationToken)
     {
-        await EnsureExerciseExistsAsync(exerciseId, cancellationToken);
+        await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
 
         var sets = await sessionsRepository.GetBestSetPerSessionAsync(userId, exerciseId, GetRangeStart(filter.Range), cancellationToken);
 
@@ -202,7 +208,7 @@ public class SessionsService(
 
     public async Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken)
     {
-        await EnsureExerciseExistsAsync(exerciseId, cancellationToken);
+        await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
 
         var sets = await sessionsRepository.GetRecentExerciseSetsAsync(userId, exerciseId, HistorySessionCount, cancellationToken);
 
@@ -264,11 +270,7 @@ public class SessionsService(
             : throw new BusinessLogicException(ErrorCodes.SessionAlreadyFinished, id);
     }
 
-    private async Task EnsureExerciseExistsAsync(Guid exerciseId, CancellationToken cancellationToken)
-    {
-        if (await exerciseCardsRepository.GetByIdAsync(exerciseId, cancellationToken) is null)
-        {
-            throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exerciseId);
-        }
-    }
+    private async Task<ExerciseCard> GetVisibleExerciseAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken) =>
+        await exerciseCardsRepository.GetByIdAsync(userId, exerciseId, cancellationToken)
+            ?? throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exerciseId);
 }

@@ -3,6 +3,8 @@ import { Check, Plus, Search, X } from 'lucide-react'
 import { searchExercises, type Exercise } from '../../api/exercises'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { musclesLabel } from '../../lib/exerciseLabels'
+import { CustomExerciseForm } from '../CustomExerciseForm/CustomExerciseForm'
+import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 
 const SEARCH_DELAY_MS = 250
@@ -14,7 +16,7 @@ interface ExercisePickerProps {
 }
 
 type Results =
-  { status: 'idle' } | { status: 'loading' } | { status: 'error' } | { status: 'loaded'; exercises: Exercise[] }
+  { status: 'idle' } | { status: 'error'; term: string } | { status: 'loaded'; term: string; exercises: Exercise[] }
 
 function groupByMuscle(exercises: Exercise[]): [string, Exercise[]][] {
   const groups = new Map<string, Exercise[]>()
@@ -27,7 +29,9 @@ function groupByMuscle(exercises: Exercise[]): [string, Exercise[]][] {
 export function ExercisePicker({ selectedIds, onAdd }: ExercisePickerProps) {
   const [term, setTerm] = useState('')
   const [open, setOpen] = useState(false)
+  const [creating, setCreating] = useState(false)
   const [results, setResults] = useState<Results>({ status: 'idle' })
+  const [reloadKey, setReloadKey] = useState(0)
   const containerRef = useRef<HTMLDivElement>(null)
   const debouncedTerm = useDebouncedValue(term.trim(), SEARCH_DELAY_MS)
 
@@ -37,17 +41,21 @@ export function ExercisePicker({ selectedIds, onAdd }: ExercisePickerProps) {
     }
     const controller = new AbortController()
     searchExercises({ term: debouncedTerm, sortBy: 'MainMuscle', pageSize: RESULT_LIMIT }, controller.signal)
-      .then((page) => setResults({ status: 'loaded', exercises: page.items }))
+      .then((page) => {
+        if (!controller.signal.aborted) {
+          setResults({ status: 'loaded', term: debouncedTerm, exercises: page.items })
+        }
+      })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setResults({ status: 'error' })
+          setResults({ status: 'error', term: debouncedTerm })
         }
       })
     return () => controller.abort()
-  }, [debouncedTerm])
+  }, [debouncedTerm, reloadKey])
 
   useEffect(() => {
-    if (!open) {
+    if (!open || creating) {
       return
     }
     const close = (event: MouseEvent | KeyboardEvent) => {
@@ -67,19 +75,19 @@ export function ExercisePicker({ selectedIds, onAdd }: ExercisePickerProps) {
       document.removeEventListener('mousedown', close)
       document.removeEventListener('keydown', close)
     }
-  }, [open])
+  }, [open, creating])
 
-  const groups = useMemo(() => (results.status === 'loaded' ? groupByMuscle(results.exercises) : []), [results])
-  const showPanel = open && term.trim().length > 0
+  const currentTerm = term.trim()
+  const status = results.status !== 'idle' && results.term === currentTerm ? results.status : 'loading'
+  const groups = useMemo(
+    () => (results.status === 'loaded' && results.term === currentTerm ? groupByMuscle(results.exercises) : []),
+    [results, currentTerm],
+  )
+  const showPanel = open && currentTerm.length > 0
 
   const changeTerm = (value: string) => {
     setTerm(value)
     setOpen(true)
-    if (value.trim()) {
-      setResults((previous) => (previous.status === 'loaded' ? previous : { status: 'loading' }))
-    } else {
-      setResults({ status: 'idle' })
-    }
   }
 
   return (
@@ -105,14 +113,19 @@ export function ExercisePicker({ selectedIds, onAdd }: ExercisePickerProps) {
       ) : null}
       {showPanel ? (
         <div className="exercise-picker__panel">
-          {results.status === 'loading' ? <p className="exercise-picker__note">Searching…</p> : null}
-          {results.status === 'error' ? (
+          {status === 'loading' ? <p className="exercise-picker__note">Searching…</p> : null}
+          {status === 'error' ? (
             <p className="exercise-picker__note" role="alert">
               Could not load exercises.
             </p>
           ) : null}
-          {results.status === 'loaded' && groups.length === 0 ? (
-            <p className="exercise-picker__note">No exercises match “{debouncedTerm}”.</p>
+          {status === 'loaded' && groups.length === 0 ? (
+            <div className="exercise-picker__note exercise-picker__empty">
+              <p>No exercises match “{currentTerm}”.</p>
+              <Button size="sm" onClick={() => setCreating(true)}>
+                Create custom exercise
+              </Button>
+            </div>
           ) : null}
           {groups.map(([muscle, exercises]) => (
             <div key={muscle}>
@@ -125,7 +138,7 @@ export function ExercisePicker({ selectedIds, onAdd }: ExercisePickerProps) {
                     type="button"
                     className="exercise-picker__row"
                     disabled={added}
-                    aria-label={`${added ? 'Already added' : 'Add'} ${exercise.name}`}
+                    aria-label={`${added ? 'Already added' : 'Add'} ${exercise.name}${exercise.isCustom ? ' (custom)' : ''}`}
                     onClick={() => {
                       onAdd(exercise)
                       changeTerm('')
@@ -134,7 +147,12 @@ export function ExercisePicker({ selectedIds, onAdd }: ExercisePickerProps) {
                     <span>
                       {exercise.name}
                       <small>
-                        {[exercise.mainMuscle, musclesLabel(exercise.secondaryMuscles), exercise.equipment]
+                        {[
+                          exercise.mainMuscle,
+                          musclesLabel(exercise.secondaryMuscles),
+                          exercise.equipment,
+                          exercise.isCustom && 'Custom',
+                        ]
                           .filter(Boolean)
                           .join(' · ')}
                       </small>
@@ -150,6 +168,22 @@ export function ExercisePicker({ selectedIds, onAdd }: ExercisePickerProps) {
             </div>
           ))}
         </div>
+      ) : null}
+      {creating ? (
+        <CustomExerciseForm
+          initialName={currentTerm}
+          submitLabel="Create and add"
+          onClose={() => setCreating(false)}
+          onSaved={(exercise) => {
+            onAdd(exercise)
+            setTerm('')
+            setOpen(false)
+            setCreating(false)
+            setResults({ status: 'idle' })
+            setReloadKey((key) => key + 1)
+            containerRef.current?.querySelector('input')?.focus()
+          }}
+        />
       ) : null}
     </div>
   )
