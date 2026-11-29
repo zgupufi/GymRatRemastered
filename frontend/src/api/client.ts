@@ -160,7 +160,7 @@ export const apiClient = {
     request<T>(path, { ...withJsonBody('POST', body), signal }),
   put: (path: string, body: unknown, signal?: AbortSignal) =>
     request<void>(path, { ...withJsonBody('PUT', body), signal }),
-  patch: (path: string, body: unknown) => request<void>(path, withJsonBody('PATCH', body)),
+  patch: <T = void>(path: string, body: unknown) => request<T>(path, withJsonBody('PATCH', body)),
   delete: (path: string, body?: unknown) =>
     request<void>(path, body === undefined ? { method: 'DELETE' } : withJsonBody('DELETE', body)),
   download: async (path: string, signal?: AbortSignal) => (await send(path, { signal })).blob(),

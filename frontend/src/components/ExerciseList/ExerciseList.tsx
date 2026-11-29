@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Search } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { friendlyErrorMessage } from '../../api/errors'
 import { MUSCLE_GROUPS, searchExercises, type Exercise } from '../../api/exercises'
 import { AddToWorkoutModal } from '../AddToWorkoutModal/AddToWorkoutModal'
+import { CustomExerciseForm } from '../CustomExerciseForm/CustomExerciseForm'
 import { ExerciseCard } from '../ExerciseCard/ExerciseCard'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
@@ -50,6 +52,7 @@ interface MoreState {
 }
 
 export function ExerciseList() {
+  const navigate = useNavigate()
   const [input, setInput] = useState('')
   const [term, setTerm] = useState('')
   const [muscle, setMuscle] = useState('')
@@ -58,6 +61,7 @@ export function ExerciseList() {
   const [failure, setFailure] = useState<Failure | null>(null)
   const [more, setMore] = useState<MoreState | null>(null)
   const [addingId, setAddingId] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
   const controller = useRef<AbortController | null>(null)
 
   const queryKey = [term, muscle, reloadKey].join('|')
@@ -130,7 +134,18 @@ export function ExerciseList() {
           value={input}
           onChange={(event) => setInput(event.target.value)}
         />
+        <Button onClick={() => setCreating(true)}>Create exercise</Button>
       </div>
+      {creating ? (
+        <CustomExerciseForm
+          submitLabel="Create exercise"
+          onClose={() => setCreating(false)}
+          onSaved={(exercise) => {
+            setCreating(false)
+            void navigate(`/exercises/${exercise.id}`)
+          }}
+        />
+      ) : null}
       <div className="exercise-list__chips" role="group" aria-label="Muscle group">
         {['', ...MUSCLE_GROUPS].map((group) => (
           <button

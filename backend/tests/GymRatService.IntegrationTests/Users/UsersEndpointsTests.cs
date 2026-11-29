@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.Enums;
 using GymRatService.Common.DTOs.Sessions;
@@ -408,15 +409,22 @@ public sealed class UsersEndpointsTests : IDisposable
         var created = await (await client.PostAsJsonAsync("/api/workouts", new CreateWorkoutRequest("Push Day")))
             .Content.ReadFromJsonAsync<CreateWorkoutResponse>();
         var workoutId = created!.Id;
+        var customExercise = await (await client.PostAsJsonAsync("/api/exercises",
+            new SaveCustomExerciseRequest("Custom press", MuscleGroup.Chest, Equipment.Machine, null, null)))
+            .Content.ReadFromJsonAsync<ExerciseDto>();
         (await client.PutAsJsonAsync(
             $"/api/workouts/{workoutId}/exercises",
-            new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 3)]))).EnsureSuccessStatusCode();
+            new ReplaceWorkoutExercisesRequest([
+                new WorkoutExerciseRequest(bench.Id, 3),
+                new WorkoutExerciseRequest(customExercise!.Id, 3),
+            ]))).EnsureSuccessStatusCode();
         (await client.PutAsJsonAsync("/api/split/1", new AssignSplitDayRequest(workoutId))).EnsureSuccessStatusCode();
         var started = await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId)))
             .Content.ReadFromJsonAsync<StartSessionResponse>();
         (await client.PutAsJsonAsync(
             $"/api/sessions/{started!.Id}/exercises/{bench.Id}/sets",
             new SaveExerciseSetsRequest([new SessionSetRequest(8, 60)]))).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/exercises/{customExercise.Id}")).EnsureSuccessStatusCode();
 
         // Act
         var response = await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/users/me")
@@ -434,6 +442,7 @@ public sealed class UsersEndpointsTests : IDisposable
         Assert.Equal(ErrorCodes.InvalidCredentials, loginError?.Code);
         var otherWorkouts = await otherClient.GetFromJsonAsync<PagedResult<WorkoutSummaryDto>>("/api/workouts");
         Assert.Equal("Other Day", Assert.Single(otherWorkouts!.Items).Name);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/exercises/{customExercise.Id}")).StatusCode);
         var reRegistered = await _factory.RegisterAndLoginAsync(
             new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
         var freshClient = _factory.CreateBearerClient(reRegistered);

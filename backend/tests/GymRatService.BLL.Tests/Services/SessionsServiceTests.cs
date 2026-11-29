@@ -348,7 +348,7 @@ public class SessionsServiceTests
     public async Task GetExerciseProgressAsync_ReturnsTheBestSetAndEpleyEstimatePerDayInDateOrder()
     {
         // Arrange
-        _exercises.GetByIdAsync(_exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         var day1 = new WorkoutSession { StartedAt = new DateTimeOffset(2026, 10, 20, 18, 0, 0, TimeSpan.Zero) };
         var day2 = new WorkoutSession { StartedAt = new DateTimeOffset(2026, 10, 22, 8, 0, 0, TimeSpan.Zero) };
         var sets = new List<SessionSet>
@@ -377,7 +377,7 @@ public class SessionsServiceTests
     public async Task GetExerciseProgressAsync_BucketsTheSessionsByTheRequestedTimeZone()
     {
         // Arrange
-        _exercises.GetByIdAsync(_exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         var session = new WorkoutSession { StartedAt = new DateTimeOffset(2026, 11, 10, 22, 30, 0, TimeSpan.Zero) };
         _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
@@ -397,7 +397,7 @@ public class SessionsServiceTests
     public async Task GetExerciseProgressAsync_BucketsTheSessionsAcrossDaylightSavingTransitions(int year, int month, int day, int hour, int minute, int expectedDay)
     {
         // Arrange
-        _exercises.GetByIdAsync(_exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         var session = new WorkoutSession { StartedAt = new DateTimeOffset(year, month, day, hour, minute, 0, TimeSpan.Zero) };
         _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
@@ -413,7 +413,7 @@ public class SessionsServiceTests
     public async Task GetExerciseProgressAsync_UsesUtc_WhenTheTimeZoneIsEmpty()
     {
         // Arrange
-        _exercises.GetByIdAsync(_exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         var session = new WorkoutSession { StartedAt = new DateTimeOffset(2026, 11, 10, 22, 30, 0, TimeSpan.Zero) };
         _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
@@ -432,7 +432,7 @@ public class SessionsServiceTests
     public async Task GetExerciseProgressAsync_AsksTheRepositoryOnlyForTheRequestedRange(ProgressRange range, int months)
     {
         // Arrange
-        _exercises.GetByIdAsync(_exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(new List<SessionSet>());
         var before = DateTimeOffset.UtcNow;
 
@@ -455,7 +455,7 @@ public class SessionsServiceTests
     public async Task GetExerciseProgressAsync_ReturnsAnEmptyList_WhenThereAreNoSets()
     {
         // Arrange
-        _exercises.GetByIdAsync(_exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(new List<SessionSet>());
 
         // Act
@@ -480,7 +480,7 @@ public class SessionsServiceTests
     {
         var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now };
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
-        _exercises.GetByIdAsync(_exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
 
         return session;
     }

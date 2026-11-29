@@ -26,6 +26,9 @@ internal static class ExerciseMappings
             preferred?.Description ?? fallback?.Description,
             preferred?.Setup ?? fallback?.Setup,
             preferred?.Execution ?? fallback?.Execution,
-            exercise.YoutubeLink);
+            exercise.YoutubeLink,
+            exercise.OwnerId.HasValue,
+            exercise.ArchivedAt.HasValue,
+            exercise.Note);
     }
 }

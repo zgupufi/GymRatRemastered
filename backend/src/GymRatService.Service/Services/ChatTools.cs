@@ -38,7 +38,7 @@ public sealed class ChatTools(
         AIFunctionFactory.Create(CreateWorkoutAsync, "create_workout", "Creates a workout for the user, optionally with exercises."),
         AIFunctionFactory.Create(RenameWorkoutAsync, "rename_workout", "Renames a workout of the user."),
         AIFunctionFactory.Create(ReadSplitAsync, "read_split", "Reads the weekly training split of the user, days 1 to 7."),
-        AIFunctionFactory.Create(SearchExercisesAsync, "search_exercises", "Searches the exercise catalog by name and/or muscle."),
+        AIFunctionFactory.Create(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or muscle."),
         AIFunctionFactory.Create(GetExerciseHistoryAsync, "get_exercise_history", "Gets the last sessions of one exercise with reps, weight in kg and reps in reserve (0 = max effort)."),
         AIFunctionFactory.Create(GetTargetsAsync, "get_targets", "Gets today's target per exercise of a workout: weight, reps, rep range and reason (Hold, Stalled, IncreaseWeight, AddRep, NoHistory)."),
         AIFunctionFactory.Create(
@@ -133,7 +133,13 @@ public sealed class ChatTools(
     });
 
     private Task<object> GetWorkoutAsync(Guid workoutId) => RunAsync(async () =>
-        await workoutsService.GetWorkoutAsync(userId, workoutId, cancellationToken));
+    {
+        var workout = await workoutsService.GetWorkoutAsync(userId, workoutId, cancellationToken);
+        return workout with
+        {
+            Exercises = workout.Exercises.Select(entry => entry with { Exercise = entry.Exercise with { Note = null } }).ToList(),
+        };
+    });
 
     private Task<object> CreateWorkoutAsync(string name, IReadOnlyList<WorkoutExerciseRequest>? exercises = null) => RunAsync(async () =>
     {
@@ -177,7 +183,9 @@ public sealed class ChatTools(
 
         await inputValidator.ValidateAsync(filter, cancellationToken);
 
-        return (await exercisesService.GetExercisesAsync(filter, cancellationToken)).Items;
+        return (await exercisesService.GetExercisesAsync(userId, filter, cancellationToken)).Items
+            .Select(exercise => exercise with { Note = null })
+            .ToList();
     });
 
     private static async Task<object> RunAsync(Func<Task<object>> action)

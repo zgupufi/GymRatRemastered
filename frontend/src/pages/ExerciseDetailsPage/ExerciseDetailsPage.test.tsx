@@ -1,16 +1,21 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import { getExercise, type Exercise } from '../../api/exercises'
+import { archiveCustomExercise, getExercise, updateCustomExercise, type Exercise } from '../../api/exercises'
 import { getAllWorkoutSummaries } from '../../api/workouts'
 import { ToastProvider } from '../../components/ui/Toast'
 import { ExerciseDetailsPage } from './ExerciseDetailsPage'
 import { expectNoA11yViolations } from '../../test/a11y'
 
-vi.mock('../../api/exercises')
+vi.mock('../../api/exercises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/exercises')>()),
+  getExercise: vi.fn(),
+  updateCustomExercise: vi.fn(),
+  archiveCustomExercise: vi.fn(),
+}))
 vi.mock('../../api/workouts')
 
 const benchPress: Exercise = {
@@ -25,6 +30,9 @@ const benchPress: Exercise = {
   execution: 'Lower the bar to your chest and press it up.',
   description: 'Keep your feet planted.',
   youtubeLink: 'https://www.youtube.com/watch?v=abc123',
+  isCustom: false,
+  isArchived: false,
+  note: null,
 }
 
 function renderPage() {
@@ -32,6 +40,7 @@ function renderPage() {
     <MemoryRouter initialEntries={['/exercises/e1']}>
       <ToastProvider>
         <Routes>
+          <Route path="exercises" element={<h1>Library</h1>} />
           <Route path="exercises/:id" element={<ExerciseDetailsPage />} />
         </Routes>
       </ToastProvider>
@@ -46,6 +55,42 @@ describe('ExerciseDetailsPage', () => {
 
   afterEach(() => {
     vi.resetAllMocks()
+  })
+
+  it('updates a custom exercise and archives it after confirmation', async () => {
+    const custom = { ...benchPress, isCustom: true, note: 'Use a narrow grip.' }
+    vi.mocked(getExercise).mockResolvedValue(custom)
+    vi.mocked(updateCustomExercise)
+      .mockRejectedValueOnce(new Error('Try again'))
+      .mockResolvedValueOnce({ ...custom, note: 'Use a neutral grip.' })
+    renderPage()
+
+    expect(await screen.findByText('Use a narrow grip.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const editor = within(await screen.findByRole('dialog', { name: 'Edit custom exercise' }))
+    const note = editor.getByRole('textbox', { name: /Note/ })
+    await userEvent.clear(note)
+    await userEvent.type(note, 'Use a neutral grip.')
+    await userEvent.click(editor.getByRole('button', { name: 'Save changes' }))
+    expect(await editor.findByRole('alert')).toBeInTheDocument()
+    expect(note).toHaveValue('Use a neutral grip.')
+    await userEvent.click(editor.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText('Use a neutral grip.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Archive' }))
+    const confirmation = within(await screen.findByRole('dialog', { name: 'Archive custom exercise?' }))
+    expect(confirmation.getByText(/Your logged sets and progress will stay available/)).toBeInTheDocument()
+    await userEvent.click(confirmation.getByRole('button', { name: 'Archive exercise' }))
+    expect(await screen.findByRole('heading', { name: 'Library' })).toBeInTheDocument()
+    expect(archiveCustomExercise).toHaveBeenCalledWith(custom.id)
+  })
+
+  it('shows an archived exercise without edit, archive or add actions', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
+    renderPage()
+
+    expect(await screen.findByText('Archived')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Edit|Archive|Add to workout/ })).not.toBeInTheDocument()
   })
 
   it('shows the exercise with its video, facts and steps', async () => {

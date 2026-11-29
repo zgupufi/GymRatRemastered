@@ -5,9 +5,20 @@ namespace GymRatService.Repository.Interfaces;
 
 public interface IExerciseCardsRepository
 {
-    Task<PagedResult<ExerciseCard>> GetAllAsync(ExerciseFilter filter, CancellationToken cancellationToken);
+    Task<PagedResult<ExerciseCard>> GetAllAsync(Guid userId, ExerciseFilter filter, CancellationToken cancellationToken);
 
-    Task<ExerciseCard?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
+    Task<ExerciseCard?> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<ExerciseCard>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ExerciseCard>> GetByIdsAsync(Guid userId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
+
+    Task<ExerciseCard?> GetOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
+    Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken);
+}
+
+public enum CustomExerciseSaveResult
+{
+    Saved,
+    DuplicateName,
+    Archived,
 }

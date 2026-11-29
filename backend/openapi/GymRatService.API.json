@@ -326,6 +326,13 @@
             }
           },
           {
+            "name": "IncludeArchived",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "name": "Search.Term",
             "in": "query",
             "schema": {
@@ -393,6 +400,53 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Exercises"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCustomExerciseRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCustomExerciseRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCustomExerciseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseDto"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/Exercises/{id}": {
@@ -431,6 +485,85 @@
                 }
               }
             }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Exercises"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCustomExerciseRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCustomExerciseRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCustomExerciseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExerciseDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Exercises"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -1611,7 +1744,8 @@
         "enum": [
           "Beginner",
           "Intermediate",
-          "Advanced"
+          "Advanced",
+          null
         ]
       },
       "Equipment": {
@@ -1660,10 +1794,24 @@
             "$ref": "#/components/schemas/Equipment"
           },
           "difficulty": {
-            "$ref": "#/components/schemas/Difficulty"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Difficulty"
+              }
+            ]
           },
           "movementPattern": {
-            "$ref": "#/components/schemas/MovementPattern"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MovementPattern"
+              }
+            ]
           },
           "description": {
             "type": [
@@ -1684,6 +1832,20 @@
             ]
           },
           "youtubeLink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isCustom": {
+            "type": "boolean",
+            "default": false
+          },
+          "isArchived": {
+            "type": "boolean",
+            "default": false
+          },
+          "note": {
             "type": [
               "null",
               "string"
@@ -2213,7 +2375,8 @@
           "Squat",
           "Hinge",
           "Core",
-          "Isolation"
+          "Isolation",
+          null
         ]
       },
       "Muscle": {
@@ -2421,6 +2584,56 @@
             "items": {
               "$ref": "#/components/schemas/WorkoutExerciseRequest"
             }
+          }
+        }
+      },
+      "SaveCustomExerciseRequest": {
+        "required": [
+          "name",
+          "mainMuscle",
+          "equipment",
+          "note",
+          "youtubeLink"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "mainMuscle": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/MuscleGroup"
+              }
+            ]
+          },
+          "equipment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Equipment"
+              }
+            ]
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "youtubeLink": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

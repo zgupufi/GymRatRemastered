@@ -5,6 +5,10 @@ namespace GymRatService.Service.Mapping;
 
 internal static class WorkoutMappings
 {
+    public static bool CanRetainArchivedExercises(this Workout workout, IReadOnlyList<ExerciseCard> cards, IReadOnlyList<Guid> requestedIds) =>
+        cards.Where(exercise => exercise.ArchivedAt.HasValue).All(exercise =>
+            requestedIds.Count(id => id == exercise.Id) <= workout.Exercises.Count(entry => entry.ExerciseId == exercise.Id));
+
     public static WorkoutSummaryDto ToSummaryDto(this Workout workout) => new(
         workout.Id,
         workout.Name,

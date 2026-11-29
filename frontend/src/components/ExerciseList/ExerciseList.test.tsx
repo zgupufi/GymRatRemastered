@@ -25,6 +25,9 @@ function exercise(id: string, name: string, mainMuscle: Exercise['mainMuscle']):
     setup: 'Set up.',
     execution: 'Do it.',
     youtubeLink: null,
+    isCustom: false,
+    isArchived: false,
+    note: null,
   }
 }
 
@@ -43,6 +46,19 @@ function renderList() {
 describe('ExerciseList', () => {
   afterEach(() => {
     vi.resetAllMocks()
+  })
+
+  it('opens the custom exercise form from the Library', async () => {
+    vi.mocked(searchExercises).mockResolvedValue(page([]))
+    renderList()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Create exercise' }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Create custom exercise' })
+    expect(dialog).toHaveTextContent('Only you can see your custom exercises.')
+    expect(screen.getByRole('textbox', { name: 'Name' })).toBeRequired()
+    expect(screen.getByRole('combobox', { name: 'Main muscle' })).toBeRequired()
+    expect(screen.getByRole('combobox', { name: 'Equipment' })).toBeRequired()
   })
 
   it('groups the loaded exercises by muscle', async () => {

@@ -27,10 +27,10 @@ public class ExercisesServiceTests
         var benchPress = new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest, Equipment = Equipment.Barbell };
         var squat = new ExerciseCard { Name = "Squat", MainMuscle = MuscleGroup.Legs, Difficulty = Difficulty.Intermediate };
         var filter = new ExerciseFilter { Muscle = "Chest" };
-        _repository.GetAllAsync(filter, Arg.Any<CancellationToken>()).Returns(new PagedResult<ExerciseCard>([benchPress, squat], 1, 20, 2));
+        _repository.GetAllAsync(Guid.Empty, filter, Arg.Any<CancellationToken>()).Returns(new PagedResult<ExerciseCard>([benchPress, squat], 1, 20, 2));
 
         // Act
-        var exercises = await _service.GetExercisesAsync(filter, CancellationToken.None);
+        var exercises = await _service.GetExercisesAsync(Guid.Empty, filter, CancellationToken.None);
 
         // Assert
         Assert.Collection(
@@ -64,10 +64,10 @@ public class ExercisesServiceTests
             SecondaryMuscles = [new ExerciseSecondaryMuscle { Muscle = Muscle.Hamstrings }],
             YoutubeLink = "https://youtu.be/deadlift",
         };
-        _repository.GetByIdAsync(deadlift.Id, Arg.Any<CancellationToken>()).Returns(deadlift);
+        _repository.GetByIdAsync(Guid.Empty, deadlift.Id, Arg.Any<CancellationToken>()).Returns(deadlift);
 
         // Act
-        var exercise = await _service.GetExerciseAsync(deadlift.Id, CancellationToken.None);
+        var exercise = await _service.GetExerciseAsync(Guid.Empty, deadlift.Id, CancellationToken.None);
 
         // Assert
         Assert.Equal(deadlift.Id, exercise.Id);
@@ -82,11 +82,11 @@ public class ExercisesServiceTests
     {
         // Arrange
         var id = Guid.CreateVersion7();
-        _repository.GetByIdAsync(id, Arg.Any<CancellationToken>()).Returns((ExerciseCard?)null);
+        _repository.GetByIdAsync(Guid.Empty, id, Arg.Any<CancellationToken>()).Returns((ExerciseCard?)null);
 
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(
-            () => _service.GetExerciseAsync(id, CancellationToken.None));
+            () => _service.GetExerciseAsync(Guid.Empty, id, CancellationToken.None));
 
         // Assert
         Assert.Equal(ErrorCodes.ExerciseNotFound, exception.Code);

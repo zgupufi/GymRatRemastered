@@ -57,11 +57,12 @@ public class WorkoutsService(
     {
         var workout = await GetOwnedWorkoutAsync(userId, id, cancellationToken);
 
-        var exerciseIds = request.Exercises.Select(entry => entry.ExerciseId).Distinct().ToList();
+        var requestedIds = request.Exercises.Select(entry => entry.ExerciseId).ToList();
+        var exerciseIds = requestedIds.Distinct().ToList();
 
-        var cards = await exerciseCardsRepository.GetByIdsAsync(exerciseIds, cancellationToken);
+        var cards = await exerciseCardsRepository.GetByIdsAsync(userId, exerciseIds, cancellationToken);
 
-        if (cards.Count != exerciseIds.Count)
+        if (cards.Count != exerciseIds.Count || !workout.CanRetainArchivedExercises(cards, requestedIds))
         {
             throw new BusinessLogicException(ErrorCodes.WorkoutExerciseNotFound);
         }

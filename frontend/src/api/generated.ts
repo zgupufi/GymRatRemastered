@@ -326,6 +326,7 @@ export interface paths {
                     Muscle?: string;
                     Equipment?: components["schemas"]["Equipment"];
                     Pattern?: components["schemas"]["MovementPattern"];
+                    IncludeArchived?: boolean;
                     "Search.Term"?: string;
                     "Sort.By"?: components["schemas"]["ExerciseSortField"];
                     "Sort.Direction"?: components["schemas"]["SortDirection"];
@@ -353,7 +354,34 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveCustomExerciseRequest"];
+                    "text/json": components["schemas"]["SaveCustomExerciseRequest"];
+                    "application/*+json": components["schemas"]["SaveCustomExerciseRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ExerciseDto"];
+                        "application/json": components["schemas"]["ExerciseDto"];
+                        "text/json": components["schemas"]["ExerciseDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -393,10 +421,58 @@ export interface paths {
         };
         put?: never;
         post?: never;
-        delete?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
-        patch?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveCustomExerciseRequest"];
+                    "text/json": components["schemas"]["SaveCustomExerciseRequest"];
+                    "application/*+json": components["schemas"]["SaveCustomExerciseRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ExerciseDto"];
+                        "application/json": components["schemas"]["ExerciseDto"];
+                        "text/json": components["schemas"]["ExerciseDto"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/Exercises/{id}/progress": {
@@ -1255,7 +1331,7 @@ export interface components {
             password: string;
         };
         /** @enum {unknown} */
-        Difficulty: "Beginner" | "Intermediate" | "Advanced";
+        Difficulty: "Beginner" | "Intermediate" | "Advanced" | null;
         /** @enum {unknown} */
         Equipment: "Barbell" | "Bench" | "Bodyweight" | "Cable" | "Dumbbells" | "Machine";
         ExerciseDto: {
@@ -1265,12 +1341,17 @@ export interface components {
             mainMuscle: components["schemas"]["MuscleGroup"];
             secondaryMuscles: components["schemas"]["Muscle"][];
             equipment: components["schemas"]["Equipment"];
-            difficulty: components["schemas"]["Difficulty"];
-            movementPattern: components["schemas"]["MovementPattern"];
+            difficulty: null | components["schemas"]["Difficulty"];
+            movementPattern: null | components["schemas"]["MovementPattern"];
             description: null | string;
             setup: null | string;
             execution: null | string;
             youtubeLink: null | string;
+            /** @default false */
+            isCustom: boolean;
+            /** @default false */
+            isArchived: boolean;
+            note?: null | string;
         };
         ExerciseProgressDto: {
             /** Format: date */
@@ -1420,7 +1501,7 @@ export interface components {
             expiresAt: string;
         };
         /** @enum {unknown} */
-        MovementPattern: "Push" | "Pull" | "Squat" | "Hinge" | "Core" | "Isolation";
+        MovementPattern: "Push" | "Pull" | "Squat" | "Hinge" | "Core" | "Isolation" | null;
         /** @enum {unknown} */
         Muscle: "Back" | "Biceps" | "Brachialis" | "Calves" | "Chest" | "Core" | "Forearms" | "FrontDeltoids" | "Glutes" | "Hamstrings" | "HipAbductors" | "HipFlexors" | "InnerThighs" | "Lats" | "LongHeadOfBiceps" | "LongHeadOfTriceps" | "LowerAbs" | "LowerBack" | "LowerChest" | "LowerLats" | "MedialDeltoids" | "MiddleTrapezius" | "Obliques" | "Quadriceps" | "RearDeltoids" | "RectusAbdominis" | "Rhomboids" | "RotatorCuff" | "Shoulders" | "TeresMajor" | "Traps" | "Triceps" | "UpperChest" | "UpperTrapezius";
         /** @enum {unknown} */
@@ -1468,6 +1549,13 @@ export interface components {
         };
         ReplaceWorkoutExercisesRequest: {
             exercises: components["schemas"]["WorkoutExerciseRequest"][];
+        };
+        SaveCustomExerciseRequest: {
+            name: null | string;
+            mainMuscle: null | components["schemas"]["MuscleGroup"];
+            equipment: null | components["schemas"]["Equipment"];
+            note: null | string;
+            youtubeLink: null | string;
         };
         SaveExerciseSetsRequest: {
             sets: components["schemas"]["SessionSetRequest"][];

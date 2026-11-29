@@ -29,6 +29,9 @@ const bench: Exercise = {
   execution: 'Do it.',
   description: null,
   youtubeLink: null,
+  isCustom: false,
+  isArchived: false,
+  note: null,
 }
 const fly: Exercise = { ...bench, id: 'e2', name: 'Cable Fly' }
 
@@ -140,7 +143,10 @@ describe('ProgressionPage', () => {
 
     await userEvent.type(screen.getByLabelText('Exercise'), 'fly')
 
-    expect(searchExercises).toHaveBeenLastCalledWith({ term: 'fly', pageSize: 6 }, expect.any(AbortSignal))
+    expect(searchExercises).toHaveBeenLastCalledWith(
+      { term: 'fly', pageSize: 6, includeArchived: true },
+      expect.any(AbortSignal),
+    )
     await userEvent.click(await screen.findByRole('button', { name: /Cable Fly\s*Chest/ }))
 
     expect(screen.getByLabelText('Exercise')).toHaveValue('Cable Fly')

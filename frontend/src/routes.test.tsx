@@ -73,6 +73,9 @@ describe('AppRoutes', () => {
       difficulty: 'Intermediate',
       description: null,
       youtubeLink: null,
+      isCustom: false,
+      isArchived: false,
+      note: null,
     })
     vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [], page: 1, pageSize: 10, totalCount: 0 })
     vi.mocked(getSplit).mockResolvedValue([])

@@ -22,6 +22,7 @@ const TODAY_COUNT = 5
 interface Choice {
   id: string
   name: string
+  isArchived?: boolean
 }
 
 type SuggestionState = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; items: Exercise[] }
@@ -54,11 +55,7 @@ export function ProgressionPage() {
       })
       .then((workout) => {
         if (workout) {
-          setToday(
-            workout.exercises
-              .slice(0, TODAY_COUNT)
-              .map((entry) => ({ id: entry.exercise.id, name: entry.exercise.name })),
-          )
+          setToday(workout.exercises.slice(0, TODAY_COUNT).map((entry) => entry.exercise))
         }
       })
       .catch(() => undefined)
@@ -70,7 +67,7 @@ export function ProgressionPage() {
       return
     }
     const controller = new AbortController()
-    searchExercises({ term: debouncedTerm, pageSize: SUGGESTION_COUNT }, controller.signal)
+    searchExercises({ term: debouncedTerm, pageSize: SUGGESTION_COUNT, includeArchived: true }, controller.signal)
       .then((result) => setSuggestions({ status: 'loaded', items: result.items }))
       .catch(() => {
         if (!controller.signal.aborted) {
@@ -140,9 +137,11 @@ export function ProgressionPage() {
                 <ul aria-label="Matching exercises">
                   {suggestions.items.map((exercise) => (
                     <li key={exercise.id}>
-                      <button type="button" onClick={() => choose({ id: exercise.id, name: exercise.name })}>
-                        <span>{exercise.name}</span>
-                        <span className="progression-page__muscle">{exercise.mainMuscle}</span>
+                      <button type="button" onClick={() => choose(exercise)}>
+                        <span className="progression-page__exercise-name">{exercise.name}</span>
+                        <span className="progression-page__muscle">
+                          {exercise.isArchived ? 'Archived' : exercise.isCustom ? 'Custom' : exercise.mainMuscle}
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -182,6 +181,7 @@ export function ProgressionPage() {
           <header className="progression-page__result-header">
             <div>
               <h2>{selected.name}</h2>
+              {selected.isArchived ? <p>Archived</p> : null}
               <p>Estimated 1 rep max, {label}</p>
             </div>
             {progress.status === 'loaded' && progress.points.length > 1 ? (

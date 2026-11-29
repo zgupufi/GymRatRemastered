@@ -7,6 +7,7 @@ using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
+using Npgsql;
 
 namespace GymRatService.IntegrationTests.Database;
 
@@ -16,6 +17,16 @@ public sealed class PostgresSmokeTests : IDisposable
     private readonly GymRatApiFactory _factory = new();
 
     public void Dispose() => _factory.Dispose();
+
+    [PostgresFact]
+    public async Task Health_ReturnsOk_WhenPostgresIsReachable()
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
 
     [PostgresFact]
     public async Task Register_StoresTheUserAndTheProfileCanBeRead()
@@ -44,6 +55,29 @@ public sealed class PostgresSmokeTests : IDisposable
         Assert.NotNull(page);
         Assert.True(page.TotalCount >= 89);
         Assert.All(page.Items, item => Assert.Equal(7, item.Id.Version));
+    }
+
+    [PostgresFact]
+    public async Task ExercisesCompatibilityView_ExposesOnlyThePublicCatalog()
+    {
+        using var client = await CreateClientAsync();
+        var catalogId = await FirstExerciseIdAsync(client);
+        using var response = await client.PostAsJsonAsync("/api/exercises",
+            new SaveCustomExerciseRequest("Private cable row", MuscleGroup.Back, Equipment.Cable, null, null));
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var custom = (await response.Content.ReadFromJsonAsync<ExerciseDto>())!;
+        Assert.True(custom.IsCustom);
+        Assert.Equal(7, custom.Id.Version);
+
+        await using var connection = new NpgsqlConnection(GymRatApiFactory.PostgresConnection);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = """SELECT "Id" FROM "Exercises" WHERE "Id" = ANY(@ids)""";
+        command.Parameters.AddWithValue("ids", new[] { catalogId, custom.Id });
+        await using var reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        Assert.Equal(catalogId, reader.GetGuid(0));
+        Assert.False(await reader.ReadAsync());
     }
 
     [PostgresFact]
