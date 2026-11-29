@@ -1,0 +1,92 @@
+.workout-bar {
+  position: fixed;
+  right: var(--space-2);
+  bottom: calc(4.5rem + env(safe-area-inset-bottom));
+  left: var(--space-2);
+  z-index: var(--z-nav);
+  background: var(--material-strong);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-float);
+}
+
+.workout-bar__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 4rem;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+  color: var(--text);
+  border-radius: inherit;
+  touch-action: manipulation;
+}
+
+.workout-bar__link:active {
+  background: var(--fill-pressed);
+  transform: scale(0.98);
+}
+
+.workout-bar__link:focus-visible {
+  outline-color: var(--emerald);
+}
+
+.workout-bar__dot {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--emerald);
+}
+
+.workout-bar__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.workout-bar__text strong,
+.workout-bar__text > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.workout-bar__text strong {
+  font-size: 0.9375rem;
+}
+
+.workout-bar__text > span {
+  font-size: 0.8125rem;
+  color: var(--text-2);
+}
+
+.elapsed-time {
+  font-variant-numeric: tabular-nums;
+}
+
+.workout-bar__resume {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 2.75rem;
+  padding: 0 1.25rem;
+  border-radius: var(--radius-pill);
+  background: var(--emerald);
+  color: var(--on-accent);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+
+@media (min-width: 48rem) {
+  .workout-bar {
+    right: 0;
+    bottom: var(--space-6);
+    left: 0;
+    width: 30rem;
+    margin: 0 auto;
+  }
+}

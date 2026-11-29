@@ -5,6 +5,8 @@ import { AuthContext, type AuthApi, type AuthStatus } from '../../auth/AuthConte
 import { ChatErrorBoundary } from '../Chat/ChatErrorBoundary'
 import { AppShell } from './AppShell'
 
+vi.mock('../../api/sessions')
+vi.mock('../../api/workouts')
 vi.mock('../Chat/ChatWidget', () => ({ ChatWidget: () => <div>chat widget</div> }))
 
 function renderShell(path: string, status: AuthStatus) {
@@ -35,7 +37,7 @@ describe('AppShell chat widget', () => {
   })
 
   it('hides the chat on the workout execution page', async () => {
-    renderShell('/workout-execution', 'authenticated')
+    renderShell('/workout/s1', 'authenticated')
     await act(() => vi.dynamicImportSettled())
 
     expect(screen.queryByText('chat widget')).not.toBeInTheDocument()

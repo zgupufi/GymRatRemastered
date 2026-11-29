@@ -124,6 +124,13 @@ public class SessionsService(
     {
         var session = await GetOpenSessionAsync(userId, id, cancellationToken);
 
+        if (session.Sets.Count == 0)
+        {
+            await sessionsRepository.DeleteAsync(session.Id, cancellationToken);
+
+            return;
+        }
+
         var finishedAt = TimeProvider.System.GetUtcNow();
         var durationSeconds = (int)Math.Max(0, (finishedAt - session.StartedAt).TotalSeconds);
 

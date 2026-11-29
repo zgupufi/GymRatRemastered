@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, Check, ChevronLeft, Volume2, VolumeX } from 'lucide-react'
-import { Link } from 'react-router-dom'
+import { ArrowRight, Check, ChevronDown, Volume2, VolumeX } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
 import type { WeightUnit } from '../../api/auth'
 import {
   finishSession,
@@ -19,6 +19,7 @@ import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { useToast } from '../ui/ToastContext'
 import { RestTimerPill } from './RestTimerPill'
+import { forgetPosition, recallPosition, rememberPosition } from './resumePosition'
 import { enqueueSave } from './saveQueue'
 import {
   addDraft,
@@ -66,6 +67,12 @@ function initialIndex(workout: Workout, drafts: Record<string, SetDraft[]>): num
   return open === -1 ? workout.exercises.length - 1 : open
 }
 
+function resumeIndex(workout: Workout, drafts: Record<string, SetDraft[]>, sessionId: string): number {
+  const remembered = recallPosition(sessionId)
+  const index = workout.exercises.findIndex((entry) => entry.exercise.id === remembered)
+  return index === -1 ? initialIndex(workout, drafts) : index
+}
+
 export function RunningWorkout({
   workout,
   sessionId,
@@ -78,7 +85,8 @@ export function RunningWorkout({
 }: RunningWorkoutProps) {
   const { showToast } = useToast()
   const [drafts, setDrafts] = useState(() => initialDrafts(workout, unit, resume))
-  const [index, setIndex] = useState(() => (resume ? initialIndex(workout, drafts) : 0))
+  const [index, setIndex] = useState(() => (resume ? resumeIndex(workout, drafts, sessionId) : 0))
+  const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [confirmingEnd, setConfirmingEnd] = useState(false)
   const advanceTimer = useRef<number | undefined>(undefined)
@@ -91,6 +99,12 @@ export function RunningWorkout({
   const elapsed = useStopwatch(true, resume?.startedAt ? Date.parse(resume.startedAt) : undefined)
 
   useEffect(() => () => window.clearTimeout(advanceTimer.current), [])
+
+  const currentExerciseId = workout.exercises[index].exercise.id
+
+  useEffect(() => {
+    rememberPosition(sessionId, currentExerciseId)
+  }, [sessionId, currentExerciseId])
 
   useEffect(() => {
     latestDrafts.current = drafts
@@ -160,6 +174,7 @@ export function RunningWorkout({
         await sendSets(index, drafts)
         await finishSession(sessionId)
       })
+      forgetPosition()
       workoutFinishedHaptic()
       rest.skip()
       onFinished(
@@ -179,6 +194,11 @@ export function RunningWorkout({
 
   const persistSets = (position: number, current: Record<string, SetDraft[]>) => {
     saveExercise(position, current).catch(() => showToast('error', 'Could not save your sets. Try again.'))
+  }
+
+  const minimize = () => {
+    persistSets(index, drafts)
+    void navigate('/')
   }
 
   const updateDrafts = (change: (current: SetDraft[]) => SetDraft[]) => {
@@ -254,10 +274,11 @@ export function RunningWorkout({
         <button
           type="button"
           className="execution__back"
-          aria-label="Leave workout"
-          onClick={() => setConfirmingEnd(true)}
+          aria-label="Minimize workout"
+          disabled={busy}
+          onClick={minimize}
         >
-          <ChevronLeft size={20} aria-hidden="true" />
+          <ChevronDown size={20} aria-hidden="true" />
         </button>
         <div className="execution__top-actions">
           <button

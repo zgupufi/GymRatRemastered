@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import { RequireAuth } from './auth/RequireAuth'
 import { AppShell } from './components/layout/AppShell'
 import { PlaceholderPage } from './pages/PlaceholderPage'
@@ -41,7 +41,8 @@ export function AppRoutes() {
           <Route path="exercises/:id" element={<ExerciseDetailsPage />} />
           <Route path="workouts" element={<WorkoutsPage />} />
           <Route path="split" element={<SplitPage />} />
-          <Route path="workout-execution" element={<WorkoutExecutionPage />} />
+          <Route path="workout/:sessionId?" element={<WorkoutExecutionPage />} />
+          <Route path="workout-execution" element={<Navigate to="/workout" replace />} />
           <Route path="progress" element={<ProgressionPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>

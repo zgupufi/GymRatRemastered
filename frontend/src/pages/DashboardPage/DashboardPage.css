@@ -21,6 +21,26 @@
   color: var(--text-2);
 }
 
+.dashboard__eyebrow--live {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--emerald);
+}
+
+.dashboard__summary {
+  font-size: 0.9375rem;
+  color: var(--text-2);
+}
+
+.dashboard__exercises small.dashboard__sets--complete {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--emerald);
+}
+
 .dashboard__hint {
   text-align: center;
   font-size: 0.875rem;
@@ -80,6 +100,7 @@
 
 .dashboard__exercises li {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding: 0.75rem var(--space-4);
