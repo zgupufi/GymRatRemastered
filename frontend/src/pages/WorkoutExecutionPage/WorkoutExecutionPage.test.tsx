@@ -647,6 +647,57 @@ describe('WorkoutExecutionPage', () => {
     expect(getActiveSession).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps focus where the user is typing after a set tapped during a failed finish', async () => {
+    let failFinish!: (reason: Error) => void
+    vi.mocked(finishSession).mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        failFinish = reject
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await endWorkout(user)
+    await waitFor(() => expect(finishSession).toHaveBeenCalledTimes(1))
+
+    await user.click(setButton(1))
+    await act(async () => failFinish(new Error('boom')))
+    await user.type(screen.getByLabelText('Set 2 weight'), '60')
+
+    expect(screen.getByLabelText('Set 2 weight')).toHaveFocus()
+    expect(screen.getByLabelText('Set 2 weight')).toHaveValue('60')
+  })
+
+  it('keeps Next neutral while sets are open and highlights it once all are done', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    vi.mocked(getWorkout).mockResolvedValue({ ...workout, exercises: [workout.exercises[0]] })
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Start workout' }))
+    await screen.findByText('Exercise 1 of 1')
+
+    const finish = screen.getByRole('button', { name: 'Finish' })
+    await fillSet(user, 1, '60', '8')
+    expect(finish).toHaveClass('button--secondary')
+    await fillSet(user, 2, '60', '8')
+
+    expect(finish).toHaveClass('button--primary')
+  })
+
+  it('announces values changed with the steppers but not typed ones', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await user.type(screen.getByLabelText('Set 1 weight'), '60')
+    expect(screen.queryByText(/^Set 1 weight /)).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 2.5 kg' }))
+    expect(screen.getByText('Set 1 weight 62.5 kg')).toHaveAttribute('aria-live', 'polite')
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 reps' }))
+
+    expect(screen.getByText('Set 1 reps 9')).toHaveAttribute('aria-live', 'polite')
+  })
+
   it('ignores set changes while finishing and accepts them again if finishing fails', async () => {
     let failFinish!: (reason: Error) => void
     vi.mocked(finishSession).mockReturnValueOnce(

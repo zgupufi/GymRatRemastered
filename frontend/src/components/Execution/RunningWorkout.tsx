@@ -208,7 +208,7 @@ export function RunningWorkout({
 
   const toggleSet = (row: number, values?: SetValues) => {
     if (finishing.current) {
-      return
+      return false
     }
     const current = drafts[exercise.id]
     const completing = !current[row].done
@@ -219,7 +219,7 @@ export function RunningWorkout({
         ...drafts,
         [exercise.id]: current.map((draft, position) => (position === row ? { ...draft, done: false } : draft)),
       })
-      return
+      return true
     }
     setCompletedHaptic()
     rest.start(restSeconds)
@@ -235,6 +235,7 @@ export function RunningWorkout({
         }
       }, ADVANCE_DELAY_MS)
     }
+    return true
   }
 
   return (

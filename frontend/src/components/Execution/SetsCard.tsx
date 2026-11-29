@@ -18,7 +18,7 @@ interface SetsCardProps {
   weightStepKg: number
   unit: WeightUnit
   onChange: (index: number, patch: Partial<SetDraft>) => void
-  onToggle: (index: number, values?: SetValues) => void
+  onToggle: (index: number, values?: SetValues) => boolean
   onAdd: () => void
   onRemove: () => void
 }
@@ -49,8 +49,9 @@ export function SetsCard({
   }, [drafts])
 
   const toggle = (index: number, values?: SetValues) => {
-    toggled.current = index + 1
-    onToggle(index, values)
+    if (onToggle(index, values)) {
+      toggled.current = index + 1
+    }
   }
 
   return (

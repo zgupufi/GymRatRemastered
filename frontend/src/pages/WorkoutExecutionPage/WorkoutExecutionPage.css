@@ -454,6 +454,17 @@
 
 .execution__controls .button--secondary {
   flex: 1;
+  background: linear-gradient(var(--fill-raised), var(--fill-raised)), var(--material-strong);
+}
+
+.execution__controls .button--danger {
+  background: linear-gradient(var(--danger-bg), var(--danger-bg)), var(--material-strong);
+}
+
+.execution__controls .button--secondary,
+.execution__controls .button--danger {
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
 }
 
 .execution__controls .execution__next {
@@ -674,5 +685,21 @@
 @media (max-width: 359px) {
   .sets-card__set--current .sets-card__effort small {
     display: none;
+  }
+
+  .stepper__field {
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .stepper__field .number-input {
+    max-width: 100%;
+    height: 2.125rem;
+    font-size: 1.375rem;
+  }
+
+  .stepper__field span {
+    font-size: 0.6875rem;
+    line-height: 1;
   }
 }

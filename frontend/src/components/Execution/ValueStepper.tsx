@@ -14,6 +14,7 @@ interface ValueStepperProps {
   decreased: string | null
   increased: string | null
   onValueChange: (value: string) => void
+  onStep: (value: string) => void
 }
 
 export function ValueStepper({
@@ -27,6 +28,7 @@ export function ValueStepper({
   decreased,
   increased,
   onValueChange,
+  onStep,
 }: ValueStepperProps) {
   const shown = value || placeholder
   return (
@@ -40,7 +42,7 @@ export function ValueStepper({
         transition={spring}
         onClick={() => {
           if (decreased !== null) {
-            onValueChange(decreased)
+            onStep(decreased)
           }
         }}
       >
@@ -66,7 +68,7 @@ export function ValueStepper({
         transition={spring}
         onClick={() => {
           if (increased !== null) {
-            onValueChange(increased)
+            onStep(increased)
           }
         }}
       >

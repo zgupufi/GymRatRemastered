@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Check } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { WeightUnit } from '../../api/auth'
@@ -22,6 +23,11 @@ export function SetEditor({ number, draft, suggestion, step, unit, onChange, onL
   const values = resolveValues(draft, suggestion)
   const valid = isValidDraft({ ...draft, ...values }, unit)
   const unitName = unitLabel(unit).toLowerCase()
+  const [announcement, setAnnouncement] = useState('')
+  const stepTo = (patch: Partial<SetDraft>, spoken: string) => {
+    onChange(patch)
+    setAnnouncement(spoken)
+  }
   return (
     <div className="sets-card__set sets-card__set--current" role="group" aria-label={`Set ${number}`}>
       <div className="set-editor__head">
@@ -39,6 +45,7 @@ export function SetEditor({ number, draft, suggestion, step, unit, onChange, onL
         decreased={stepWeight(values.weight, -1, step, unit)}
         increased={stepWeight(values.weight, 1, step, unit)}
         onValueChange={(weight) => onChange({ weight })}
+        onStep={(weight) => stepTo({ weight }, `Set ${number} weight ${weight} ${unitName}`)}
       />
       <ValueStepper
         label={`Set ${number} reps`}
@@ -50,7 +57,11 @@ export function SetEditor({ number, draft, suggestion, step, unit, onChange, onL
         decreased={stepReps(values.reps, -1)}
         increased={stepReps(values.reps, 1)}
         onValueChange={(reps) => onChange({ reps })}
+        onStep={(reps) => stepTo({ reps }, `Set ${number} reps ${reps}`)}
       />
+      <p className="visually-hidden" aria-live="polite">
+        {announcement}
+      </p>
       <EffortPicker setNumber={number} value={draft.effort} onChange={(effort) => onChange({ effort })} />
       <motion.button
         type="button"
