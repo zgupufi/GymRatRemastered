@@ -1,3 +1,5 @@
+import { isWorkoutPath } from './workoutPath'
+
 const TITLES: Record<string, string> = {
   '/': 'Home',
   '/login': 'Log in',
@@ -6,11 +8,11 @@ const TITLES: Record<string, string> = {
   '/split': 'Split',
   '/progress': 'Progress',
   '/exercises': 'Library',
-  '/workout-execution': 'Workout',
   '/settings': 'Settings',
 }
 
 export function pageTitle(pathname: string): string {
-  const title = TITLES[pathname] ?? (pathname.startsWith('/exercises/') ? 'Exercise' : null)
+  const nested = pathname.startsWith('/exercises/') ? 'Exercise' : isWorkoutPath(pathname) ? 'Workout' : null
+  const title = TITLES[pathname] ?? nested
   return title ? `${title} · GymRat` : 'GymRat'
 }

@@ -6,10 +6,13 @@ import { getLastSession } from '../../api/sessions'
 import { getSplit, type SplitDay } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
+import { useActiveWorkout } from '../../components/ActiveWorkout/ActiveWorkoutContext'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
 import { spring } from '../../lib/motion'
+import { WORKOUT_PATH } from '../../lib/workoutPath'
+import { WorkoutInProgress } from './WorkoutInProgress'
 import './DashboardPage.css'
 
 interface JumpLink {
@@ -82,6 +85,7 @@ async function loadPlan(signal: AbortSignal): Promise<Plan> {
 
 export function DashboardPage() {
   const { user } = useAuth()
+  const activeWorkout = useActiveWorkout()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
 
@@ -103,10 +107,22 @@ export function DashboardPage() {
     setReloadKey((key) => key + 1)
   }
 
+  const loading = activeWorkout.status === 'loading' || (activeWorkout.status === 'none' && state.status === 'loading')
+  const showPlan = activeWorkout.status === 'none'
+
   return (
     <main className="page dashboard">
-      {state.status === 'loading' ? <Spinner label="Loading your day…" /> : null}
-      {state.status === 'error' ? (
+      {loading ? <Spinner label="Loading your day…" /> : null}
+      {activeWorkout.status === 'active' ? (
+        <WorkoutInProgress
+          key={activeWorkout.sessionId}
+          workout={activeWorkout.workout}
+          startedAt={activeWorkout.startedAt}
+          sessionId={activeWorkout.sessionId}
+          saved={activeWorkout.exercises}
+        />
+      ) : null}
+      {showPlan && state.status === 'error' ? (
         <section className="dashboard__hero" role="alert">
           <h1>Could not load your day</h1>
           <p>Check your connection and try again.</p>
@@ -115,7 +131,7 @@ export function DashboardPage() {
           </Button>
         </section>
       ) : null}
-      {state.status === 'ready' ? (
+      {showPlan && state.status === 'ready' ? (
         <motion.section
           className="dashboard__hero"
           aria-labelledby="dashboard-title"
@@ -161,7 +177,7 @@ export function DashboardPage() {
                     </li>
                   ))}
               </ul>
-              <ButtonLink to="/workout-execution" size="lg" fullWidth>
+              <ButtonLink to={WORKOUT_PATH} size="lg" fullWidth>
                 <Play size={18} fill="currentColor" aria-hidden="true" />
                 Start workout
               </ButtonLink>
@@ -184,7 +200,7 @@ export function DashboardPage() {
               ) : (
                 <p className="dashboard__hint">Nothing is scheduled yet. Assign your workouts to days in the split.</p>
               )}
-              <ButtonLink to="/workout-execution" variant="secondary" size="lg" fullWidth>
+              <ButtonLink to={WORKOUT_PATH} variant="secondary" size="lg" fullWidth>
                 Start a workout anyway
               </ButtonLink>
               {!state.plan.next ? (

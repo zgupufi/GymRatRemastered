@@ -151,7 +151,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         var last = await client.GetFromJsonAsync<LastSessionDto>($"/api/workouts/{pushId}/last-session");
         Assert.Equal(push, last?.SessionId);
         var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
-        Assert.Null(active?.SessionId);
+        Assert.Equal(pull, active?.SessionId);
     }
 
     [Fact]
@@ -172,19 +172,20 @@ public sealed class SessionsEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task GetActiveSession_IgnoresUnfinishedSessionsWithoutSavedSets()
+    public async Task GetActiveSession_ReturnsTheUnfinishedSession_WhenNoSetsAreSavedYet()
     {
         // Arrange
         await SeedExercisesAsync();
         var client = await CreateClientAsync("ana@example.com");
         var workoutId = await CreateWorkoutAsync(client, "Push");
-        await StartSessionAsync(client, workoutId);
+        var sessionId = await StartSessionAsync(client, workoutId);
 
         // Act
         var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
 
         // Assert
-        Assert.Null(active?.SessionId);
+        Assert.Equal(sessionId, active?.SessionId);
+        Assert.Equal(workoutId, active?.WorkoutId);
         Assert.Empty(active!.Exercises);
     }
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, Play, Target } from 'lucide-react'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
 import {
   getActiveSession,
@@ -24,6 +25,7 @@ import { useToast } from '../../components/ui/ToastContext'
 import type { WorkoutResult } from '../../components/Execution/sets'
 import { formatClock } from '../../lib/clock'
 import { displayWeight, fromKilograms, unitLabel } from '../../lib/weight'
+import { WORKOUT_PATH, workoutPath } from '../../lib/workoutPath'
 import './WorkoutExecutionPage.css'
 
 const MAX_WORKOUTS = 100
@@ -59,6 +61,16 @@ export function WorkoutExecutionPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [starting, setStarting] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
+  const { pathname } = useLocation()
+  const navigate = useNavigate()
+  const settled = phase.name !== 'loading' && phase.name !== 'error'
+  const expectedPath = phase.name === 'running' ? workoutPath(phase.sessionId) : WORKOUT_PATH
+
+  useEffect(() => {
+    if (settled && pathname !== expectedPath) {
+      void navigate(expectedPath, { replace: true })
+    }
+  }, [settled, pathname, expectedPath, navigate])
 
   useEffect(() => {
     const controller = new AbortController()

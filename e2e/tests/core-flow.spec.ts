@@ -105,6 +105,18 @@ test('register, plan, train, resume and review progress', async ({ page }, testI
   await expect(page.getByRole('button', { name: 'Undo set 1' })).toBeVisible()
   await page.getByRole('button', { name: 'Previous' }).click()
   await expect(page.getByRole('textbox', { name: 'Set 1 weight' })).toHaveValue(DECIMAL_WEIGHT)
+
+  await page.getByRole('button', { name: 'Minimize workout' }).click()
+  const bar = page.getByRole('complementary', { name: 'Workout in progress' })
+  await expect(page.getByRole('link', { name: 'Resume workout' })).toBeVisible()
+  await expect(page.getByText('2 of 2 sets logged')).toBeVisible()
+  await expect(bar).toBeVisible()
+  await goTo(page, 'Library')
+  await expect(page.getByRole('heading', { level: 1, name: 'Library' })).toBeVisible()
+  await bar.getByRole('link').click()
+  await expect(page).toHaveURL(new RegExp(`/workout/${sessionId}$`))
+  await expect(page.getByText('Exercise 1 of 2')).toBeVisible()
+  await expect(bar).toHaveCount(0)
   await page.getByRole('button', { name: 'Next' }).click()
 
   await page.getByRole('button', { name: 'Finish' }).click()

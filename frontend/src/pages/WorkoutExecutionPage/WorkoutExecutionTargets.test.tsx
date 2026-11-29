@@ -92,11 +92,11 @@ function todayDays() {
 
 function renderPage() {
   return render(
-    <MemoryRouter initialEntries={['/workout-execution']}>
+    <MemoryRouter initialEntries={['/workout']}>
       <AuthContext.Provider value={authValue}>
         <ToastProvider>
           <Routes>
-            <Route path="workout-execution" element={<WorkoutExecutionPage />} />
+            <Route path="workout/:sessionId?" element={<WorkoutExecutionPage />} />
           </Routes>
         </ToastProvider>
       </AuthContext.Provider>

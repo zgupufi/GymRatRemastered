@@ -104,6 +104,8 @@ describe('AppRoutes', () => {
     ['/exercises/0199e0a1-7c3e-7b5a-9d2f-3f6f0c1a2b3c', 'Bench Press'],
     ['/workouts', 'Workouts'],
     ['/split', 'Split'],
+    ['/workout', 'Rest day'],
+    ['/workout/old-session', 'Rest day'],
     ['/workout-execution', 'Rest day'],
     ['/progress', 'Progress'],
     ['/settings', 'Settings'],

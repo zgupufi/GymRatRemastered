@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
-import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../../api/exercises'
 import { WeightUnit } from '../../api/auth'
@@ -73,17 +73,22 @@ function todayDays(assigned: WorkoutSummary | null) {
   return [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, workout: day === today ? assigned : null }))
 }
 
-function renderPage(unit: WeightUnit = WeightUnit.Kilograms) {
+function CurrentPath() {
+  return <output data-testid="path">{useLocation().pathname}</output>
+}
+
+function renderPage(unit: WeightUnit = WeightUnit.Kilograms, path = '/workout') {
   return render(
-    <MemoryRouter initialEntries={['/workout-execution']}>
+    <MemoryRouter initialEntries={[path]}>
       <AuthContext.Provider value={authValue(unit)}>
         <ToastProvider>
           <Routes>
-            <Route path="workout-execution" element={<WorkoutExecutionPage />} />
+            <Route path="workout/:sessionId?" element={<WorkoutExecutionPage />} />
             <Route path="/" element={<h1>Home</h1>} />
             <Route path="/split" element={<h1>Split</h1>} />
             <Route path="/exercises/:id" element={<h1>Exercise details</h1>} />
           </Routes>
+          <CurrentPath />
         </ToastProvider>
       </AuthContext.Provider>
     </MemoryRouter>,
@@ -131,6 +136,7 @@ describe('WorkoutExecutionPage', () => {
 
   afterEach(async () => {
     cleanup()
+    localStorage.clear()
     await new Promise((resolve) => setTimeout(resolve, 10))
     vi.resetAllMocks()
     vi.useRealTimers()
@@ -879,15 +885,57 @@ describe('WorkoutExecutionPage', () => {
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
   })
 
-  it('asks before leaving through the back arrow', async () => {
+  it('minimizes to home without ending the workout', async () => {
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
+    await fillSet(user, 1, '60', '8')
 
-    await user.click(screen.getByRole('button', { name: 'Leave workout' }))
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
 
-    expect(await screen.findByRole('dialog', { name: 'End this workout?' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
+    expect(finishSession).not.toHaveBeenCalled()
+  })
+
+  it('puts the session id in the address and removes it after finishing', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/workout\/s1$/))
+
+    await endWorkout(user)
+
+    await screen.findByRole('heading', { name: 'Workout finished' })
+    await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/workout$/))
+  })
+
+  it('drops a session id that is no longer open from the address', async () => {
+    renderPage(WeightUnit.Kilograms, '/workout/old')
+
+    await screen.findByRole('button', { name: 'Start workout' })
+
+    await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/workout$/))
+  })
+
+  it('returns to the exercise that was open when the workout was left', async () => {
+    const user = userEvent.setup()
+    const first = renderPage()
+    await startToday(user)
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByText('Exercise 2 of 2')
+    first.unmount()
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: 's1',
+      workoutId: 'w1',
+      startedAt: new Date().toISOString(),
+      exercises: [],
+    })
+
+    renderPage(WeightUnit.Kilograms, '/workout/s1')
+
+    expect(await screen.findByText('Exercise 2 of 2')).toBeInTheDocument()
   })
 
   it('links the finish summary to progress', async () => {

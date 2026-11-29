@@ -12,6 +12,7 @@ import { getUserProfile, type UserProfile } from '../../api/users'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { AuthProvider } from '../../auth/AuthProvider'
 import { givenRestorableSession } from '../../test/sessionFixture'
+import { ActiveWorkoutContext, type ActiveWorkoutState } from '../../components/ActiveWorkout/ActiveWorkoutContext'
 import { AppNav } from '../../components/layout/AppNav'
 import { ToastProvider } from '../../components/ui/Toast'
 import { HomePage } from '../HomePage'
@@ -83,26 +84,28 @@ const PROFILE: UserProfile = {
   defaultRestTimeSeconds: 90,
 }
 
-function renderHome() {
+function renderHome(activeWorkout: ActiveWorkoutState = { status: 'none' }) {
   givenRestorableSession()
   return render(
     <MemoryRouter initialEntries={['/']}>
       <AuthProvider>
         <ToastProvider>
-          <Routes>
-            <Route
-              element={
-                <>
-                  <AppNav />
-                  <Outlet />
-                </>
-              }
-            >
-              <Route index element={<HomePage />} />
-              <Route path="workouts" element={<h1>Workouts page</h1>} />
-              <Route path="workout-execution" element={<h1>Execution page</h1>} />
-            </Route>
-          </Routes>
+          <ActiveWorkoutContext.Provider value={activeWorkout}>
+            <Routes>
+              <Route
+                element={
+                  <>
+                    <AppNav />
+                    <Outlet />
+                  </>
+                }
+              >
+                <Route index element={<HomePage />} />
+                <Route path="workouts" element={<h1>Workouts page</h1>} />
+                <Route path="workout/:sessionId?" element={<h1>Execution page</h1>} />
+              </Route>
+            </Routes>
+          </ActiveWorkoutContext.Provider>
         </ToastProvider>
       </AuthProvider>
     </MemoryRouter>,
@@ -153,6 +156,38 @@ describe('DashboardPage', () => {
     await expectNoA11yViolations()
   })
 
+  it('shows the workout in progress instead of the plan', async () => {
+    mockWorkouts(2)
+    vi.mocked(getSplit).mockResolvedValue(splitWith({ [todayNumber()]: push }))
+    renderHome({
+      status: 'active',
+      sessionId: 's1',
+      startedAt: Date.now() - 761_000,
+      workout: pushDetails,
+      exercises: [{ exerciseId: 'e2', sets: [{ setNumber: 1, reps: 10, weightKg: 20 }] }],
+    })
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Push day' })).toBeInTheDocument()
+    expect(screen.getByText('Workout in progress')).toBeInTheDocument()
+    expect(screen.getByText(/1 of 4 sets logged/)).toHaveTextContent(/12:4\d/)
+    const items = within(screen.getByRole('list', { name: 'Exercises in this workout' })).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Bench Press0 of 3 sets')
+    expect(items[1]).toHaveTextContent('Cable Fly1 of 1 set')
+    expect(screen.getByRole('link', { name: 'Resume workout' })).toHaveAttribute('href', '/workout/s1')
+    expect(screen.queryByRole('link', { name: /Start workout/ })).not.toBeInTheDocument()
+    await expectNoA11yViolations()
+  })
+
+  it('waits to know about an open workout before offering to start one', async () => {
+    mockWorkouts(2)
+    vi.mocked(getSplit).mockResolvedValue(splitWith({ [todayNumber()]: push }))
+    renderHome({ status: 'loading' })
+    await waitFor(() => expect(getWorkout).toHaveBeenCalled())
+
+    expect(screen.getByText('Loading your day…')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Start workout/ })).not.toBeInTheDocument()
+  })
+
   it('guides a new account through setting up the first week', async () => {
     renderHome()
 
@@ -176,7 +211,7 @@ describe('DashboardPage', () => {
     const items = within(screen.getByRole('list', { name: 'Exercises in today’s workout' })).getAllByRole('listitem')
     expect(items[0]).toHaveTextContent('Bench Press3 sets')
     expect(items[1]).toHaveTextContent('Cable Fly1 set')
-    expect(screen.getByRole('link', { name: /Start workout/ })).toHaveAttribute('href', '/workout-execution')
+    expect(screen.getByRole('link', { name: /Start workout/ })).toHaveAttribute('href', '/workout')
     expect(screen.getByText(/Last session:/)).toBeInTheDocument()
   })
 
@@ -207,7 +242,7 @@ describe('DashboardPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Rest day' })).toBeInTheDocument()
     expect(screen.getByText(/Pull day/)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Start a workout anyway' })).toHaveAttribute('href', '/workout-execution')
+    expect(screen.getByRole('link', { name: 'Start a workout anyway' })).toHaveAttribute('href', '/workout')
     expect(screen.queryByRole('link', { name: 'Plan your week' })).not.toBeInTheDocument()
   })
 
