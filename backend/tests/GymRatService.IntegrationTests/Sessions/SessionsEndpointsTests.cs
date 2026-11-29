@@ -286,12 +286,11 @@ public sealed class SessionsEndpointsTests : IDisposable
 
         // Act
         await SaveSetsAsync(client, sessionId, bench.Id);
-        await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
 
         // Assert
-        var last = await client.GetFromJsonAsync<LastSessionDto>($"/api/workouts/{workoutId}/last-session");
-        Assert.Equal(sessionId, last?.SessionId);
-        Assert.Empty(last!.Exercises);
+        var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
+        Assert.Equal(sessionId, active?.SessionId);
+        Assert.Empty(active!.Exercises);
     }
 
     [Fact]
@@ -356,6 +355,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         var (bench, _) = await SeedExercisesAsync();
         var client = await CreateClientAsync("ana@example.com");
         var sessionId = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+        await SaveSetsAsync(client, sessionId, bench.Id, new SessionSetRequest(8, 60));
         await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
 
         // Act
@@ -371,10 +371,11 @@ public sealed class SessionsEndpointsTests : IDisposable
     public async Task FinishSession_StoresTheDurationShownInTheLastSession()
     {
         // Arrange
-        await SeedExercisesAsync();
+        var (bench, _) = await SeedExercisesAsync();
         var client = await CreateClientAsync("ana@example.com");
         var workoutId = await CreateWorkoutAsync(client, "Push");
         var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench.Id, new SessionSetRequest(8, 60));
         await _factory.SeedAsync(context => context.WorkoutSessions.Single(session => session.Id == sessionId).StartedAt = DateTimeOffset.UtcNow.AddMinutes(-45));
 
         // Act
@@ -391,9 +392,10 @@ public sealed class SessionsEndpointsTests : IDisposable
     public async Task FinishSession_ReturnsSessionAlreadyFinished_WhenCalledTwice()
     {
         // Arrange
-        await SeedExercisesAsync();
+        var (bench, _) = await SeedExercisesAsync();
         var client = await CreateClientAsync("ana@example.com");
         var sessionId = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+        await SaveSetsAsync(client, sessionId, bench.Id, new SessionSetRequest(8, 60));
         await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
 
         // Act
@@ -436,6 +438,29 @@ public sealed class SessionsEndpointsTests : IDisposable
         Assert.Null(last.SessionId);
         Assert.Null(last.DurationSeconds);
         Assert.Empty(last.Exercises);
+    }
+
+    [Fact]
+    public async Task FinishSession_DiscardsASessionWithoutSets_AndKeepsTheEarlierOneAsTheLast()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push");
+        var logged = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+        var unused = await StartSessionAsync(client, workoutId);
+
+        // Act
+        var response = await client.PostAsync($"/api/sessions/{unused}/finish", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var last = await client.GetFromJsonAsync<LastSessionDto>($"/api/workouts/{workoutId}/last-session");
+        Assert.Equal(logged, last?.SessionId);
+        Assert.Equal([new SessionSetDto(1, 8, 60)], Assert.Single(last!.Exercises).Sets);
+        var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
+        Assert.Null(active?.SessionId);
+        await AssertBadRequestAsync(await client.PostAsync($"/api/sessions/{unused}/finish", null), ErrorCodes.SessionNotFound);
     }
 
     [Fact]

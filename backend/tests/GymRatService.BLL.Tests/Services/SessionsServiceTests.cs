@@ -240,7 +240,7 @@ public class SessionsServiceTests
     public async Task FinishSessionAsync_StoresTheElapsedSecondsAsTheDuration()
     {
         // Arrange
-        var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(-45).AddSeconds(-30) };
+        var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(-45).AddSeconds(-30), Sets = [new SessionSet()] };
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
 
         // Act
@@ -254,7 +254,7 @@ public class SessionsServiceTests
     public async Task FinishSessionAsync_StoresZeroSeconds_WhenTheSessionStartedAfterNow()
     {
         // Arrange
-        var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(5) };
+        var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(5), Sets = [new SessionSet()] };
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
 
         // Act
@@ -262,6 +262,21 @@ public class SessionsServiceTests
 
         // Assert
         await _sessions.Received(1).FinishAsync(session.Id, Arg.Is<DateTimeOffset>(at => at >= Now), 0, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task FinishSessionAsync_DeletesTheSession_WhenNoSetsWereSaved()
+    {
+        // Arrange
+        var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(-10) };
+        _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+
+        // Act
+        await _service.FinishSessionAsync(_userId, session.Id, CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).DeleteAsync(session.Id, Arg.Any<CancellationToken>());
+        await _sessions.DidNotReceive().FinishAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]

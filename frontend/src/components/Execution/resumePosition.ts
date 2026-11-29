@@ -1,27 +1,20 @@
 const STORAGE_KEY = 'gymrat_workout_position'
 
-export function rememberPosition(sessionId: string, index: number): void {
+export function rememberPosition(sessionId: string, exerciseId: string): void {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessionId, index }))
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({ sessionId, exerciseId }))
   } catch {
     return
   }
 }
 
-export function recallPosition(sessionId: string, total: number): number | null {
+export function recallPosition(sessionId: string): string | null {
   try {
     const stored = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as {
       sessionId?: unknown
-      index?: unknown
+      exerciseId?: unknown
     } | null
-    const index = stored?.index
-    return stored?.sessionId === sessionId &&
-      typeof index === 'number' &&
-      Number.isInteger(index) &&
-      index >= 0 &&
-      index < total
-      ? index
-      : null
+    return stored?.sessionId === sessionId && typeof stored.exerciseId === 'string' ? stored.exerciseId : null
   } catch {
     return null
   }

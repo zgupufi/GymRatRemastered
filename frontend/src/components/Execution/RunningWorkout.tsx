@@ -67,6 +67,12 @@ function initialIndex(workout: Workout, drafts: Record<string, SetDraft[]>): num
   return open === -1 ? workout.exercises.length - 1 : open
 }
 
+function resumeIndex(workout: Workout, drafts: Record<string, SetDraft[]>, sessionId: string): number {
+  const remembered = recallPosition(sessionId)
+  const index = workout.exercises.findIndex((entry) => entry.exercise.id === remembered)
+  return index === -1 ? initialIndex(workout, drafts) : index
+}
+
 export function RunningWorkout({
   workout,
   sessionId,
@@ -79,9 +85,7 @@ export function RunningWorkout({
 }: RunningWorkoutProps) {
   const { showToast } = useToast()
   const [drafts, setDrafts] = useState(() => initialDrafts(workout, unit, resume))
-  const [index, setIndex] = useState(() =>
-    resume ? (recallPosition(sessionId, workout.exercises.length) ?? initialIndex(workout, drafts)) : 0,
-  )
+  const [index, setIndex] = useState(() => (resume ? resumeIndex(workout, drafts, sessionId) : 0))
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [confirmingEnd, setConfirmingEnd] = useState(false)
@@ -96,9 +100,11 @@ export function RunningWorkout({
 
   useEffect(() => () => window.clearTimeout(advanceTimer.current), [])
 
+  const currentExerciseId = workout.exercises[index].exercise.id
+
   useEffect(() => {
-    rememberPosition(sessionId, index)
-  }, [sessionId, index])
+    rememberPosition(sessionId, currentExerciseId)
+  }, [sessionId, currentExerciseId])
 
   useEffect(() => {
     latestDrafts.current = drafts

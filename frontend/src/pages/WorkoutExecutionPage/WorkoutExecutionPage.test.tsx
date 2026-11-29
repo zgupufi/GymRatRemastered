@@ -1022,6 +1022,41 @@ describe('WorkoutExecutionPage', () => {
     await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(/^\/workout$/))
   })
 
+  it.each([
+    ['follows the open exercise when the workout was reordered', ['e2', 'e1'], 'Cable Fly', 'Exercise 1 of 2'],
+    [
+      'falls back to the first unfinished exercise when the open one was removed',
+      ['e1'],
+      'Bench Press',
+      'Exercise 1 of 1',
+    ],
+  ])('%s', async (_, order, name, position) => {
+    const user = userEvent.setup()
+    const first = renderPage()
+    await startToday(user)
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByText('Exercise 2 of 2')
+    first.unmount()
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: 's1',
+      workoutId: 'w1',
+      startedAt: new Date().toISOString(),
+      exercises: [],
+    })
+    vi.mocked(getWorkout).mockResolvedValue({
+      ...workout,
+      exercises: order.map((id, index) => ({
+        ...workout.exercises.find((entry) => entry.exercise.id === id)!,
+        order: index + 1,
+      })),
+    })
+
+    renderPage(WeightUnit.Kilograms, '/workout/s1')
+
+    expect(await screen.findByText(position)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name })).toBeInTheDocument()
+  })
+
   it('returns to the exercise that was open when the workout was left', async () => {
     const user = userEvent.setup()
     const first = renderPage()

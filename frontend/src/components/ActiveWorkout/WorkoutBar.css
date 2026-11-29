@@ -23,6 +23,11 @@
   touch-action: manipulation;
 }
 
+.workout-bar__link:active {
+  background: var(--fill-pressed);
+  transform: scale(0.98);
+}
+
 .workout-bar__link:focus-visible {
   outline-color: var(--emerald);
 }

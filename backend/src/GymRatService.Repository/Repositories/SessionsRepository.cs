@@ -14,6 +14,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
     {
         return await context.WorkoutSessions
             .AsNoTracking()
+            .Include(session => session.Sets)
             .FirstOrDefaultAsync(session => session.Id == id, cancellationToken);
     }
 
