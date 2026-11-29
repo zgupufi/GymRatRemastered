@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest'
+import { WeightUnit } from '../../api/auth'
+import type { ExerciseTarget } from '../../api/sessions'
+import { logLabel, resolveValues, stepReps, stepWeight, suggestionFor, weightStep } from './setEntry'
+import { emptyDraft, toEntries } from './sets'
+
+const target: ExerciseTarget = {
+  order: 1,
+  exerciseId: 'e1',
+  sets: 3,
+  repsMin: 8,
+  repsMax: 12,
+  weightKg: 62.5,
+  reps: 8,
+  reason: 'IncreaseWeight',
+  lastWeightKg: 60,
+  lastReps: [12],
+}
+
+const last = { setNumber: 1, reps: 10, weightKg: 60 }
+
+describe('suggestionFor', () => {
+  it("prefers today's target over last time", () => {
+    expect(suggestionFor(target, last, WeightUnit.Kilograms)).toEqual({
+      weight: '62.5',
+      reps: '8',
+      source: "Today's target",
+    })
+  })
+
+  it('falls back to last time when the target has no weight', () => {
+    expect(suggestionFor({ ...target, weightKg: null }, last, WeightUnit.Kilograms)).toEqual({
+      weight: '60',
+      reps: '10',
+      source: 'Last time',
+    })
+  })
+
+  it('suggests only reps the first time', () => {
+    expect(suggestionFor({ ...target, weightKg: null, reason: 'NoHistory' }, undefined, WeightUnit.Kilograms)).toEqual({
+      weight: '',
+      reps: '8',
+      source: 'First time',
+    })
+  })
+
+  it('suggests nothing without a target or history', () => {
+    expect(suggestionFor(undefined, undefined, WeightUnit.Kilograms)).toEqual({ weight: '', reps: '', source: null })
+  })
+
+  it.each([
+    [WeightUnit.Kilograms, 61.23],
+    [WeightUnit.Pounds, 99.75],
+  ])('keeps the stored weight when last time is accepted in unit %s', (unit, weightKg) => {
+    const values = resolveValues(emptyDraft(), suggestionFor(undefined, { ...last, weightKg }, unit))
+
+    expect(toEntries([{ ...emptyDraft(), ...values, done: true }], unit)[0].weightKg).toBe(weightKg)
+  })
+})
+
+describe('resolveValues', () => {
+  it('fills only the empty fields from the suggestion', () => {
+    const suggestion = suggestionFor(target, last, WeightUnit.Kilograms)
+
+    expect(resolveValues({ ...emptyDraft(), weight: '65' }, suggestion)).toEqual({ weight: '65', reps: '8' })
+  })
+})
+
+describe('weightStep', () => {
+  it.each([1, 1.25, 2, 2.5, 5])('keeps %s in kilograms', (step) => {
+    expect(weightStep(step, WeightUnit.Kilograms)).toBe(step)
+  })
+
+  it.each([
+    [1, 2.5],
+    [1.25, 2.5],
+    [2, 5],
+    [2.5, 5],
+    [5, 10],
+    [10, 22],
+  ])('turns a %s kg step into %s lb', (step, pounds) => {
+    expect(weightStep(step, WeightUnit.Pounds)).toBe(pounds)
+  })
+})
+
+describe('stepWeight', () => {
+  it.each([
+    ['62.5', 1, '65'],
+    ['62,5', -1, '60'],
+    ['1', -1, '0'],
+    ['', 1, '2.5'],
+    ['.', 1, '2.5'],
+    ['0.1', 1, '2.6'],
+  ] as const)('steps %s in direction %s to %s', (value, direction, expected) => {
+    expect(stepWeight(value, direction, 2.5, WeightUnit.Kilograms)).toBe(expected)
+  })
+
+  it('stops at zero and at the maximum weight', () => {
+    expect(stepWeight('0', -1, 2.5, WeightUnit.Kilograms)).toBeNull()
+    expect(stepWeight('', -1, 2.5, WeightUnit.Kilograms)).toBeNull()
+    expect(stepWeight('2000', 1, 2.5, WeightUnit.Kilograms)).toBeNull()
+  })
+})
+
+describe('stepReps', () => {
+  it('moves by one inside the allowed range', () => {
+    expect(stepReps('8', 1)).toBe('9')
+    expect(stepReps('8', -1)).toBe('7')
+    expect(stepReps('', 1)).toBe('1')
+    expect(stepReps('1', -1)).toBeNull()
+    expect(stepReps('', -1)).toBeNull()
+    expect(stepReps('1000', 1)).toBeNull()
+  })
+})
+
+describe('logLabel', () => {
+  it.each([
+    [{ weight: '', reps: '' }, false, 'Enter weight and reps to log'],
+    [{ weight: '', reps: '8' }, false, 'Enter a weight to log'],
+    [{ weight: '60', reps: '' }, false, 'Enter reps to log'],
+    [{ weight: '60', reps: '0' }, false, 'Check the weight and reps'],
+    [{ weight: '0', reps: '8' }, true, 'Log bodyweight × 8'],
+    [{ weight: '62.50', reps: '08' }, true, 'Log 62.5 kg × 8'],
+  ])('describes %o', (values, valid, expected) => {
+    expect(logLabel(values, valid, WeightUnit.Kilograms)).toBe(expected)
+  })
+})
