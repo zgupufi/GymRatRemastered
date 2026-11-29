@@ -592,6 +592,40 @@ describe('WorkoutExecutionPage', () => {
     expect(getActiveSession).toHaveBeenCalledTimes(1)
   })
 
+  it('ignores set changes while finishing and accepts them again if finishing fails', async () => {
+    let failFinish!: (reason: Error) => void
+    vi.mocked(finishSession).mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        failFinish = reject
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await endWorkout(user)
+    await waitFor(() => expect(finishSession).toHaveBeenCalledTimes(1))
+    vi.mocked(saveExerciseSets).mockClear()
+    const rating = within(screen.getByRole('group', { name: 'Effort for set 1' })).getByRole('button', { name: 'Good' })
+
+    await user.click(rating)
+    await user.click(screen.getByRole('button', { name: 'Undo set 1' }))
+
+    expect(rating).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+    await act(async () => failFinish(new Error('boom')))
+    expect(saveExerciseSets).not.toHaveBeenCalled()
+
+    await user.click(rating)
+
+    expect(rating).toHaveAttribute('aria-pressed', 'true')
+    await waitFor(() =>
+      expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith('s1', 'e1', [
+        { reps: 8, weightKg: 60, repsInReserve: 2 },
+      ]),
+    )
+  })
+
   it('keeps an effort rating tapped just before the automatic advance', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })

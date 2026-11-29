@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setAccessToken } from './client'
 import { finishSession, getActiveSession, getLastSession, saveExerciseSets, startSession } from './sessions'
 
 function stubFetch(response: Response) {
@@ -69,6 +70,26 @@ describe('sessions api', () => {
 
     await expect(request).rejects.toMatchObject({ status: 0 })
     expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000)
+    timeout.mockRestore()
+  })
+
+  it('gives up on a set save while the token refresh gets no answer', async () => {
+    const controller = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
+    const fetchMock = vi.fn<typeof fetch>((input) =>
+      input === '/api/auth/refresh'
+        ? new Promise<Response>(() => undefined)
+        : Promise.resolve(new Response(null, { status: 401 })),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    setAccessToken('expired')
+
+    const request = saveExerciseSets('s1', 'e1', [{ reps: 8, weightKg: 60 }])
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    controller.abort()
+
+    await expect(request).rejects.toMatchObject({ status: 0 })
+    setAccessToken(null)
     timeout.mockRestore()
   })
 

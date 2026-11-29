@@ -85,6 +85,21 @@ export function refreshSession(): Promise<RefreshOutcome> {
 
 type ApiRequestInit = Omit<RequestInit, 'headers'> & { headers?: Record<string, string> }
 
+function unlessAborted<T>(pending: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
+  if (!signal) {
+    return pending
+  }
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(new ApiError(0, 'Network request failed'))
+    if (signal.aborted) {
+      abort()
+      return
+    }
+    signal.addEventListener('abort', abort, { once: true })
+    void pending.then(resolve, reject).finally(() => signal.removeEventListener('abort', abort))
+  })
+}
+
 async function send(path: string, init?: ApiRequestInit, retried = false): Promise<Response> {
   let response: Response
   try {
@@ -107,7 +122,7 @@ async function send(path: string, init?: ApiRequestInit, retried = false): Promi
 
   if (!response.ok) {
     if (response.status === 401 && accessToken) {
-      const outcome = retried ? 'rejected' : await refreshSession()
+      const outcome = retried ? 'rejected' : await unlessAborted(refreshSession(), init?.signal)
       if (outcome === 'refreshed') {
         return send(path, init, true)
       }

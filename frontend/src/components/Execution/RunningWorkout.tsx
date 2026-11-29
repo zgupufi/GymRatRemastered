@@ -82,6 +82,7 @@ export function RunningWorkout({
   const [confirmingEnd, setConfirmingEnd] = useState(false)
   const advanceTimer = useRef<number | undefined>(undefined)
   const latestDrafts = useRef(drafts)
+  const finishing = useRef(false)
   const savedExercises = useRef(
     new Set(resume?.exercises.filter((item) => item.sets.length > 0).map((item) => item.exerciseId)),
   )
@@ -149,6 +150,7 @@ export function RunningWorkout({
 
   const finish = async () => {
     window.clearTimeout(advanceTimer.current)
+    finishing.current = true
     setBusy(true)
     try {
       await enqueueSave(async () => {
@@ -166,6 +168,7 @@ export function RunningWorkout({
         ),
       )
     } catch {
+      finishing.current = false
       showToast('error', 'Could not finish the workout. Try again.')
       setBusy(false)
     }
@@ -187,6 +190,9 @@ export function RunningWorkout({
   }
 
   const changeSet = (row: number, patch: Partial<SetDraft>) => {
+    if (finishing.current) {
+      return
+    }
     patchSet(row, patch)
     const current = drafts[exercise.id]
     if (patch.effort !== undefined && current[row].done) {
@@ -198,6 +204,9 @@ export function RunningWorkout({
   }
 
   const toggleSet = (row: number) => {
+    if (finishing.current) {
+      return
+    }
     const current = drafts[exercise.id]
     const completing = !current[row].done
     window.clearTimeout(advanceTimer.current)
