@@ -12,11 +12,19 @@ public class ExerciseCard
 
     public Equipment Equipment { get; set; }
 
-    public Difficulty Difficulty { get; set; }
+    public Difficulty? Difficulty { get; set; } = GymRatService.Common.Enums.Difficulty.Beginner;
 
-    public MovementPattern MovementPattern { get; set; }
+    public MovementPattern? MovementPattern { get; set; } = GymRatService.Common.Enums.MovementPattern.Push;
 
     public string? YoutubeLink { get; set; }
+
+    public Guid? OwnerId { get; set; }
+
+    public string? NormalizedName { get; set; }
+
+    public string? Note { get; set; }
+
+    public DateTimeOffset? ArchivedAt { get; set; }
 
     public List<ExerciseSecondaryMuscle> SecondaryMuscles { get; set; } = [];
 

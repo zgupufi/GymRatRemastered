@@ -16,7 +16,7 @@ public class ExercisesController(IExercisesService exercisesService, ISessionsSe
     [HttpGet]
     public async Task<ActionResult<PagedResult<ExerciseDto>>> GetExercisesAsync([FromQuery] ExerciseFilter filter, CancellationToken cancellationToken)
     {
-        var response = await exercisesService.GetExercisesAsync(filter, cancellationToken);
+        var response = await exercisesService.GetExercisesAsync(User.GetUserId(), filter, cancellationToken);
 
         return Ok(response);
     }
@@ -24,9 +24,33 @@ public class ExercisesController(IExercisesService exercisesService, ISessionsSe
     [HttpGet("{id}")]
     public async Task<ActionResult<ExerciseDto>> GetExerciseAsync(Guid id, CancellationToken cancellationToken)
     {
-        var response = await exercisesService.GetExerciseAsync(id, cancellationToken);
+        var response = await exercisesService.GetExerciseAsync(User.GetUserId(), id, cancellationToken);
 
         return Ok(response);
+    }
+
+    [HttpPost]
+    public async Task<ActionResult<ExerciseDto>> CreateCustomAsync(SaveCustomExerciseRequest request, CancellationToken cancellationToken)
+    {
+        var response = await exercisesService.CreateCustomAsync(User.GetUserId(), request, cancellationToken);
+
+        return Created($"{Request.Path}/{response.Id}", response);
+    }
+
+    [HttpPatch("{id}")]
+    public async Task<ActionResult<ExerciseDto>> UpdateCustomAsync(Guid id, SaveCustomExerciseRequest request, CancellationToken cancellationToken)
+    {
+        var response = await exercisesService.UpdateCustomAsync(User.GetUserId(), id, request, cancellationToken);
+
+        return Ok(response);
+    }
+
+    [HttpDelete("{id}")]
+    public async Task<IActionResult> ArchiveCustomAsync(Guid id, CancellationToken cancellationToken)
+    {
+        await exercisesService.ArchiveCustomAsync(User.GetUserId(), id, cancellationToken);
+
+        return NoContent();
     }
 
     [HttpGet("{id}/progress")]

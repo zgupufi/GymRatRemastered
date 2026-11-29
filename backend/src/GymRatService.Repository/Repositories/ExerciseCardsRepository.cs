@@ -10,14 +10,18 @@ namespace GymRatService.Repository.Repositories;
 
 public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRepository
 {
-    public async Task<PagedResult<ExerciseCard>> GetAllAsync(ExerciseFilter filter, CancellationToken cancellationToken)
+    public async Task<PagedResult<ExerciseCard>> GetAllAsync(Guid userId, ExerciseFilter filter, CancellationToken cancellationToken)
     {
         var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        var query = context.Exercises
+        var query = VisibleTo(userId)
             .AsNoTracking()
             .Include(exercise => exercise.SecondaryMuscles)
             .Include(exercise => exercise.Translations)
             .AsSplitQuery();
+
+        query = query.Where(exercise => exercise.ArchivedAt == null ||
+            (filter.IncludeArchived && context.SessionSets.Any(set =>
+                set.ExerciseId == exercise.Id && set.Session!.UserId == userId && set.Session.FinishedAt != null)));
 
         if (!string.IsNullOrWhiteSpace(filter.Search.Term))
         {
@@ -78,12 +82,13 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
 
         return await sorted
             .ThenBy(exercise => exercise.Name)
+            .ThenBy(exercise => exercise.Id)
             .ToPagedResultAsync(filter.Pagination, cancellationToken);
     }
 
-    public async Task<ExerciseCard?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
+    public async Task<ExerciseCard?> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken)
     {
-        return await context.Exercises
+        return await VisibleTo(userId)
             .AsNoTracking()
             .Include(exercise => exercise.SecondaryMuscles)
             .Include(exercise => exercise.Translations)
@@ -91,11 +96,40 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
             .FirstOrDefaultAsync(exercise => exercise.Id == id, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<ExerciseCard>> GetByIdsAsync(IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ExerciseCard>> GetByIdsAsync(Guid userId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken)
     {
-        return await context.Exercises
+        return await VisibleTo(userId)
             .AsNoTracking()
             .Where(exercise => ids.Contains(exercise.Id))
             .ToListAsync(cancellationToken);
     }
+
+    public Task<ExerciseCard?> GetOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
+        context.Exercises.SingleOrDefaultAsync(exercise =>
+            exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt == null, cancellationToken);
+
+    public async Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken)
+    {
+        if (exercise.Id == Guid.Empty)
+        {
+            context.Exercises.Add(exercise);
+        }
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+            return CustomExerciseSaveResult.Saved;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return CustomExerciseSaveResult.Archived;
+        }
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
+        {
+            return CustomExerciseSaveResult.DuplicateName;
+        }
+    }
+
+    private IQueryable<ExerciseCard> VisibleTo(Guid userId) =>
+        context.Exercises.Where(exercise => exercise.OwnerId == null || exercise.OwnerId == userId);
 }

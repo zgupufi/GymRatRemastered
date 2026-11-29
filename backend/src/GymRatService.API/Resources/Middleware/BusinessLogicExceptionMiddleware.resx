@@ -15,6 +15,9 @@
   <data name="BLException_ExercisesService_ExerciseNotFound" xml:space="preserve">
     <value>Exercise {0} does not exist.</value>
   </data>
+  <data name="BLException_ExercisesService_DuplicateCustomExerciseName" xml:space="preserve">
+    <value>You already have a custom exercise with this name.</value>
+  </data>
   <data name="BLException_AuthService_EmailAlreadyExists" xml:space="preserve">
     <value>An account with this email already exists.</value>
   </data>

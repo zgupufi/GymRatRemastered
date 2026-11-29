@@ -20,7 +20,10 @@ public class TestAuthHandler(
             return Task.FromResult(AuthenticateResult.NoResult());
         }
 
-        var identity = new ClaimsIdentity([new Claim(ClaimTypes.Name, "test-user")], SchemeName);
+        var identity = new ClaimsIdentity([
+            new Claim(ClaimTypes.Name, "test-user"),
+            new Claim("sub", "11111111-1111-7111-8111-111111111111"),
+        ], SchemeName);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), SchemeName);
 
         return Task.FromResult(AuthenticateResult.Success(ticket));

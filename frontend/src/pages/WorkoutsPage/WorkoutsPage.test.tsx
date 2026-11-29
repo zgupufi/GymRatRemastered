@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { searchExercises, type Exercise } from '../../api/exercises'
+import { createCustomExercise, searchExercises, type Exercise } from '../../api/exercises'
 import {
   createWorkout,
   deleteWorkout,
@@ -19,7 +19,11 @@ import { WorkoutsPage } from './WorkoutsPage'
 import { expectNoA11yViolations } from '../../test/a11y'
 
 vi.mock('../../api/workouts')
-vi.mock('../../api/exercises')
+vi.mock('../../api/exercises', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../api/exercises')>()),
+  searchExercises: vi.fn(),
+  createCustomExercise: vi.fn(),
+}))
 vi.mock('../../hooks/useDebouncedValue', () => ({ useDebouncedValue: <T,>(value: T) => value }))
 
 const bench: Exercise = {
@@ -34,6 +38,9 @@ const bench: Exercise = {
   execution: 'Do it.',
   description: null,
   youtubeLink: null,
+  isCustom: false,
+  isArchived: false,
+  note: null,
 }
 const row: Exercise = { ...bench, id: 'e2', name: 'Barbell Row', mainMuscle: 'Back', secondaryMuscles: ['Lats'] }
 const squat: Exercise = {
@@ -483,5 +490,29 @@ describe('WorkoutsPage', () => {
     await screen.findByText('Push day')
 
     await expectNoA11yViolations()
+  })
+
+  it('creates and adds a custom exercise after the latest search returns no matches', async () => {
+    vi.mocked(getWorkout).mockResolvedValue({ id: 'w1', name: 'Push day', exercises: [] })
+    vi.mocked(searchExercises).mockResolvedValue({ items: [], page: 1, pageSize: 20, totalCount: 0 })
+    const custom = { ...row, id: 'custom', name: 'Low cable row', equipment: 'Cable' as const, isCustom: true }
+    vi.mocked(createCustomExercise).mockResolvedValue(custom)
+    renderPage()
+    await expand()
+
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Search exercises' }), custom.name)
+    await userEvent.click(await screen.findByRole('button', { name: 'Create custom exercise' }))
+    const dialog = within(await screen.findByRole('dialog', { name: 'Create custom exercise' }))
+    expect(dialog.getByRole('textbox', { name: 'Name' })).toHaveValue(custom.name)
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Main muscle' }), 'Back')
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Equipment' }), 'Cable')
+    await userEvent.click(dialog.getByRole('button', { name: 'Create and add' }))
+
+    expect(await screen.findByRole('spinbutton', { name: `Sets for ${custom.name}` })).toHaveValue(3)
+    await waitFor(() =>
+      expect(replaceWorkoutExercises).toHaveBeenCalledWith('w1', [
+        { exerciseId: custom.id, targetSets: 3, repsMin: 8, repsMax: 12 },
+      ]),
+    )
   })
 })

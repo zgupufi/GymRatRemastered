@@ -15,6 +15,9 @@
   <data name="BLException_ExercisesService_ExerciseNotFound" xml:space="preserve">
     <value>Exercițiul {0} nu există.</value>
   </data>
+  <data name="BLException_ExercisesService_DuplicateCustomExerciseName" xml:space="preserve">
+    <value>Ai deja un exercițiu personalizat cu acest nume.</value>
+  </data>
   <data name="BLException_AuthService_EmailAlreadyExists" xml:space="preserve">
     <value>Există deja un cont cu această adresă de email.</value>
   </data>

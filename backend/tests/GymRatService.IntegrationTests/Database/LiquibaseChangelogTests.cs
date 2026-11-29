@@ -28,11 +28,12 @@ public sealed partial class LiquibaseChangelogTests
     }
 
     [Fact]
-    public void InitialSchema_DefinesEveryColumnOfTheExerciseEntity()
+    public void ExercisesSchema_DefinesEveryColumnOfTheExerciseEntity()
     {
         // Arrange
         var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "001-initial-schema.xml"))
-            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "012-structured-exercise-catalog.xml"));
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "012-structured-exercise-catalog.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "015-custom-exercises.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -43,8 +44,8 @@ public sealed partial class LiquibaseChangelogTests
         var columns = entityType.GetProperties().Select(property => property.GetColumnName()).ToList();
 
         // Assert
-        Assert.Equal("Exercises", entityType.GetTableName());
-        Assert.Equal(7, columns.Count);
+        Assert.Equal("ExerciseCards", entityType.GetTableName());
+        Assert.Equal(11, columns.Count);
         Assert.All(columns, column => Assert.Contains($"<column name=\"{column}\"", schema));
     }
 

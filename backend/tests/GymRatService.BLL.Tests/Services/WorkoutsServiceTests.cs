@@ -181,7 +181,7 @@ public class WorkoutsServiceTests
         var first = Guid.CreateVersion7();
         var second = Guid.CreateVersion7();
         _workouts.GetByIdAsync(workout.Id, Arg.Any<CancellationToken>()).Returns(workout);
-        _exercises.GetByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+        _exercises.GetByIdsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns([new ExerciseCard { Id = first, Equipment = Equipment.Barbell }, new ExerciseCard { Id = second, Equipment = Equipment.Dumbbells }]);
         IReadOnlyList<WorkoutExercise>? stored = null;
         await _workouts.ReplaceExercisesAsync(
@@ -214,7 +214,7 @@ public class WorkoutsServiceTests
         // Arrange
         var workout = new Workout { Name = "Push", UserId = _userId };
         _workouts.GetByIdAsync(workout.Id, Arg.Any<CancellationToken>()).Returns(workout);
-        _exercises.GetByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([]);
+        _exercises.GetByIdsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([]);
         var request = new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(Guid.CreateVersion7(), 3)]);
 
         // Act

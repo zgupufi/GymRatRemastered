@@ -428,6 +428,10 @@ public sealed class ChatEndpointsTests : IDisposable
         // Arrange
         var (bench, _) = await SeedExercisesAsync();
         var client = await CreateClientAsync("ana@example.com");
+        var other = await CreateClientAsync("dan@example.com");
+        var custom = new { name = "Cable Curl", mainMuscle = "Biceps", equipment = "Cable", note = "Private setup note" };
+        (await client.PostAsJsonAsync("/api/exercises", custom)).EnsureSuccessStatusCode();
+        (await other.PostAsJsonAsync("/api/exercises", custom with { name = "Private row" })).EnsureSuccessStatusCode();
         var workoutId = await CreateWorkoutAsync(client, "Push", (bench.Id, 3));
         await client.PutAsJsonAsync("/api/split/2", new AssignSplitDayRequest(workoutId));
         var chat = UseChatClient((messages, _) => ToolCount(messages) switch
@@ -450,7 +454,8 @@ public sealed class ChatEndpointsTests : IDisposable
         Assert.Equal("Push", results[0][1].GetProperty("workout").GetProperty("name").GetString());
         Assert.Equal(["Squat"], results[1].EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
         Assert.Equal(["Bench Press"], results[2].EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
-        Assert.Equal(2, results[3].GetArrayLength());
+        Assert.Equal(["Bench Press", "Cable Curl", "Squat"], results[3].EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
+        Assert.DoesNotContain("Private setup note", results[3].GetRawText(), StringComparison.Ordinal);
     }
 
     [Fact]

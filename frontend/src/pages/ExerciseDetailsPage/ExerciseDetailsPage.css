@@ -4,6 +4,7 @@
 
 .exercise-details__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--space-6);
@@ -14,11 +15,19 @@
   margin-bottom: var(--space-2);
 }
 
+.exercise-details__header h1 {
+  overflow-wrap: anywhere;
+}
+
 .exercise-details__body {
   display: grid;
   grid-template-columns: 7fr 5fr;
   gap: var(--space-6);
   align-items: start;
+}
+
+.exercise-details__body--single {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .exercise-details__video {
@@ -141,4 +150,8 @@
     flex-direction: column;
     align-items: stretch;
   }
+}
+.exercise-details__note {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

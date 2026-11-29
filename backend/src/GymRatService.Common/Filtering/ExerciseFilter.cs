@@ -9,4 +9,6 @@ public class ExerciseFilter : Filter<ExerciseSortField>
     public Equipment? Equipment { get; set; }
 
     public MovementPattern? Pattern { get; set; }
+
+    public bool IncludeArchived { get; set; }
 }
