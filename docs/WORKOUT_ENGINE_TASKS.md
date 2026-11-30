@@ -237,7 +237,7 @@ All new inputs are optional and never block starting or finishing a workout.
 
 - **Goal.** Classify each exercise as lower or upper body, and compound or isolation.
 - **Basis.** Lower-body and multi-joint lifts cost more recovery and may need slower progression and looser stall limits (Sousa 2024; Micke 2025). Rep to %1RM relationships differ between exercises (Nuzzo 2023).
-- **Backend.** Pure classifier from `MainMuscle`, `MovementPattern`, secondary muscles and equipment. Audit the seeded catalog, because `MovementPattern` defaults to `Push`. Define a neutral fallback for unknown and custom exercises.
+- **Backend.** Pure classifier from `MainMuscle` and `MovementPattern` (`ExerciseClassifier`). Secondary muscles and equipment are not inputs, because neither changes the class of any seeded exercise, so later tasks must not assume they are used. Audit the seeded catalog, because `MovementPattern` defaults to `Push`. Define a neutral fallback for unknown and custom exercises.
 - **Frontend.** None. Letting users classify custom exercises would be a separate task with a mockup.
 - **DB.** Only if the audit finds wrong catalog data: fix it in a new changeset.
 - **Dependencies.** None.
