@@ -13,9 +13,10 @@ public static class OneRepMaxFormula
 
     public static decimal LoadFor(decimal oneRepMaxKg, int reps, int repsInReserve)
     {
-        var repsToFailure = reps + repsInReserve;
+        ArgumentOutOfRangeException.ThrowIfLessThan(reps, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(repsInReserve);
 
-        ArgumentOutOfRangeException.ThrowIfLessThan(repsToFailure, 1);
+        var repsToFailure = reps + repsInReserve;
 
         return repsToFailure == 1 ? oneRepMaxKg : oneRepMaxKg * EpleyRepsDivisor / (EpleyRepsDivisor + repsToFailure);
     }

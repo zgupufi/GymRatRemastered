@@ -59,7 +59,10 @@ public class OneRepMaxFormulaTests
     [InlineData(0, 0)]
     [InlineData(5, -5)]
     [InlineData(-1, 0)]
-    public void LoadFor_Throws_WhenTheTargetIsLessThanOneRepToFailure(int reps, int repsInReserve)
+    [InlineData(0, 1)]
+    [InlineData(10, -5)]
+    [InlineData(5, -1)]
+    public void LoadFor_Throws_WhenThereAreNoRepsOrTheRepsInReserveAreNegative(int reps, int repsInReserve)
     {
         // Act and Assert
         Assert.Throws<ArgumentOutOfRangeException>(() => OneRepMaxFormula.LoadFor(100m, reps, repsInReserve));

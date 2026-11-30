@@ -10,13 +10,13 @@ public sealed record SetScoringSettings
 
     public int MaximumRepsInReserve { get; init; } = 3;
 
-    public int LowerBoundRepsInReserve { get; init; } = 3;
-
     public int MinimumHighQualityReps { get; init; } = 3;
 
     public int MaximumHighQualityReps { get; init; } = 10;
 
     public int MaximumMediumQualityReps { get; init; } = 12;
+
+    public int MinimumBackOffReferenceReps { get; init; } = 3;
 
     public decimal BackOffLoadDropFraction { get; init; } = 0.10m;
 }

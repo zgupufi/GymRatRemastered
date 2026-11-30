@@ -18,6 +18,9 @@ public class SetScorerTests
     [InlineData(13, 2, SetQuality.Low)]
     [InlineData(13, 3, SetQuality.Low)]
     [InlineData(2, 3, SetQuality.Medium)]
+    [InlineData(3, 3, SetQuality.Medium)]
+    [InlineData(12, 3, SetQuality.Medium)]
+    [InlineData(13, null, SetQuality.Low)]
     [InlineData(8, null, SetQuality.Low)]
     [InlineData(2, null, SetQuality.Low)]
     [InlineData(11, null, SetQuality.Low)]
@@ -43,6 +46,8 @@ public class SetScorerTests
     [InlineData(60, 100, false)]
     [InlineData(0, 0, false)]
     [InlineData(0, 20, false)]
+    [InlineData(20, 17.5, true)]
+    [InlineData(10, 9, true)]
     public void Score_MarksALaterSetAsBackOffOrDrop_WhenItsLoadFallsTenPercentOrMore(double firstKg, double secondKg, bool expected)
     {
         // Act
@@ -62,6 +67,29 @@ public class SetScorerTests
 
         // Assert
         Assert.Equal([false, false, true, false], scored.Select(set => set.IsBackOffOrDrop));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Score_DoesNotMeasureBackOffsAgainstAHeavySingleOrDouble(int heavyReps)
+    {
+        // Act
+        var scored = SetScorer.Score([Set(heavyReps, 120, 0), Set(5, 100, 1), Set(5, 100, 1), Set(5, 100, 1)], SetScoringSettings.Default);
+
+        // Assert
+        Assert.All(scored, set => Assert.False(set.IsBackOffOrDrop));
+        Assert.Equal([SetQuality.Medium, SetQuality.High, SetQuality.High, SetQuality.High], scored.Select(set => set.Quality));
+    }
+
+    [Fact]
+    public void Score_MeasuresBackOffsAgainstAHeavySet_OnceItHasThreeReps()
+    {
+        // Act
+        var scored = SetScorer.Score([Set(3, 120, 0), Set(5, 100, 1)], SetScoringSettings.Default);
+
+        // Assert
+        Assert.True(scored[1].IsBackOffOrDrop);
     }
 
     [Fact]

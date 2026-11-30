@@ -13,7 +13,11 @@ public static class SetScorer
             var repsInReserve = UsableRepsInReserve(set, settings);
 
             scored.Add(new ScoredSet(set, Quality(set.Reps, repsInReserve, isBackOffOrDrop, settings), isBackOffOrDrop, Estimate(set, repsInReserve, settings)));
-            heaviestEarlierKg = Math.Max(heaviestEarlierKg, set.WeightKg);
+
+            if (set.Reps >= settings.MinimumBackOffReferenceReps)
+            {
+                heaviestEarlierKg = Math.Max(heaviestEarlierKg, set.WeightKg);
+            }
         }
 
         return scored;
@@ -64,7 +68,7 @@ public static class SetScorer
             return new SetEstimate(OneRepMaxFormula.Estimate(set.WeightKg, set.Reps), SetEstimateKind.RepsAndLoad);
         }
 
-        var kind = reserve >= settings.LowerBoundRepsInReserve ? SetEstimateKind.RirAdjustedLowerBound : SetEstimateKind.RirAdjusted;
+        var kind = reserve == settings.MaximumRepsInReserve ? SetEstimateKind.RirAdjustedLowerBound : SetEstimateKind.RirAdjusted;
 
         return new SetEstimate(OneRepMaxFormula.Estimate(set.WeightKg, set.Reps + reserve), kind);
     }
