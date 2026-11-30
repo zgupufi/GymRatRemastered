@@ -6,6 +6,14 @@ namespace GymRatService.Service.Interfaces;
 
 public interface ISessionsService
 {
+    Task<SessionHistoryDto> GetHistoryAsync(Guid userId, SessionHistoryFilter filter, CancellationToken cancellationToken);
+
+    Task<SessionDetailDto> GetFinishedSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
+    Task CorrectSessionAsync(Guid userId, Guid id, CorrectSessionRequest request, CancellationToken cancellationToken);
+
+    Task DeleteFinishedSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
     Task<StartSessionResponse> StartSessionAsync(Guid userId, StartSessionRequest request, CancellationToken cancellationToken);
 
     Task<ActiveSessionDto> GetActiveSessionAsync(Guid userId, CancellationToken cancellationToken);

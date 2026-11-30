@@ -115,12 +115,14 @@
     display: flex;
   }
 
-  .appnav__action span {
-    display: inline;
-  }
-
   .tabbar {
     display: none;
+  }
+}
+
+@media (min-width: 52rem) {
+  .appnav__action span {
+    display: inline;
   }
 }
 

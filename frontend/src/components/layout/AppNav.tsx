@@ -1,5 +1,15 @@
 import { useState } from 'react'
-import { BookOpen, CalendarDays, CircleHelp, Dumbbell, House, LineChart, Settings, type LucideIcon } from 'lucide-react'
+import {
+  BookOpen,
+  CalendarDays,
+  CircleHelp,
+  Dumbbell,
+  History,
+  House,
+  LineChart,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react'
 import { Link, NavLink } from 'react-router-dom'
 import { HowToModal } from '../../pages/DashboardPage/HowToModal'
 import './AppNav.css'
@@ -14,6 +24,7 @@ const navItems: NavItem[] = [
   { to: '/', label: 'Home', icon: House },
   { to: '/workouts', label: 'Workouts', icon: Dumbbell },
   { to: '/split', label: 'Split', icon: CalendarDays },
+  { to: '/history', label: 'History', icon: History },
   { to: '/progress', label: 'Progress', icon: LineChart },
   { to: '/exercises', label: 'Library', icon: BookOpen },
 ]

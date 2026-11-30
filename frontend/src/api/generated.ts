@@ -524,7 +524,35 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        get: {
+            parameters: {
+                query?: {
+                    From?: string;
+                    To?: string;
+                    TimeZone?: string;
+                    "Pagination.Page"?: number;
+                    "Pagination.PageSize"?: number;
+                    "Pagination.Skip"?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SessionHistoryDto"];
+                        "application/json": components["schemas"]["SessionHistoryDto"];
+                        "text/json": components["schemas"]["SessionHistoryDto"];
+                    };
+                };
+            };
+        };
         put?: never;
         post: {
             parameters: {
@@ -555,6 +583,89 @@ export interface paths {
             };
         };
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Sessions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["SessionDetailDto"];
+                        "application/json": components["schemas"]["SessionDetailDto"];
+                        "text/json": components["schemas"]["SessionDetailDto"];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CorrectSessionRequest"];
+                    "text/json": components["schemas"]["CorrectSessionRequest"];
+                    "application/*+json": components["schemas"]["CorrectSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -1336,6 +1447,9 @@ export interface components {
         };
         /** @enum {integer} */
         CoachSuggestionSortField: 0;
+        CorrectSessionRequest: {
+            sets: components["schemas"]["SessionSetCorrection"][];
+        };
         CreateWorkoutRequest: {
             name: string;
         };
@@ -1584,6 +1698,50 @@ export interface components {
             reps: number;
             reason: components["schemas"]["ProgressionReason"];
         };
+        SessionDetailDto: {
+            /** Format: uuid */
+            id: string;
+            workoutName: null | string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: int32 */
+            durationSeconds: null | number;
+            exercises: components["schemas"]["SessionDetailExerciseDto"][];
+        };
+        SessionDetailExerciseDto: {
+            /** Format: uuid */
+            exerciseId: string;
+            exerciseName: string;
+            sets: components["schemas"]["SessionSetDto"][];
+        };
+        SessionHistoryDayDto: {
+            /** Format: date */
+            date: string;
+            /** Format: int32 */
+            count: number;
+        };
+        SessionHistoryDto: {
+            items: components["schemas"]["SessionSummaryDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+            days: components["schemas"]["SessionHistoryDayDto"][];
+        };
+        SessionSetCorrection: {
+            /** Format: uuid */
+            exerciseId: string;
+            /** Format: int32 */
+            setNumber: number;
+            /** Format: int32 */
+            reps: number;
+            /** Format: double */
+            weightKg: number;
+            /** Format: int32 */
+            repsInReserve: null | number;
+        };
         SessionSetDto: {
             /** Format: int32 */
             setNumber: number;
@@ -1601,6 +1759,15 @@ export interface components {
             weightKg: number;
             /** Format: int32 */
             repsInReserve?: null | number;
+        };
+        SessionSummaryDto: {
+            /** Format: uuid */
+            id: string;
+            workoutName: null | string;
+            /** Format: date-time */
+            startedAt: string;
+            /** Format: int32 */
+            durationSeconds: null | number;
         };
         /** @enum {integer} */
         SortDirection: 0 | 1;

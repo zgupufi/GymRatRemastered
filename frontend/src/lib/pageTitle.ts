@@ -7,6 +7,7 @@ const TITLES: Record<string, string> = {
   '/workouts': 'Workouts',
   '/split': 'Split',
   '/progress': 'Progress',
+  '/history': 'Workout history',
   '/exercises': 'Library',
   '/settings': 'Settings',
 }

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using GymRatService.Common.DTOs.Auth;
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Workouts;
@@ -19,6 +20,10 @@ public sealed class SessionsEndpointsTests : IDisposable
 
     [Theory]
     [InlineData("POST", "/api/sessions")]
+    [InlineData("GET", "/api/sessions")]
+    [InlineData("GET", $"/api/sessions/{AnyId}")]
+    [InlineData("PUT", $"/api/sessions/{AnyId}")]
+    [InlineData("DELETE", $"/api/sessions/{AnyId}")]
     [InlineData("GET", "/api/sessions/active")]
     [InlineData("PUT", $"/api/sessions/{AnyId}/exercises/{AnyId}/sets")]
     [InlineData("POST", $"/api/sessions/{AnyId}/finish")]
@@ -35,6 +40,69 @@ public sealed class SessionsEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task History_PagesFinishedSessionsAndMarksEveryLocalDay()
+    {
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push");
+        var older = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+        var newer = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+        var open = await StartSessionAsync(client, workoutId);
+        await _factory.SeedAsync(context =>
+        {
+            context.WorkoutSessions.Single(session => session.Id == older).StartedAt =
+                new DateTimeOffset(2026, 10, 31, 22, 30, 0, TimeSpan.Zero);
+            context.WorkoutSessions.Single(session => session.Id == newer).StartedAt =
+                new DateTimeOffset(2026, 11, 4, 13, 0, 0, TimeSpan.Zero);
+            context.WorkoutSessions.Single(session => session.Id == open).StartedAt =
+                new DateTimeOffset(2026, 11, 5, 13, 0, 0, TimeSpan.Zero);
+        });
+
+        var result = await client.GetFromJsonAsync<JsonElement>(
+            "/api/sessions?from=2026-11-01&to=2026-12-01&timeZone=Europe%2FBucharest&pagination.pageSize=1");
+
+        Assert.Equal(2, result.GetProperty("totalCount").GetInt32());
+        Assert.Equal(newer, result.GetProperty("items")[0].GetProperty("id").GetGuid());
+        Assert.Equal(["2026-11-01", "2026-11-04"],
+            result.GetProperty("days").EnumerateArray().Select(day => day.GetProperty("date").GetString()));
+    }
+
+    [Fact]
+    public async Task History_CorrectsSetsAndDeletesProgressAfterTheWorkoutWasDeleted()
+    {
+        var (bench, _) = await SeedExercisesAsync();
+        var owner = await CreateClientAsync("owner@example.com");
+        var other = await CreateClientAsync("other@example.com");
+        var workoutId = await CreateWorkoutAsync(owner, "Push");
+        var sessionId = await FinishSessionAsync(owner, workoutId, bench.Id, new SessionSetRequest(8, 60, 2));
+        var path = $"/api/sessions/{sessionId}";
+        var change = new { Sets = new[] { new { ExerciseId = bench.Id, SetNumber = 1, Reps = 10, WeightKg = 65, RepsInReserve = 1 } } };
+
+        await AssertBadRequestAsync(await other.GetAsync(path), ErrorCodes.SessionNotFound);
+        await AssertBadRequestAsync(await other.PutAsJsonAsync(path, change), ErrorCodes.SessionNotFound);
+        await AssertBadRequestAsync(await other.DeleteAsync(path), ErrorCodes.SessionNotFound);
+        var invalid = new CorrectSessionRequest([
+            new(bench.Id, 1, 9, 60, 2),
+            new(bench.Id, 2, 9, 60, 2),
+        ]);
+        await AssertBadRequestAsync(await owner.PutAsJsonAsync(path, invalid), ErrorCodes.InvalidRequest);
+        var unchanged = await owner.GetFromJsonAsync<SessionDetailDto>(path);
+        Assert.Equal(8, Assert.Single(Assert.Single(unchanged!.Exercises).Sets).Reps);
+        (await owner.DeleteAsync($"/api/workouts/{workoutId}")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync(path, change)).StatusCode);
+
+        var detail = await owner.GetFromJsonAsync<JsonElement>(path);
+        Assert.Equal("Push", detail.GetProperty("workoutName").GetString());
+        var exercise = detail.GetProperty("exercises")[0];
+        Assert.Equal(bench.Name, exercise.GetProperty("exerciseName").GetString());
+        Assert.Equal(10, exercise.GetProperty("sets")[0].GetProperty("reps").GetInt32());
+        var chart = $"/api/exercises/{bench.Id}/progress";
+        Assert.Single((await owner.GetFromJsonAsync<JsonElement>(chart)).EnumerateArray());
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(path)).StatusCode);
+        Assert.Empty((await owner.GetFromJsonAsync<JsonElement>(chart)).EnumerateArray());
     }
 
     [Fact]
