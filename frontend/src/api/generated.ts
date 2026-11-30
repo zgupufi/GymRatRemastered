@@ -1490,6 +1490,10 @@ export interface components {
             repsMin: number;
             /** Format: int32 */
             repsMax: number;
+            /** Format: int32 */
+            rirMin: number;
+            /** Format: int32 */
+            rirMax: number;
             /** Format: double */
             weightStepKg: number;
         };
@@ -1662,6 +1666,10 @@ export interface components {
             repsMin: number;
             /** Format: int32 */
             repsMax: number;
+            /** Format: int32 */
+            rirMin: number;
+            /** Format: int32 */
+            rirMax: number;
             /** Format: double */
             weightStepKg: number;
             exercise: components["schemas"]["ExerciseDto"];
@@ -1677,6 +1685,10 @@ export interface components {
             repsMax?: null | number;
             /** Format: double */
             weightStepKg?: null | number;
+            /** Format: int32 */
+            rirMin?: null | number;
+            /** Format: int32 */
+            rirMax?: null | number;
         };
         /** @enum {integer} */
         WorkoutSortField: 0 | 1;

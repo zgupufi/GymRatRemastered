@@ -2299,6 +2299,8 @@
           "targetSets",
           "repsMin",
           "repsMax",
+          "rirMin",
+          "rirMax",
           "weightStepKg"
         ],
         "type": "object",
@@ -2323,6 +2325,14 @@
             "format": "int32"
           },
           "repsMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMin": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMax": {
             "type": "integer",
             "format": "int32"
           },
@@ -3003,6 +3013,8 @@
           "targetSets",
           "repsMin",
           "repsMax",
+          "rirMin",
+          "rirMax",
           "weightStepKg",
           "exercise"
         ],
@@ -3021,6 +3033,14 @@
             "format": "int32"
           },
           "repsMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMin": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMax": {
             "type": "integer",
             "format": "int32"
           },
@@ -3068,6 +3088,20 @@
               "number"
             ],
             "format": "double"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

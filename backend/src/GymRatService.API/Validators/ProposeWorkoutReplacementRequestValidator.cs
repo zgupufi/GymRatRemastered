@@ -28,5 +28,15 @@ public class ProposeWorkoutReplacementRequestValidator : AbstractValidator<Propo
 
         RuleForEach(request => request.Exercises)
             .SetValidator(new WorkoutExerciseRequestValidator());
+
+        RuleForEach(request => request.Exercises)
+            .ChildRules(exercise =>
+            {
+                exercise.RuleFor(entry => entry.RirMin)
+                    .Null();
+
+                exercise.RuleFor(entry => entry.RirMax)
+                    .Null();
+            });
     }
 }

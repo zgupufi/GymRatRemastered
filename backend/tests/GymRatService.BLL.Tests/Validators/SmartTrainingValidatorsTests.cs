@@ -62,6 +62,46 @@ public class SmartTrainingValidatorsTests
     }
 
     [Theory]
+    [InlineData(null, null, true)]
+    [InlineData(0, 3, true)]
+    [InlineData(2, 2, true)]
+    [InlineData(0, 0, true)]
+    [InlineData(3, 3, true)]
+    [InlineData(-1, 2, false)]
+    [InlineData(1, 4, false)]
+    [InlineData(3, 1, false)]
+    [InlineData(1, null, false)]
+    [InlineData(null, 3, false)]
+    public async Task WorkoutExerciseRequestValidator_ChecksTheEffortZone(int? rirMin, int? rirMax, bool valid)
+    {
+        // Act
+        var result = await new WorkoutExerciseRequestValidator()
+            .ValidateAsync(new WorkoutExerciseRequest(Guid.CreateVersion7(), 3, RirMin: rirMin, RirMax: rirMax));
+
+        // Assert
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(1, null)]
+    [InlineData(null, 3)]
+    [InlineData(1, 3)]
+    public async Task ProposeWorkoutReplacementRequestValidator_RejectsAnEffortZone(int? rirMin, int? rirMax)
+    {
+        // Arrange
+        var request = new ProposeWorkoutReplacementRequest(
+            Guid.CreateVersion7(),
+            [new WorkoutExerciseRequest(Guid.CreateVersion7(), 3, RirMin: rirMin, RirMax: rirMax)],
+            "Why");
+
+        // Act
+        var result = await new ProposeWorkoutReplacementRequestValidator().ValidateAsync(request);
+
+        // Assert
+        Assert.False(result.IsValid);
+    }
+
+    [Theory]
     [InlineData(3, null, null, null, "Why", true)]
     [InlineData(null, 6, 10, 2.0, "Why", true)]
     [InlineData(null, null, null, null, "Why", false)]

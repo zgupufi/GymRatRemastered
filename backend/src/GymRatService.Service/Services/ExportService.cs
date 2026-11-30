@@ -55,6 +55,8 @@ public class ExportService(
                         entry.TargetSets,
                         entry.RepsMin,
                         entry.RepsMax,
+                        entry.RirMin,
+                        entry.RirMax,
                         entry.WeightStepKg))])),
             ],
             [.. splitDays.Select(splitDay => new ExportSplitDayDto(

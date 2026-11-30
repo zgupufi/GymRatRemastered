@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="016-target-effort-zone" author="gymrat">
+        <addColumn tableName="WorkoutExercises">
+            <column name="RirMin" type="integer" defaultValueNumeric="1">
+                <constraints nullable="false" />
+            </column>
+            <column name="RirMax" type="integer" defaultValueNumeric="3">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+
+        <sql>ALTER TABLE "WorkoutExercises" ADD CONSTRAINT "CK_WorkoutExercises_EffortZone" CHECK ("RirMin" &gt;= 0 AND "RirMin" &lt;= "RirMax" AND "RirMax" &lt;= 3)</sql>
+
+        <rollback>
+            <sql>ALTER TABLE "WorkoutExercises" DROP CONSTRAINT "CK_WorkoutExercises_EffortZone"</sql>
+            <dropColumn tableName="WorkoutExercises">
+                <column name="RirMin" />
+                <column name="RirMax" />
+            </dropColumn>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

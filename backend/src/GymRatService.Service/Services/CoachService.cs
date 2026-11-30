@@ -268,7 +268,7 @@ public class CoachService(
     {
         var workout = suggestion.Workout ?? throw new BusinessLogicException(ErrorCodes.WorkoutNotFound, suggestion.WorkoutId);
 
-        if (!ToSnapshots(workout).SequenceEqual(SuggestionSnapshots.Deserialize(suggestion.BeforeExercises)))
+        if (!IsUnchanged(ToSnapshots(workout), SuggestionSnapshots.Deserialize(suggestion.BeforeExercises)))
         {
             throw await ExpireAsStaleAsync(suggestion.Id, cancellationToken);
         }
@@ -379,7 +379,19 @@ public class CoachService(
     private static List<SuggestionExerciseSnapshot> ToSnapshots(Workout workout) =>
         [.. workout.Exercises
             .OrderBy(entry => entry.Position)
-            .Select(entry => new SuggestionExerciseSnapshot(entry.ExerciseId, entry.TargetSets, entry.RepsMin, entry.RepsMax, entry.WeightStepKg))];
+            .Select(entry => new SuggestionExerciseSnapshot(
+                entry.ExerciseId,
+                entry.TargetSets,
+                entry.RepsMin,
+                entry.RepsMax,
+                entry.WeightStepKg,
+                entry.RirMin,
+                entry.RirMax))];
+
+    private static bool IsUnchanged(IReadOnlyList<SuggestionExerciseSnapshot> current, IReadOnlyList<SuggestionExerciseSnapshot> stored) =>
+        current.Count == stored.Count
+        && current.Zip(stored).All(pair =>
+            pair.Second == (pair.Second.RirMin is null ? pair.First with { RirMin = null, RirMax = null } : pair.First));
 
     private static bool IsSameAsCurrent(IReadOnlyList<SuggestionExerciseSnapshot> current, IReadOnlyList<SuggestionExerciseSnapshot> proposed) =>
         current.Count == proposed.Count

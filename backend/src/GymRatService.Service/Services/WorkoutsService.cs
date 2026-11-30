@@ -85,6 +85,8 @@ public class WorkoutsService(
                     TargetSets = entry.TargetSets,
                     RepsMin = entry.RepsMin ?? previous?.RepsMin ?? RepRanges.DefaultMin,
                     RepsMax = entry.RepsMax ?? previous?.RepsMax ?? RepRanges.DefaultMax,
+                    RirMin = entry.RirMin ?? previous?.RirMin ?? EffortZones.DefaultMin,
+                    RirMax = entry.RirMax ?? previous?.RirMax ?? EffortZones.DefaultMax,
                     WeightStepKg = entry.WeightStepKg ?? previous?.WeightStepKg ?? WeightSteps.ForEquipment(equipment[entry.ExerciseId]),
                 };
             })

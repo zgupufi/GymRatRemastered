@@ -150,6 +150,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Equal("Push", workout.Name);
         Assert.Equal(["Bench Press", "Squat"], workout.Exercises.Select(entry => entry.ExerciseName));
         Assert.Equal([1, 2], workout.Exercises.Select(entry => entry.Position));
+        Assert.All(workout.Exercises, entry => Assert.Equal((1, 3), (entry.RirMin, entry.RirMax)));
         var splitDay = Assert.Single(export.Split);
         Assert.Equal(new ExportSplitDayDto(1, pushId, "Push"), splitDay);
         Assert.Equal(2, export.Sessions.Count);

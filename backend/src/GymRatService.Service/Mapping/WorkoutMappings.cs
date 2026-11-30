@@ -32,6 +32,8 @@ internal static class WorkoutMappings
                 entry.TargetSets,
                 entry.RepsMin,
                 entry.RepsMax,
+                entry.RirMin,
+                entry.RirMax,
                 entry.WeightStepKg,
                 entry.Exercise!.ToDto()))
             .ToList());
