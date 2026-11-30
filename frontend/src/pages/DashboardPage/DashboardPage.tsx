@@ -12,6 +12,7 @@ import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
 import { spring } from '../../lib/motion'
 import { WORKOUT_PATH } from '../../lib/workoutPath'
+import { DAY_NAMES } from '../../lib/dayNames'
 import { WorkoutInProgress } from './WorkoutInProgress'
 import './DashboardPage.css'
 
@@ -27,8 +28,6 @@ const jumpLinks: JumpLink[] = [
   { to: '/progress', title: 'Progress', icon: LineChart },
   { to: '/exercises', title: 'Library', icon: BookOpen },
 ]
-
-const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 const setupSteps = [
   { title: 'Create a workout', description: 'Pick exercises and sets' },

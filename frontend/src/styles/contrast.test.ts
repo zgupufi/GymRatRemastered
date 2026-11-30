@@ -52,6 +52,12 @@ describe.each([
   })
 })
 
+describe('destructive button', () => {
+  it('meets WCAG AA for its label', () => {
+    expect(contrast(base['--on-danger'], base['--danger-solid'])).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
 describe('text color usage', () => {
   it.each(textTokens)('does not dim %s when more contrast is requested', (text) => {
     expect(contrast(moreContrast[text], moreContrast['--surface-3'])).toBeGreaterThanOrEqual(

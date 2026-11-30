@@ -5,6 +5,7 @@ import { MAX_CHAT_MESSAGE_LENGTH } from '../../api/chat'
 import { press, spring } from '../../lib/motion'
 import { formatReply } from './formatReply'
 import { SuggestionCard } from './SuggestionCard'
+import { isWorkoutProposal } from './suggestionKind'
 import { useChat } from './useChat'
 import './ChatWidget.css'
 
@@ -146,7 +147,10 @@ export function ChatWidget() {
                     <Sparkles size={26} />
                   </span>
                   <h3>Your digital trainer</h3>
-                  <p>Ask for a workout, tweak your sets or plan your week. I will update your app as we go.</p>
+                  <p>
+                    Ask for a workout, tweak your sets or plan your week. Replacing exercises and deleting wait for your
+                    OK.
+                  </p>
                   <div className="coach__suggestions">
                     {SUGGESTIONS.map((suggestion) => (
                       <button
@@ -197,11 +201,16 @@ export function ChatWidget() {
                       </span>
                       <div className="coach__bubble coach__bubble--assistant">
                         {formatReply(entry.content)}
-                        {entry.suggestions?.map((suggestion) => (
-                          <SuggestionCard key={suggestion.id} suggestion={suggestion} onResolve={resolveSuggestion} />
-                        ))}
+                        {entry.suggestions
+                          ?.filter((suggestion) => !isWorkoutProposal(suggestion))
+                          .map((suggestion) => (
+                            <SuggestionCard key={suggestion.id} suggestion={suggestion} onResolve={resolveSuggestion} />
+                          ))}
                       </div>
                     </div>
+                    {entry.suggestions?.filter(isWorkoutProposal).map((suggestion) => (
+                      <SuggestionCard key={suggestion.id} suggestion={suggestion} onResolve={resolveSuggestion} />
+                    ))}
                     {entry.workoutsChanged ? (
                       <span className="coach__updated">
                         <Check size={12} strokeWidth={3} aria-hidden="true" />

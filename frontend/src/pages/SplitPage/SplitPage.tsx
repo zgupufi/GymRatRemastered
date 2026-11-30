@@ -8,9 +8,9 @@ import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
 import { useToast } from '../../components/ui/ToastContext'
 import { useWorkoutsChanged } from '../../lib/workoutsChanged'
+import { DAY_NAMES } from '../../lib/dayNames'
 import './SplitPage.css'
 
-const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const MAX_WORKOUTS = 100
 
 type Selection = Record<number, string | null>

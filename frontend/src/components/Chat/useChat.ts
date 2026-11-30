@@ -11,6 +11,7 @@ import {
 import { friendlyErrorMessage } from '../../api/errors'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { clearChatEntries, loadChatEntries, saveChatEntries } from './chatStorage'
+import { isWorkoutProposal } from './suggestionKind'
 
 export const HISTORY_LIMIT = 10
 
@@ -24,13 +25,23 @@ const CHANGED_EVENT = 'gymrat:chat-changed'
 
 export type SuggestionAction = 'apply' | 'dismiss'
 
+export type ChatSuggestion = CoachSuggestion & { editedSinceProposed?: boolean; workoutDeleted?: boolean }
+
+const STALE_CODE = 'BLException_CoachService_SuggestionStale'
+
+const UNAVAILABLE_CODES = [
+  STALE_CODE,
+  'BLException_CoachService_SuggestionNotPending',
+  'BLException_CoachService_SuggestionNotFound',
+]
+
 export interface ChatEntry {
   id: number
   kind: 'user' | 'assistant' | 'error'
   content: string
   workoutsChanged?: boolean
   retryText?: string
-  suggestions?: CoachSuggestion[]
+  suggestions?: ChatSuggestion[]
 }
 
 function withSuggestionStatus(
@@ -44,6 +55,47 @@ function withSuggestionStatus(
           suggestions: entry.suggestions.map((suggestion) => ({ ...suggestion, status: statusFor(suggestion) })),
         }
       : entry,
+  )
+}
+
+function findSuggestion(entries: ChatEntry[], id: string): ChatSuggestion | undefined {
+  return entries.flatMap((entry) => entry.suggestions ?? []).find((suggestion) => suggestion.id === id)
+}
+
+function withUnavailable(entries: ChatEntry[], id: string, editedSinceProposed: boolean): ChatEntry[] {
+  return entries.map((entry) =>
+    entry.suggestions
+      ? {
+          ...entry,
+          suggestions: entry.suggestions.map((suggestion) =>
+            suggestion.id === id ? { ...suggestion, status: 'Expired' as const, editedSinceProposed } : suggestion,
+          ),
+        }
+      : entry,
+  )
+}
+
+function withWorkoutDeleted(entries: ChatEntry[], workoutId: string): ChatEntry[] {
+  return entries.map((entry) =>
+    entry.suggestions
+      ? {
+          ...entry,
+          suggestions: entry.suggestions.map((suggestion) =>
+            suggestion.workoutId === workoutId && suggestion.status === 'Pending'
+              ? { ...suggestion, status: 'Expired' as const, workoutDeleted: true }
+              : suggestion,
+          ),
+        }
+      : entry,
+  )
+}
+
+function pendingSuggestionIds(entries: ChatEntry[]): Set<string> {
+  return new Set(
+    entries
+      .flatMap((entry) => entry.suggestions ?? [])
+      .filter((suggestion) => suggestion.status === 'Pending')
+      .map((suggestion) => suggestion.id),
   )
 }
 
@@ -160,12 +212,45 @@ export function useChat() {
 
   const clear = useCallback(() => commit([]), [commit])
 
+  const refreshSuggestions = useCallback(
+    async (signal?: AbortSignal) => {
+      const asked = pendingSuggestionIds(entriesRef.current)
+      if (asked.size === 0) {
+        return
+      }
+      const pending = await getPendingSuggestions(signal)
+      const pendingIds = new Set(pending.items.map((suggestion) => suggestion.id))
+      commit(
+        withSuggestionStatus(entriesRef.current, (suggestion) =>
+          suggestion.status === 'Pending' && asked.has(suggestion.id) && !pendingIds.has(suggestion.id)
+            ? 'Expired'
+            : suggestion.status,
+        ),
+      )
+    },
+    [commit],
+  )
+
   const resolveSuggestion = useCallback(
     async (suggestionId: string, action: SuggestionAction) => {
-      if (action === 'apply') {
-        await applySuggestion(suggestionId)
-      } else {
-        await dismissSuggestion(suggestionId)
+      const target = findSuggestion(entriesRef.current, suggestionId)
+      try {
+        if (action === 'apply') {
+          await applySuggestion(suggestionId)
+        } else {
+          await dismissSuggestion(suggestionId)
+        }
+      } catch (error) {
+        const code = error instanceof ApiError ? error.code : undefined
+        if (!target || !isWorkoutProposal(target) || !code || !UNAVAILABLE_CODES.includes(code)) {
+          throw error
+        }
+        commit(withUnavailable(entriesRef.current, suggestionId, code === STALE_CODE))
+        if (action === 'apply' && code !== STALE_CODE) {
+          announceWorkoutsChanged()
+          refreshSuggestions().catch(() => undefined)
+        }
+        return
       }
       const status: SuggestionStatus = action === 'apply' ? 'Applied' : 'Dismissed'
       commit(
@@ -175,27 +260,12 @@ export function useChat() {
       )
       if (action === 'apply') {
         announceWorkoutsChanged()
+        if (target?.kind === 'DeleteWorkout') {
+          commit(withWorkoutDeleted(entriesRef.current, target.workoutId))
+        }
       }
     },
-    [commit],
-  )
-
-  const refreshSuggestions = useCallback(
-    async (signal?: AbortSignal) => {
-      if (
-        !entriesRef.current.some((entry) => entry.suggestions?.some((suggestion) => suggestion.status === 'Pending'))
-      ) {
-        return
-      }
-      const pending = await getPendingSuggestions(signal)
-      const pendingIds = new Set(pending.items.map((suggestion) => suggestion.id))
-      commit(
-        withSuggestionStatus(entriesRef.current, (suggestion) =>
-          suggestion.status === 'Pending' && !pendingIds.has(suggestion.id) ? 'Expired' : suggestion.status,
-        ),
-      )
-    },
-    [commit],
+    [commit, refreshSuggestions],
   )
 
   return { entries, pending, send, retry, clear, resolveSuggestion, refreshSuggestions }
