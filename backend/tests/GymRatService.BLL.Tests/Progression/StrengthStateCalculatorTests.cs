@@ -267,7 +267,7 @@ public class StrengthStateCalculatorTests
         AssertClose(Epley(100, 8), state.Estimate.ValueKg);
         Assert.All(state.PointsOldestFirst, point => Assert.Null(point.RirAdjusted));
         Assert.Equal(StrengthConfidence.Low, state.Confidence);
-        Assert.Equal([StrengthConfidenceReason.NoEffortData], state.ConfidenceReasons);
+        Assert.Equal([StrengthConfidenceReason.EffortDataNotUsed], state.ConfidenceReasons);
     }
 
     [Fact]
@@ -350,6 +350,115 @@ public class StrengthStateCalculatorTests
         // Assert
         Assert.Equal([2, 1], state.PointsOldestFirst.Select(point => point.MaximumEffortSetCount));
         Assert.Equal(3, state.MaximumEffortSetCount);
+    }
+
+    [Theory]
+    [InlineData(1, 2)]
+    [InlineData(3, 2)]
+    [InlineData(3, 3)]
+    [InlineData(4, 4)]
+    [InlineData(2, 6)]
+    public void Calculate_LeavesIgnoredLowerBoundsOutOfTheOutlierLimit(int hardCount, int easyCount)
+    {
+        // Arrange
+        var hard = Enumerable.Range(0, hardCount).Select(week => Session(week * 7, Set(8, 100, 2)));
+        var easy = Enumerable.Range(hardCount, easyCount).Select(week => Session(week * 7, Set(5, 80, 3)));
+
+        // Act
+        var state = Calculate([.. hard, .. easy]);
+
+        // Assert
+        AssertClose(Epley(100, 10), state.Estimate!.ValueKg);
+        Assert.False(state.Estimate.IsLowerBound);
+        Assert.DoesNotContain(StrengthConfidenceReason.InconsistentSessions, state.ConfidenceReasons);
+    }
+
+    [Theory]
+    [InlineData(60, 1)]
+    [InlineData(69.99, 1)]
+    public void Calculate_DoesNotLetAWarmUpBecomeATopSet_WhenTheHeavyWorkIsDoubles(double warmUpKg, int repsInReserve)
+    {
+        // Act
+        var state = Calculate(Repeat(5, Set(5, (decimal)warmUpKg, 2), Set(2, 100, repsInReserve), Set(2, 100, 1), Set(2, 100, 1)));
+
+        // Assert
+        AssertClose(Epley(100, 3), state.Estimate!.ValueKg);
+        Assert.Equal([StrengthConfidenceReason.NoHighQualitySets], state.ConfidenceReasons);
+        Assert.All(state.PointsOldestFirst, point => Assert.Equal(3, point.TopSets.Count));
+    }
+
+    [Fact]
+    public void Calculate_KeepsTheWorkingSets_WhenTheirLoadIsSeventyPercentOfAHeavySingle()
+    {
+        // Act
+        var point = Point(Set(1, 100, 0), Set(8, 70, 2), Set(8, 70, 2));
+
+        // Assert
+        Assert.Equal([100m, 70m, 70m], point.TopSets.Select(set => set.Set.WeightKg));
+    }
+
+    [Fact]
+    public void Calculate_KeepsTheHeavierUnloggedHistory_OverOneLightEasySession()
+    {
+        // Arrange
+        var unlogged = Repeat(7, Set(8, 100));
+
+        // Act
+        var state = Calculate([.. unlogged, Session(49, Set(5, 80, 3))]);
+
+        // Assert
+        Assert.Equal(StrengthEstimateBasis.RepsAndLoad, state.Estimate!.Basis);
+        Assert.InRange(state.Estimate.ValueKg, Epley(100, 8) * 0.9m, Epley(100, 8));
+        Assert.Contains(StrengthConfidenceReason.EffortDataNotUsed, state.ConfidenceReasons);
+    }
+
+    [Fact]
+    public void Calculate_UsesAnEasyBound_WhenItIsNotBelowTheRepsAndLoadValue()
+    {
+        // Arrange
+        var unlogged = Repeat(5, Set(8, 100));
+
+        // Act
+        var state = Calculate([.. unlogged, Session(35, Set(8, 100, 3))]);
+
+        // Assert
+        Assert.Equal(StrengthEstimateBasis.RirAdjusted, state.Estimate!.Basis);
+        Assert.True(state.Estimate.IsLowerBound);
+        AssertClose(Epley(100, 11), state.Estimate.ValueKg);
+    }
+
+    [Fact]
+    public void Calculate_WeighsASessionByTheQualityOfItsSets()
+    {
+        // Act
+        var state = Calculate(Session(0, Set(8, 100, 2)), Session(7, Set(11, 100, 2)));
+
+        // Assert
+        AssertClose((0.6m * Epley(100, 13) + 0.8m * Epley(100, 10)) / 1.4m, state.Estimate!.ValueKg);
+    }
+
+    [Fact]
+    public void Calculate_DoesNotReportSparseEffortData_WhenExactlyHalfOfTheSessionsHaveIt()
+    {
+        // Arrange
+        var unlogged = Enumerable.Range(0, 3).Select(week => Session(week * 7, Set(8, 100)));
+        var logged = Enumerable.Range(3, 3).Select(week => Session(week * 7, Set(8, 100, 2)));
+
+        // Act
+        var state = Calculate([.. unlogged, .. logged]);
+
+        // Assert
+        Assert.Equal([StrengthConfidenceReason.LimitedSessions], state.ConfidenceReasons);
+    }
+
+    [Fact]
+    public void Calculate_UsesEffortData_FromTheThirdNewestSession()
+    {
+        // Act
+        var state = Calculate(Session(0, Set(8, 100, 2)), Session(7, Set(8, 100)), Session(14, Set(8, 100)));
+
+        // Assert
+        Assert.Equal(StrengthEstimateBasis.RirAdjusted, state.Estimate!.Basis);
     }
 
     private static StrengthState Calculate(params ExerciseSession[] sessions) =>

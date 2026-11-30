@@ -4,7 +4,7 @@ public enum StrengthConfidenceReason
 {
     NoEstimate,
     FewSessions,
-    NoEffortData,
+    EffortDataNotUsed,
     LimitedSessions,
     SparseEffortData,
     LowerBoundOnly,

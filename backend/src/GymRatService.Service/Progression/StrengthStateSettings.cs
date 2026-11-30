@@ -30,6 +30,10 @@ public sealed record StrengthStateSettings
 
     public decimal LowQualityWeight { get; init; } = 0.25m;
 
+    public decimal MinimumWorkingLoadFraction { get; init; } = 0.70m;
+
+    public int MaximumEffortRepsInReserve { get; init; }
+
     public decimal RecencyDecay { get; init; } = 0.8m;
 
     public decimal OutlierBandFraction { get; init; } = 0.10m;
