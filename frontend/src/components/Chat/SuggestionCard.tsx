@@ -1,12 +1,13 @@
-import { useState } from 'react'
 import { Check } from 'lucide-react'
 import type { CoachSuggestion } from '../../api/coach'
-import { friendlyErrorMessage } from '../../api/errors'
-import { ApiError } from '../../api/client'
-import type { SuggestionAction } from './useChat'
+import { suggestionErrorMessage } from './suggestionErrors'
+import { isWorkoutProposal } from './suggestionKind'
+import type { ChatSuggestion, SuggestionAction } from './useChat'
+import { useSuggestionResolve } from './useSuggestionResolve'
+import { WorkoutProposalCard } from './WorkoutProposalCard'
 
 interface SuggestionCardProps {
-  suggestion: CoachSuggestion
+  suggestion: ChatSuggestion
   onResolve: (id: string, action: SuggestionAction) => Promise<void>
 }
 
@@ -36,12 +37,6 @@ function changesOf(suggestion: CoachSuggestion): Change[] {
   return changes
 }
 
-function errorMessage(error: unknown): string {
-  return error instanceof ApiError && error.code && error.status >= 400 && error.status < 500
-    ? error.message
-    : friendlyErrorMessage(error)
-}
-
 const RESOLVED_TEXT: Record<Exclude<CoachSuggestion['status'], 'Pending'>, string> = {
   Applied: 'Applied',
   Dismissed: 'Dismissed',
@@ -52,21 +47,17 @@ const STATUSES: CoachSuggestion['status'][] = ['Pending', 'Applied', 'Dismissed'
 
 export function SuggestionCard({ suggestion: raw, onResolve }: SuggestionCardProps) {
   const suggestion = STATUSES.includes(raw.status) ? raw : { ...raw, status: 'Expired' as const }
-  const [busy, setBusy] = useState<SuggestionAction | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const title = `${suggestion.exerciseName} · ${suggestion.workoutName}`
 
-  const resolve = async (action: SuggestionAction) => {
-    setBusy(action)
-    setError(null)
-    try {
-      await onResolve(suggestion.id, action)
-    } catch (caught) {
-      setError(errorMessage(caught))
-    } finally {
-      setBusy(null)
-    }
-  }
+  return isWorkoutProposal(suggestion) ? (
+    <WorkoutProposalCard suggestion={suggestion} onResolve={onResolve} />
+  ) : (
+    <ExerciseChangeCard suggestion={suggestion} onResolve={onResolve} />
+  )
+}
+
+function ExerciseChangeCard({ suggestion, onResolve }: SuggestionCardProps) {
+  const { busy, error, resolve } = useSuggestionResolve(suggestion.id, onResolve, suggestionErrorMessage)
+  const title = `${suggestion.exerciseName} · ${suggestion.workoutName}`
 
   return (
     <section
