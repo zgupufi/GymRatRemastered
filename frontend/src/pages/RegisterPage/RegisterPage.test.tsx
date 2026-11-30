@@ -72,9 +72,35 @@ describe('RegisterPage', () => {
     renderRegister()
 
     expect(screen.getByRole('heading', { level: 1, name: 'Create account' })).toBeInTheDocument()
-    expect(screen.getByText('At least 8 characters')).toBeInTheDocument()
+    expect(screen.getByText('Use 8 to 128 characters.')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Kg (Kilograms)' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Lbs (Pounds)' })).not.toBeChecked()
+  })
+
+  it('reveals and masks the same new-password field', async () => {
+    renderRegister()
+    const password = screen.getByLabelText('Password')
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
+    expect(password).toHaveAttribute('autocomplete', 'new-password')
+    expect(password).toHaveAttribute('type', 'password')
+    await userEvent.type(password, 'secret123')
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(screen.getByLabelText('Password')).toBe(password)
+    expect(password).toHaveAttribute('type', 'text')
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveValue('secret123')
+    expect(register).not.toHaveBeenCalled()
+  })
+
+  it('blocks passwords over 128 characters', async () => {
+    renderRegister()
+    await fillRequired()
+    await userEvent.paste('a'.repeat(120))
+    await submit()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Use at most 128 characters.')
+    expect(register).not.toHaveBeenCalled()
   })
 
   it('links to the login page', async () => {

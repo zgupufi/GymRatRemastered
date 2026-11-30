@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import { LogIn, Lock, Mail } from 'lucide-react'
+import { LogIn, Mail } from 'lucide-react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import { friendlyErrorMessage } from '../../api/errors'
 import { useAuth } from '../../auth/AuthContext'
 import { validateEmail, validateLoginPassword } from '../../auth/validation'
 import { AuthBanner, AuthLayout, AuthNotice } from '../../components/auth/AuthLayout'
+import { PasswordInput } from '../../components/auth/PasswordInput'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 
@@ -69,7 +70,8 @@ export function LoginPage() {
             label="Email"
             type="email"
             name="email"
-            autoComplete="email"
+            id="login-email"
+            autoComplete="username"
             placeholder="name@example.com"
             icon={<Mail size={20} />}
             value={email}
@@ -77,13 +79,8 @@ export function LoginPage() {
             onChange={(event) => setEmail(event.target.value)}
             onBlur={() => touch('email')}
           />
-          <Input
-            label="Password"
-            type="password"
-            name="password"
+          <PasswordInput
             autoComplete="current-password"
-            placeholder="••••••••"
-            icon={<Lock size={20} />}
             value={password}
             error={errors.password}
             onChange={(event) => setPassword(event.target.value)}
