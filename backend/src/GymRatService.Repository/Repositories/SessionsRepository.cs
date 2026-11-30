@@ -139,19 +139,28 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 
     public async Task<IReadOnlyList<SessionSet>> GetRecentSetsAsync(Guid userId, IReadOnlyCollection<Guid> exerciseIds, int sessionCount, CancellationToken cancellationToken)
     {
-        var pairs = await context.SessionSets
+        var recent = await context.SessionSets
             .AsNoTracking()
-            .Where(set => exerciseIds.Contains(set.ExerciseId) && set.Session!.UserId == userId && set.Session.DurationSeconds != null)
+            .Where(set => exerciseIds.Contains(set.ExerciseId) && set.Session!.UserId == userId
+                && set.Session.FinishedAt != null && set.Session.DurationSeconds != null)
             .Select(set => new { set.ExerciseId, set.SessionId })
             .Distinct()
+            .GroupBy(pair => pair.ExerciseId)
+            .Select(group => new
+            {
+                ExerciseId = group.Key,
+                SessionIds = group.OrderByDescending(pair => pair.SessionId)
+                    .Take(sessionCount)
+                    .Select(pair => pair.SessionId)
+                    .ToList(),
+            })
             .ToListAsync(cancellationToken);
 
-        var recent = pairs
-            .GroupBy(pair => pair.ExerciseId)
-            .SelectMany(group => group.OrderByDescending(pair => pair.SessionId).Take(sessionCount))
-            .ToList();
-
-        var sessionIds = recent.Select(pair => pair.SessionId).Distinct().ToList();
+        var sessionIds = recent.SelectMany(group => group.SessionIds).Distinct().ToList();
+        if (sessionIds.Count == 0)
+        {
+            return [];
+        }
 
         var sets = await context.SessionSets
             .AsNoTracking()
@@ -159,7 +168,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .Where(set => exerciseIds.Contains(set.ExerciseId) && sessionIds.Contains(set.SessionId))
             .ToListAsync(cancellationToken);
 
-        var keys = recent.Select(pair => (pair.ExerciseId, pair.SessionId)).ToHashSet();
+        var keys = recent.SelectMany(group => group.SessionIds.Select(id => (group.ExerciseId, SessionId: id))).ToHashSet();
 
         return sets.Where(set => keys.Contains((set.ExerciseId, set.SessionId))).ToList();
     }
