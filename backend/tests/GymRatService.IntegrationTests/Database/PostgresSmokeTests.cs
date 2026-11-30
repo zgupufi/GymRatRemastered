@@ -105,6 +105,19 @@ public sealed class PostgresSmokeTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, finished.StatusCode);
         var day = Assert.Single(progress!);
         Assert.Equal(new BestSetDto(8, 62.5m), day.BestSet);
+
+        var from = day.Date.ToString("yyyy-MM-dd");
+        var to = day.Date.AddDays(1).ToString("yyyy-MM-dd");
+        var history = await client.GetFromJsonAsync<SessionHistoryDto>($"/api/sessions?from={from}&to={to}");
+        Assert.Equal(sessionId, Assert.Single(history!.Items).Id);
+        Assert.Equal(new SessionHistoryDayDto(day.Date, 1), Assert.Single(history.Days));
+
+        var path = $"/api/sessions/{sessionId}";
+        var correction = new CorrectSessionRequest([new(exerciseId, 1, 10, 62.5m, 2)]);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PutAsJsonAsync(path, correction)).StatusCode);
+        var detail = await client.GetFromJsonAsync<SessionDetailDto>(path);
+        Assert.Equal(10, Assert.Single(detail!.Exercises).Sets[0].Reps);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(path)).StatusCode);
     }
 
     [PostgresFact]

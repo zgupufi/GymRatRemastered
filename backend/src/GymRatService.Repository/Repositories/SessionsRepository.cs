@@ -1,3 +1,5 @@
+using GymRatService.Common.DTOs.Sessions;
+using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +11,88 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
     private const double EpleyRepsDivisor = 30d;
 
     private const double OneRepMaxTolerance = 0.0001d;
+
+    public async Task<(PagedResult<SessionSummaryDto> Page, IReadOnlyList<DateTimeOffset> Starts)> GetHistoryAsync(
+        Guid userId, DateTimeOffset? from, DateTimeOffset? to, PaginationFilter pagination, CancellationToken cancellationToken)
+    {
+        var sessions = FinishedSessions(userId).AsNoTracking();
+        if (from.HasValue)
+        {
+            sessions = sessions.Where(session => session.StartedAt >= from.Value);
+        }
+
+        if (to.HasValue)
+        {
+            sessions = sessions.Where(session => session.StartedAt < to.Value);
+        }
+
+        // Calendar markers cover the entire requested window, independently of the list page.
+        var starts = from.HasValue && to.HasValue
+            ? await sessions.Select(session => session.StartedAt).ToListAsync(cancellationToken)
+            : [];
+        var count = from.HasValue && to.HasValue ? starts.Count : await sessions.CountAsync(cancellationToken);
+        var items = await sessions
+            .OrderByDescending(session => session.StartedAt)
+            .ThenByDescending(session => session.Id)
+            .Skip(pagination.Skip)
+            .Take(pagination.PageSize)
+            .Select(session => new SessionSummaryDto(session.Id, session.WorkoutName, session.StartedAt, session.DurationSeconds))
+            .ToListAsync(cancellationToken);
+
+        return (new PagedResult<SessionSummaryDto>(items, pagination.Page, pagination.PageSize, count), starts);
+    }
+
+    public Task<WorkoutSession?> GetFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    {
+        return FinishedSessions(userId).AsNoTracking()
+            .Include(session => session.Sets)
+            .ThenInclude(set => set.Exercise)
+            .SingleOrDefaultAsync(session => session.Id == id, cancellationToken);
+    }
+
+    public async Task<SessionCorrectionResult> CorrectFinishedAsync(
+        Guid userId, Guid id, IReadOnlyList<SessionSetCorrection> changes, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        // Lock the session row before reading its sets so a concurrent correction or deletion cannot interleave.
+        var locked = await FinishedSessions(userId)
+            .Where(session => session.Id == id)
+            .ExecuteUpdateAsync(update => update.SetProperty(session => session.WorkoutName, session => session.WorkoutName), cancellationToken);
+        if (locked == 0)
+        {
+            return SessionCorrectionResult.SessionNotFound;
+        }
+
+        var sets = await context.SessionSets.Where(set => set.SessionId == id).ToListAsync(cancellationToken);
+        var byKey = sets.ToLookup(set => (set.ExerciseId, set.SetNumber));
+        if (changes.Any(change => byKey[(change.ExerciseId, change.SetNumber)].Count() != 1))
+        {
+            return SessionCorrectionResult.SetNotFound;
+        }
+
+        foreach (var change in changes)
+        {
+            var set = byKey[(change.ExerciseId, change.SetNumber)].Single();
+            set.Reps = change.Reps;
+            set.WeightKg = change.WeightKg;
+            set.RepsInReserve = change.RepsInReserve;
+        }
+
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return SessionCorrectionResult.Applied;
+    }
+
+    public async Task<bool> DeleteFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    {
+        return await FinishedSessions(userId)
+            .Where(session => session.Id == id)
+            .ExecuteDeleteAsync(cancellationToken) != 0;
+    }
+
+    private IQueryable<WorkoutSession> FinishedSessions(Guid userId) =>
+        context.WorkoutSessions.Where(session => session.UserId == userId && session.FinishedAt != null);
 
     public async Task<WorkoutSession?> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {

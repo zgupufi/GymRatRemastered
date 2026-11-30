@@ -25,6 +25,9 @@ const WorkoutExecutionPage = lazy(async () => ({
 const ProgressionPage = lazy(async () => ({
   default: (await import('./pages/ProgressionPage/ProgressionPage')).ProgressionPage,
 }))
+const HistoryPage = lazy(async () => ({
+  default: (await import('./pages/HistoryPage/HistoryPage')).HistoryPage,
+}))
 const SettingsPage = lazy(async () => ({
   default: (await import('./pages/SettingsPage/SettingsPage')).SettingsPage,
 }))
@@ -44,6 +47,7 @@ export function AppRoutes() {
           <Route path="workout/:sessionId?" element={<WorkoutExecutionPage />} />
           <Route path="workout-execution" element={<Navigate to="/workout" replace />} />
           <Route path="progress" element={<ProgressionPage />} />
+          <Route path="history" element={<HistoryPage />} />
           <Route path="settings" element={<SettingsPage />} />
         </Route>
         <Route

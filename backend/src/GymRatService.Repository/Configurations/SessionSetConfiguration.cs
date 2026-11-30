@@ -26,7 +26,7 @@ public class SessionSetConfiguration : IEntityTypeConfiguration<SessionSet>
 
         builder.HasOne(set => set.Session).WithMany(session => session.Sets).HasForeignKey(set => set.SessionId).OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasOne<ExerciseCard>().WithMany().HasForeignKey(set => set.ExerciseId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(set => set.Exercise).WithMany().HasForeignKey(set => set.ExerciseId).OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(set => new { set.SessionId, set.ExerciseId, set.SetNumber });
 

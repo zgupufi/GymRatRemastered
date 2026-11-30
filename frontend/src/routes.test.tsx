@@ -9,11 +9,13 @@ import { getUserProfile } from './api/users'
 import { AuthProvider } from './auth/AuthProvider'
 import { givenRestorableSession } from './test/sessionFixture'
 import { getActiveSession } from './api/sessions'
+import { correctSession, deleteSession, getSessionDetail, getSessionHistory } from './api/sessionHistory'
 import { getSplit } from './api/split'
 import { getWorkoutSummaries } from './api/workouts'
 import { AppRoutes } from './routes'
 
 vi.mock('./api/sessions')
+vi.mock('./api/sessionHistory')
 vi.mock('./api/split')
 vi.mock('./api/exercises')
 vi.mock('./api/workouts')
@@ -52,6 +54,7 @@ describe('AppRoutes', () => {
       import('./pages/ExerciseDetailsPage/ExerciseDetailsPage'),
       import('./pages/ExercisesPage/ExercisesPage'),
       import('./pages/ProgressionPage/ProgressionPage'),
+      import('./pages/HistoryPage/HistoryPage'),
       import('./pages/SettingsPage/SettingsPage'),
       import('./pages/SplitPage/SplitPage'),
       import('./pages/WorkoutExecutionPage/WorkoutExecutionPage'),
@@ -80,6 +83,7 @@ describe('AppRoutes', () => {
     vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [], page: 1, pageSize: 10, totalCount: 0 })
     vi.mocked(getSplit).mockResolvedValue([])
     vi.mocked(getActiveSession).mockResolvedValue({ sessionId: null, workoutId: null, startedAt: null, exercises: [] })
+    vi.mocked(getSessionHistory).mockResolvedValue({ items: [], days: [], page: 1, pageSize: 5, totalCount: 0 })
     vi.mocked(getUserProfile).mockResolvedValue({
       firstName: 'Rafael',
       lastName: null,
@@ -108,12 +112,98 @@ describe('AppRoutes', () => {
     ['/workout/old-session', 'Rest day'],
     ['/workout-execution', 'Rest day'],
     ['/progress', 'Progress'],
+    ['/history', 'Workout history'],
     ['/settings', 'Settings'],
     ['/nowhere', 'Page not found'],
   ])('renders %s', async (path, heading) => {
     renderAt(path)
 
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+  })
+
+  describe('workout history', () => {
+    const date = new Date(2026, 10, 18, 18, 0)
+    const entry = { id: 'session', workoutName: 'Upper Body A', startedAt: date.toISOString(), durationSeconds: 3240 }
+    let deleted: boolean
+
+    beforeEach(() => {
+      deleted = false
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(date)
+      vi.mocked(getSessionHistory).mockImplementation((_from, _to, page) =>
+        Promise.resolve({
+          items: deleted ? [] : [entry],
+          days: deleted ? [] : [{ date: '2026-11-18', count: 1 }],
+          page,
+          pageSize: 5,
+          totalCount: deleted ? 0 : 6,
+        }),
+      )
+      vi.mocked(getSessionDetail).mockResolvedValue({
+        ...entry,
+        exercises: [
+          {
+            exerciseId: 'bench',
+            exerciseName: 'Bench Press',
+            sets: [{ setNumber: 1, reps: 8, weightKg: 60, repsInReserve: null }],
+          },
+        ],
+      })
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('returns to page one when filtering by a calendar day', async () => {
+      const user = userEvent.setup()
+      renderAt('/history')
+
+      await user.click(await screen.findByRole('button', { name: 'Next' }))
+      expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument()
+      await user.click(await screen.findByRole('button', { name: /1 workout$/ }))
+
+      expect(await screen.findByText('Page 1 of 2')).toBeInTheDocument()
+      expect(getSessionHistory).toHaveBeenCalledWith('2026-11-18', '2026-11-19', 1, expect.any(AbortSignal))
+    })
+
+    it('corrects a logged set and shows the updated values', async () => {
+      const user = userEvent.setup()
+      vi.mocked(correctSession).mockResolvedValue(undefined)
+      renderAt('/history')
+
+      await user.click(await screen.findByRole('button', { name: /Upper Body A/ }))
+      await user.click(await screen.findByRole('button', { name: 'Edit sets' }))
+      const reps = screen.getByRole('spinbutton', { name: 'Bench Press set 1 reps' })
+      await user.clear(reps)
+      await user.type(reps, '10')
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+      expect(correctSession).toHaveBeenCalledWith('session', [
+        { exerciseId: 'bench', setNumber: 1, reps: 10, weightKg: 60, repsInReserve: null },
+      ])
+      expect(await screen.findByRole('cell', { name: '10' })).toBeInTheDocument()
+    })
+
+    it('removes the session after confirmation', async () => {
+      const user = userEvent.setup()
+      vi.mocked(deleteSession).mockImplementation(() => {
+        deleted = true
+        return Promise.resolve()
+      })
+      renderAt('/history')
+      await user.click(await screen.findByRole('button', { name: /Upper Body A/ }))
+      await user.click(await screen.findByRole('button', { name: 'Delete session' }))
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(deleteSession).not.toHaveBeenCalled()
+
+      await user.click(screen.getByRole('button', { name: 'Delete session' }))
+      const confirmation = screen.getByRole('dialog', { name: 'Delete this session?' })
+      await user.click(within(confirmation).getByRole('button', { name: 'Delete session' }))
+
+      expect(await screen.findByText('No workouts logged this month.')).toBeInTheDocument()
+      expect(deleteSession).toHaveBeenCalledOnce()
+    })
   })
 
   it('links the not found page back home', async () => {

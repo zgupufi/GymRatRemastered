@@ -1,0 +1,265 @@
+.history-page {
+  width: min(100%, 66rem);
+  margin-inline: auto;
+  padding: var(--space-8) var(--space-4) var(--space-16);
+}
+
+.history-page__heading h1 {
+  margin: 0 0 var(--space-2);
+  font-size: clamp(2rem, 5vw, 2.75rem);
+  line-height: 1.1;
+  letter-spacing: -0.045em;
+}
+
+.history-page__heading p,
+.history-page .history-message,
+.history-session__meta {
+  color: var(--text-2);
+}
+
+.history-page__columns {
+  display: grid;
+  align-items: start;
+  gap: var(--space-4);
+  margin-top: var(--space-6);
+}
+
+.history-panel {
+  min-width: 0;
+  padding: var(--space-4);
+  background: var(--surface);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-panel);
+}
+
+.history-panel__head,
+.history-calendar__controls,
+.history-list__row,
+.history-list__paging,
+.history-session__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.history-panel__head {
+  flex-wrap: wrap;
+}
+
+.history-panel__head h2 {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: -0.025em;
+}
+
+.history-calendar__controls .button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding-inline: 0.65rem;
+}
+
+.history-calendar__days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin-block: var(--space-4) var(--space-3);
+}
+
+.history-calendar__weekday {
+  padding-block: var(--space-1);
+  color: var(--text-3);
+  text-align: center;
+  font-size: 0.75rem;
+}
+
+.history-calendar__day {
+  position: relative;
+  min-height: 2.75rem;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.history-calendar__day[data-filled] {
+  padding-bottom: 0.375rem;
+  background: var(--fill-subtle);
+  border-color: var(--hairline-strong);
+}
+
+.history-calendar__day:hover {
+  background: var(--fill-pressed);
+}
+
+.history-calendar__day[aria-current='date'] {
+  border-color: var(--accent);
+}
+
+.history-calendar__day[aria-pressed='true'] {
+  color: var(--on-accent);
+  background: var(--accent);
+  font-weight: 700;
+}
+
+.history-calendar__day[data-filled]::after,
+.history-calendar__legend::before {
+  content: '';
+  width: 0.3125rem;
+  height: 0.3125rem;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+}
+
+.history-calendar__day[data-filled]::after {
+  position: absolute;
+  bottom: 0.3125rem;
+  left: calc(50% - 0.15625rem);
+}
+
+.history-calendar__day[aria-pressed='true']::after {
+  background: var(--on-accent);
+}
+
+.history-calendar__legend {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.history-list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.history-list__row {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: var(--space-3) var(--space-1);
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.history-list__row:hover {
+  background: var(--fill-subtle);
+}
+
+.history-list__row small {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--text-2);
+}
+
+.history-list__row svg {
+  flex: none;
+  color: var(--text-2);
+}
+
+.history-list__paging,
+.history-message {
+  margin-top: var(--space-3);
+}
+
+.history-list__paging {
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.modal__panel:has(.history-session) {
+  max-width: 35rem;
+  background: var(--surface);
+}
+
+.history-session {
+  overflow-wrap: anywhere;
+}
+
+.history-session__meta {
+  margin-bottom: var(--space-4);
+}
+
+.history-session fieldset {
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+
+.history-session__error {
+  color: var(--danger);
+}
+
+.history-session__actions {
+  flex-wrap: wrap;
+  margin-top: var(--space-4);
+}
+
+.history-exercise {
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-elevated);
+}
+
+.history-exercise h4 {
+  margin: 0 0 var(--space-2);
+}
+
+.history-exercise table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: start;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-exercise th,
+.history-exercise td {
+  padding: var(--space-1);
+  text-align: start;
+}
+
+.history-exercise thead th {
+  color: var(--text-2);
+  font-size: 0.75rem;
+}
+
+.history-exercise th:first-child {
+  width: 15%;
+}
+
+.history-exercise tbody tr {
+  border-top: 1px solid var(--hairline);
+}
+
+.history-exercise input {
+  width: 100%;
+  min-height: 2.25rem;
+  padding: var(--space-1);
+  color: var(--text);
+  border: 1px solid var(--text-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+
+@media (min-width: 48rem) {
+  .history-page__columns {
+    grid-template-columns: minmax(20rem, 0.9fr) minmax(22rem, 1.1fr);
+  }
+
+  .history-panel {
+    padding: var(--space-6);
+  }
+}
