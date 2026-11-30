@@ -31,6 +31,63 @@ public class SessionsServiceTests
     }
 
     [Fact]
+    public async Task GetWorkoutStrengthStatesAsync_LoadsOneEightSessionWindowAndIncludesExercisesWithoutHistory()
+    {
+        var otherExercise = Guid.CreateVersion7();
+        var workout = new Workout
+        {
+            Id = _workoutId,
+            UserId = _userId,
+            Exercises = [new() { ExerciseId = _exerciseId }, new() { ExerciseId = otherExercise }],
+        };
+        _workouts.GetByIdAsync(_workoutId, CancellationToken.None).Returns(workout);
+
+        var session = new WorkoutSession
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = _userId,
+            StartedAt = Now.AddDays(-1),
+            FinishedAt = Now.AddDays(-1).AddMinutes(20),
+            DurationSeconds = 1200,
+        };
+        IReadOnlyList<SessionSet> history = [
+            new() { ExerciseId = _exerciseId, SessionId = session.Id, Session = session, SetNumber = 1, Reps = 5, WeightKg = 100m, RepsInReserve = 0 },
+        ];
+        _sessions.GetRecentSetsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), 8, CancellationToken.None).Returns(history);
+
+        var states = await _service.GetWorkoutStrengthStatesAsync(_userId, _workoutId, CancellationToken.None);
+
+        Assert.Equal(2, states.Count);
+        Assert.Equal(1, states[_exerciseId].ExposureCount);
+        Assert.Equal(1, states[_exerciseId].RirZeroSetCount);
+        Assert.Empty(states[otherExercise].Points);
+        await _sessions.Received(1).GetRecentSetsAsync(_userId,
+            Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 2 && ids.Contains(_exerciseId) && ids.Contains(otherExercise)),
+            8, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task GetWorkoutStrengthStatesAsync_SkipsTheHistoryQueryForAnEmptyWorkout()
+    {
+        _workouts.GetByIdAsync(_workoutId, CancellationToken.None).Returns(new Workout { Id = _workoutId, UserId = _userId });
+
+        Assert.Empty(await _service.GetWorkoutStrengthStatesAsync(_userId, _workoutId, CancellationToken.None));
+        await _sessions.DidNotReceiveWithAnyArgs().GetRecentSetsAsync(default, default!, default, default);
+    }
+
+    [Fact]
+    public async Task GetWorkoutStrengthStatesAsync_RejectsAnotherUsersWorkoutBeforeQueryingHistory()
+    {
+        _workouts.GetByIdAsync(_workoutId, CancellationToken.None).Returns(new Workout { Id = _workoutId, UserId = Guid.CreateVersion7() });
+
+        var error = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.GetWorkoutStrengthStatesAsync(_userId, _workoutId, CancellationToken.None));
+
+        Assert.Equal(ErrorCodes.WorkoutNotFound, error.Code);
+        await _sessions.DidNotReceiveWithAnyArgs().GetRecentSetsAsync(default, default!, default, default);
+    }
+
+    [Fact]
     public async Task GetActiveSessionAsync_ReturnsTheSession_WhenItStartedWithinTheLastHours()
     {
         // Arrange

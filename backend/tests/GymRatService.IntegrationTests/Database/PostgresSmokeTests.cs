@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
 using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Sessions;
+using GymRatService.Common.DTOs.Targets;
 using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Enums;
@@ -135,6 +136,7 @@ public sealed class PostgresSmokeTests : IDisposable
         var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
         var finished = await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
         var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{exerciseId}/progress");
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
 
         // Assert
         Assert.Equal(HttpStatusCode.Created, started.StatusCode);
@@ -143,6 +145,7 @@ public sealed class PostgresSmokeTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, finished.StatusCode);
         var day = Assert.Single(progress!);
         Assert.Equal(new BestSetDto(8, 62.5m), day.BestSet);
+        Assert.NotNull(Assert.Single(targets!).LastWeightKg);
     }
 
     [PostgresFact]

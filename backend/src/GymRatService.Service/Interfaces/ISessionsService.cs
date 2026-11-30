@@ -1,6 +1,7 @@
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Targets;
 using GymRatService.Common.Filtering;
+using GymRatService.Service.Progression;
 
 namespace GymRatService.Service.Interfaces;
 
@@ -22,5 +23,6 @@ public interface ISessionsService
 
     Task<IReadOnlyList<ExerciseTargetDto>> GetTargetsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyDictionary<Guid, RollingStrengthState>> GetWorkoutStrengthStatesAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
     Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken);
 }
