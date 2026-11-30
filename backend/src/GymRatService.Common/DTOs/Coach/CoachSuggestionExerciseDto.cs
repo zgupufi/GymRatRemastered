@@ -7,4 +7,12 @@ public sealed record CoachSuggestionExerciseDto(
     string ExerciseName,
     int TargetSets,
     int? PreviousTargetSets,
+    int RepsMin,
+    int? PreviousRepsMin,
+    int RepsMax,
+    int? PreviousRepsMax,
+    decimal WeightStepKg,
+    decimal? PreviousWeightStepKg,
+    int Position,
+    int? PreviousPosition,
     SuggestionExerciseChange Change);

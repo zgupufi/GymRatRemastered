@@ -1316,6 +1316,22 @@ export interface components {
             targetSets: number;
             /** Format: int32 */
             previousTargetSets: null | number;
+            /** Format: int32 */
+            repsMin: number;
+            /** Format: int32 */
+            previousRepsMin: null | number;
+            /** Format: int32 */
+            repsMax: number;
+            /** Format: int32 */
+            previousRepsMax: null | number;
+            /** Format: double */
+            weightStepKg: number;
+            /** Format: double */
+            previousWeightStepKg: null | number;
+            /** Format: int32 */
+            position: number;
+            /** Format: int32 */
+            previousPosition: null | number;
             change: components["schemas"]["SuggestionExerciseChange"];
         };
         /** @enum {integer} */

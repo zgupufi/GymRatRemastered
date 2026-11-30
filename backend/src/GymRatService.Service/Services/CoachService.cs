@@ -341,9 +341,9 @@ public class CoachService(
 
         var exerciseIds = suggestions.SelectMany(suggestion => suggestion.ReferencedExerciseIds()).Distinct().ToList();
 
-        var exerciseNames = exerciseIds.Count == 0
+        var exerciseCards = exerciseIds.Count == 0
             ? []
-            : (await exerciseCardsRepository.GetByIdsAsync(userId, exerciseIds, cancellationToken)).ToDictionary(card => card.Id, card => card.Name);
+            : (await exerciseCardsRepository.GetByIdsAsync(userId, exerciseIds, cancellationToken)).ToDictionary(card => card.Id);
 
         var splitDays = suggestions.Any(suggestion => suggestion.Kind == SuggestionKind.DeleteWorkout)
             ? await splitRepository.GetByUserAsync(userId, cancellationToken)
@@ -363,7 +363,7 @@ public class CoachService(
                 ? await sessionsRepository.CountFinishedByWorkoutAsync(userId, suggestion.WorkoutId, cancellationToken)
                 : 0;
 
-            dtos.Add(suggestion.ToDto(workoutNameOf(suggestion), exerciseNames, scheduledDays, sessionCount));
+            dtos.Add(suggestion.ToDto(workoutNameOf(suggestion), exerciseCards, scheduledDays, sessionCount));
         }
 
         return dtos;

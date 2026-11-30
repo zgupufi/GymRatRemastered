@@ -31,14 +31,37 @@ const emptyValues = {
   status: 'Pending' as const,
 }
 
+type ProposalExercise = CoachSuggestion['exercises'][number]
+
 function exercise(
   name: string,
   targetSets: number,
-  change: CoachSuggestion['exercises'][number]['change'] = 'Kept',
+  change: ProposalExercise['change'] = 'Kept',
   previousTargetSets: number | null = null,
-) {
-  return { exerciseId: name, exerciseName: name, targetSets, previousTargetSets, change }
+  values: Partial<ProposalExercise> = {},
+): ProposalExercise {
+  return {
+    exerciseId: name,
+    exerciseName: name,
+    targetSets,
+    previousTargetSets,
+    repsMin: 8,
+    previousRepsMin: null,
+    repsMax: 12,
+    previousRepsMax: null,
+    weightStepKg: 2.5,
+    previousWeightStepKg: null,
+    position: 1,
+    previousPosition: null,
+    change,
+    ...values,
+  }
 }
+
+const rowTexts = () =>
+  within(replacementCard())
+    .getAllByRole('listitem')
+    .map((row) => row.textContent)
 
 const deletion: CoachSuggestion = {
   ...emptyValues,
@@ -246,23 +269,100 @@ describe('Coach workout proposals', () => {
     expect(card.getByText('Added')).toBeInTheDocument()
     expect(card.getAllByRole('listitem').map((row) => row.textContent)).toEqual([
       'Bench press4 sets',
-      'Overhead press3 → 4 sets',
+      'Overhead pressfrom 3 →  to 4 sets',
       '−Incline dumbbell press3 sets',
       '−Cable fly3 sets',
-      '+Weighted dips3 sets',
+      '+Weighted dips3 sets8–12 reps2.5 kg step',
     ])
     expect(card.getByText('Cable fly').tagName).toBe('S')
     expect(card.getByText('Logged sets for the removed exercises stay in your history.')).toBeInTheDocument()
   })
 
-  it('hides empty groups and the history note when nothing is removed', async () => {
+  it('hides group headings and the history note when exercises only get new values', async () => {
     await propose({ ...replacement, exercises: [exercise('Bench press', 5, 'Kept', 4)] })
     const card = within(replacementCard())
 
-    expect(card.getByText('Replaces the exercise list · 1 exercise')).toBeInTheDocument()
+    expect(card.getByText('Changes 1 of 1 exercise')).toBeInTheDocument()
+    expect(card.queryByText('Stays')).not.toBeInTheDocument()
     expect(card.queryByText('Removed')).not.toBeInTheDocument()
     expect(card.queryByText('Added')).not.toBeInTheDocument()
     expect(card.queryByText(/Logged sets/)).not.toBeInTheDocument()
+  })
+
+  it('shows old and new rep ranges and weight steps under each changed exercise', async () => {
+    await propose({
+      ...replacement,
+      exercises: [
+        exercise('Bench press', 4, 'Kept', null, {
+          repsMin: 5,
+          previousRepsMin: 8,
+          repsMax: 8,
+          previousRepsMax: 12,
+          weightStepKg: 5,
+          previousWeightStepKg: 2.5,
+        }),
+        exercise('Overhead press', 3, 'Kept', null, { repsMax: 15, previousRepsMax: 12, position: 2 }),
+        exercise('Row', 3, 'Kept', null, { repsMin: 6, previousRepsMin: 8, position: 3 }),
+        exercise('Cable fly', 3, 'Kept', null, { position: 4 }),
+      ],
+    })
+
+    expect(screen.getByText('Changes 3 of 4 exercises')).toBeInTheDocument()
+    expect(rowTexts()).toEqual([
+      'Bench press4 setsReps from 8–12 →  to 5–8Weight step from 2.5 →  to 5 kg',
+      'Overhead press3 setsReps from 8–12 →  to 8–15',
+      'Row3 setsReps from 8–12 →  to 6–12',
+      'Cable fly3 sets',
+    ])
+  })
+
+  it('shows the resulting numbered order and where moved exercises were', async () => {
+    await propose({
+      ...replacement,
+      exercises: [
+        exercise('Overhead press', 4, 'Kept', 3, { position: 1, previousPosition: 2 }),
+        exercise('Bench press', 4, 'Kept', null, { position: 3, previousPosition: 1 }),
+        exercise('Cable fly', 3, 'Removed', null, { position: 3 }),
+        exercise('Weighted dips', 3, 'Added', null, { position: 2 }),
+      ],
+    })
+    const card = within(replacementCard())
+
+    expect(card.getByText('Replaces the exercise list · 3 exercises · new order')).toBeInTheDocument()
+    expect(card.getByText('New order')).toBeInTheDocument()
+    expect(card.queryByText('Stays')).not.toBeInTheDocument()
+    expect(card.queryByText('Added')).not.toBeInTheDocument()
+    expect(rowTexts()).toEqual([
+      '1Overhead presswas 2ndfrom 3 →  to 4 sets',
+      '+Added: Weighted dips3 sets8–12 reps2.5 kg step',
+      '3Bench presswas 1st4 sets',
+      '−Cable fly3 sets',
+    ])
+  })
+
+  it.each([
+    [3, '3rd'],
+    [4, '4th'],
+    [11, '11th'],
+    [12, '12th'],
+    [13, '13th'],
+    [21, '21st'],
+  ])('names previous position %i as %s', async (previousPosition, label) => {
+    await propose({ ...replacement, exercises: [exercise('Bench press', 4, 'Kept', null, { previousPosition })] })
+
+    expect(screen.getByText(`was ${label}`)).toBeInTheDocument()
+  })
+
+  it('has no accessibility violations with a new order and new values', async () => {
+    await propose({
+      ...replacement,
+      exercises: [
+        exercise('Overhead press', 4, 'Kept', 3, { previousPosition: 2 }),
+        exercise('Weighted dips', 3, 'Added', null, { position: 2 }),
+      ],
+    })
+
+    await expectNoA11yViolations()
   })
 
   it('applies a replacement', async () => {

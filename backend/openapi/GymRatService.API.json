@@ -1673,6 +1673,14 @@
           "exerciseName",
           "targetSets",
           "previousTargetSets",
+          "repsMin",
+          "previousRepsMin",
+          "repsMax",
+          "previousRepsMax",
+          "weightStepKg",
+          "previousWeightStepKg",
+          "position",
+          "previousPosition",
           "change"
         ],
         "type": "object",
@@ -1689,6 +1697,50 @@
             "format": "int32"
           },
           "previousTargetSets": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "repsMin": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previousRepsMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "repsMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previousRepsMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "weightStepKg": {
+            "type": "number",
+            "format": "double"
+          },
+          "previousWeightStepKg": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "previousPosition": {
             "type": [
               "null",
               "integer"
