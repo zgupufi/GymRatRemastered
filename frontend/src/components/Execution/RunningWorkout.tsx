@@ -18,6 +18,7 @@ import { displayWeight, unitLabel } from '../../lib/weight'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { useToast } from '../ui/ToastContext'
+import { ReadinessPrompt } from './ReadinessPrompt'
 import { RestTimerPill } from './RestTimerPill'
 import { forgetPosition, recallPosition, rememberPosition } from './resumePosition'
 import { enqueueSave } from './saveQueue'
@@ -35,6 +36,7 @@ import {
 import type { SetValues } from './setEntry'
 import { SetsCard } from './SetsCard'
 import { TargetBanner } from './TargetBanner'
+import { useReadiness } from './useReadiness'
 
 const ADVANCE_DELAY_MS = 500
 
@@ -96,6 +98,7 @@ export function RunningWorkout({
     new Set(resume?.exercises.filter((item) => item.sets.length > 0).map((item) => item.exerciseId)),
   )
   const rest = useRestTimer()
+  const readiness = useReadiness(sessionId, resume?.readiness ?? null)
   const elapsed = useStopwatch(true, resume?.startedAt ? Date.parse(resume.startedAt) : undefined)
 
   useEffect(() => () => window.clearTimeout(advanceTimer.current), [])
@@ -295,6 +298,9 @@ export function RunningWorkout({
           </span>
         </div>
       </header>
+      {startedCount === 0 && !readiness.hidden ? (
+        <ReadinessPrompt value={readiness.value} onSelect={readiness.select} onSkip={readiness.skip} />
+      ) : null}
       <p className="execution__eyebrow">
         Exercise {index + 1} of {total}
       </p>

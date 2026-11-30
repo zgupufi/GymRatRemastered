@@ -29,6 +29,14 @@ export function getActiveSession(signal?: AbortSignal): Promise<ActiveSession> {
   return apiClient.get<ActiveSession>('/api/sessions/active', signal)
 }
 
+export function saveReadiness(sessionId: string, readiness: number): Promise<void> {
+  return apiClient.put(
+    `/api/sessions/${sessionId}/readiness`,
+    { readiness } satisfies Schema<'SaveReadinessRequest'>,
+    AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  )
+}
+
 export function saveExerciseSets(
   sessionId: string,
   exerciseId: string,

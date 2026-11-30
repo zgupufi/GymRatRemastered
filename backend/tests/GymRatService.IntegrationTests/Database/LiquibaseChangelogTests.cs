@@ -104,7 +104,8 @@ public sealed partial class LiquibaseChangelogTests
     {
         // Arrange
         var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "006-workout-sessions.xml"))
-            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"));
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "016-session-readiness.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -119,11 +120,12 @@ public sealed partial class LiquibaseChangelogTests
         // Assert
         Assert.Equal("WorkoutSessions", session.GetTableName());
         Assert.Equal("SessionSets", set.GetTableName());
-        Assert.Equal(6, sessionColumns.Count);
+        Assert.Equal(7, sessionColumns.Count);
         Assert.Equal(10, setColumns.Count);
         Assert.All(sessionColumns.Concat(setColumns), column => Assert.Contains($"<column name=\"{column}\"", schema));
         Assert.Contains("<column name=\"Id\" type=\"uuid\" defaultValueComputed=\"uuid_generate_v7()\">", schema);
         Assert.Contains("onDelete=\"SET NULL\"", schema);
+        Assert.Contains("CHECK (\"Readiness\" IS NULL OR \"Readiness\" BETWEEN 1 AND 5)", schema);
     }
 
     [Fact]

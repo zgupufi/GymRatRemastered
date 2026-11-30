@@ -10,6 +10,8 @@ public interface ISessionsService
 
     Task<ActiveSessionDto> GetActiveSessionAsync(Guid userId, CancellationToken cancellationToken);
 
+    Task SaveReadinessAsync(Guid userId, Guid id, SaveReadinessRequest request, CancellationToken cancellationToken);
+
     Task SaveExerciseSetsAsync(Guid userId, Guid id, Guid exerciseId, SaveExerciseSetsRequest request, CancellationToken cancellationToken);
 
     Task FinishSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken);

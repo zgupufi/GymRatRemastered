@@ -21,6 +21,23 @@ public class SessionValidatorsTests
     }
 
     [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public async Task SaveReadinessRequestValidator_AcceptsOnlyOneToFive(int readiness, bool expected)
+    {
+        // Arrange
+        var validator = new SaveReadinessRequestValidator();
+
+        // Act
+        var result = await validator.ValidateAsync(new SaveReadinessRequest(readiness));
+
+        // Assert
+        Assert.Equal(expected, result.IsValid);
+    }
+
+    [Theory]
     [InlineData(0, 50)]
     [InlineData(1001, 50)]
     [InlineData(5, -1)]

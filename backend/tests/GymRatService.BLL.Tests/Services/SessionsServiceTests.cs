@@ -237,6 +237,36 @@ public class SessionsServiceTests
     }
 
     [Fact]
+    public async Task SaveReadinessAsync_StoresTheValueOnTheOpenSession()
+    {
+        // Arrange
+        var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now };
+        _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+
+        // Act
+        await _service.SaveReadinessAsync(_userId, session.Id, new SaveReadinessRequest(4), CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).SetReadinessAsync(session.Id, 4, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SaveReadinessAsync_ThrowsSessionNotFound_WhenTheSessionBelongsToAnotherUser()
+    {
+        // Arrange
+        var foreign = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = Guid.CreateVersion7(), StartedAt = Now };
+        _sessions.GetByIdAsync(foreign.Id, Arg.Any<CancellationToken>()).Returns(foreign);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.SaveReadinessAsync(_userId, foreign.Id, new SaveReadinessRequest(4), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.SessionNotFound, exception.Code);
+        await _sessions.DidNotReceive().SetReadinessAsync(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task FinishSessionAsync_StoresTheElapsedSecondsAsTheDuration()
     {
         // Arrange

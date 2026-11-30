@@ -65,6 +65,15 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .ExecuteDeleteAsync(cancellationToken);
     }
 
+    public async Task SetReadinessAsync(Guid id, int readiness, CancellationToken cancellationToken)
+    {
+        await context.WorkoutSessions
+            .Where(session => session.Id == id)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(session => session.Readiness, readiness),
+                cancellationToken);
+    }
+
     public async Task ReplaceSetsAsync(Guid sessionId, Guid exerciseId, IReadOnlyList<SessionSet> sets, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
