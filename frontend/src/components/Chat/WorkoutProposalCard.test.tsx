@@ -340,6 +340,32 @@ describe('Coach workout proposals', () => {
     ])
   })
 
+  it('reads the new position numbers to screen readers but not the plus and minus marks', async () => {
+    await propose({
+      ...replacement,
+      exercises: [
+        exercise('Overhead press', 3, 'Kept', null, { previousPosition: 2 }),
+        exercise('Weighted dips', 3, 'Added', null, { position: 2 }),
+      ],
+    })
+    const card = within(replacementCard())
+
+    expect(card.getByText('1')).not.toHaveAttribute('aria-hidden')
+    expect(card.getByText('+')).toHaveAttribute('aria-hidden', 'true')
+  })
+
+  it('shows a stored proposal from before values were sent without empty details', async () => {
+    await propose({
+      ...replacement,
+      exercises: [
+        { exerciseId: 'a', exerciseName: 'Bench press', targetSets: 4, previousTargetSets: null, change: 'Kept' },
+        { exerciseId: 'b', exerciseName: 'Weighted dips', targetSets: 3, previousTargetSets: null, change: 'Added' },
+      ] as CoachSuggestion['exercises'],
+    })
+
+    expect(rowTexts()).toEqual(['Bench press4 sets', '+Weighted dips3 sets'])
+  })
+
   it.each([
     [3, '3rd'],
     [4, '4th'],

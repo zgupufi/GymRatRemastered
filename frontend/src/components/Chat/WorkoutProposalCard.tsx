@@ -118,6 +118,9 @@ function SetCount({ exercise }: { exercise: ProposalExercise }) {
 
 function valueDetails(exercise: ProposalExercise) {
   if (exercise.change === 'Added') {
+    if (exercise.repsMin == null) {
+      return []
+    }
     return [
       <span key="reps">{repRange(exercise.repsMin, exercise.repsMax)} reps</span>,
       <span key="step">{exercise.weightStepKg} kg step</span>,
@@ -165,7 +168,7 @@ function ExerciseRows({ exercises, markOf, showValues = false, mixed = false }: 
           >
             <div className="coach__proposal-line">
               {mark === undefined ? null : (
-                <span className="coach__proposal-mark" aria-hidden="true">
+                <span className="coach__proposal-mark" aria-hidden={Number(mark) > 0 ? undefined : true}>
                   {mark}
                 </span>
               )}

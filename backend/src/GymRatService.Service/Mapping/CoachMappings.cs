@@ -145,6 +145,4 @@ internal static class CoachMappings
 
     private static string NameOf(IReadOnlyDictionary<Guid, ExerciseCard> exerciseCards, Guid exerciseId) =>
         exerciseCards.TryGetValue(exerciseId, out var card) ? card.Name : string.Empty;
-
-    private sealed record PlacedExercise(SuggestionExerciseSnapshot Snapshot, int Position);
 }
