@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
@@ -267,6 +268,37 @@ public class CoachServiceTests
 
         // Assert
         await _suggestions.DidNotReceiveWithAnyArgs().SetStatusAsync(default!, default, default, default);
+    }
+
+    [Fact]
+    public async Task GetPendingSuggestionsAsync_ShowsTheExtraCopyOfARepeatedExerciseAsRemoved()
+    {
+        // Arrange
+        var suggestion = new CoachSuggestion
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = _userId,
+            Kind = SuggestionKind.ReplaceExercises,
+            BeforeExercises = JsonSerializer.Serialize<SuggestionExerciseSnapshot[]>(
+                [new(_exerciseId, 4, 8, 12, 2.5m), new(_exerciseId, 2, 15, 20, 1.25m)]),
+            AfterExercises = JsonSerializer.Serialize<SuggestionExerciseSnapshot[]>([new(_exerciseId, 5, null, null, null)]),
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+        _suggestions.GetPendingByUserAsync(_userId, Arg.Any<CancellationToken>()).Returns([]);
+        var filter = new CoachSuggestionFilter();
+        _suggestions.GetPendingAsync(_userId, filter, Arg.Any<CancellationToken>())
+            .Returns(new PagedResult<CoachSuggestion>([suggestion], 1, 20, 1));
+
+        // Act
+        var result = await _service.GetPendingSuggestionsAsync(_userId, filter, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(
+            [
+                new(_exerciseId, "Bench Press", 5, 4, 8, null, 12, null, 2.5m, null, 1, null, SuggestionExerciseChange.Kept),
+                new CoachSuggestionExerciseDto(_exerciseId, "Bench Press", 2, null, 15, null, 20, null, 1.25m, null, 2, null, SuggestionExerciseChange.Removed),
+            ],
+            Assert.Single(result.Items).Exercises);
     }
 
     private WorkoutExercise Entry(int sets, int repsMin, int repsMax, decimal step) => new()

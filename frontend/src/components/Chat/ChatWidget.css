@@ -608,9 +608,6 @@ section.coach__suggestion:focus-visible {
 }
 
 .coach__proposal-row {
-  display: flex;
-  align-items: center;
-  gap: 0.625rem;
   padding: 0.5625rem 0.75rem;
   font-size: 0.875rem;
   color: var(--text-2);
@@ -620,11 +617,25 @@ section.coach__suggestion:focus-visible {
   border-top: 1px solid var(--hairline);
 }
 
+.coach__proposal-line {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+}
+
 .coach__proposal-mark {
   flex: none;
   width: 1.125rem;
   text-align: center;
   font-weight: 600;
+}
+
+.coach__proposal-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.625rem;
+  min-width: 0;
 }
 
 .coach__proposal-name {
@@ -638,6 +649,47 @@ section.coach__suggestion:focus-visible {
   font-size: 0.78125rem;
   font-variant-numeric: tabular-nums;
   color: var(--text-3);
+}
+
+.coach__proposal-was {
+  padding: 0.0625rem 0.5rem;
+  border: 1px solid var(--hairline-strong);
+  border-radius: 999px;
+  font-size: 0.71875rem;
+  white-space: nowrap;
+  color: var(--text-2);
+}
+
+.coach__proposal-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.875rem;
+  margin-top: 0.1875rem;
+  font-size: 0.78125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-3);
+}
+
+.coach__proposal-row--marked .coach__proposal-values {
+  padding-left: 1.75rem;
+}
+
+.coach__proposal-values > span {
+  white-space: nowrap;
+}
+
+.coach__proposal-row s {
+  text-decoration-thickness: 1px;
+}
+
+.coach__proposal-values strong,
+.coach__proposal-sets strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.coach__proposal-row--added .coach__proposal-values {
+  color: var(--text-2);
 }
 
 .coach__proposal-row--removed,

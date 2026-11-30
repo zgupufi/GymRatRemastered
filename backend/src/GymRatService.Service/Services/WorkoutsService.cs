@@ -14,10 +14,6 @@ public class WorkoutsService(
     IWorkoutsRepository workoutsRepository,
     IExerciseCardsRepository exerciseCardsRepository) : IWorkoutsService
 {
-    private const int DefaultRepsMin = 8;
-
-    private const int DefaultRepsMax = 12;
-
     public async Task<PagedResult<WorkoutSummaryDto>> GetWorkoutSummariesAsync(Guid userId, WorkoutFilter filter, CancellationToken cancellationToken)
     {
         var workouts = await workoutsRepository.GetByUserAsync(userId, filter, cancellationToken);
@@ -87,8 +83,8 @@ public class WorkoutsService(
                     ExerciseId = entry.ExerciseId,
                     Position = index + 1,
                     TargetSets = entry.TargetSets,
-                    RepsMin = entry.RepsMin ?? previous?.RepsMin ?? DefaultRepsMin,
-                    RepsMax = entry.RepsMax ?? previous?.RepsMax ?? DefaultRepsMax,
+                    RepsMin = entry.RepsMin ?? previous?.RepsMin ?? RepRanges.DefaultMin,
+                    RepsMax = entry.RepsMax ?? previous?.RepsMax ?? RepRanges.DefaultMax,
                     WeightStepKg = entry.WeightStepKg ?? previous?.WeightStepKg ?? WeightSteps.ForEquipment(equipment[entry.ExerciseId]),
                 };
             })

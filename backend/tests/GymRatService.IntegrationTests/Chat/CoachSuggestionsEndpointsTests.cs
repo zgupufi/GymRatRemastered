@@ -381,6 +381,86 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task ProposeReplacement_SendsOldAndNewValuesAndPositions_MatchingWhatApplyWrites()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var row = await SeedExerciseAsync("Row");
+        var squat = await SeedExerciseAsync("Squat");
+        var curl = await SeedExerciseAsync("Curl", Equipment.Dumbbells);
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
+        await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest(
+            [
+                new WorkoutExerciseRequest(bench.Id, 4, 8, 12, 2.5m),
+                new WorkoutExerciseRequest(row.Id, 3, 6, 10, 1.25m),
+                new WorkoutExerciseRequest(squat.Id, 3),
+            ]));
+        Script(Replacement(workoutId, new object[]
+        {
+            new { exerciseId = row.Id, targetSets = 3 },
+            new { exerciseId = bench.Id, targetSets = 4, repsMin = 5, repsMax = 12, weightStepKg = 5m },
+            new { exerciseId = curl.Id, targetSets = 2 },
+        }));
+
+        // Act
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+        var listed = Assert.Single((await client.GetFromJsonAsync<PagedResult<CoachSuggestionDto>>("/api/coach/suggestions"))!.Items);
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        CoachSuggestionExerciseDto[] expected =
+        [
+            new(row.Id, "Row", 3, null, 6, null, 10, null, 1.25m, null, 1, 2, SuggestionExerciseChange.Kept),
+            new(bench.Id, "Bench Press", 4, null, 5, 8, 12, null, 5m, 2.5m, 2, 1, SuggestionExerciseChange.Kept),
+            new(squat.Id, "Squat", 3, null, 8, null, 12, null, 2.5m, null, 3, null, SuggestionExerciseChange.Removed),
+            new(curl.Id, "Curl", 2, null, 8, null, 12, null, 2m, null, 3, null, SuggestionExerciseChange.Added),
+        ];
+        Assert.Equal(expected, card.Exercises);
+        Assert.Equal(expected, listed.Exercises);
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal(
+            expected.Where(entry => entry.Change != SuggestionExerciseChange.Removed)
+                .Select(entry => (entry.ExerciseId, entry.TargetSets, entry.RepsMin, entry.RepsMax, entry.WeightStepKg)),
+            workout!.Exercises.Select(entry => (entry.Exercise.Id, entry.TargetSets, entry.RepsMin, entry.RepsMax, entry.WeightStepKg)));
+    }
+
+    [Fact]
+    public async Task ProposeReplacement_DoesNotReportAMove_WhenOnlyAnEarlierExerciseIsRemoved()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var row = await SeedExerciseAsync("Row");
+        var squat = await SeedExerciseAsync("Squat");
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
+        await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest(
+                [new WorkoutExerciseRequest(bench.Id, 4), new WorkoutExerciseRequest(row.Id, 3), new WorkoutExerciseRequest(squat.Id, 3)]));
+        Script(Replacement(workoutId, new object[]
+        {
+            new { exerciseId = row.Id, targetSets = 3, repsMin = 8, repsMax = 15 },
+            new { exerciseId = squat.Id, targetSets = 3 },
+        }));
+
+        // Act
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+
+        // Assert
+        Assert.Equal(
+            [
+                new(row.Id, "Row", 3, null, 8, null, 15, 12, 2.5m, null, 1, null, SuggestionExerciseChange.Kept),
+                new(squat.Id, "Squat", 3, null, 8, null, 12, null, 2.5m, null, 2, null, SuggestionExerciseChange.Kept),
+                new CoachSuggestionExerciseDto(bench.Id, "Bench Press", 4, null, 8, null, 12, null, 2.5m, null, 1, null, SuggestionExerciseChange.Removed),
+            ],
+            card.Exercises);
+    }
+
+    [Fact]
     public async Task ProposeDeletion_ReturnsTheScheduledDaysAndSessionCount_AndApplyDeletesTheWorkout()
     {
         // Arrange
@@ -590,9 +670,9 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         return _factory.CreateBearerClient(accessToken);
     }
 
-    private async Task<ExerciseCard> SeedExerciseAsync(string name = "Bench Press")
+    private async Task<ExerciseCard> SeedExerciseAsync(string name = "Bench Press", Equipment equipment = Equipment.Barbell)
     {
-        var exercise = new ExerciseCard { Name = name, MainMuscle = MuscleGroup.Chest, Equipment = Equipment.Barbell };
+        var exercise = new ExerciseCard { Name = name, MainMuscle = MuscleGroup.Chest, Equipment = equipment };
         await _factory.SeedAsync(context => context.Exercises.Add(exercise));
 
         return exercise;
