@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from 'react'
-import { ArrowRight, Lock, Mail, User } from 'lucide-react'
+import { ArrowRight, Mail, User } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
 import { ApiError } from '../../api/client'
 import { friendlyErrorMessage } from '../../api/errors'
 import { LoginAfterRegisterError, useAuth } from '../../auth/AuthContext'
 import {
+  MAXIMUM_PASSWORD_LENGTH,
   MINIMUM_PASSWORD_LENGTH,
   validateEmail,
   validateFirstName,
@@ -13,6 +14,7 @@ import {
   validateNewPassword,
 } from '../../auth/validation'
 import { AuthBanner, AuthLayout } from '../../components/auth/AuthLayout'
+import { PasswordInput } from '../../components/auth/PasswordInput'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
@@ -160,7 +162,8 @@ export function RegisterPage() {
             label="Email"
             type="email"
             name="email"
-            autoComplete="email"
+            id="register-email"
+            autoComplete="username"
             placeholder="name@example.com"
             icon={<Mail size={20} />}
             value={values.email}
@@ -168,14 +171,9 @@ export function RegisterPage() {
             onChange={(event) => update('email', event.target.value)}
             onBlur={() => touch('email')}
           />
-          <Input
-            label="Password"
-            type="password"
-            name="password"
+          <PasswordInput
             autoComplete="new-password"
-            placeholder="••••••••"
-            icon={<Lock size={20} />}
-            hint={`At least ${MINIMUM_PASSWORD_LENGTH} characters`}
+            hint={`Use ${MINIMUM_PASSWORD_LENGTH} to ${MAXIMUM_PASSWORD_LENGTH} characters.`}
             value={values.password}
             error={errorFor('password')}
             onChange={(event) => update('password', event.target.value)}
