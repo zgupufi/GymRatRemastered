@@ -1,0 +1,46 @@
+namespace GymRatService.Service.Progression;
+
+public sealed record StrengthStateSettings
+{
+    public const int MinimumSessionWindow = 6;
+
+    public const int MaximumSessionWindow = 10;
+
+    private readonly int _sessionWindow = 8;
+
+    public static StrengthStateSettings Default { get; } = new();
+
+    public int SessionWindow
+    {
+        get => _sessionWindow;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MinimumSessionWindow);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaximumSessionWindow);
+
+            _sessionWindow = value;
+        }
+    }
+
+    public SetScoringSettings SetScoring { get; init; } = SetScoringSettings.Default;
+
+    public decimal HighQualityWeight { get; init; } = 1m;
+
+    public decimal MediumQualityWeight { get; init; } = 0.6m;
+
+    public decimal LowQualityWeight { get; init; } = 0.25m;
+
+    public decimal RecencyDecay { get; init; } = 0.8m;
+
+    public decimal OutlierBandFraction { get; init; } = 0.10m;
+
+    public int MinimumSessionsForOutlierLimit { get; init; } = 3;
+
+    public int RecentSessionsForRirBasis { get; init; } = 3;
+
+    public int MinimumSessionsForMediumConfidence { get; init; } = 3;
+
+    public int MinimumSessionsForHighConfidence { get; init; } = 5;
+
+    public decimal MinimumEffortSessionShare { get; init; } = 0.5m;
+}

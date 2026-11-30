@@ -21,6 +21,7 @@ public interface ISessionsService
 
     Task<IReadOnlyList<ExerciseTargetDto>> GetTargetsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyDictionary<Guid, RollingStrengthState>> GetWorkoutStrengthStatesAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
+    Task<IReadOnlyDictionary<Guid, StrengthState>> GetWorkoutStrengthStatesAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken);
 }
