@@ -4,11 +4,28 @@
 
 ## Run with Docker
 
-Run the commands from the `infra` folder, where `docker-compose.yml` lives. Before the first run, copy `infra/.env.example` to `infra/.env`:
+Run the commands from the `infra` folder, where `docker-compose.yml` lives. Compose needs `JWT_KEY` and `PASSWORD_PEPPER` in `infra/.env`, which git ignores. Before the first run, create it from `infra/.env.example` and fill in the two secrets (bash, for example in WSL):
 
 ```bash
 cd infra
-cp .env.example .env
+cp -n .env.example .env
+sed -i "s|^JWT_KEY=\(\r\?\)$|JWT_KEY=$(openssl rand -base64 48)\1|; s|^PASSWORD_PEPPER=\(\r\?\)$|PASSWORD_PEPPER=$(openssl rand -base64 48)\1|" .env
+```
+
+`cp -n` keeps an `infra/.env` you already have, and `sed` only fills lines that are empty. If your file has no `JWT_KEY` or `PASSWORD_PEPPER` line (for example it only holds the AI coach key), run these too. Each adds its line only when the file does not have it, so an existing secret is never replaced:
+
+```bash
+grep -q '^JWT_KEY=' .env || printf '\nJWT_KEY=%s\n' "$(openssl rand -base64 48)" >> .env
+grep -q '^PASSWORD_PEPPER=' .env || printf '\nPASSWORD_PEPPER=%s\n' "$(openssl rand -base64 48)" >> .env
+```
+
+While either value is missing or empty, every `docker compose` command, including `ps`, `logs` and `down`, stops with a message that names the variable.
+
+A password only works with the pepper it was hashed with, so accounts already in your database cannot log in with a new one. Until now, a stack without its own `PASSWORD_PEPPER` used `gymrat-development-only-password-pepper`. To keep accounts created that way, on your own machine only, set `PASSWORD_PEPPER` to that value and `ASPNETCORE_ENVIRONMENT=Development`. Otherwise use a new pepper and register again with another email, or run `docker compose down -v` to start over, which deletes all local data.
+
+Then start what you need:
+
+```bash
 docker compose up db
 docker compose up backend
 docker compose up frontend
@@ -22,9 +39,11 @@ docker compose up --build
 
 Postgres is exposed on localhost:5432. The database connection for the backend is defined in `infra/docker-compose.yml` (`backend` service, `ConnectionStrings__DefaultConnection`).
 
-The example file sets `ASPNETCORE_ENVIRONMENT=Development`, which lets the API start with the placeholder secrets. Without an `infra/.env` the API runs as `Production` and refuses to start, because the defaults in `docker-compose.yml` are publicly known.
+The example file sets `ASPNETCORE_ENVIRONMENT=Development`. Without that line the API runs as `Production` and checks the secrets at startup (see [Required settings outside Development](#required-settings-outside-development)). `POSTGRES_PASSWORD` is optional locally and defaults to `gymrat-dev`; Postgres keeps the password its volume was created with.
 
-`Development` is for your own machine only: it switches the startup checks off, accepts the public placeholder secrets and exposes `/openapi/v1.json`. When the compose stack runs anywhere else, remove the `ASPNETCORE_ENVIRONMENT` line from `infra/.env` or set it to `Production`, and set real values for `JWT_KEY`, `PASSWORD_PEPPER` and `POSTGRES_PASSWORD`.
+The `data-protection-keys` volume keeps the ASP.NET Core Data Protection keys when the backend container is recreated. ASP.NET Core still warns that no XML encryptor is configured, because the keys are stored unencrypted in that volume.
+
+`Development` is for your own machine only: it switches the startup checks off, accepts publicly known secrets and exposes `/openapi/v1.json`. When the compose stack runs anywhere else, remove the `ASPNETCORE_ENVIRONMENT` line from `infra/.env` or set it to `Production`, and set real values for `JWT_KEY`, `PASSWORD_PEPPER` and `POSTGRES_PASSWORD`.
 
 ## Demo data
 

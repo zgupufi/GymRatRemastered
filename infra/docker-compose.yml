@@ -38,12 +38,14 @@ services:
       ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Production}
       Cors__SameOrigin: "true"
       ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=gymrat;Username=gymrat;Password=${POSTGRES_PASSWORD:-gymrat-dev}
-      JwtSettings__Key: ${JWT_KEY:-gymrat-development-only-jwt-signing-key}
-      PasswordSettings__Pepper: ${PASSWORD_PEPPER:-gymrat-development-only-password-pepper}
+      JwtSettings__Key: ${JWT_KEY:?JWT_KEY is missing. Set it in infra/.env, see infra/.env.example}
+      PasswordSettings__Pepper: ${PASSWORD_PEPPER:?PASSWORD_PEPPER is missing. Set it in infra/.env, see infra/.env.example}
       AiCoach__ApiKey: ${AI_COACH_API_KEY:-}
       ForwardedHeaders__TrustedNetworks__0: ${PROXY_IP:-172.28.0.10}/32
     ports:
       - "${API_PORT:-8080}:8080"
+    volumes:
+      - data-protection-keys:/root/.aspnet/DataProtection-Keys
 
   frontend:
     build: ../frontend
@@ -63,3 +65,4 @@ networks:
 
 volumes:
   postgres-data:
+  data-protection-keys:
