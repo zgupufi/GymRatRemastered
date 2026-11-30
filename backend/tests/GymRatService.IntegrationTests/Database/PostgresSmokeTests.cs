@@ -7,6 +7,7 @@ using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
+using GymRatService.Service.Progression;
 using Npgsql;
 
 namespace GymRatService.IntegrationTests.Database;
@@ -55,6 +56,43 @@ public sealed class PostgresSmokeTests : IDisposable
         Assert.NotNull(page);
         Assert.True(page.TotalCount >= 89);
         Assert.All(page.Items, item => Assert.Equal(7, item.Id.Version));
+    }
+
+    [PostgresFact]
+    public async Task GetExercises_ReturnsACatalogThatMatchesTheClassProfileAudit()
+    {
+        // Arrange
+        var client = await CreateClientAsync();
+
+        // Act
+        var catalog = new List<ExerciseDto>();
+        PagedResult<ExerciseDto> page;
+        var pageNumber = 1;
+
+        do
+        {
+            page = (await client.GetFromJsonAsync<PagedResult<ExerciseDto>>(
+                $"/api/exercises?pagination.pageSize=100&pagination.page={pageNumber++}"))!;
+            catalog.AddRange(page.Items);
+        }
+        while (page.Items.Count > 0 && catalog.Count < page.TotalCount);
+
+        var counts = catalog
+            .Where(exercise => !exercise.IsCustom)
+            .GroupBy(exercise => ExerciseClassifier.Classify(exercise.MainMuscle, exercise.MovementPattern))
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        // Assert
+        Assert.Equal(
+            new Dictionary<ExerciseClassProfile, int>
+            {
+                [new(BodyRegion.Upper, ExerciseMechanic.Compound)] = 45,
+                [new(BodyRegion.Upper, ExerciseMechanic.Isolation)] = 50,
+                [new(BodyRegion.Lower, ExerciseMechanic.Compound)] = 25,
+                [new(BodyRegion.Lower, ExerciseMechanic.Isolation)] = 13,
+                [ExerciseClassProfile.Neutral] = 21,
+            },
+            counts);
     }
 
     [PostgresFact]
