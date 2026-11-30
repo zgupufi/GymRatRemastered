@@ -10,5 +10,6 @@ internal static class UserMappings
         user.LastName,
         user.Email,
         user.WeightUnit,
-        user.DefaultRestTimeSeconds);
+        user.DefaultRestTimeSeconds,
+        user.TrainingLevel);
 }

@@ -31,6 +31,7 @@ public class UsersService(
             userId,
             request.WeightUnit ?? user.WeightUnit,
             request.DefaultRestTimeSeconds ?? user.DefaultRestTimeSeconds,
+            request.TrainingLevel ?? user.TrainingLevel,
             cancellationToken);
     }
 

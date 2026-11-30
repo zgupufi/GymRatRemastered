@@ -53,7 +53,8 @@ public sealed partial class LiquibaseChangelogTests
     public void UsersSchema_DefinesEveryColumnOfTheUserEntity()
     {
         // Arrange
-        var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "003-users.xml"));
+        var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "003-users.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "016-training-level.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -65,7 +66,7 @@ public sealed partial class LiquibaseChangelogTests
 
         // Assert
         Assert.Equal("Users", entityType.GetTableName());
-        Assert.Equal(10, columns.Count);
+        Assert.Equal(11, columns.Count);
         Assert.All(columns, column => Assert.Contains($"<column name=\"{column}\"", schema));
         Assert.Contains("indexName=\"IX_Users_Email\" unique=\"true\"", schema);
         Assert.Contains("CREATE OR REPLACE FUNCTION uuid_generate_v7()", schema);

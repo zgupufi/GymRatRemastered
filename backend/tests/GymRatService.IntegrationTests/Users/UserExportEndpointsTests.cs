@@ -102,7 +102,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         // Assert
         Assert.NotNull(export);
         Assert.InRange(export.ExportedAt, before, DateTimeOffset.UtcNow);
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90), export.Profile);
+        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), export.Profile);
         Assert.Empty(export.Workouts);
         Assert.Empty(export.Split);
         Assert.Empty(export.Sessions);

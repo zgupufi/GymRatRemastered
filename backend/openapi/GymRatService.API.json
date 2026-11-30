@@ -2866,10 +2866,19 @@
           "Expired"
         ]
       },
+      "TrainingLevel": {
+        "enum": [
+          "Beginner",
+          "Intermediate",
+          "Advanced",
+          null
+        ]
+      },
       "UpdateUserSettingsRequest": {
         "required": [
           "weightUnit",
-          "defaultRestTimeSeconds"
+          "defaultRestTimeSeconds",
+          "trainingLevel"
         ],
         "type": "object",
         "properties": {
@@ -2889,6 +2898,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "trainingLevel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrainingLevel"
+              }
+            ]
           }
         }
       },
@@ -2942,7 +2961,8 @@
           "lastName",
           "email",
           "weightUnit",
-          "defaultRestTimeSeconds"
+          "defaultRestTimeSeconds",
+          "trainingLevel"
         ],
         "type": "object",
         "properties": {
@@ -2964,6 +2984,16 @@
           "defaultRestTimeSeconds": {
             "type": "integer",
             "format": "int32"
+          },
+          "trainingLevel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrainingLevel"
+              }
+            ]
           }
         }
       },

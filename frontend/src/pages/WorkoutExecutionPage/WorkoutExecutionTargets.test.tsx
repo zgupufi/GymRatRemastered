@@ -78,6 +78,7 @@ const authValue: AuthApi = {
     email: 'r@example.com',
     weightUnit: WeightUnit.Kilograms,
     defaultRestTimeSeconds: 60,
+    trainingLevel: null,
   },
   login: vi.fn(),
   register: vi.fn(),

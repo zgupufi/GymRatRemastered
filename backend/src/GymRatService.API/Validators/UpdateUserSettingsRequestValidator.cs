@@ -16,5 +16,8 @@ public class UpdateUserSettingsRequestValidator : AbstractValidator<UpdateUserSe
 
         RuleFor(request => request.DefaultRestTimeSeconds)
             .InclusiveBetween(MinimumRestTimeSeconds, MaximumRestTimeSeconds);
+
+        RuleFor(request => request.TrainingLevel)
+            .IsInEnum();
     }
 }

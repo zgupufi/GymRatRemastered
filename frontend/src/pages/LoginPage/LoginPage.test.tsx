@@ -54,6 +54,7 @@ describe('LoginPage', () => {
       email: 'rafael@example.com',
       weightUnit: WeightUnit.Kilograms,
       defaultRestTimeSeconds: 90,
+      trainingLevel: null,
     })
   })
 
