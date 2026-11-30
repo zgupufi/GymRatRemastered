@@ -1,20 +1,20 @@
 import { useRef, useState } from 'react'
 import { saveReadiness } from '../../api/sessions'
 import { useToast } from '../ui/ToastContext'
-import { isReadinessSkipped, rememberReadinessSkip } from './readinessSkip'
-import { enqueueSave } from './saveQueue'
+import { isReadinessDismissed, rememberReadinessDismissed } from './readinessDismissal'
+import { enqueueReadinessSave } from './saveQueue'
 
-export function useReadiness(sessionId: string, stored: number | null) {
+export function useReadiness(sessionId: string, stored: number | null, trainingStarted: boolean) {
   const { showToast } = useToast()
   const [value, setValue] = useState(stored)
-  const [skipped, setSkipped] = useState(() => isReadinessSkipped(sessionId))
+  const [dismissed, setDismissed] = useState(() => trainingStarted || isReadinessDismissed(sessionId))
   const saved = useRef(stored)
   const latest = useRef(0)
 
   const select = (next: number) => {
     const request = ++latest.current
     setValue(next)
-    enqueueSave(async () => {
+    enqueueReadinessSave(async () => {
       await saveReadiness(sessionId, next)
       saved.current = next
     }).catch(() => {
@@ -25,10 +25,10 @@ export function useReadiness(sessionId: string, stored: number | null) {
     })
   }
 
-  const skip = () => {
-    rememberReadinessSkip(sessionId)
-    setSkipped(true)
+  const dismiss = () => {
+    rememberReadinessDismissed(sessionId)
+    setDismissed(true)
   }
 
-  return { value, hidden: value === null && skipped, select, skip }
+  return { value, hidden: dismissed, select, dismiss }
 }

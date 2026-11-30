@@ -67,10 +67,10 @@ describe('sessions api', () => {
   })
 
   it.each([
-    ['a set save', () => saveExerciseSets('s1', 'e1', [{ reps: 8, weightKg: 60 }])],
-    ['finishing', () => finishSession('s1')],
-    ['a readiness save', () => saveReadiness('s1', 3)],
-  ])('gives up on %s that gets no answer', async (_, call) => {
+    ['a set save', () => saveExerciseSets('s1', 'e1', [{ reps: 8, weightKg: 60 }]), 15_000],
+    ['finishing', () => finishSession('s1'), 15_000],
+    ['a readiness save', () => saveReadiness('s1', 3), 4_000],
+  ])('gives up on %s that gets no answer', async (_, call, limit) => {
     const controller = new AbortController()
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
     vi.stubGlobal(
@@ -87,7 +87,7 @@ describe('sessions api', () => {
     controller.abort()
 
     await expect(request).rejects.toMatchObject({ status: 0 })
-    expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000)
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(limit)
     timeout.mockRestore()
   })
 

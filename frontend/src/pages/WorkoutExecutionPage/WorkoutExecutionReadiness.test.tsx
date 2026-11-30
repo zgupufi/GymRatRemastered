@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -149,6 +149,7 @@ describe('WorkoutExecutionPage readiness', () => {
 
   afterEach(async () => {
     cleanup()
+    vi.useRealTimers()
     localStorage.clear()
     await new Promise((resolve) => setTimeout(resolve, 10))
     vi.resetAllMocks()
@@ -228,7 +229,7 @@ describe('WorkoutExecutionPage readiness', () => {
   })
 
   it('asks again for another session after one was skipped', async () => {
-    localStorage.setItem('gymrat_readiness_skipped', 'older-session')
+    localStorage.setItem('gymrat_readiness_dismissed', 'older-session')
     vi.mocked(getActiveSession).mockResolvedValue(openSession())
     renderPage()
     await screen.findByText('Exercise 1 of 1')
@@ -278,7 +279,119 @@ describe('WorkoutExecutionPage readiness', () => {
 
     expect(await screen.findByText('Could not save your readiness.')).toBeInTheDocument()
     expect(prompt()).toBeInTheDocument()
+    expect(option('1 of 5, Drained')).toHaveFocus()
     expect(screen.queryByText('3 · Okay')).not.toBeInTheDocument()
+  })
+
+  it('leaves focus alone when a save fails after the user moved on', async () => {
+    let fail: (reason: Error) => void = () => undefined
+    vi.mocked(saveReadiness).mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await user.click(option('3 of 5, Okay'))
+    await user.click(screen.getByLabelText('Set 1 weight'))
+
+    await act(async () => fail(new Error('offline')))
+
+    expect(prompt()).toBeInTheDocument()
+    expect(screen.getByLabelText('Set 1 weight')).toHaveFocus()
+  })
+
+  it('keeps the newer answer when an older save fails after it was replaced', async () => {
+    let fail: (reason: Error) => void = () => undefined
+    vi.mocked(saveReadiness)
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          fail = reject
+        }),
+      )
+      .mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await user.click(option('2 of 5, Tired'))
+    await user.click(screen.getByRole('button', { name: 'Change readiness' }))
+    await user.click(option('5 of 5, Great'))
+
+    await act(async () => fail(new Error('offline')))
+
+    await waitFor(() => expect(saveReadiness).toHaveBeenLastCalledWith('s1', 5))
+    expect(screen.getByText('5 · Great')).toBeInTheDocument()
+    expect(screen.queryByText('Could not save your readiness.')).not.toBeInTheDocument()
+  })
+
+  it('does not hold back set saves while the readiness save hangs', async () => {
+    let release: () => void = () => undefined
+    vi.mocked(saveReadiness).mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await user.click(option('4 of 5, Good'))
+
+    await logFirstSet(user)
+
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalled())
+    await act(async () => release())
+  })
+
+  it('sends the readiness answer before finishing', async () => {
+    let succeed: () => void = () => undefined
+    vi.mocked(saveReadiness).mockReturnValue(
+      new Promise((resolve) => {
+        succeed = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await user.click(option('4 of 5, Good'))
+    await user.click(screen.getByRole('button', { name: 'Finish' }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(finishSession).not.toHaveBeenCalled()
+
+    await act(async () => succeed())
+
+    await waitFor(() => expect(finishSession).toHaveBeenCalledWith('s1'))
+  })
+
+  it('finishes after a short wait when the readiness save never answers', async () => {
+    let release: () => void = () => undefined
+    vi.mocked(saveReadiness).mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await user.click(option('4 of 5, Good'))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+
+    await user.click(screen.getByRole('button', { name: 'Finish' }))
+    await act(async () => vi.advanceTimersByTimeAsync(4_000))
+
+    await waitFor(() => expect(finishSession).toHaveBeenCalledWith('s1'))
+    await act(async () => release())
+  })
+
+  it('does not come back when the only logged set is undone', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await logFirstSet(user)
+
+    await user.click(screen.getByRole('button', { name: 'Undo set 1' }))
+
+    expect(prompt()).not.toBeInTheDocument()
   })
 
   it('goes back to the last saved answer when a change could not be saved', async () => {

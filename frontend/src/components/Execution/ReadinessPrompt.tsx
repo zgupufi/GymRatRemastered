@@ -14,35 +14,38 @@ export function ReadinessPrompt({ value, onSelect, onSkip }: ReadinessPromptProp
   const [editing, setEditing] = useState(false)
   const titleId = useId()
   const container = useRef<HTMLDivElement>(null)
-  const moveFocus = useRef(false)
+  const ownsFocus = useRef(false)
   const asking = value === null || editing
 
   useEffect(() => {
-    if (!moveFocus.current) {
-      return
+    if (ownsFocus.current) {
+      container.current?.querySelector<HTMLElement>('[data-readiness-focus]')?.focus({ preventScroll: true })
     }
-    moveFocus.current = false
-    container.current?.querySelector<HTMLElement>('[data-readiness-focus]')?.focus({ preventScroll: true })
   }, [asking])
 
-  const setAsking = (next: boolean) => {
-    moveFocus.current = true
-    setEditing(next)
-  }
-
   return (
-    <div ref={container}>
+    <div
+      ref={container}
+      onFocus={() => {
+        ownsFocus.current = true
+      }}
+      onBlur={(event) => {
+        ownsFocus.current = event.currentTarget.contains(event.relatedTarget)
+      }}
+    >
       {asking ? (
         <div className="readiness" role="group" aria-labelledby={titleId}>
           <div className="readiness__head">
             <strong id={titleId}>How ready do you feel?</strong>
-            <button
+            <motion.button
               type="button"
               className="readiness__dismiss"
-              onClick={() => (value === null ? onSkip() : setAsking(false))}
+              whileTap={press}
+              transition={spring}
+              onClick={() => (value === null ? onSkip() : setEditing(false))}
             >
               {value === null ? 'Skip' : 'Keep'}
-            </button>
+            </motion.button>
           </div>
           <div className="readiness__scale">
             {READINESS_LABELS.map((label, position) => {
@@ -54,11 +57,11 @@ export function ReadinessPrompt({ value, onSelect, onSkip }: ReadinessPromptProp
                   className="readiness__option"
                   aria-label={`${option} of ${READINESS_LABELS.length}, ${label}`}
                   aria-pressed={value === option}
-                  data-readiness-focus={value === option ? true : undefined}
+                  data-readiness-focus={option === (value ?? 1) ? true : undefined}
                   whileTap={press}
                   transition={spring}
                   onClick={() => {
-                    setAsking(false)
+                    setEditing(false)
                     onSelect(option)
                   }}
                 >
@@ -77,9 +80,16 @@ export function ReadinessPrompt({ value, onSelect, onSkip }: ReadinessPromptProp
               {value} · {READINESS_LABELS[value - 1]}
             </b>
           </span>
-          <button type="button" aria-label="Change readiness" data-readiness-focus onClick={() => setAsking(true)}>
+          <motion.button
+            type="button"
+            aria-label="Change readiness"
+            data-readiness-focus
+            whileTap={press}
+            transition={spring}
+            onClick={() => setEditing(true)}
+          >
             Change
-          </button>
+          </motion.button>
         </div>
       )}
     </div>

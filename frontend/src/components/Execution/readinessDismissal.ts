@@ -1,6 +1,6 @@
-const STORAGE_KEY = 'gymrat_readiness_skipped'
+const STORAGE_KEY = 'gymrat_readiness_dismissed'
 
-export function rememberReadinessSkip(sessionId: string): void {
+export function rememberReadinessDismissed(sessionId: string): void {
   try {
     localStorage.setItem(STORAGE_KEY, sessionId)
   } catch {
@@ -8,7 +8,7 @@ export function rememberReadinessSkip(sessionId: string): void {
   }
 }
 
-export function isReadinessSkipped(sessionId: string): boolean {
+export function isReadinessDismissed(sessionId: string): boolean {
   try {
     return localStorage.getItem(STORAGE_KEY) === sessionId
   } catch {

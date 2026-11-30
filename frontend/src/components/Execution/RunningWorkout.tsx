@@ -21,7 +21,7 @@ import { useToast } from '../ui/ToastContext'
 import { ReadinessPrompt } from './ReadinessPrompt'
 import { RestTimerPill } from './RestTimerPill'
 import { forgetPosition, recallPosition, rememberPosition } from './resumePosition'
-import { enqueueSave } from './saveQueue'
+import { enqueueSave, waitForReadinessSave } from './saveQueue'
 import {
   addDraft,
   applyTarget,
@@ -98,7 +98,11 @@ export function RunningWorkout({
     new Set(resume?.exercises.filter((item) => item.sets.length > 0).map((item) => item.exerciseId)),
   )
   const rest = useRestTimer()
-  const readiness = useReadiness(sessionId, resume?.readiness ?? null)
+  const readiness = useReadiness(
+    sessionId,
+    resume?.readiness ?? null,
+    resume?.exercises.some((item) => item.sets.length > 0) ?? false,
+  )
   const elapsed = useStopwatch(true, resume?.startedAt ? Date.parse(resume.startedAt) : undefined)
 
   useEffect(() => () => window.clearTimeout(advanceTimer.current), [])
@@ -175,6 +179,7 @@ export function RunningWorkout({
     try {
       await enqueueSave(async () => {
         await sendSets(index, drafts)
+        await waitForReadinessSave()
         await finishSession(sessionId)
       })
       forgetPosition()
@@ -244,6 +249,7 @@ export function RunningWorkout({
       })
       return true
     }
+    readiness.dismiss()
     setCompletedHaptic()
     rest.start(restSeconds)
     const updated = current.map((draft, position) => (position === row ? { ...draft, ...values, done: true } : draft))
@@ -298,9 +304,9 @@ export function RunningWorkout({
           </span>
         </div>
       </header>
-      {startedCount === 0 && !readiness.hidden ? (
-        <ReadinessPrompt value={readiness.value} onSelect={readiness.select} onSkip={readiness.skip} />
-      ) : null}
+      {readiness.hidden ? null : (
+        <ReadinessPrompt value={readiness.value} onSelect={readiness.select} onSkip={readiness.dismiss} />
+      )}
       <p className="execution__eyebrow">
         Exercise {index + 1} of {total}
       </p>

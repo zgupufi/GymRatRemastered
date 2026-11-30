@@ -68,7 +68,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
     public async Task SetReadinessAsync(Guid id, int readiness, CancellationToken cancellationToken)
     {
         await context.WorkoutSessions
-            .Where(session => session.Id == id)
+            .Where(session => session.Id == id && session.FinishedAt == null)
             .ExecuteUpdateAsync(
                 setters => setters.SetProperty(session => session.Readiness, readiness),
                 cancellationToken);
