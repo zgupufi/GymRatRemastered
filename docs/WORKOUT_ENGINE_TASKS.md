@@ -81,6 +81,10 @@ These come on top of `CLAUDE.md.draft`.
 - **Mockup.** No.
 - **Done when.** Tests cover 0, 1, 2 and more than 10 sessions, an unfinished session, one outlier session, mixed weights, and history with no RIR. Targets shown to users are unchanged.
 
+**ENG-02 defaults.** The history window contains eight finished exposures per exercise and accepts bounded windows of six to ten. The calculator excludes back-off and drop sets and sets below 85% of the heaviest set of at least three reps. It weights the remaining high-, medium-, and low-quality sets 3:2:1. Each earlier exposure gets 80% of the next exposure's weight. With at least three numeric session estimates, the rolling mean caps their contributions at 20% below or above the median while keeping the original trend points.
+
+Confidence is low with no usable load estimate or fewer than two sessions with RIR evidence. It becomes high with at least four sessions that contain an exact high-quality estimate and is medium between those levels. RIR 3 lower bounds do not count as exact. Bodyweight sessions still count as exposures and RIR 0 sets still count even when excluded from a load estimate. The repository selects the most recent finished session IDs for all exercises in one query, then loads their sets in a second query. The active target calculator still uses two sessions.
+
 ### ENG-03. Target effort zone per exercise
 
 - **Goal.** Give each workout exercise a target RIR next to its rep range, for example 6 to 8 reps at RIR 2, or 8 to 12 reps at RIR 1 to 3.
