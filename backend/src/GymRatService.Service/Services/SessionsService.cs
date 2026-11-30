@@ -213,6 +213,29 @@ public class SessionsService(
         return targets;
     }
 
+    public async Task<IReadOnlyDictionary<Guid, RollingStrengthState>> GetWorkoutStrengthStatesAsync(
+        Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    {
+        var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
+        var exerciseIds = workout.Exercises.Select(entry => entry.ExerciseId).Distinct().ToArray();
+        if (exerciseIds.Length == 0)
+        {
+            return new Dictionary<Guid, RollingStrengthState>();
+        }
+
+        var settings = RollingStrengthSettings.Default;
+        var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, settings.EffectiveWindowSize, cancellationToken);
+        var byExercise = sets.ToLookup(set => set.ExerciseId);
+        return exerciseIds.ToDictionary(
+            id => id,
+            id => RollingStrengthCalculator.Calculate(byExercise[id]
+                .GroupBy(set => set.SessionId)
+                .Select(group => new StrengthSession(
+                    group.First().Session!.StartedAt,
+                    group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray()))
+                .ToArray(), settings));
+    }
+
     public async Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken)
     {
         await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
