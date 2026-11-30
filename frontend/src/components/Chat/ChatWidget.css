@@ -542,7 +542,14 @@
 .coach__proposal--applied,
 .coach__proposal--dismissed,
 .coach__proposal--expired {
+  padding: 0.875rem var(--space-4);
   border-color: var(--hairline);
+}
+
+.coach__proposal:focus-visible,
+.coach__suggestion:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--emerald) 60%, transparent);
+  outline-offset: 2px;
 }
 
 .coach__proposal-eyebrow,
@@ -564,6 +571,14 @@
   font-weight: 650;
   letter-spacing: -0.015em;
   overflow-wrap: anywhere;
+}
+
+.coach__proposal--applied .coach__proposal-title,
+.coach__proposal--dismissed .coach__proposal-title,
+.coach__proposal--expired .coach__proposal-title {
+  margin-top: var(--space-1);
+  font-size: 1rem;
+  color: var(--text-2);
 }
 
 .coach__proposal-meta {
@@ -661,6 +676,16 @@
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
+}
+
+.coach__proposal-actions button:hover:not(:disabled),
+.coach__suggestion-actions button:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.coach__proposal-actions button:active:not(:disabled),
+.coach__suggestion-actions button:active:not(:disabled) {
+  transform: scale(0.97);
 }
 
 .coach__proposal-actions button:disabled {

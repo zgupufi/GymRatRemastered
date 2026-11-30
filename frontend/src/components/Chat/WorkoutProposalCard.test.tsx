@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react'
+import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { sendChatMessage } from '../../api/chat'
@@ -7,6 +7,7 @@ import { applySuggestion, dismissSuggestion, getPendingSuggestions, type CoachSu
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { expectNoA11yViolations } from '../../test/a11y'
 import { ChatWidget } from './ChatWidget'
+import { saveChatEntries } from './chatStorage'
 
 vi.mock('../../api/chat', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/chat')>()),
@@ -152,8 +153,76 @@ describe('Coach workout proposals', () => {
     expect(applySuggestion).toHaveBeenCalledWith('d1')
     expect(announceWorkoutsChanged).toHaveBeenCalledTimes(1)
     const expired = screen.getByRole('region', { name: 'Proposed change for Leg Day' })
-    expect(await within(expired).findByText('No longer available')).toBeInTheDocument()
-    expect(within(expired).getByText('Ask the coach again to get an up to date proposal.')).toBeInTheDocument()
+    expect(within(expired).getByText('No longer available')).toBeInTheDocument()
+    expect(within(expired).getByText('Leg Day was deleted.')).toBeInTheDocument()
+    expect(within(expired).queryByText(/Ask the coach again/)).not.toBeInTheDocument()
+  })
+
+  it('leaves proposals for other workouts pending after a deletion', async () => {
+    const user = await propose(deletion, replacement)
+
+    await user.click(within(deletionCard()).getByRole('button', { name: 'Delete workout' }))
+
+    expect(await within(deletionCard()).findByText('Deleted')).toBeInTheDocument()
+    expect(within(replacementCard()).getByRole('button', { name: 'Apply' })).toBeEnabled()
+  })
+
+  it('refreshes workouts and other cards when an apply already reached the server', async () => {
+    vi.mocked(applySuggestion)
+      .mockRejectedValueOnce(new ApiError(0, 'offline'))
+      .mockRejectedValue(new ApiError(400, 'Gone.', 'BLException_CoachService_SuggestionNotFound'))
+    const other: CoachSuggestion = { ...replacement, workoutId: 'w1', workoutName: 'Leg Day' }
+    const user = await propose(deletion, other)
+    await user.click(within(deletionCard()).getByRole('button', { name: 'Delete workout' }))
+    await screen.findByRole('button', { name: 'Delete workout' })
+    vi.mocked(getPendingSuggestions).mockResolvedValue({ items: [], page: 1, pageSize: 100, totalCount: 0 })
+
+    await user.click(within(deletionCard()).getByRole('button', { name: 'Delete workout' }))
+
+    expect(await within(deletionCard()).findByText('No longer available')).toBeInTheDocument()
+    expect(announceWorkoutsChanged).toHaveBeenCalledTimes(1)
+    const otherCard = screen.getByRole('region', { name: 'Proposed change for Leg Day' })
+    expect(await within(otherCard).findByText('No longer available')).toBeInTheDocument()
+  })
+
+  it('does not expire a card that arrives while the open-chat check is in flight', async () => {
+    saveChatEntries([
+      { id: 0, kind: 'user', content: 'Help' },
+      { id: 1, kind: 'assistant', content: 'Earlier.', suggestions: [deletion] },
+    ])
+    let answer: (page: Awaited<ReturnType<typeof getPendingSuggestions>>) => void = () => undefined
+    vi.mocked(getPendingSuggestions).mockReturnValue(new Promise((resolve) => (answer = resolve)))
+    vi.mocked(sendChatMessage).mockResolvedValue({
+      reply: 'Review it.',
+      workoutsChanged: false,
+      suggestions: [replacement],
+    })
+    const user = userEvent.setup()
+    render(<ChatWidget />)
+    await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
+    await user.type(screen.getByRole('textbox'), 'Change it{Enter}')
+    await screen.findByText('Review it.')
+
+    await act(async () => answer({ items: [], page: 1, pageSize: 100, totalCount: 0 }))
+
+    expect(within(deletionCard()).getByText('No longer available')).toBeInTheDocument()
+    expect(within(replacementCard()).getByRole('button', { name: 'Apply' })).toBeEnabled()
+  })
+
+  it('keeps keyboard focus on the card after it is resolved', async () => {
+    const user = await propose(replacement)
+
+    within(replacementCard()).getByRole('button', { name: 'Not now' }).focus()
+    await user.keyboard('{Enter}')
+
+    await within(replacementCard()).findByText('Not applied')
+    expect(replacementCard()).toHaveFocus()
+  })
+
+  it('uses the singular verb when one exercise becomes several', async () => {
+    await propose({ ...replacement, exercises: [exercise('Bench press', 4), exercise('Dips', 3, 'Added')] })
+
+    expect(screen.getByText('Replaces the exercise list · 1 exercise becomes 2')).toBeInTheDocument()
   })
 
   it('keeps the workout when the deletion is refused', async () => {

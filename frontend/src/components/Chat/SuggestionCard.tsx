@@ -56,11 +56,13 @@ export function SuggestionCard({ suggestion: raw, onResolve }: SuggestionCardPro
 }
 
 function ExerciseChangeCard({ suggestion, onResolve }: SuggestionCardProps) {
-  const { busy, error, resolve } = useSuggestionResolve(suggestion.id, onResolve, suggestionErrorMessage)
+  const { busy, error, resolve, cardRef } = useSuggestionResolve(suggestion, onResolve, suggestionErrorMessage)
   const title = `${suggestion.exerciseName} · ${suggestion.workoutName}`
 
   return (
     <section
+      ref={cardRef}
+      tabIndex={-1}
       className={`coach__suggestion coach__suggestion--${suggestion.status.toLowerCase()}`}
       aria-label={`Suggested change for ${title}`}
     >

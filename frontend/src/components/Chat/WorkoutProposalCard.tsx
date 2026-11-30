@@ -58,7 +58,8 @@ function deletionNote(suggestion: ChatSuggestion): string {
 function replacementMeta(exercises: ProposalExercise[]): string {
   const before = exercises.filter((exercise) => exercise.change !== 'Added').length
   const after = exercises.filter((exercise) => exercise.change !== 'Removed').length
-  const count = before === after ? plural(after, 'exercise') : `${plural(before, 'exercise')} become ${after}`
+  const verb = before === 1 ? 'becomes' : 'become'
+  const count = before === after ? plural(after, 'exercise') : `${plural(before, 'exercise')} ${verb} ${after}`
   return `Replaces the exercise list · ${count}`
 }
 
@@ -135,11 +136,21 @@ function resolvedLabel(suggestion: ChatSuggestion): string {
   return suggestion.status === 'Dismissed' ? 'Not applied' : 'No longer available'
 }
 
+function expiredExplanation(suggestion: ChatSuggestion): string {
+  if (suggestion.workoutDeleted) {
+    return `${suggestion.workoutName} was deleted.`
+  }
+  const retry = 'Ask the coach again to get an up to date proposal.'
+  return suggestion.editedSinceProposed
+    ? `${suggestion.workoutName} was edited after this was suggested. ${retry}`
+    : retry
+}
+
 export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCardProps) {
   const isDeletion = suggestion.kind === 'DeleteWorkout'
   const name = suggestion.workoutName
   const pending = suggestion.status === 'Pending'
-  const { busy, error, resolve } = useSuggestionResolve(suggestion.id, onResolve, (caught, action) => {
+  const { busy, error, resolve, cardRef } = useSuggestionResolve(suggestion, onResolve, (caught, action) => {
     if (action === 'apply' && caught instanceof ApiError && caught.status === 0) {
       const attempted = isDeletion ? `delete ${name}` : `apply the change to ${name}`
       return `Could not ${attempted}. Check your connection and try again.`
@@ -151,6 +162,8 @@ export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCa
 
   return (
     <section
+      ref={cardRef}
+      tabIndex={-1}
       className={`coach__proposal coach__proposal--${suggestion.status.toLowerCase()}${isDeletion ? ' coach__proposal--deletion' : ''}`}
       aria-label={`${isDeletion ? 'Proposed deletion' : 'Proposed change'} for ${name}`}
     >
@@ -192,10 +205,7 @@ export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCa
             {resolvedLabel(suggestion)}
           </p>
           {suggestion.status === 'Expired' ? (
-            <p className="coach__proposal-stale">
-              {suggestion.editedSinceProposed ? `${name} was edited after this was suggested. ` : ''}
-              Ask the coach again to get an up to date proposal.
-            </p>
+            <p className="coach__proposal-stale">{expiredExplanation(suggestion)}</p>
           ) : null}
         </>
       )}

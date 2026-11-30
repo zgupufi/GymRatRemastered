@@ -25,7 +25,7 @@ const CHANGED_EVENT = 'gymrat:chat-changed'
 
 export type SuggestionAction = 'apply' | 'dismiss'
 
-export type ChatSuggestion = CoachSuggestion & { editedSinceProposed?: boolean }
+export type ChatSuggestion = CoachSuggestion & { editedSinceProposed?: boolean; workoutDeleted?: boolean }
 
 const STALE_CODE = 'BLException_CoachService_SuggestionStale'
 
@@ -72,6 +72,30 @@ function withUnavailable(entries: ChatEntry[], id: string, editedSinceProposed: 
           ),
         }
       : entry,
+  )
+}
+
+function withWorkoutDeleted(entries: ChatEntry[], workoutId: string): ChatEntry[] {
+  return entries.map((entry) =>
+    entry.suggestions
+      ? {
+          ...entry,
+          suggestions: entry.suggestions.map((suggestion) =>
+            suggestion.workoutId === workoutId && suggestion.status === 'Pending'
+              ? { ...suggestion, status: 'Expired' as const, workoutDeleted: true }
+              : suggestion,
+          ),
+        }
+      : entry,
+  )
+}
+
+function pendingSuggestionIds(entries: ChatEntry[]): Set<string> {
+  return new Set(
+    entries
+      .flatMap((entry) => entry.suggestions ?? [])
+      .filter((suggestion) => suggestion.status === 'Pending')
+      .map((suggestion) => suggestion.id),
   )
 }
 
@@ -190,16 +214,17 @@ export function useChat() {
 
   const refreshSuggestions = useCallback(
     async (signal?: AbortSignal) => {
-      if (
-        !entriesRef.current.some((entry) => entry.suggestions?.some((suggestion) => suggestion.status === 'Pending'))
-      ) {
+      const asked = pendingSuggestionIds(entriesRef.current)
+      if (asked.size === 0) {
         return
       }
       const pending = await getPendingSuggestions(signal)
       const pendingIds = new Set(pending.items.map((suggestion) => suggestion.id))
       commit(
         withSuggestionStatus(entriesRef.current, (suggestion) =>
-          suggestion.status === 'Pending' && !pendingIds.has(suggestion.id) ? 'Expired' : suggestion.status,
+          suggestion.status === 'Pending' && asked.has(suggestion.id) && !pendingIds.has(suggestion.id)
+            ? 'Expired'
+            : suggestion.status,
         ),
       )
     },
@@ -221,6 +246,10 @@ export function useChat() {
           throw error
         }
         commit(withUnavailable(entriesRef.current, suggestionId, code === STALE_CODE))
+        if (action === 'apply' && code !== STALE_CODE) {
+          announceWorkoutsChanged()
+          refreshSuggestions().catch(() => undefined)
+        }
         return
       }
       const status: SuggestionStatus = action === 'apply' ? 'Applied' : 'Dismissed'
@@ -232,7 +261,7 @@ export function useChat() {
       if (action === 'apply') {
         announceWorkoutsChanged()
         if (target?.kind === 'DeleteWorkout') {
-          refreshSuggestions().catch(() => undefined)
+          commit(withWorkoutDeleted(entriesRef.current, target.workoutId))
         }
       }
     },
