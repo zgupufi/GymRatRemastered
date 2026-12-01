@@ -63,9 +63,9 @@ public sealed class AuthEndpointsTests : IDisposable
     }
 
     [Theory]
-    [InlineData("en", "The request is not valid.")]
-    [InlineData("ro", "Cererea nu este validă.")]
-    public async Task Register_ReturnsInvalidRequest_WhenTheTrainingLevelIsUnknown(string language, string expectedMessage)
+    [InlineData("en", "The request is not valid.", "'Training Level' has a range of values which does not include '3'.")]
+    [InlineData("ro", "Cererea nu este validă.", "'Training Level' are o serie de valori care nu sunt incluse în '3'.")]
+    public async Task Register_ReturnsInvalidRequest_WhenTheTrainingLevelIsUnknown(string language, string expectedMessage, string expectedFieldMessage)
     {
         // Arrange
         await _factory.SeedAsync(_ => { });
@@ -83,7 +83,7 @@ public sealed class AuthEndpointsTests : IDisposable
         Assert.NotNull(error);
         Assert.Equal(ErrorCodes.InvalidRequest, error.Code);
         Assert.Equal(expectedMessage, error.Message);
-        Assert.Equal("TrainingLevel", Assert.Single(error.Errors!).Property);
+        Assert.Equal(new ValidationError("TrainingLevel", expectedFieldMessage), Assert.Single(error.Errors!));
     }
 
     [Theory]
