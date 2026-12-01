@@ -74,15 +74,28 @@ public static class ProgressionCalculator
 
         var firstHeaviestIndex = all.FindIndex(set => set.WeightKg == heaviestKg);
 
+        var heaviestTypicalReps = ProgressionExposure.TypicalRepsOf(heaviestSets);
+
         return all
             .Select((set, index) => (Set: set, Index: index))
             .Where(entry => entry.Set.WeightKg > 0 && entry.Set.WeightKg < heaviestKg)
             .GroupBy(entry => entry.Set.WeightKg)
-            .Where(load => ProgressionExposure.TypicalRepsOf(load.Select(entry => entry.Set)) >= settings.RepsMin
-                && ((load.Count() > heaviestSets.Count && load.Key >= heaviestKg * rules.MinimumReplacementLoadFraction)
-                    || (load.Count() == heaviestSets.Count
-                        && load.Any(entry => top.Contains(entry.Set))
-                        && load.Any(entry => entry.Index > firstHeaviestIndex))))
+            .Where(load =>
+            {
+                var typicalReps = ProgressionExposure.TypicalRepsOf(load.Select(entry => entry.Set));
+                var isInRange = typicalReps >= settings.RepsMin;
+
+                if (load.Count() > heaviestSets.Count)
+                {
+                    return load.Key >= heaviestKg * rules.MinimumReplacementLoadFraction
+                        && (isInRange || typicalReps > heaviestTypicalReps);
+                }
+
+                return isInRange
+                    && load.Count() == heaviestSets.Count
+                    && load.Any(entry => top.Contains(entry.Set))
+                    && load.Any(entry => entry.Index > firstHeaviestIndex);
+            })
             .Select(load => load.Key)
             .DefaultIfEmpty(heaviestKg)
             .Max();
