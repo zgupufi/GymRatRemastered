@@ -79,9 +79,10 @@ public static class ProgressionCalculator
             .Where(entry => entry.Set.WeightKg > 0 && entry.Set.WeightKg < heaviestKg)
             .GroupBy(entry => entry.Set.WeightKg)
             .Where(load => ProgressionExposure.TypicalRepsOf(load.Select(entry => entry.Set)) >= settings.RepsMin
-                && load.Any(entry => top.Contains(entry.Set))
-                && (load.Count() > heaviestSets.Count
-                    || (load.Count() == heaviestSets.Count && load.Any(entry => entry.Index > firstHeaviestIndex))))
+                && ((load.Count() > heaviestSets.Count && load.Key >= heaviestKg * rules.MinimumReplacementLoadFraction)
+                    || (load.Count() == heaviestSets.Count
+                        && load.Any(entry => top.Contains(entry.Set))
+                        && load.Any(entry => entry.Index > firstHeaviestIndex))))
             .Select(load => load.Key)
             .DefaultIfEmpty(heaviestKg)
             .Max();

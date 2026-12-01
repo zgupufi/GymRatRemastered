@@ -17,4 +17,6 @@ public sealed record ProgressionRules
     public decimal MinimumGridIncreaseFraction { get; init; } = 0.5m;
 
     public decimal MaximumSingleStepDropFraction { get; init; } = 0.25m;
+
+    public decimal MinimumReplacementLoadFraction { get; init; } = StrengthStateSettings.Default.MinimumWorkingLoadFraction;
 }
