@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'
 import { motion } from 'motion/react'
 import type { WeightUnit } from '../../api/auth'
@@ -15,11 +15,12 @@ interface SetEditorProps {
   suggestion: SetSuggestion
   step: number
   unit: WeightUnit
+  advice?: ReactNode
   onChange: (patch: Partial<SetDraft>) => void
   onLog: (values: SetValues) => void
 }
 
-export function SetEditor({ number, draft, suggestion, step, unit, onChange, onLog }: SetEditorProps) {
+export function SetEditor({ number, draft, suggestion, step, unit, advice, onChange, onLog }: SetEditorProps) {
   const values = resolveValues(draft, suggestion)
   const valid = isValidDraft({ ...draft, ...values }, unit)
   const unitName = unitLabel(unit).toLowerCase()
@@ -34,6 +35,7 @@ export function SetEditor({ number, draft, suggestion, step, unit, onChange, onL
         <strong aria-hidden="true">Set {number}</strong>
         {suggestion.source ? <span>{suggestion.source}</span> : null}
       </div>
+      {advice}
       <ValueStepper
         label={`Set ${number} weight`}
         suffix={unitName}

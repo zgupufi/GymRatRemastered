@@ -59,7 +59,11 @@ public sealed class ChatTools(
         await sessionsService.GetExerciseHistoryAsync(userId, exerciseId, cancellationToken));
 
     private Task<object> GetTargetsAsync(Guid workoutId) => RunAsync(async () =>
-        await sessionsService.GetTargetsAsync(userId, workoutId, cancellationToken));
+    {
+        var targets = await sessionsService.GetTargetsAsync(userId, workoutId, cancellationToken);
+
+        return targets.Select(target => target with { SetAdjustment = null }).ToList();
+    });
 
     private Task<object> ProposeExerciseChangeAsync(
         Guid workoutId,

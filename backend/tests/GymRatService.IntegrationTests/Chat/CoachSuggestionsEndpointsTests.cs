@@ -345,6 +345,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var set = results[0][0].GetProperty("sets")[0];
         Assert.Equal((8, 80m, 0), (set.GetProperty("reps").GetInt32(), set.GetProperty("weightKg").GetDecimal(), set.GetProperty("repsInReserve").GetInt32()));
         Assert.Equal(nameof(ProgressionReason.Hold), results[1][0].GetProperty("reason").GetString());
+        Assert.False(results[1][0].TryGetProperty("setAdjustment", out _));
     }
 
     [Fact]

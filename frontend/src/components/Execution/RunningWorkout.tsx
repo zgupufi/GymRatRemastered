@@ -24,6 +24,7 @@ import { forgetPosition, recallPosition, rememberPosition } from './resumePositi
 import { enqueueSave, waitForReadinessSave } from './saveQueue'
 import {
   addDraft,
+  answerAdvice,
   applyTarget,
   draftsFromSaved,
   emptyDrafts,
@@ -224,7 +225,7 @@ export function RunningWorkout({
     if (finishing.current) {
       return
     }
-    patchSet(row, patch)
+    patchSet(row, patch.effort === undefined ? patch : { ...patch, adviceAnswered: false })
     const current = drafts[exercise.id]
     if (patch.effort !== undefined && current[row].done) {
       persistSets(index, {
@@ -241,7 +242,7 @@ export function RunningWorkout({
     const current = drafts[exercise.id]
     const completing = !current[row].done
     window.clearTimeout(advanceTimer.current)
-    patchSet(row, { ...values, done: completing })
+    patchSet(row, { ...values, done: completing, adviceAnswered: false })
     if (!completing) {
       persistSets(index, {
         ...drafts,
@@ -338,6 +339,7 @@ export function RunningWorkout({
         onToggle={toggleSet}
         onAdd={() => updateDrafts(addDraft)}
         onRemove={() => updateDrafts(removeLastDraft)}
+        onAnswerAdvice={(source, weight) => updateDrafts((current) => answerAdvice(current, source, weight))}
       />
       <RestTimerPill
         remaining={rest.remaining}

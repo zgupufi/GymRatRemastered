@@ -16,4 +16,5 @@ public sealed record ExerciseTargetDto(
     StrengthConfidence? Confidence = null,
     StrengthEstimateBasis? EstimateBasis = null,
     IReadOnlyList<StrengthConfidenceReason>? ConfidenceReasons = null,
-    IReadOnlyList<TargetReasonDetail>? ReasonDetails = null);
+    IReadOnlyList<TargetReasonDetail>? ReasonDetails = null,
+    SetAdjustmentDto? SetAdjustment = null);

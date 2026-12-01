@@ -50,8 +50,11 @@ public sealed class TargetsEndpointsTests : IDisposable
                 new ExerciseTargetDto(1, bench.Id, 4, 8, 12, null, 8, ProgressionReason.NoHistory, null, [], null, null, [], []),
                 new ExerciseTargetDto(2, curl.Id, 3, 10, 15, null, 10, ProgressionReason.NoHistory, null, [], null, null, [], []),
             },
-            targets,
+            targets.Select(target => target with { SetAdjustment = null }),
             strict: true);
+        Assert.Equal(
+            [(2.5m, 10m, 3), (2m, 8m, 2)],
+            targets.Select(target => (target.SetAdjustment!.LoadChangeKg, target.SetAdjustment.LighterFromWeightKg, target.SetAdjustment.EarlySetCount)));
         Assert.Equal([2.5m, 2m], workout!.Exercises.Select(entry => entry.WeightStepKg));
     }
 
@@ -193,6 +196,30 @@ public sealed class TargetsEndpointsTests : IDisposable
         var target = Assert.Single(targets!);
         Assert.Equal(((decimal)weightKg, reason), (target.WeightKg!.Value, target.Reason));
         Assert.Contains(StrengthConfidenceReason.LowerBoundOnly, target.ConfidenceReasons!);
+    }
+
+    [Fact]
+    public async Task GetTargets_SendsTheSetAdjustmentRulesOfTheExerciseRangeAndEffortZone()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 6, 10, 5m, 1, 2));
+
+        // Act
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+
+        // Assert
+        var adjustment = Assert.Single(targets!).SetAdjustment!;
+        Assert.Equal((5m, 20m, 2), (adjustment.LoadChangeKg, adjustment.LighterFromWeightKg, adjustment.EarlySetCount));
+        Assert.Equal(
+            [
+                new SetAdjustmentTriggerDto(0, 10, null, true),
+                new SetAdjustmentTriggerDto(1, 5, null, false),
+                new SetAdjustmentTriggerDto(2, 4, null, false),
+                new SetAdjustmentTriggerDto(3, 3, 6, false),
+            ],
+            adjustment.Triggers);
     }
 
     [Fact]
