@@ -100,9 +100,23 @@ describe('setAdvice', () => {
     expect(advise(done('220', '6', 1), '220', WeightUnit.Pounds)).toMatchObject({ weight: '215' })
   })
 
-  it('compares the smallest reducible load in kilograms for pounds', () => {
-    expect(advise(done('21', '6', 0), '21', WeightUnit.Pounds)?.kind).toBe('blocked')
-    expect(advise(done('22.5', '6', 0), '22.5', WeightUnit.Pounds)?.kind).toBe('lighter')
+  it.each([
+    [1, '7.5', 'blocked'],
+    [1, '9', 'blocked'],
+    [1, '10', 'lighter'],
+    [2, '17.5', 'blocked'],
+    [2, '20', 'lighter'],
+    [2.5, '17.5', 'blocked'],
+    [2.5, '20', 'lighter'],
+    [5, '37.5', 'blocked'],
+    [5, '40', 'lighter'],
+  ])('keeps a pound drop within a quarter of the load, with a %s kg step at %s lb: %s', (stepKg, weight, kind) => {
+    const stepped = {
+      ...target,
+      setAdjustment: { ...loadAdjustment, loadChangeKg: stepKg, lighterFromWeightKg: stepKg * 4 },
+    }
+
+    expect(setAdvice([done(weight, '6', 0), emptyDraft()], stepped, weight, WeightUnit.Pounds)?.kind).toBe(kind)
   })
 
   it('reads a weight typed with a comma', () => {

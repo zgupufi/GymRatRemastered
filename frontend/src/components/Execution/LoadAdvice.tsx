@@ -1,64 +1,53 @@
 import type { WeightUnit } from '../../api/auth'
-import { unitLabel } from '../../lib/weight'
+import { weightName } from './adviceMessage'
 import type { SetAdvice } from './setAdvice'
 
 interface LoadAdviceProps {
   advice: SetAdvice
-  repsMin: number
+  message: string
   unit: WeightUnit
   onAnswer: (weight: string) => void
 }
 
-export function LoadAdvice({ advice, repsMin, unit, onAnswer }: LoadAdviceProps) {
-  const named = (weight: string) => `${weight} ${unitLabel(unit).toLowerCase()}`
+function tone(advice: SetAdvice): string {
+  if (advice.kind === 'unrated' || advice.kind === 'blocked') {
+    return ' load-advice--quiet'
+  }
+  return advice.kind === 'lighter' ? ' load-advice--lighter' : ''
+}
+
+export function LoadAdvice({ advice, message, unit, onAnswer }: LoadAdviceProps) {
   const action = (label: string, weight: string, primary: boolean) => (
     <button
       type="button"
       className={`load-advice__action${primary ? ' load-advice__action--primary' : ''}`}
       onClick={() => onAnswer(weight)}
     >
-      {label} {named(weight)}
+      {label} {weightName(weight, unit)}
     </button>
   )
-
-  if (advice.kind === 'unrated') {
+  const actions = () => {
+    if (advice.kind === 'unrated' || (advice.kind === 'blocked' && !advice.differs)) {
+      return null
+    }
     return (
-      <div className="load-advice load-advice--quiet" role="group" aria-label="Load advice">
-        <p>
-          Low confidence: set {advice.setNumber} has no effort rating, so there is no load advice. Rate it to get some.
-        </p>
-      </div>
-    )
-  }
-  if (advice.kind === 'blocked') {
-    return (
-      <div className="load-advice load-advice--quiet" role="group" aria-label="Load advice">
-        <p>Set {advice.setNumber} was too heavy for your target. A step down is too big at this weight.</p>
-        {advice.differs ? <div className="load-advice__actions">{action('Use', advice.performed, false)}</div> : null}
-      </div>
-    )
-  }
-  if (advice.kind === 'keep') {
-    return (
-      <div className="load-advice" role="group" aria-label="Load advice">
-        <p>
-          No change needed after set {advice.setNumber}. Keep {named(advice.performed)}.
-        </p>
-        <div className="load-advice__actions">{action('Use', advice.performed, true)}</div>
-      </div>
-    )
-  }
-  const harder = advice.shortOfReps ? `fell short of ${repsMin} reps` : 'felt harder than your target'
-  const cause = advice.kind === 'lighter' ? harder : 'felt easier than your target'
-  return (
-    <div className={`load-advice load-advice--${advice.kind}`} role="group" aria-label="Load advice">
-      <p>
-        Set {advice.setNumber} {cause}. Try {named(advice.weight)} for the remaining sets.
-      </p>
       <div className="load-advice__actions">
-        {action('Use', advice.weight, true)}
-        {action('Keep', advice.performed, false)}
+        {advice.kind === 'blocked' ? action('Use', advice.performed, false) : null}
+        {advice.kind === 'keep' ? action('Use', advice.performed, true) : null}
+        {advice.kind === 'lighter' || advice.kind === 'heavier' ? (
+          <>
+            {action('Use', advice.weight, true)}
+            {action('Keep', advice.performed, false)}
+          </>
+        ) : null}
       </div>
+    )
+  }
+
+  return (
+    <div className={`load-advice${tone(advice)}`} role="group" aria-label="Load advice">
+      <p>{message}</p>
+      {actions()}
     </div>
   )
 }

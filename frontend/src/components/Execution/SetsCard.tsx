@@ -6,6 +6,7 @@ import type { ExerciseTarget, SessionSet } from '../../api/sessions'
 import { press, spring } from '../../lib/motion'
 import { unitLabel } from '../../lib/weight'
 import { NumberInput } from '../ui/NumberInput'
+import { adviceMessage } from './adviceMessage'
 import { EffortPicker } from './EffortPicker'
 import { LoadAdvice } from './LoadAdvice'
 import { earlyLimitSet, setAdvice } from './setAdvice'
@@ -43,6 +44,10 @@ export function SetsCard({
   const firstOpen = drafts.findIndex((draft) => !draft.done)
   const step = weightStep(weightStepKg, unit)
   const flaggedSet = earlyLimitSet(drafts, target)
+  const openDraft = drafts[firstOpen]
+  const openSuggestion = suggestionFor(target, previousFor(previous, firstOpen + 1), unit)
+  const advice = openDraft ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit) : null
+  const message = advice && target ? adviceMessage(advice, target.repsMin, unit) : ''
 
   useEffect(() => {
     if (toggled.current === null) {
@@ -76,7 +81,6 @@ export function SetsCard({
         const number = index + 1
         const suggestion = suggestionFor(target, previousFor(previous, number), unit)
         if (index === firstOpen) {
-          const advice = setAdvice(drafts, target, resolveValues(draft, suggestion).weight, unit)
           return (
             <SetEditor
               key={number}
@@ -85,11 +89,7 @@ export function SetsCard({
               suggestion={suggestion}
               step={step}
               unit={unit}
-              advice={
-                advice && target ? (
-                  <LoadAdvice advice={advice} repsMin={target.repsMin} unit={unit} onAnswer={answer} />
-                ) : null
-              }
+              advice={advice ? <LoadAdvice advice={advice} message={message} unit={unit} onAnswer={answer} /> : null}
               onChange={(patch) => onChange(index, patch)}
               onLog={(values) => toggle(index, values)}
             />
@@ -139,6 +139,9 @@ export function SetsCard({
           </div>
         )
       })}
+      <p className="visually-hidden" role="status" aria-label="Load advice announcement">
+        {message}
+      </p>
       <div role="status">
         {flaggedSet === null ? null : (
           <p className="sets-card__flag">

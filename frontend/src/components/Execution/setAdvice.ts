@@ -1,6 +1,5 @@
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget } from '../../api/sessions'
-import { toKilograms } from '../../lib/weight'
 import { stepWeight, weightStep } from './setEntry'
 import { isValidDraft, parseWeight, type SetDraft } from './sets'
 
@@ -53,10 +52,11 @@ export function setAdvice(
   if (verdict === 'keep') {
     return differs ? { kind: 'keep', setNumber, performed } : null
   }
-  if (verdict === 'lighter' && toKilograms(performedWeight, unit) < adjustment.lighterFromWeightKg) {
+  const step = weightStep(adjustment.loadChangeKg, unit)
+  const maximumDropFraction = adjustment.loadChangeKg / adjustment.lighterFromWeightKg
+  if (verdict === 'lighter' && step > performedWeight * maximumDropFraction) {
     return { kind: 'blocked', setNumber, performed, differs }
   }
-  const step = weightStep(adjustment.loadChangeKg, unit)
   const weight = stepWeight(performed, verdict === 'lighter' ? -1 : 1, step, unit)
   const entered = drafts[next].weight
   if (weight === null || (entered !== '' && parseWeight(entered) === Number(weight))) {

@@ -113,10 +113,10 @@ function todayDays() {
   return [1, 2, 3, 4, 5, 6, 7].map((day) => ({ day, workout: day === today ? push : null }))
 }
 
-function renderPage() {
+function renderPage(weightUnit: WeightUnit = WeightUnit.Kilograms) {
   return render(
     <MemoryRouter initialEntries={['/workout']}>
-      <AuthContext.Provider value={authValue}>
+      <AuthContext.Provider value={{ ...authValue, user: authValue.user && { ...authValue.user, weightUnit } }}>
         <ToastProvider>
           <Routes>
             <Route path="workout/:sessionId?" element={<WorkoutExecutionPage />} />
@@ -392,6 +392,109 @@ describe('WorkoutExecutionPage targets and effort', () => {
     )
     expect(screen.getByText(/You reached your limit early, on set 1\./)).toBeInTheDocument()
     expect(saveExerciseSets).not.toHaveBeenCalled()
+  })
+
+  async function logRated(
+    user: ReturnType<typeof userEvent.setup>,
+    { weight, reps, effort, unit = 'kg' }: { weight: string; reps: string; effort: string; unit?: string },
+  ) {
+    await user.type(screen.getByRole('textbox', { name: 'Set 1 weight' }), weight)
+    await user.type(screen.getByRole('spinbutton', { name: 'Set 1 reps' }), reps)
+    await user.click(
+      within(screen.getByRole('group', { name: 'Effort for set 1' })).getByRole('button', { name: effort }),
+    )
+    await user.click(screen.getByRole('button', { name: `Log ${weight} ${unit} × ${reps}` }))
+  }
+
+  async function startWithRules(user: ReturnType<typeof userEvent.setup>, unit: WeightUnit = WeightUnit.Kilograms) {
+    vi.mocked(getTargets).mockResolvedValue([{ ...benchTarget, setAdjustment: loadAdjustment }])
+    renderPage(unit)
+    await startToday(user)
+  }
+
+  const announcement = () => screen.getByRole('status', { name: 'Load advice announcement' })
+
+  it('offers to keep the lifted weight when the next set would log the target weight, and fills it', async () => {
+    const user = userEvent.setup()
+    await startWithRules(user)
+    expect(announcement()).toBeEmptyDOMElement()
+
+    await logRated(user, { weight: '55', reps: '10', effort: 'Good' })
+
+    expect(advice()).toHaveTextContent('No change needed after set 1. Keep 55 kg.')
+    expect(announcement()).toHaveTextContent('No change needed after set 1. Keep 55 kg.')
+    expect(screen.getByRole('textbox', { name: 'Set 2 weight' })).toHaveAttribute('placeholder', '62.5')
+
+    await user.click(screen.getByRole('button', { name: 'Use 55 kg' }))
+
+    expect(screen.getByRole('textbox', { name: 'Set 2 weight' })).toHaveValue('55')
+    expect(advice()).not.toBeInTheDocument()
+    expect(announcement()).toBeEmptyDOMElement()
+  })
+
+  it('shows no keep advice when the placeholder already holds the lifted weight', async () => {
+    const user = userEvent.setup()
+    await startWithRules(user)
+
+    await logRated(user, { weight: '62.5', reps: '10', effort: 'Good' })
+
+    expect(screen.getByRole('group', { name: 'Set 2' })).toBeInTheDocument()
+    expect(advice()).not.toBeInTheDocument()
+  })
+
+  it('suggests and fills a heavier load after an easy set', async () => {
+    const user = userEvent.setup()
+    await startWithRules(user)
+
+    await logRated(user, { weight: '60', reps: '10', effort: 'Easy' })
+
+    expect(advice()).toHaveTextContent('Set 1 felt easier than your target. Try 62.5 kg for the remaining sets.')
+    expect(announcement()).toHaveTextContent('Try 62.5 kg')
+
+    await user.click(screen.getByRole('button', { name: 'Use 62.5 kg' }))
+
+    expect(screen.getByRole('textbox', { name: 'Set 2 weight' })).toHaveValue('62.5')
+  })
+
+  it('explains a step down that is too big and offers the lifted weight when the next set differs', async () => {
+    const user = userEvent.setup()
+    await startWithRules(user)
+
+    await logRated(user, { weight: '6', reps: '6', effort: 'Max' })
+
+    expect(advice()).toHaveTextContent('Set 1 was too heavy for your target. A step down is too big at this weight.')
+    expect(announcement()).toHaveTextContent('A step down is too big at this weight.')
+    expect(within(advice() as HTMLElement).getAllByRole('button')).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Use 6 kg' }))
+
+    expect(screen.getByRole('textbox', { name: 'Set 2 weight' })).toHaveValue('6')
+  })
+
+  it('shows no button for a step down that is too big when the next set has the same weight', async () => {
+    vi.mocked(getTargets).mockResolvedValue([{ ...benchTarget, weightKg: 6, setAdjustment: loadAdjustment }])
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await logRated(user, { weight: '6', reps: '6', effort: 'Max' })
+
+    expect(advice()).toHaveTextContent('A step down is too big at this weight.')
+    expect(within(advice() as HTMLElement).queryByRole('button')).not.toBeInTheDocument()
+  })
+
+  it('gives the advice in pounds with the pound step', async () => {
+    const user = userEvent.setup()
+    await startWithRules(user, WeightUnit.Pounds)
+
+    await logRated(user, { weight: '135', reps: '9', effort: 'Max', unit: 'lbs' })
+
+    expect(advice()).toHaveTextContent('Set 1 felt harder than your target. Try 130 lbs for the remaining sets.')
+    expect(screen.getByRole('button', { name: 'Keep 135 lbs' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Use 130 lbs' }))
+
+    expect(screen.getByRole('textbox', { name: 'Set 2 weight' })).toHaveValue('130')
   })
 
   it('has no accessibility violations', async () => {
