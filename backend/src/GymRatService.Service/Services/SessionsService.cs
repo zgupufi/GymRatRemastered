@@ -87,7 +87,14 @@ public class SessionsService(
 
         return session is not null && TimeProvider.System.GetUtcNow() - session.StartedAt < ActiveSessionMaxAge
             ? session.ToActiveSessionDto()
-            : new ActiveSessionDto(null, null, null, []);
+            : new ActiveSessionDto(null, null, null, null, []);
+    }
+
+    public async Task SaveReadinessAsync(Guid userId, Guid id, SaveReadinessRequest request, CancellationToken cancellationToken)
+    {
+        var session = await GetOpenSessionAsync(userId, id, cancellationToken);
+
+        await sessionsRepository.SetReadinessAsync(session.Id, request.Readiness, cancellationToken);
     }
 
     public async Task SaveExerciseSetsAsync(Guid userId, Guid id, Guid exerciseId, SaveExerciseSetsRequest request, CancellationToken cancellationToken)

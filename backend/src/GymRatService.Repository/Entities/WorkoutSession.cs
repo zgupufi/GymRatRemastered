@@ -14,5 +14,7 @@ public class WorkoutSession
 
     public int? DurationSeconds { get; set; }
 
+    public int? Readiness { get; set; }
+
     public List<SessionSet> Sets { get; set; } = [];
 }

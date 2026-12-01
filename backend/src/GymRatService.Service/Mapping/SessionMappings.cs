@@ -14,6 +14,7 @@ internal static class SessionMappings
         session.Id,
         session.WorkoutId,
         session.StartedAt,
+        session.Readiness,
         session.Sets
             .GroupBy(set => set.ExerciseId)
             .Select(group => new LastSessionExerciseDto(

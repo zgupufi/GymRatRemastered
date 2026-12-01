@@ -17,13 +17,14 @@ vi.mock('../Chat/ChatWidget', () => ({ ChatWidget: () => null }))
 
 const workout = { id: 'w1', name: 'Push day', exercises: [{ order: 1 }] } as unknown as Workout
 
-const none: ActiveSession = { sessionId: null, workoutId: null, startedAt: null, exercises: [] }
+const none: ActiveSession = { sessionId: null, workoutId: null, startedAt: null, readiness: null, exercises: [] }
 
 function open(secondsAgo = 761): ActiveSession {
   return {
     sessionId: 's1',
     workoutId: 'w1',
     startedAt: new Date(Date.now() - secondsAgo * 1000).toISOString(),
+    readiness: null,
     exercises: [],
   }
 }
