@@ -1,3 +1,5 @@
+using GymRatService.Common.Enums;
+
 namespace GymRatService.Service.Progression;
 
 public sealed record StrengthStateSettings
@@ -33,6 +35,10 @@ public sealed record StrengthStateSettings
     public decimal MinimumWorkingLoadFraction { get; init; } = 0.70m;
 
     public int MaximumEffortRepsInReserve { get; init; }
+
+    public decimal ImplausibleLoadRatio { get; init; } = 8m;
+
+    public int MinimumOtherSetsToRejectALoad { get; init; } = 2;
 
     public decimal RecencyDecay { get; init; } = 0.8m;
 

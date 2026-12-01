@@ -1,3 +1,4 @@
+using GymRatService.Common.Enums;
 using GymRatService.Service.Progression;
 
 namespace GymRatService.BLL.Tests.Progression;
