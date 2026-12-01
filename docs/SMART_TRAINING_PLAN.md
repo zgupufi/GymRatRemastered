@@ -86,6 +86,8 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 Approved mockup frames 1 to 3: target banner with reason chip and "Use target", target placeholders with last time as a secondary line, rep range inputs in the workout editor.
 
+ENG-05 (mockup `docs/mockups/GR-ENG-05-target-banner.png`): the banner shows, in this order, the target with its target effort and last time, why it was chosen, and how reliable it is. The text comes from `reason`, `reasonDetails`, `confidence` and `confidenceReasons` in `targetExplanation.ts`; no estimated one-rep max is shown. First time and bodyweight targets have no confidence level. A target with `LoadReduced` never says to keep the weight. Later tasks add their offers and suggestions below the confidence block.
+
 ### Tests
 
 Unit: golden table per rule (no history, mode with ties, typo set, hold on RIR 0, hold on miss, stalled, increase with rounding, add rep with cap, bodyweight), plus a generated grid theory over weights, reps, RIR and ranges asserting invariants: loaded targets never exceed `RepsMax`, the weight never drops, and the weight rises only on IncreaseWeight. Integration: each reason end to end with exact numbers; foreign workout; unfinished session ignored; only the latest sessions count; settings kept when omitted, including duplicates; invalid range or step returns 400; served target is accepted; kg and lb round trip through settings and targets. Frontend: banner per reason, "Use target", lb display rounding, editor range inputs and payload.

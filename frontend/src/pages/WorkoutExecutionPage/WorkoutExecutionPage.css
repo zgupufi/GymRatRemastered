@@ -431,9 +431,6 @@
 
 .target-banner {
   --tone: var(--emerald);
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
   margin-bottom: var(--space-3);
   padding: var(--space-3) var(--space-4);
   background: color-mix(in srgb, var(--tone) 14%, transparent);
@@ -454,6 +451,12 @@
   --tone: var(--text-3);
 }
 
+.target-banner__main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
 .target-banner__text {
   display: grid;
   flex: 1;
@@ -471,6 +474,7 @@
   margin-left: var(--space-1);
   padding: 2px var(--space-2);
   font-weight: 700;
+  white-space: nowrap;
   color: var(--tone);
   background: color-mix(in srgb, var(--tone) 20%, transparent);
   border-radius: var(--radius-pill);
@@ -481,10 +485,63 @@
   letter-spacing: -0.02em;
 }
 
-.target-banner__text em {
+.target-banner__meta {
+  margin-top: var(--space-1);
   font-size: 0.8125rem;
-  font-style: normal;
-  color: var(--text-3);
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.target-banner__why {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  font-size: 0.875rem;
+  line-height: 1.45;
+  border-top: 1px solid var(--hairline-strong);
+}
+
+.target-banner__footer {
+  margin-top: var(--space-2);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-2);
+}
+
+.target-banner__confidence {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.target-banner__meter {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 0.75rem;
+}
+
+.target-banner__meter i {
+  width: 0.25rem;
+  background: var(--hairline-strong);
+  border-radius: 2px;
+}
+
+.target-banner__meter i:nth-child(1) {
+  height: 50%;
+}
+
+.target-banner__meter i:nth-child(2) {
+  height: 75%;
+}
+
+.target-banner__meter i:nth-child(3) {
+  height: 100%;
+}
+
+.target-banner__meter i.is-on {
+  background: var(--text);
 }
 
 .target-banner__use {

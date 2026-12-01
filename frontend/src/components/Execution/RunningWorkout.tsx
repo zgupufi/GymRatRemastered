@@ -323,6 +323,7 @@ export function RunningWorkout({
       {target ? (
         <TargetBanner
           target={target}
+          effort={workout.exercises[index]}
           unit={unit}
           onUse={() => updateDrafts((current) => applyTarget(current, target, unit))}
         />
