@@ -17,6 +17,8 @@ export type ExerciseTarget = Schema<'ExerciseTargetDto'>
 
 export type ServedTarget = Schema<'ServedTargetRequest'>
 
+export type PendingRating = Schema<'PendingRatingDto'>
+
 const WRITE_TIMEOUT_MS = 15_000
 const READINESS_TIMEOUT_MS = 4_000
 
@@ -35,6 +37,21 @@ export function saveReadiness(sessionId: string, readiness: number): Promise<voi
     `/api/sessions/${sessionId}/readiness`,
     { readiness } satisfies Schema<'SaveReadinessRequest'>,
     AbortSignal.timeout(READINESS_TIMEOUT_MS),
+  )
+}
+
+export function getPendingRating(skippedSessionIds: string[], signal?: AbortSignal): Promise<PendingRating> {
+  const query = new URLSearchParams(skippedSessionIds.map((id) => ['skippedSessionIds', id])).toString()
+  return apiClient.get<PendingRating>(`/api/sessions/pending-rating${query ? `?${query}` : ''}`, signal)
+}
+
+export function saveSessionRating(sessionId: string, sessionRpe: number, durationMinutes?: number): Promise<void> {
+  return apiClient.put(
+    `/api/sessions/${sessionId}/rating`,
+    (durationMinutes === undefined
+      ? { sessionRpe }
+      : { sessionRpe, durationMinutes }) satisfies Schema<'SaveSessionRatingRequest'>,
+    AbortSignal.timeout(WRITE_TIMEOUT_MS),
   )
 }
 

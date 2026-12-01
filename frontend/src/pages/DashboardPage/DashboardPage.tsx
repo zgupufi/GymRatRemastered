@@ -7,6 +7,7 @@ import { getSplit, type SplitDay } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
 import { useActiveWorkout } from '../../components/ActiveWorkout/ActiveWorkoutContext'
+import { PendingRatingPrompt } from '../../components/SessionRating/PendingRatingPrompt'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
@@ -211,6 +212,8 @@ export function DashboardPage() {
           ) : null}
         </motion.section>
       ) : null}
+
+      {showPlan && state.status !== 'loading' ? <PendingRatingPrompt /> : null}
 
       <section aria-labelledby="jump-title">
         <h2 id="jump-title" className="dashboard__jump-title">

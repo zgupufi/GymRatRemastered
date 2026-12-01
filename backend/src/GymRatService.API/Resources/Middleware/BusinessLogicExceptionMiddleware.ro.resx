@@ -51,6 +51,12 @@
   <data name="BLException_SessionsService_SessionAlreadyFinished" xml:space="preserve">
     <value>Sesiunea {0} a fost deja încheiată.</value>
   </data>
+  <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
+    <value>Sesiunea {0} este încă în desfășurare.</value>
+  </data>
+  <data name="BLException_SessionRatingsService_RatingWindowClosed" xml:space="preserve">
+    <value>Timpul pentru evaluarea sesiunii {0} a expirat.</value>
+  </data>
   <data name="BLException_ChatService_RateLimited" xml:space="preserve">
     <value>Ai trimis prea multe mesaje. Te rugăm să aștepți puțin și să încerci din nou.</value>
   </data>

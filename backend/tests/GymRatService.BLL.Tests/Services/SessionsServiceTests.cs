@@ -27,7 +27,8 @@ public class SessionsServiceTests
         _service = new SessionsService(
             _sessions,
             _workouts,
-            _exercises);
+            _exercises,
+            TimeProvider.System);
     }
 
     [Fact]

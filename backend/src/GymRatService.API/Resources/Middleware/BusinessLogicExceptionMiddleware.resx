@@ -51,6 +51,12 @@
   <data name="BLException_SessionsService_SessionAlreadyFinished" xml:space="preserve">
     <value>Session {0} has already been finished.</value>
   </data>
+  <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
+    <value>Session {0} is still in progress.</value>
+  </data>
+  <data name="BLException_SessionRatingsService_RatingWindowClosed" xml:space="preserve">
+    <value>The time to rate session {0} has passed.</value>
+  </data>
   <data name="BLException_ChatService_RateLimited" xml:space="preserve">
     <value>You have sent too many messages. Please wait a moment and try again.</value>
   </data>

@@ -8,7 +8,8 @@ import { login, WeightUnit } from './api/auth'
 import { getUserProfile } from './api/users'
 import { AuthProvider } from './auth/AuthProvider'
 import { givenRestorableSession } from './test/sessionFixture'
-import { getActiveSession } from './api/sessions'
+import { getActiveSession, getPendingRating } from './api/sessions'
+import { noPendingRating } from './test/pendingRating'
 import { getSplit } from './api/split'
 import { getWorkoutSummaries } from './api/workouts'
 import { AppRoutes } from './routes'
@@ -60,6 +61,7 @@ describe('AppRoutes', () => {
   }, 60_000)
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(searchExercises).mockResolvedValue({ items: [], page: 1, pageSize: 24, totalCount: 0 })
     vi.mocked(getExercise).mockResolvedValue({
       id: '0199e0a1-7c3e-7b5a-9d2f-3f6f0c1a2b3c',

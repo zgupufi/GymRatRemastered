@@ -12,7 +12,9 @@ import {
   getTargets,
   saveExerciseSets,
   startSession,
+  getPendingRating,
 } from '../../api/sessions'
+import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { AuthContext, type AuthApi } from '../../auth/AuthContext'
@@ -144,6 +146,7 @@ describe('WorkoutExecutionPage', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getSplit).mockResolvedValue(todayDays(push))
     vi.mocked(getActiveSession).mockResolvedValue({
       sessionId: null,
@@ -949,6 +952,27 @@ describe('WorkoutExecutionPage', () => {
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
   })
 
+  it('offers to rate the session that was just finished', async () => {
+    vi.mocked(getPendingRating).mockResolvedValue({
+      sessionId: 's1',
+      workoutName: 'Push day',
+      finishedAt: new Date().toISOString(),
+      recordedDurationSeconds: 3600,
+      durationNeedsCheck: false,
+      isDue: false,
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await endWorkout(user)
+
+    expect(await screen.findByRole('heading', { name: 'How hard was the whole session?' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Done' })).toBeInTheDocument()
+    await expectNoA11yViolations()
+  })
+
   it('stops the workout early', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -1146,6 +1170,7 @@ describe('WorkoutExecutionPage picker', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getActiveSession).mockResolvedValue({
       sessionId: null,
       workoutId: null,

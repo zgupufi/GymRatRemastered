@@ -13,7 +13,9 @@ import {
   saveReadiness,
   startSession,
   type ActiveSession,
+  getPendingRating,
 } from '../../api/sessions'
+import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { AuthContext, type AuthApi } from '../../auth/AuthContext'
@@ -129,6 +131,7 @@ describe('WorkoutExecutionPage readiness', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     const jsDay = new Date().getDay()
     const today = jsDay === 0 ? 7 : jsDay
     vi.mocked(getSplit).mockResolvedValue(

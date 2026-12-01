@@ -16,5 +16,11 @@ public class WorkoutSession
 
     public int? Readiness { get; set; }
 
+    public int? SessionRpe { get; set; }
+
+    public DateTimeOffset? SessionRpeRecordedAt { get; set; }
+
+    public int? DurationOverrideSeconds { get; set; }
+
     public List<SessionSet> Sets { get; set; } = [];
 }

@@ -597,6 +597,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Sessions/pending-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    SkippedSessionIds?: string[];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PendingRatingDto"];
+                        "application/json": components["schemas"]["PendingRatingDto"];
+                        "text/json": components["schemas"]["PendingRatingDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Sessions/{id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveSessionRatingRequest"];
+                    "text/json": components["schemas"]["SaveSessionRatingRequest"];
+                    "application/*+json": components["schemas"]["SaveSessionRatingRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Sessions/{id}/readiness": {
         parameters: {
             query?: never;
@@ -1492,6 +1572,12 @@ export interface components {
             durationSeconds: null | number;
             /** Format: int32 */
             readiness: null | number;
+            /** Format: int32 */
+            sessionRpe: null | number;
+            /** Format: date-time */
+            sessionRpeRecordedAt: null | string;
+            /** Format: int32 */
+            durationOverrideSeconds: null | number;
             sets: components["schemas"]["ExportSetDto"][];
         };
         ExportSetDto: {
@@ -1602,6 +1688,17 @@ export interface components {
             /** Format: int32 */
             totalCount: number;
         };
+        PendingRatingDto: {
+            /** Format: uuid */
+            sessionId: null | string;
+            workoutName: null | string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: int32 */
+            recordedDurationSeconds: null | number;
+            durationNeedsCheck: boolean;
+            isDue: boolean;
+        };
         /** @enum {unknown} */
         ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled";
         /** @enum {integer} */
@@ -1634,6 +1731,12 @@ export interface components {
         SaveReadinessRequest: {
             /** Format: int32 */
             readiness: number;
+        };
+        SaveSessionRatingRequest: {
+            /** Format: int32 */
+            sessionRpe: null | number;
+            /** Format: int32 */
+            durationMinutes?: null | number;
         };
         ServedTargetRequest: {
             /** Format: double */

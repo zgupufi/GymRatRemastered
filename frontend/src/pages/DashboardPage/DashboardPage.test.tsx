@@ -6,7 +6,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Exercise } from '../../api/exercises'
 import { WeightUnit } from '../../api/auth'
 import { ApiError, setAccessToken } from '../../api/client'
-import { getLastSession } from '../../api/sessions'
+import { getLastSession, getPendingRating } from '../../api/sessions'
+import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
 import { getUserProfile, type UserProfile } from '../../api/users'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
@@ -141,6 +142,7 @@ describe('DashboardPage', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getUserProfile).mockResolvedValue(PROFILE)
     mockWorkouts(0)
     vi.mocked(getSplit).mockResolvedValue(splitWith({}))
@@ -383,6 +385,7 @@ describe('Settings entry point', () => {
       durationSeconds: null,
       exercises: [],
     })
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     renderHome()
 
     expect(await screen.findByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')
