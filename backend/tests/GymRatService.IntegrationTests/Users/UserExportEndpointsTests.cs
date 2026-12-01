@@ -135,6 +135,7 @@ public sealed class UserExportEndpointsTests : IDisposable
             new SessionSetRequest(6, 62.5m));
         await SaveSetsAsync(client, pushSession, squat.Id, new SessionSetRequest(5, 100));
         (await client.PostAsync($"/api/sessions/{pushSession}/finish", null)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/sessions/{pushSession}/rating", new SaveSessionRatingRequest(7, 65))).EnsureSuccessStatusCode();
         var pullSession = await StartSessionAsync(client, pullId);
         await SaveSetsAsync(client, pullSession, squat.Id, new SessionSetRequest(10, 80));
         (await client.DeleteAsync($"/api/workouts/{pullId}")).EnsureSuccessStatusCode();
@@ -160,6 +161,8 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Equal("Push", finished.WorkoutName);
         Assert.NotNull(finished.FinishedAt);
         Assert.Equal(4, finished.Readiness);
+        Assert.Equal((7, 3900), (finished.SessionRpe, finished.DurationOverrideSeconds));
+        Assert.NotNull(finished.SessionRpeRecordedAt);
         Assert.Equal(
             [("Bench Press", 1, 8, 60m, 2, 60m, 8, ProgressionReason.AddRep), ("Bench Press", 2, 6, 62.5m, null, 60m, 8, ProgressionReason.AddRep), ("Squat", 1, 5, 100m, null, null, null, null)],
             finished.Sets.Select(set => (set.ExerciseName, set.SetNumber, set.Reps, set.WeightKg, set.RepsInReserve, set.TargetWeightKg, set.TargetReps, set.TargetReason)));
@@ -167,6 +170,9 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Null(orphaned.WorkoutId);
         Assert.Null(orphaned.WorkoutName);
         Assert.Null(orphaned.Readiness);
+        Assert.Null(orphaned.SessionRpe);
+        Assert.Null(orphaned.SessionRpeRecordedAt);
+        Assert.Null(orphaned.DurationOverrideSeconds);
         Assert.Equal(10, Assert.Single(orphaned.Sets).Reps);
         Assert.DoesNotContain(export.Sessions, session => session.Id == otherSession);
         var suggestion = Assert.Single(export.CoachSuggestions);

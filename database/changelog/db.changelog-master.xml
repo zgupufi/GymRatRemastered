@@ -22,5 +22,6 @@
     <include file="changes/017-session-readiness.xml" relativeToChangelogFile="true" />
     <include file="changes/018-training-level.xml" relativeToChangelogFile="true" />
     <include file="changes/019-target-effort-zone.xml" relativeToChangelogFile="true" />
+    <include file="changes/020-session-rating.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

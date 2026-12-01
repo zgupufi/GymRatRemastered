@@ -17,6 +17,7 @@ import { useAuth } from '../../auth/AuthContext'
 import { RunningWorkout } from '../../components/Execution/RunningWorkout'
 import { waitForPendingSaves, waitForReadinessSave } from '../../components/Execution/saveQueue'
 import { WorkoutPickerModal } from '../../components/Execution/WorkoutPickerModal'
+import { PendingRatingPrompt } from '../../components/SessionRating/PendingRatingPrompt'
 import { BackButton } from '../../components/ui/BackButton'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
@@ -35,7 +36,7 @@ type Phase =
   | { name: 'loading' }
   | { name: 'error' }
   | { name: 'idle'; workout: WorkoutSummary | null }
-  | { name: 'finished'; seconds: number; workoutName: string; result: WorkoutResult }
+  | { name: 'finished'; sessionId: string; seconds: number; workoutName: string; result: WorkoutResult }
   | {
       name: 'running'
       workout: Workout
@@ -166,7 +167,7 @@ export function WorkoutExecutionPage() {
         restSeconds={restSeconds}
         resume={phase.resume}
         onFinished={(seconds, result) =>
-          setPhase({ name: 'finished', seconds, workoutName: phase.workout.name, result })
+          setPhase({ name: 'finished', sessionId: phase.sessionId, seconds, workoutName: phase.workout.name, result })
         }
       />
     )
@@ -217,6 +218,7 @@ export function WorkoutExecutionPage() {
           <ButtonLink to="/progress" variant="secondary" fullWidth>
             View progress
           </ButtonLink>
+          <PendingRatingPrompt finishedSessionId={phase.sessionId} />
         </div>
       </main>
     )
