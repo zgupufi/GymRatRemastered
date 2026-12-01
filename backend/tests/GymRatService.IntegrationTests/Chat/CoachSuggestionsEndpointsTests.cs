@@ -503,20 +503,50 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task ProposeReplacement_ReturnsAToolErrorAndNoCard_WhenItSetsAnEffortZone()
+    public async Task ProposeReplacement_IgnoresAnEffortZoneSentByTheCoach_AndKeepsTheSavedOne()
     {
         // Arrange
         var bench = await SeedExerciseAsync();
         var client = await CreateClientAsync("ana@example.com");
         var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
+        await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 4, RirMin: 2, RirMax: 2)]));
         Script(Replacement(workoutId, new[] { new { exerciseId = bench.Id, targetSets = 3, rirMin = 0, rirMax = 0 } }));
 
         // Act
-        var reply = await SendAsync(client);
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
 
         // Assert
-        Assert.Empty(reply.Suggestions);
-        Assert.Contains("RirMin", JsonSerializer.Serialize(ScriptedChatClient.ToolResults(_chat.Calls[^1]).Single()));
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal((3, 2, 2), (workout!.Exercises[0].TargetSets, workout.Exercises[0].RirMin, workout.Exercises[0].RirMax));
+        var replacementTool = Assert.IsAssignableFrom<AIFunction>(
+            _chat.Options[^1]!.Tools!.Single(tool => tool.Name == "propose_workout_replacement"));
+        Assert.Contains("targetSets", replacementTool.JsonSchema.GetRawText());
+        Assert.DoesNotContain("rirM", replacementTool.JsonSchema.GetRawText());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutTool_SavesTheEffortZoneOfANewWorkout()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        Script((messages, _) => ToolCount(messages) == 0
+            ? ScriptedChatClient.CallTool(
+                "create_workout",
+                new { name = "Heavy", exercises = new[] { new { exerciseId = bench.Id, targetSets = 3, rirMin = 1, rirMax = 2 } } })
+            : ScriptedChatClient.Reply("Created."));
+
+        // Act
+        await SendAsync(client);
+
+        // Assert
+        var summaries = await client.GetFromJsonAsync<PagedResult<WorkoutSummaryDto>>("/api/workouts");
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{Assert.Single(summaries!.Items).Id}");
+        Assert.Equal((1, 2), (workout!.Exercises[0].RirMin, workout.Exercises[0].RirMax));
     }
 
     [Fact]

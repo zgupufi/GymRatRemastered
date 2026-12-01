@@ -48,7 +48,7 @@ public sealed class ChatTools(
         AIFunctionFactory.Create(
             ProposeWorkoutReplacementAsync,
             "propose_workout_replacement",
-            "Proposes replacing the whole exercise list of an existing workout of the user with the given exercises, in order, each with target sets, and a short rationale. The workout keeps its name and nothing changes until the user confirms it."),
+            "Proposes replacing the whole exercise list of an existing workout of the user with the given exercises, in order, each with target sets, and a short rationale. A kept exercise keeps its target effort. The workout keeps its name and nothing changes until the user confirms it."),
         AIFunctionFactory.Create(
             ProposeWorkoutDeletionAsync,
             "propose_workout_deletion",
@@ -81,7 +81,7 @@ public sealed class ChatTools(
         return new { proposed = true, suggestion.Id };
     });
 
-    private Task<object> ProposeWorkoutReplacementAsync(Guid workoutId, IReadOnlyList<WorkoutExerciseRequest> exercises, string rationale) => RunAsync(async () =>
+    private Task<object> ProposeWorkoutReplacementAsync(Guid workoutId, IReadOnlyList<ReplacementExerciseRequest> exercises, string rationale) => RunAsync(async () =>
     {
         ReserveProposal();
 

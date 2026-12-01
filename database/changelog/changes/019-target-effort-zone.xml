@@ -4,7 +4,7 @@
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
 
-    <changeSet id="016-target-effort-zone" author="gymrat">
+    <changeSet id="019-target-effort-zone" author="gymrat">
         <addColumn tableName="WorkoutExercises">
             <column name="RirMin" type="integer" defaultValueNumeric="1">
                 <constraints nullable="false" />

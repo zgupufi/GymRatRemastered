@@ -544,7 +544,7 @@
 .workout-editor__effort {
   display: flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: var(--space-1);
   color: var(--text-3);
   font-size: 0.6875rem;
   font-weight: 700;
@@ -554,7 +554,7 @@
 
 .workout-editor__effort select {
   min-width: 0;
-  width: 11.75rem;
+  width: 10.75rem;
   height: 2.375rem;
   padding: 0 var(--space-2);
   border-radius: var(--radius-md);
@@ -579,7 +579,7 @@
   background: var(--surface-2);
 }
 
-@media (min-width: 640px) and (max-width: 899px) {
+@media (min-width: 640px) and (max-width: 959px) {
   .workout-editor__row {
     display: grid;
     grid-template-columns: auto auto minmax(0, 1fr) auto auto auto;
@@ -593,6 +593,12 @@
   .workout-editor__effort {
     grid-column: 3 / -1;
     grid-row: 2;
+  }
+}
+
+@media (min-width: 960px) {
+  .workout-editor__row {
+    gap: var(--space-2);
   }
 }
 
@@ -649,5 +655,18 @@
     flex: 1;
     width: auto;
     height: 2.75rem;
+  }
+}
+
+@media (max-width: 359px) {
+  .workout-editor__reps {
+    grid-column: 2 / -1;
+    grid-row: 3;
+    justify-self: start;
+  }
+
+  .workout-editor__effort {
+    grid-column: 1 / -1;
+    grid-row: 4;
   }
 }

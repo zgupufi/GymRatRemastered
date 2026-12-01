@@ -83,22 +83,25 @@ public class SmartTrainingValidatorsTests
     }
 
     [Theory]
-    [InlineData(1, null)]
-    [InlineData(null, 3)]
-    [InlineData(1, 3)]
-    public async Task ProposeWorkoutReplacementRequestValidator_RejectsAnEffortZone(int? rirMin, int? rirMax)
+    [InlineData(3, 8, 12, 2.5, null)]
+    [InlineData(0, 8, 12, 2.5, "Exercises[0].TargetSets")]
+    [InlineData(3, 0, 12, 2.5, "Exercises[0].RepsMin")]
+    [InlineData(3, 10, 8, 2.5, "Exercises[0].RepsMax")]
+    [InlineData(3, 8, null, 2.5, "Exercises[0].RepsMax")]
+    [InlineData(3, 8, 12, 3.0, "Exercises[0].WeightStepKg")]
+    public async Task ProposeWorkoutReplacementRequestValidator_ChecksEveryExercise(int sets, int? repsMin, int? repsMax, double step, string? property)
     {
         // Arrange
         var request = new ProposeWorkoutReplacementRequest(
             Guid.CreateVersion7(),
-            [new WorkoutExerciseRequest(Guid.CreateVersion7(), 3, RirMin: rirMin, RirMax: rirMax)],
+            [new ReplacementExerciseRequest(Guid.CreateVersion7(), sets, repsMin, repsMax, (decimal)step)],
             "Why");
 
         // Act
         var result = await new ProposeWorkoutReplacementRequestValidator().ValidateAsync(request);
 
         // Assert
-        Assert.False(result.IsValid);
+        Assert.Equal(property is null ? [] : new[] { property }, result.Errors.Select(error => error.PropertyName).Distinct());
     }
 
     [Theory]
