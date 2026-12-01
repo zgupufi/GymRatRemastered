@@ -74,10 +74,11 @@ The target RIR is the middle of the zone, rounded up.
 - Comparable to the latest exposure: both bodyweight or both loaded; typical RIR at most 2 apart when both logged it; and the same load, or typical reps at most 2 apart.
 - Better or worse: at the same load, by reps plus RIR (reps alone when either has no RIR); one rep counts. With equal typical reps and effort and the same number of sets, one more total rep is also better. A heavier load is better when it keeps reps plus RIR or raises the RIR-adjusted Epley value by 1 percent, and is never worse. A lighter load is better only when that value rises by 1 percent.
 - A decline is an exposure worse than both comparable exposures before the decline (or the only one there is).
+- A recovered dip, such as a lighter day or one bad session, is a decline that a later comparable session beats while no longer being below that baseline. It is left out before the states are judged, so it neither takes a place in the flat run nor serves as its starting point.
 - States, in this order: `NotEnoughData` (fewer than 3 comparable exposures); `Stalled` after two declines in a row, both at typical RIR 1 or lower, the second not better than the first; `Stalled` when the last 4 comparable exposures, none heavier than the latest, have nothing better than the first of them, the latest is not better than the one before and is not a first decline, and the latest and at least 3 of the 4 have typical RIR 0 to 2; `Declining` when the latest is a decline; `Progressing` when one of the last 4 is better than the first of them or the latest is better than the one before; otherwise `Flat`.
 - No stall is called from low-confidence data: without logged effort, or with Easy (3 or more, so the real reserve is unknown), a flat run stays `Flat` with the evidence `NotEnoughEffortData`.
 - Only the `Stalled` state reaches the API, as the `Stalled` reason. The other states and the evidence are for ENG-08.
-- Known limits: sessions that alternate a heavier and a lighter load can hide a flat trend; failed sets at a lighter load than the working weight are not part of the trend.
+- Known limits: dates are ignored, so a flat run can span a long break; a bad first session with nothing before it reads as progress until it leaves the last 4; sessions that alternate a heavier and a lighter load can hide a flat trend; failed sets at a lighter load than the working weight are not part of the trend.
 
 ### Served target
 

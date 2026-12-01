@@ -106,6 +106,30 @@ public class ProgressionCalculatorTests
     }
 
     [Theory]
+    [InlineData(80, 10, 3)]
+    [InlineData(80, 10, null)]
+    [InlineData(80, 8, 3)]
+    [InlineData(100, 8, 2)]
+    public void Calculate_KeepsAFlatLiftStalled_AfterOneLighterOrBadSession(int weightKg, int reps, int? repsInReserve)
+    {
+        // Arrange
+        LoggedSet[] usual = [Set(10, 100, 2), Set(10, 100, 2), Set(10, 100, 2)];
+        LoggedSet[] dip = [Set(reps, weightKg, repsInReserve), Set(reps, weightKg, repsInReserve), Set(reps, weightKg, repsInReserve)];
+        List<LoggedSet[]> newestFirst = [dip, usual, usual, usual];
+        var reasons = new List<ProgressionReason>();
+
+        // Act
+        for (var session = 5; session <= 8; session++)
+        {
+            newestFirst.Insert(0, usual);
+            reasons.Add(Calculate(Range, [.. newestFirst]).Reason);
+        }
+
+        // Assert
+        Assert.Equal(Enumerable.Repeat(ProgressionReason.Stalled, 4), reasons);
+    }
+
+    [Theory]
     [InlineData(2, ProgressionReason.Stalled)]
     [InlineData(1, ProgressionReason.AddRep)]
     [InlineData(0, ProgressionReason.AddRep)]

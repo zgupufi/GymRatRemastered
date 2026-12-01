@@ -16,6 +16,10 @@ public sealed record StallDetectionSettings
 
     public int MaximumInformativeRepsInReserve { get; init; } = SetScoringSettings.Default.MaximumHighQualityRepsInReserve;
 
+    public int DeclineBaselineExposures { get; init; } = 2;
+
+    public int RepeatedDeclineCount { get; init; } = 2;
+
     public int HighEffortRepsInReserve { get; init; } = 1;
 
     public decimal MeaningfulStrengthChangeFraction { get; init; } = 0.01m;

@@ -72,7 +72,6 @@ public static class ProgressionCalculator
         var hasEnoughEffort = setsWithEffort >= exposure.Sets.Count * rules.StallDetection.MinimumEffortSetShare;
 
         return new TrendExposure(
-            point.StartedAt,
             exposure.WeightKg,
             exposure.TypicalReps,
             hasEnoughEffort ? exposure.TypicalRepsInReserve : null,

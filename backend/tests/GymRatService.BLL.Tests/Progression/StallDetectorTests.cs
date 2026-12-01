@@ -5,8 +5,6 @@ namespace GymRatService.BLL.Tests.Progression;
 
 public class StallDetectorTests
 {
-    private static readonly DateTimeOffset FirstDay = new(2026, 1, 1, 18, 0, 0, TimeSpan.Zero);
-
     [Theory]
     [InlineData("", StallTrend.NotEnoughData)]
     [InlineData("100x10@2", StallTrend.NotEnoughData)]
@@ -41,10 +39,76 @@ public class StallDetectorTests
     [InlineData("105x10@2 105x10@2 100x10@2 100x10@2 100x10@2", StallTrend.Flat)]
     [InlineData("100x10@0 100x10@0 100x10@3 100x10@3", StallTrend.NotEnoughData)]
     [InlineData("100x10@2 102.5x9@2 102.5x9@2 102.5x9@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x9@2 100x8@2 100x7@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x10@2 100x10@2 80x10@3 100x10@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x10@2 100x10@2 80x10 100x10@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x10@2 100x10@2 80x8@3 100x10@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x10@2 100x10@2 100x8@2 100x10@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x10@2 100x8@2 100x8@2 100x10@2 100x10@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x10@2 100x12@2 100x8@2 100x10@2 100x10@2 100x10@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x10@2 100x8@2 100x11@2", StallTrend.Progressing)]
+    [InlineData("100x10@1 100x10@1 100x8@1 100x10@1 100x9@1 100x9@1", StallTrend.Stalled)]
+    [InlineData("100x8@2 100x10@2 100x10@2 100x9@2", StallTrend.Declining)]
+    [InlineData("100x10@2 100x9@2 100x8@1", StallTrend.Declining)]
+    [InlineData("100x10@2 100x8@1 100x7@2", StallTrend.Flat)]
+    [InlineData("100x10@1 100x9@1 102.5x8@1", StallTrend.Flat)]
+    [InlineData("100x10@2 100x8@2 100x8@2 100x9@2", StallTrend.Progressing)]
+    [InlineData("100x10@2 100x10@2 100x9@2 100x8@2", StallTrend.Stalled)]
+    [InlineData("105x8@2 100x12@2 100x10@2", StallTrend.Flat)]
     public void Detect_ClassifiesTheTrend(string history, StallTrend trend)
     {
         // Act
         var assessment = StallDetector.Detect(Exposures(history), StallDetectionSettings.Default);
+
+        // Assert
+        Assert.Equal(trend, assessment.Trend);
+    }
+
+    [Theory]
+    [InlineData("100x10@2", "105x9@2", StallTrend.Progressing)]
+    [InlineData("100x10@2", "100.5x10@2", StallTrend.Progressing)]
+    [InlineData("100x10@2", "101x8@2", StallTrend.Flat)]
+    [InlineData("100x10@2", "97.5x12@2", StallTrend.Progressing)]
+    [InlineData("100x10@2", "97.5x11@2", StallTrend.Flat)]
+    [InlineData("100x10@2", "90x11@2", StallTrend.Declining)]
+    [InlineData("100x10@2", "99.5x10@2", StallTrend.Declining)]
+    public void Detect_JudgesALoadChange_ByRepsAndStrength(string earlier, string latest, StallTrend trend)
+    {
+        // Act
+        var assessment = StallDetector.Detect(Exposures($"{earlier} {earlier} {latest}"), StallDetectionSettings.Default);
+
+        // Assert
+        Assert.Equal(trend, assessment.Trend);
+    }
+
+    [Theory]
+    [InlineData(10, 2, 3, 31, StallTrend.Progressing)]
+    [InlineData(9, 3, 3, 31, StallTrend.Flat)]
+    [InlineData(10, 2, 4, 40, StallTrend.Flat)]
+    public void Detect_CountsMoreTotalRepsOnlyAtTheSameEffortAndSetCount(
+        int typicalReps, int repsInReserve, int setCount, int totalReps, StallTrend trend)
+    {
+        // Arrange
+        var earlier = new TrendExposure(100, 10, 2, 3, 30);
+        var latest = new TrendExposure(100, typicalReps, repsInReserve, setCount, totalReps);
+
+        // Act
+        var assessment = StallDetector.Detect([earlier, earlier, latest], StallDetectionSettings.Default);
+
+        // Assert
+        Assert.Equal(trend, assessment.Trend);
+    }
+
+    [Theory]
+    [InlineData(2, StallTrend.Stalled)]
+    [InlineData(3, StallTrend.Declining)]
+    public void Detect_FollowsTheConfiguredNumberOfRepeatedDeclines(int declines, StallTrend trend)
+    {
+        // Arrange
+        var settings = StallDetectionSettings.Default with { RepeatedDeclineCount = declines, FlatExposures = 10 };
+
+        // Act
+        var assessment = StallDetector.Detect(Exposures("100x10@1 100x10@1 100x9@1 100x8@1"), settings);
 
         // Assert
         Assert.Equal(trend, assessment.Trend);
@@ -105,14 +169,14 @@ public class StallDetectorTests
 
     private static TrendExposure[] Exposures(string history) =>
         history.Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Select((text, index) =>
+            .Select(text =>
             {
                 var parts = text.Split('x', '@');
                 var weightKg = decimal.Parse(parts[0], CultureInfo.InvariantCulture);
                 var reps = int.Parse(parts[1], CultureInfo.InvariantCulture);
                 int? repsInReserve = parts.Length > 2 ? int.Parse(parts[2], CultureInfo.InvariantCulture) : null;
 
-                return new TrendExposure(FirstDay.AddDays(index * 3), weightKg, reps, repsInReserve, 3, reps * 3);
+                return new TrendExposure(weightKg, reps, repsInReserve, 3, reps * 3);
             })
             .ToArray();
 }
