@@ -127,7 +127,13 @@ describe('WorkoutExecutionPage', () => {
 
   beforeEach(() => {
     vi.mocked(getSplit).mockResolvedValue(todayDays(push))
-    vi.mocked(getActiveSession).mockResolvedValue({ sessionId: null, workoutId: null, startedAt: null, exercises: [] })
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: null,
+      workoutId: null,
+      startedAt: null,
+      readiness: null,
+      exercises: [],
+    })
     vi.mocked(getTargets).mockResolvedValue([])
     vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [push, legs], page: 1, pageSize: 100, totalCount: 2 })
     vi.mocked(getWorkout).mockResolvedValue(workout)
@@ -230,6 +236,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's9',
       workoutId: 'w1',
       startedAt: new Date(Date.now() - 125_000).toISOString(),
+      readiness: null,
       exercises: [{ exerciseId: 'e1', sets: [{ setNumber: 1, reps: 8, weightKg: 60, repsInReserve: 2 }] }],
     })
     const user = userEvent.setup()
@@ -256,6 +263,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's9',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [],
     })
     vi.mocked(getWorkout).mockRejectedValue(new Error('network'))
@@ -277,6 +285,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's9',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [],
     })
     vi.mocked(getWorkout).mockResolvedValue({ ...workout, exercises: [] })
@@ -566,6 +575,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's1',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [{ exerciseId: 'e1', sets: [{ setNumber: 1, reps: 8, weightKg: 60 }] }],
     })
 
@@ -618,6 +628,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's1',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [{ exerciseId: 'e1', sets: [{ setNumber: 1, reps: 8, weightKg: 60 }] }],
     })
     vi.useFakeTimers()
@@ -1048,6 +1059,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's1',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [],
     })
     vi.mocked(getWorkout).mockResolvedValue({
@@ -1075,6 +1087,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's1',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [],
     })
 
@@ -1115,7 +1128,13 @@ describe('WorkoutExecutionPage picker', () => {
   })
 
   beforeEach(() => {
-    vi.mocked(getActiveSession).mockResolvedValue({ sessionId: null, workoutId: null, startedAt: null, exercises: [] })
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: null,
+      workoutId: null,
+      startedAt: null,
+      readiness: null,
+      exercises: [],
+    })
     vi.mocked(getSplit).mockResolvedValue(todayDays(push))
     vi.mocked(getTargets).mockResolvedValue([])
     vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [push, legs], page: 1, pageSize: 100, totalCount: 2 })
