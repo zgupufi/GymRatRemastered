@@ -74,6 +74,23 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
                 cancellationToken);
     }
 
+    public async Task<IReadOnlyList<WorkoutSession>> GetFinishedStartedBetweenAsync(Guid userId, DateTimeOffset startedAfter, DateTimeOffset startedUntil, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .AsNoTracking()
+            .Include(session => session.Sets)
+            .Where(session => session.UserId == userId && session.FinishedAt != null && session.DurationSeconds != null
+                && session.StartedAt > startedAfter && session.StartedAt <= startedUntil)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasFinishedStartedByAsync(Guid userId, DateTimeOffset startedUntil, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .AnyAsync(session => session.UserId == userId && session.FinishedAt != null && session.DurationSeconds != null
+                && session.StartedAt <= startedUntil, cancellationToken);
+    }
+
     public async Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, IReadOnlyCollection<Guid> excludedIds, CancellationToken cancellationToken)
     {
         return await context.WorkoutSessions
