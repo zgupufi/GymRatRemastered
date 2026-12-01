@@ -115,16 +115,18 @@ public static class TrainingLoadCalculator
             return Unavailable(TrainingLoadComparisonStatus.TooFewActiveWeeks);
         }
 
-        if (EstimatedLoad(recent, settings) is not { } recentLoad)
+        if (!HasEnoughKnownLoads(recent, settings))
         {
             return Unavailable(TrainingLoadComparisonStatus.LowRecentCoverage);
         }
 
-        if (EstimatedLoad(baseline, settings) is not { } baselineLoad)
+        if (!HasEnoughKnownLoads(baseline, settings))
         {
             return Unavailable(TrainingLoadComparisonStatus.LowBaselineCoverage);
         }
 
+        var recentLoad = EstimatedRecentLoad(recent);
+        var baselineLoad = recentLoad + EstimatedOlderLoad(recent, baseline);
         var averageLoad = baselineLoad * settings.RecentWindow.Ticks / settings.BaselineWindow.Ticks;
 
         return averageLoad == 0
@@ -132,19 +134,20 @@ public static class TrainingLoadCalculator
             : new LoadComparison(TrainingLoadComparisonStatus.Available, recentLoad, averageLoad, recentLoad / averageLoad);
     }
 
-    private static decimal? EstimatedLoad(LoadWindow window, TrainingLoadSettings settings)
+    private static bool HasEnoughKnownLoads(LoadWindow window, TrainingLoadSettings settings) =>
+        window.SessionsWithLoad >= window.SessionCount * settings.MinimumKnownLoadShare;
+
+    private static decimal EstimatedRecentLoad(LoadWindow recent) =>
+        recent.SessionCount == 0
+            ? 0
+            : recent.KnownLoad.GetValueOrDefault() * recent.SessionCount / recent.SessionsWithLoad;
+
+    private static decimal EstimatedOlderLoad(LoadWindow recent, LoadWindow baseline)
     {
-        if (window.SessionCount == 0)
-        {
-            return 0;
-        }
+        var knownLoad = baseline.KnownLoad.GetValueOrDefault() - recent.KnownLoad.GetValueOrDefault();
+        var unknownCount = baseline.SessionCount - baseline.SessionsWithLoad - (recent.SessionCount - recent.SessionsWithLoad);
 
-        if (window.SessionsWithLoad == 0 || window.SessionsWithLoad < window.SessionCount * settings.MinimumKnownLoadShare)
-        {
-            return null;
-        }
-
-        return window.KnownLoad * window.SessionCount / window.SessionsWithLoad;
+        return knownLoad + baseline.KnownLoad.GetValueOrDefault() * unknownCount / baseline.SessionsWithLoad;
     }
 
     private static LoadComparison Unavailable(TrainingLoadComparisonStatus status) => new(status, null, null, null);

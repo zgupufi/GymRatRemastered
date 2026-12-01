@@ -59,6 +59,35 @@ public sealed class TrainingLoadFlowTests : IDisposable
         Assert.Equal(new ExerciseFailureCount(bench.Id, new FailureCount(3, 1, 1), new FailureCount(7, 3, 3)), exercise);
     }
 
+    [Fact]
+    public async Task TrainingLoad_CountsOnlyTheUsersOwnOldFinishedSessionsAsHistory()
+    {
+        // Arrange
+        var bench = new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest };
+        await _factory.SeedAsync(context => context.Exercises.Add(bench));
+        var withOldSession = await CreateUserAsync("ana@example.com");
+        var withOldOpenSession = await CreateUserAsync("bob@example.com");
+        var newcomer = await CreateUserAsync("cat@example.com");
+        await LogSessionAsync(withOldSession, bench.Id, 5, new SessionSetRequest(8, 60m, 2));
+        var openSessionId = await StartSessionAsync(withOldOpenSession);
+        await SaveSetsAsync(withOldOpenSession, openSessionId, bench.Id, new SessionSetRequest(8, 60m, 2));
+        _factory.Time.Advance(TimeSpan.FromDays(29));
+        newcomer = await LoginAsync(newcomer);
+        await LogSessionAsync(newcomer, bench.Id, 5, new SessionSetRequest(8, 60m, 2));
+
+        // Act
+        using var scope = _factory.Services.CreateScope();
+        var service = scope.ServiceProvider.GetRequiredService<ITrainingLoadService>();
+        var oldHistory = await service.GetTrainingLoadAsync(withOldSession.Id, CancellationToken.None);
+        var openOnly = await service.GetTrainingLoadAsync(withOldOpenSession.Id, CancellationToken.None);
+        var fresh = await service.GetTrainingLoadAsync(newcomer.Id, CancellationToken.None);
+
+        // Assert
+        Assert.Equal(TrainingLoadComparisonStatus.TooFewActiveWeeks, oldHistory.Comparison.Status);
+        Assert.Equal(TrainingLoadComparisonStatus.ShortHistory, openOnly.Comparison.Status);
+        Assert.Equal(TrainingLoadComparisonStatus.ShortHistory, fresh.Comparison.Status);
+    }
+
     private async Task<TestUser> CreateUserAsync(string email)
     {
         var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms));
@@ -89,12 +118,17 @@ public sealed class TrainingLoadFlowTests : IDisposable
         return (await response.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
     }
 
-    private async Task LogSessionAsync(TestUser user, Guid exerciseId, int? rpe, params SessionSetRequest[] sets)
+    private static async Task SaveSetsAsync(TestUser user, Guid sessionId, Guid exerciseId, params SessionSetRequest[] sets)
     {
-        var sessionId = await StartSessionAsync(user);
         var saved = await user.Client.PutAsJsonAsync(
             $"/api/sessions/{sessionId}/exercises/{exerciseId}/sets", new SaveExerciseSetsRequest(sets));
         saved.EnsureSuccessStatusCode();
+    }
+
+    private async Task LogSessionAsync(TestUser user, Guid exerciseId, int? rpe, params SessionSetRequest[] sets)
+    {
+        var sessionId = await StartSessionAsync(user);
+        await SaveSetsAsync(user, sessionId, exerciseId, sets);
         var finished = await user.Client.PostAsync($"/api/sessions/{sessionId}/finish", null);
         finished.EnsureSuccessStatusCode();
 

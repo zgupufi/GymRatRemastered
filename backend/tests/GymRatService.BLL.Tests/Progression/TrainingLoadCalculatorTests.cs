@@ -143,6 +143,38 @@ public class TrainingLoadCalculatorTests
     }
 
     [Fact]
+    public void Calculate_FillsAnOlderUnknownSessionWithTheAverageOfAllKnownOnes()
+    {
+        // Act
+        var state = Calculate(
+        [
+            Session(1, 5), Session(8, 10), Session(15, null),
+            Session(16, 5), Session(22, 5), Session(23, 10),
+        ]);
+
+        // Assert
+        Assert.Equal(
+            new LoadComparison(TrainingLoadComparisonStatus.Available, 300m, 630m, 300m / 630m),
+            state.Comparison);
+    }
+
+    [Fact]
+    public void Calculate_CountsARecentUnknownSessionTheSameInBothEstimates()
+    {
+        // Act
+        var state = Calculate(
+        [
+            Session(1, 10, 6000), Session(2, 10, 6000), Session(3, 10, 6000), Session(4, 10, 6000), Session(5, null),
+            Session(10, 1, 600), Session(17, 1, 600), Session(24, 1, 600),
+        ]);
+
+        // Assert
+        Assert.Equal(
+            new LoadComparison(TrainingLoadComparisonStatus.Available, 5000m, 1257.5m, 5000m / 1257.5m),
+            state.Comparison);
+    }
+
+    [Fact]
     public void Calculate_DoesNotCompareWithoutHistoryOlderThanTheBaseline()
     {
         // Act
@@ -209,20 +241,20 @@ public class TrainingLoadCalculatorTests
     {
         // Arrange
         var recent = Session(1, null) with { Sets = [Set(Squat, 0), Set(Bench, 0), Set(Bench, 1), Set(Bench, null)] };
-        var older = Session(10, 5) with { Sets = [Set(Bench, 0), Set(Bench, 0), Set(Bench, 3)] };
+        var older = Session(10, 5) with { Sets = [Set(Squat, 2), Set(Bench, 0), Set(Bench, 0), Set(Bench, 3)] };
         var outside = Session(30, 5) with { Sets = [Set(Bench, 0)] };
 
         // Act
         var state = Calculate([recent, older, outside]);
 
         // Assert
-        Assert.Equal([new FailureCount(3, 2, 0), new FailureCount(4, 2, 1)], state.SessionsOldestFirst.Select(session => session.Failures));
+        Assert.Equal([new FailureCount(4, 2, 0), new FailureCount(4, 2, 1)], state.SessionsOldestFirst.Select(session => session.Failures));
         Assert.Equal(new FailureCount(4, 2, 1), state.Recent.Failures);
-        Assert.Equal(new FailureCount(7, 4, 1), state.Baseline.Failures);
+        Assert.Equal(new FailureCount(8, 4, 1), state.Baseline.Failures);
         Assert.Equal(
             [
                 new ExerciseFailureCount(Bench, new FailureCount(3, 1, 1), new FailureCount(6, 3, 1)),
-                new ExerciseFailureCount(Squat, new FailureCount(1, 1, 0), new FailureCount(1, 1, 0)),
+                new ExerciseFailureCount(Squat, new FailureCount(1, 1, 0), new FailureCount(2, 1, 0)),
             ],
             state.ExerciseFailures);
     }
