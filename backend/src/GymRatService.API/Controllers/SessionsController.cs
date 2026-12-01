@@ -31,6 +31,16 @@ public class SessionsController(ISessionsService sessionsService) : ControllerBa
         return Ok(response);
     }
 
+    [HttpPut("{id}/readiness")]
+    public async Task<IActionResult> SaveReadinessAsync(Guid id, SaveReadinessRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+
+        await sessionsService.SaveReadinessAsync(userId, id, request, cancellationToken);
+
+        return NoContent();
+    }
+
     [HttpPut("{id}/exercises/{exerciseId}/sets")]
     public async Task<IActionResult> SaveExerciseSetsAsync(Guid id, Guid exerciseId, SaveExerciseSetsRequest request, CancellationToken cancellationToken)
     {

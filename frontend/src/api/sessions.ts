@@ -18,6 +18,7 @@ export type ExerciseTarget = Schema<'ExerciseTargetDto'>
 export type ServedTarget = Schema<'ServedTargetRequest'>
 
 const WRITE_TIMEOUT_MS = 15_000
+const READINESS_TIMEOUT_MS = 4_000
 
 export function startSession(workoutId: string): Promise<Schema<'StartSessionResponse'>> {
   return apiClient.post<Schema<'StartSessionResponse'>>('/api/sessions', {
@@ -27,6 +28,14 @@ export function startSession(workoutId: string): Promise<Schema<'StartSessionRes
 
 export function getActiveSession(signal?: AbortSignal): Promise<ActiveSession> {
   return apiClient.get<ActiveSession>('/api/sessions/active', signal)
+}
+
+export function saveReadiness(sessionId: string, readiness: number): Promise<void> {
+  return apiClient.put(
+    `/api/sessions/${sessionId}/readiness`,
+    { readiness } satisfies Schema<'SaveReadinessRequest'>,
+    AbortSignal.timeout(READINESS_TIMEOUT_MS),
+  )
 }
 
 export function saveExerciseSets(

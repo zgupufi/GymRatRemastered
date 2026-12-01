@@ -125,7 +125,13 @@ describe('WorkoutExecutionPage targets and effort', () => {
       durationSeconds: null,
       exercises: [],
     })
-    vi.mocked(getActiveSession).mockResolvedValue({ sessionId: null, workoutId: null, startedAt: null, exercises: [] })
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: null,
+      workoutId: null,
+      startedAt: null,
+      readiness: null,
+      exercises: [],
+    })
     vi.mocked(getTargets).mockResolvedValue([benchTarget])
     vi.mocked(startSession).mockResolvedValue({ id: 's1' })
     vi.mocked(saveExerciseSets).mockResolvedValue(undefined)

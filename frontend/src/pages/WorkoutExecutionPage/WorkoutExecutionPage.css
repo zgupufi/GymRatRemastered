@@ -104,6 +104,105 @@
   margin-bottom: var(--space-3);
 }
 
+.readiness {
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--material);
+  -webkit-backdrop-filter: var(--blur);
+  backdrop-filter: var(--blur);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-lg);
+}
+
+.readiness__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-2);
+}
+
+.readiness__dismiss,
+.readiness-summary button {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 var(--space-3);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-pill);
+}
+
+.readiness__dismiss {
+  margin-right: calc(-1 * var(--space-2));
+  color: var(--text-2);
+}
+
+.readiness__scale {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: var(--space-1);
+}
+
+.readiness__option {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 3.5rem;
+  padding: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--fill-raised);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.readiness__option b {
+  font-size: 1.1875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.readiness__option small {
+  font-size: 0.6875rem;
+  color: var(--text-2);
+}
+
+.readiness__option[aria-pressed='true'] {
+  background: var(--glow-emerald-strong);
+  border-color: var(--emerald);
+}
+
+.readiness__option[aria-pressed='true'] b,
+.readiness__option[aria-pressed='true'] small {
+  color: var(--emerald);
+}
+
+.readiness-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: 0 var(--space-1) 0 var(--space-4);
+  font-size: 0.875rem;
+  color: var(--text-2);
+  background: var(--fill-subtle);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+}
+
+.readiness-summary b {
+  color: var(--text);
+}
+
+.readiness-summary button {
+  color: var(--emerald);
+}
+
 .execution__exercise {
   margin: var(--space-2) 0 var(--space-4);
 }
