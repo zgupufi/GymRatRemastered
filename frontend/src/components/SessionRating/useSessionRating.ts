@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { ApiError } from '../../api/client'
 import { saveSessionRating } from '../../api/sessions'
 import { useToast } from '../ui/ToastContext'
 
@@ -8,8 +9,9 @@ interface Rating {
 }
 
 const UNRATED: Rating = { rpe: null, minutes: undefined }
+const WINDOW_CLOSED_CODE = 'BLException_SessionRatingsService_RatingWindowClosed'
 
-export function useSessionRating(sessionId: string) {
+export function useSessionRating(sessionId: string, onExpired: () => void) {
   const { showToast } = useToast()
   const [rating, setRating] = useState(UNRATED)
   const draft = useRef(UNRATED)
@@ -30,7 +32,12 @@ export function useSessionRating(sessionId: string) {
       await saveSessionRating(sessionId, rpe, minutes)
       saved.current = next
     })
-    tail.current = save.catch(() => {
+    tail.current = save.catch((error: unknown) => {
+      if (error instanceof ApiError && error.code === WINDOW_CLOSED_CODE) {
+        showToast('error', 'The time to rate this workout has passed.')
+        onExpired()
+        return
+      }
       if (request === latest.current) {
         draft.current = saved.current
         setRating(saved.current)

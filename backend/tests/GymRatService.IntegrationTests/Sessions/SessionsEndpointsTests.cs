@@ -1064,6 +1064,65 @@ public sealed class SessionsEndpointsTests : IDisposable
         Assert.Equal(property, Assert.Single(error!.Errors!).Property);
     }
 
+    [Fact]
+    public async Task SaveRating_KeepsTheTimeTheRatingWasGiven_WhenOnlyTheDurationChanges()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await FinishSessionAsync(client, await CreateWorkoutAsync(client, "Push"), bench.Id, new SessionSetRequest(8, 60));
+        await SaveRatingAsync(client, sessionId, 4, null);
+        var givenAt = (await ExportedSessionAsync(client, sessionId)).SessionRpeRecordedAt;
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+
+        // Act
+        var response = await SaveRatingAsync(client, sessionId, 4, 50);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var rated = await ExportedSessionAsync(client, sessionId);
+        Assert.Equal(3000, rated.DurationOverrideSeconds);
+        Assert.NotNull(givenAt);
+        Assert.Equal(givenAt, rated.SessionRpeRecordedAt);
+    }
+
+    [Fact]
+    public async Task GetPendingRating_ReturnsTheNextSessionThatWasNotSkipped()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push");
+        var first = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+        var second = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var older = await client.GetFromJsonAsync<PendingRatingDto>($"/api/sessions/pending-rating?skippedSessionIds={second}");
+        var none = await client.GetFromJsonAsync<PendingRatingDto>($"/api/sessions/pending-rating?skippedSessionIds={second}&skippedSessionIds={first}");
+
+        // Assert
+        Assert.Equal(first, older?.SessionId);
+        Assert.Null(none?.SessionId);
+    }
+
+    [Fact]
+    public async Task GetPendingRating_ReturnsBadRequestWithValidationErrors_WhenTooManySessionsAreSkipped()
+    {
+        // Arrange
+        await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var query = string.Join('&', Enumerable.Range(0, 11).Select(_ => $"skippedSessionIds={Guid.CreateVersion7()}"));
+
+        // Act
+        var response = await client.GetAsync($"/api/sessions/pending-rating?{query}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal(ErrorCodes.InvalidRequest, error?.Code);
+        Assert.Equal("SkippedSessionIds", Assert.Single(error!.Errors!).Property);
+    }
+
     private static Task<HttpResponseMessage> SaveRatingAsync(HttpClient client, Guid sessionId, int rpe, int? minutes) =>
         client.PutAsJsonAsync($"/api/sessions/{sessionId}/rating", new SaveSessionRatingRequest(rpe, minutes));
 

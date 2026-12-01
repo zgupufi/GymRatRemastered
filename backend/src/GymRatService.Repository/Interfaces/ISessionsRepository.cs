@@ -16,7 +16,7 @@ public interface ISessionsRepository
 
     Task SetReadinessAsync(Guid id, int readiness, CancellationToken cancellationToken);
 
-    Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, CancellationToken cancellationToken);
+    Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, IReadOnlyCollection<Guid> excludedIds, CancellationToken cancellationToken);
 
     Task SetRatingAsync(Guid id, int sessionRpe, DateTimeOffset recordedAt, int? durationOverrideSeconds, CancellationToken cancellationToken);
 

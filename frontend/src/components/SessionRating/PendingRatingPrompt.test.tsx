@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getPendingRating, saveSessionRating, type PendingRating } from '../../api/sessions'
+import { ApiError } from '../../api/client'
 import { expectNoA11yViolations } from '../../test/a11y'
 import { noPendingRating } from '../../test/pendingRating'
 import { ToastProvider } from '../ui/Toast'
@@ -26,7 +27,10 @@ const title = 'How hard was the whole session?'
 function renderPrompt(finishedSessionId?: string) {
   return render(
     <ToastProvider>
-      <PendingRatingPrompt finishedSessionId={finishedSessionId} />
+      <main>
+        <h1>Page heading</h1>
+        <PendingRatingPrompt finishedSessionId={finishedSessionId} />
+      </main>
     </ToastProvider>,
   )
 }
@@ -131,19 +135,21 @@ describe('PendingRatingPrompt', () => {
     expect(summary()).toHaveTextContent('10 of 10')
   })
 
-  it('hides for good on this device when skipped', async () => {
+  it('remembers a skip on this device and moves focus to the page heading', async () => {
     const user = userEvent.setup()
     const first = renderPrompt()
     await screen.findByRole('heading', { name: title })
 
     await user.click(option('Skip'))
-    expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { name: 'Page heading' })).toHaveFocus()
     expect(saveSessionRating).not.toHaveBeenCalled()
 
     first.unmount()
-    renderPrompt('s1')
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
+    renderPrompt()
     await settle()
-    expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument()
+    expect(getPendingRating).toHaveBeenLastCalledWith(['s1'], expect.any(AbortSignal))
   })
 
   it('ignores unreadable skip storage', async () => {
@@ -151,6 +157,33 @@ describe('PendingRatingPrompt', () => {
     renderPrompt()
 
     expect(await screen.findByRole('heading', { name: title })).toBeInTheDocument()
+    expect(getPendingRating).toHaveBeenLastCalledWith([], expect.any(AbortSignal))
+  })
+
+  it('removes a card nobody touched once it stops waiting', async () => {
+    vi.mocked(getPendingRating).mockResolvedValueOnce(due).mockResolvedValue(noPendingRating)
+    renderPrompt()
+    await screen.findByRole('heading', { name: title })
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    await waitFor(() => expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument())
+  })
+
+  it('removes the card when the time to rate has passed', async () => {
+    vi.mocked(saveSessionRating).mockRejectedValue(
+      new ApiError(400, 'closed', 'BLException_SessionRatingsService_RatingWindowClosed'),
+    )
+    const user = userEvent.setup()
+    renderPrompt()
+    await screen.findByRole('heading', { name: title })
+
+    await user.click(option('7 of 10'))
+
+    expect(await screen.findByText('The time to rate this workout has passed.')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument())
   })
 
   it('keeps a corrected duration until the session is rated', async () => {

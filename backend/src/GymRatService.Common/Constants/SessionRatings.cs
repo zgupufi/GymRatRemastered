@@ -9,4 +9,6 @@ public static class SessionRatings
     public const int MinimumDurationMinutes = 1;
 
     public const int MaximumDurationMinutes = 360;
+
+    public const int MaximumSkippedSessions = 10;
 }

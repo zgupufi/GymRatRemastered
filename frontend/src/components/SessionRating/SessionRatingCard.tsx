@@ -11,12 +11,20 @@ const MAXIMUM_RPE = 10
 const SCALE = Array.from({ length: MAXIMUM_RPE + 1 }, (_, value) => value)
 const ANCHORS: Record<number, string> = { 0: 'rest', 5: 'hard', 10: 'maximum' }
 
+function focusPageHeading(from: HTMLElement | null): void {
+  const heading = from?.closest('main')?.querySelector('h1')
+  heading?.setAttribute('tabindex', '-1')
+  heading?.focus({ preventScroll: true })
+}
+
 interface SessionRatingCardProps {
   sessionId: string
   recordedDurationSeconds: NonNullable<PendingRating['recordedDurationSeconds']>
   durationNeedsCheck: boolean
   description: string
+  onEngage: () => void
   onSkip: () => void
+  onExpired: () => void
 }
 
 export function SessionRatingCard({
@@ -24,9 +32,11 @@ export function SessionRatingCard({
   recordedDurationSeconds,
   durationNeedsCheck,
   description,
+  onEngage,
   onSkip,
+  onExpired,
 }: SessionRatingCardProps) {
-  const { rpe, minutes, rate, correctDuration } = useSessionRating(sessionId)
+  const { rpe, minutes, rate, correctDuration } = useSessionRating(sessionId, onExpired)
   const [editing, setEditing] = useState(false)
   const [editingDuration, setEditingDuration] = useState(durationNeedsCheck)
   const [durationSkipped, setDurationSkipped] = useState(false)
@@ -50,6 +60,9 @@ export function SessionRatingCard({
 
   const dismiss = () => {
     if (rpe === null) {
+      if (ownsFocus.current) {
+        focusPageHeading(container.current)
+      }
       onSkip()
       return
     }
@@ -72,6 +85,7 @@ export function SessionRatingCard({
   }
 
   const editDuration = () => {
+    onEngage()
     setText(shownMinutes === null ? '' : String(shownMinutes))
     setInvalid(false)
     setEditingDuration(true)
@@ -80,7 +94,6 @@ export function SessionRatingCard({
   return (
     <div
       ref={container}
-      className="session-rating-slot"
       onFocus={() => {
         ownsFocus.current = true
       }}
@@ -115,6 +128,7 @@ export function SessionRatingCard({
                 whileTap={press}
                 transition={spring}
                 onClick={() => {
+                  onEngage()
                   setEditing(false)
                   rate(value)
                 }}
@@ -142,7 +156,10 @@ export function SessionRatingCard({
                   min={MINIMUM_MINUTES}
                   max={MAXIMUM_MINUTES}
                   value={text}
-                  onValueChange={setText}
+                  onValueChange={(value) => {
+                    onEngage()
+                    setText(value)
+                  }}
                 />
                 <span aria-hidden="true">min</span>
                 <motion.button type="submit" whileTap={press} transition={spring}>

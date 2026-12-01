@@ -74,12 +74,12 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
                 cancellationToken);
     }
 
-    public async Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, CancellationToken cancellationToken)
+    public async Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, IReadOnlyCollection<Guid> excludedIds, CancellationToken cancellationToken)
     {
         return await context.WorkoutSessions
             .AsNoTracking()
             .Where(session => session.UserId == userId && session.FinishedAt >= finishedSince
-                && session.DurationSeconds != null && session.SessionRpe == null)
+                && session.DurationSeconds != null && session.SessionRpe == null && !excludedIds.Contains(session.Id))
             .OrderByDescending(session => session.FinishedAt)
             .FirstOrDefaultAsync(cancellationToken);
     }
@@ -91,7 +91,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(session => session.SessionRpe, sessionRpe)
-                    .SetProperty(session => session.SessionRpeRecordedAt, recordedAt)
+                    .SetProperty(session => session.SessionRpeRecordedAt, session => session.SessionRpe == sessionRpe ? session.SessionRpeRecordedAt : recordedAt)
                     .SetProperty(session => session.DurationOverrideSeconds, session => durationOverrideSeconds ?? session.DurationOverrideSeconds),
                 cancellationToken);
     }

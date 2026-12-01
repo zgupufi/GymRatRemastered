@@ -59,6 +59,23 @@ public class SessionValidatorsTests
     }
 
     [Theory]
+    [InlineData(0, true)]
+    [InlineData(10, true)]
+    [InlineData(11, false)]
+    public async Task PendingRatingRequestValidator_LimitsTheSkippedSessions(int count, bool expected)
+    {
+        // Arrange
+        var validator = new PendingRatingRequestValidator();
+        var request = new PendingRatingRequest { SkippedSessionIds = [.. Enumerable.Range(0, count).Select(_ => Guid.CreateVersion7())] };
+
+        // Act
+        var result = await validator.ValidateAsync(request);
+
+        // Assert
+        Assert.Equal(expected, result.IsValid);
+    }
+
+    [Theory]
     [InlineData(0, 50)]
     [InlineData(1001, 50)]
     [InlineData(5, -1)]

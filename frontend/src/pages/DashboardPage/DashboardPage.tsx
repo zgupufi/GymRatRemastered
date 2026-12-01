@@ -113,7 +113,6 @@ export function DashboardPage() {
   return (
     <main className="page dashboard">
       {loading ? <Spinner label="Loading your day…" /> : null}
-      {showPlan ? <PendingRatingPrompt /> : null}
       {activeWorkout.status === 'active' ? (
         <WorkoutInProgress
           key={activeWorkout.sessionId}
@@ -213,6 +212,8 @@ export function DashboardPage() {
           ) : null}
         </motion.section>
       ) : null}
+
+      {showPlan && state.status !== 'loading' ? <PendingRatingPrompt /> : null}
 
       <section aria-labelledby="jump-title">
         <h2 id="jump-title" className="dashboard__jump-title">

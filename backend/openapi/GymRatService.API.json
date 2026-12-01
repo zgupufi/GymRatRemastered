@@ -714,6 +714,19 @@
         "tags": [
           "Sessions"
         ],
+        "parameters": [
+          {
+            "name": "SkippedSessionIds",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",

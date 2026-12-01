@@ -32,11 +32,11 @@ public class SessionsController(ISessionsService sessionsService, ISessionRating
     }
 
     [HttpGet("pending-rating")]
-    public async Task<ActionResult<PendingRatingDto>> GetPendingRatingAsync(CancellationToken cancellationToken)
+    public async Task<ActionResult<PendingRatingDto>> GetPendingRatingAsync([FromQuery] PendingRatingRequest request, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
 
-        var response = await sessionRatingsService.GetPendingRatingAsync(userId, cancellationToken);
+        var response = await sessionRatingsService.GetPendingRatingAsync(userId, request, cancellationToken);
 
         return Ok(response);
     }

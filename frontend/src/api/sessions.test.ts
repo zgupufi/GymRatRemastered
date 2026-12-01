@@ -59,11 +59,14 @@ describe('sessions api', () => {
     expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ readiness: 4 }))
   })
 
-  it('loads the session waiting for a rating', async () => {
+  it.each([
+    [[], '/api/sessions/pending-rating'],
+    [['s1', 's2'], '/api/sessions/pending-rating?skippedSessionIds=s1&skippedSessionIds=s2'],
+  ])('loads the session waiting for a rating, skipping %s', async (skipped, url) => {
     const fetchMock = stubFetch(Response.json({ sessionId: null }))
 
-    expect(await getPendingRating()).toEqual({ sessionId: null })
-    expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/pending-rating')
+    expect(await getPendingRating(skipped)).toEqual({ sessionId: null })
+    expect(fetchMock.mock.calls[0][0]).toBe(url)
   })
 
   it.each([

@@ -212,13 +212,13 @@ export function WorkoutExecutionPage() {
               ))}
             </ul>
           ) : null}
-          <PendingRatingPrompt finishedSessionId={phase.sessionId} />
           <ButtonLink to="/" size="lg" fullWidth>
             Done
           </ButtonLink>
           <ButtonLink to="/progress" variant="secondary" fullWidth>
             View progress
           </ButtonLink>
+          <PendingRatingPrompt finishedSessionId={phase.sessionId} />
         </div>
       </main>
     )

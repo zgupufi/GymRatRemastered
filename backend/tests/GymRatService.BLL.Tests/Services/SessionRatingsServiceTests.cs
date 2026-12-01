@@ -27,11 +27,11 @@ public class SessionRatingsServiceTests
     public async Task GetPendingRatingAsync_LooksBackFortyEightHoursAndReturnsNothingWhenNoSessionWaits()
     {
         // Act
-        var pending = await _service.GetPendingRatingAsync(_userId, CancellationToken.None);
+        var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
 
         // Assert
         Assert.Equal(new PendingRatingDto(null, null, null, null, false, false), pending);
-        await _sessions.Received(1).GetLatestUnratedAsync(_userId, Now.AddHours(-48), CancellationToken.None);
+        await _sessions.Received(1).GetLatestUnratedAsync(_userId, Now.AddHours(-48), Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 0), CancellationToken.None);
     }
 
     [Theory]
@@ -43,11 +43,11 @@ public class SessionRatingsServiceTests
         var workout = new Workout { Id = Guid.CreateVersion7(), UserId = _userId, Name = "Push" };
         var session = Session(Now.AddMinutes(-minutesAgo));
         session.WorkoutId = workout.Id;
-        _sessions.GetLatestUnratedAsync(_userId, Arg.Any<DateTimeOffset>(), CancellationToken.None).Returns(session);
+        _sessions.GetLatestUnratedAsync(_userId, Arg.Any<DateTimeOffset>(), Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None).Returns(session);
         _workouts.GetByIdAsync(workout.Id, CancellationToken.None).Returns(workout);
 
         // Act
-        var pending = await _service.GetPendingRatingAsync(_userId, CancellationToken.None);
+        var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
 
         // Assert
         Assert.Equal(new PendingRatingDto(_sessionId, "Push", session.FinishedAt, 3600, false, due), pending);
@@ -59,10 +59,10 @@ public class SessionRatingsServiceTests
         // Arrange
         var session = Session(Now.AddHours(-1));
         session.DurationSeconds = 33120;
-        _sessions.GetLatestUnratedAsync(_userId, Arg.Any<DateTimeOffset>(), CancellationToken.None).Returns(session);
+        _sessions.GetLatestUnratedAsync(_userId, Arg.Any<DateTimeOffset>(), Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None).Returns(session);
 
         // Act
-        var pending = await _service.GetPendingRatingAsync(_userId, CancellationToken.None);
+        var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
 
         // Assert
         Assert.Equal(new PendingRatingDto(_sessionId, null, session.FinishedAt, 33120, true, true), pending);

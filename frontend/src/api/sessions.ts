@@ -40,8 +40,9 @@ export function saveReadiness(sessionId: string, readiness: number): Promise<voi
   )
 }
 
-export function getPendingRating(signal?: AbortSignal): Promise<PendingRating> {
-  return apiClient.get<PendingRating>('/api/sessions/pending-rating', signal)
+export function getPendingRating(skippedSessionIds: string[], signal?: AbortSignal): Promise<PendingRating> {
+  const query = new URLSearchParams(skippedSessionIds.map((id) => ['skippedSessionIds', id])).toString()
+  return apiClient.get<PendingRating>(`/api/sessions/pending-rating${query ? `?${query}` : ''}`, signal)
 }
 
 export function saveSessionRating(sessionId: string, sessionRpe: number, durationMinutes?: number): Promise<void> {

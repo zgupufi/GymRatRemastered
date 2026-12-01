@@ -30,9 +30,9 @@ public static class ErrorCodes
 
     public const string SessionAlreadyFinished = "BLException_SessionsService_SessionAlreadyFinished";
 
-    public const string SessionNotFinished = "BLException_SessionsService_SessionNotFinished";
+    public const string SessionNotFinished = "BLException_SessionRatingsService_SessionNotFinished";
 
-    public const string SessionRatingWindowClosed = "BLException_SessionsService_RatingWindowClosed";
+    public const string SessionRatingWindowClosed = "BLException_SessionRatingsService_RatingWindowClosed";
 
     public const string ChatRateLimited = "BLException_ChatService_RateLimited";
 

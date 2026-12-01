@@ -14,12 +14,12 @@ public class SessionRatingsService(
 {
     private const int SecondsPerMinute = 60;
 
-    public async Task<PendingRatingDto> GetPendingRatingAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<PendingRatingDto> GetPendingRatingAsync(Guid userId, PendingRatingRequest request, CancellationToken cancellationToken)
     {
         var settings = SessionRatingSettings.Default;
         var now = timeProvider.GetUtcNow();
 
-        var session = await sessionsRepository.GetLatestUnratedAsync(userId, now - settings.RatingWindow, cancellationToken);
+        var session = await sessionsRepository.GetLatestUnratedAsync(userId, now - settings.RatingWindow, request.SkippedSessionIds, cancellationToken);
 
         if (session is not { FinishedAt: { } finishedAt, DurationSeconds: { } durationSeconds })
         {
