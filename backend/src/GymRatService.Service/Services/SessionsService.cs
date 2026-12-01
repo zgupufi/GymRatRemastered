@@ -15,7 +15,8 @@ namespace GymRatService.Service.Services;
 public class SessionsService(
     ISessionsRepository sessionsRepository,
     IWorkoutsRepository workoutsRepository,
-    IExerciseCardsRepository exerciseCardsRepository) : ISessionsService
+    IExerciseCardsRepository exerciseCardsRepository,
+    TimeProvider timeProvider) : ISessionsService
 {
     private const decimal EpleyRepsDivisor = 30m;
 
@@ -33,7 +34,7 @@ public class SessionsService(
 
         for (var attempt = 0; attempt < StartSessionAttempts; attempt++)
         {
-            var now = TimeProvider.System.GetUtcNow();
+            var now = timeProvider.GetUtcNow();
             var open = await sessionsRepository.GetOpenAsync(userId, cancellationToken);
 
             if (open is not null)
@@ -85,7 +86,7 @@ public class SessionsService(
     {
         var session = await sessionsRepository.GetActiveAsync(userId, cancellationToken);
 
-        return session is not null && TimeProvider.System.GetUtcNow() - session.StartedAt < ActiveSessionMaxAge
+        return session is not null && timeProvider.GetUtcNow() - session.StartedAt < ActiveSessionMaxAge
             ? session.ToActiveSessionDto()
             : new ActiveSessionDto(null, null, null, null, []);
     }
@@ -138,7 +139,7 @@ public class SessionsService(
             return;
         }
 
-        var finishedAt = TimeProvider.System.GetUtcNow();
+        var finishedAt = timeProvider.GetUtcNow();
         var durationSeconds = (int)Math.Max(0, (finishedAt - session.StartedAt).TotalSeconds);
 
         await sessionsRepository.FinishAsync(session.Id, finishedAt, durationSeconds, cancellationToken);
@@ -157,7 +158,7 @@ public class SessionsService(
     {
         await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
 
-        var sets = await sessionsRepository.GetBestSetPerSessionAsync(userId, exerciseId, GetRangeStart(filter.Range), cancellationToken);
+        var sets = await sessionsRepository.GetBestSetPerSessionAsync(userId, exerciseId, GetRangeStart(filter.Range, timeProvider.GetUtcNow()), cancellationToken);
 
         var timeZone = string.IsNullOrEmpty(filter.TimeZone) ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(filter.TimeZone);
 
@@ -267,10 +268,8 @@ public class SessionsService(
             .ToList();
     }
 
-    private static DateTimeOffset? GetRangeStart(ProgressRange range)
+    private static DateTimeOffset? GetRangeStart(ProgressRange range, DateTimeOffset now)
     {
-        var now = TimeProvider.System.GetUtcNow();
-
         return range switch
         {
             ProgressRange.ThreeMonths => now.AddMonths(-3),

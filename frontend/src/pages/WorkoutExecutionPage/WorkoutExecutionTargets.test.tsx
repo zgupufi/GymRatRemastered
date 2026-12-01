@@ -13,7 +13,9 @@ import {
   saveExerciseSets,
   startSession,
   type ExerciseTarget,
+  getPendingRating,
 } from '../../api/sessions'
+import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { AuthContext, type AuthApi } from '../../auth/AuthContext'
@@ -135,6 +137,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getSplit).mockResolvedValue(todayDays())
     vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [push], page: 1, pageSize: 100, totalCount: 1 })
     vi.mocked(getWorkout).mockResolvedValue(workout)

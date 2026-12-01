@@ -74,6 +74,28 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
                 cancellationToken);
     }
 
+    public async Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .AsNoTracking()
+            .Where(session => session.UserId == userId && session.FinishedAt >= finishedSince
+                && session.DurationSeconds != null && session.SessionRpe == null)
+            .OrderByDescending(session => session.FinishedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task SetRatingAsync(Guid id, int sessionRpe, DateTimeOffset recordedAt, int? durationOverrideSeconds, CancellationToken cancellationToken)
+    {
+        await context.WorkoutSessions
+            .Where(session => session.Id == id && session.FinishedAt != null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(session => session.SessionRpe, sessionRpe)
+                    .SetProperty(session => session.SessionRpeRecordedAt, recordedAt)
+                    .SetProperty(session => session.DurationOverrideSeconds, session => durationOverrideSeconds ?? session.DurationOverrideSeconds),
+                cancellationToken);
+    }
+
     public async Task ReplaceSetsAsync(Guid sessionId, Guid exerciseId, IReadOnlyList<SessionSet> sets, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);

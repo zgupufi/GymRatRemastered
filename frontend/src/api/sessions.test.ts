@@ -4,8 +4,10 @@ import {
   finishSession,
   getActiveSession,
   getLastSession,
+  getPendingRating,
   saveExerciseSets,
   saveReadiness,
+  saveSessionRating,
   startSession,
 } from './sessions'
 
@@ -55,6 +57,26 @@ describe('sessions api', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/s1/readiness')
     expect(fetchMock.mock.calls[0][1]?.method).toBe('PUT')
     expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ readiness: 4 }))
+  })
+
+  it('loads the session waiting for a rating', async () => {
+    const fetchMock = stubFetch(Response.json({ sessionId: null }))
+
+    expect(await getPendingRating()).toEqual({ sessionId: null })
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/pending-rating')
+  })
+
+  it.each([
+    [undefined, { sessionRpe: 7 }],
+    [65, { sessionRpe: 7, durationMinutes: 65 }],
+  ])('saves a session rating with the duration %s', async (minutes, body) => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }))
+
+    await saveSessionRating('s1', 7, minutes)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/s1/rating')
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('PUT')
+    expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify(body))
   })
 
   it('finishes a session', async () => {

@@ -7,6 +7,7 @@ import { getSplit, type SplitDay } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
 import { useActiveWorkout } from '../../components/ActiveWorkout/ActiveWorkoutContext'
+import { PendingRatingPrompt } from '../../components/SessionRating/PendingRatingPrompt'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
@@ -112,6 +113,7 @@ export function DashboardPage() {
   return (
     <main className="page dashboard">
       {loading ? <Spinner label="Loading your day…" /> : null}
+      {showPlan ? <PendingRatingPrompt /> : null}
       {activeWorkout.status === 'active' ? (
         <WorkoutInProgress
           key={activeWorkout.sessionId}

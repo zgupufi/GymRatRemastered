@@ -38,6 +38,27 @@ public class SessionValidatorsTests
     }
 
     [Theory]
+    [InlineData(null, null, "SessionRpe")]
+    [InlineData(-1, null, "SessionRpe")]
+    [InlineData(11, null, "SessionRpe")]
+    [InlineData(0, null, null)]
+    [InlineData(10, 1, null)]
+    [InlineData(5, 360, null)]
+    [InlineData(5, 0, "DurationMinutes")]
+    [InlineData(5, 361, "DurationMinutes")]
+    public async Task SaveSessionRatingRequestValidator_RequiresZeroToTenAndBoundsTheDuration(int? rpe, int? minutes, string? invalid)
+    {
+        // Arrange
+        var validator = new SaveSessionRatingRequestValidator();
+
+        // Act
+        var result = await validator.ValidateAsync(new SaveSessionRatingRequest(rpe, minutes));
+
+        // Assert
+        Assert.Equal(invalid, result.Errors.SingleOrDefault()?.PropertyName);
+    }
+
+    [Theory]
     [InlineData(0, 50)]
     [InlineData(1001, 50)]
     [InlineData(5, -1)]

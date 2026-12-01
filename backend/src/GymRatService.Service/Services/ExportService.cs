@@ -71,6 +71,9 @@ public class ExportService(
                 session.FinishedAt,
                 session.DurationSeconds,
                 session.Readiness,
+                session.SessionRpe,
+                session.SessionRpeRecordedAt,
+                session.DurationOverrideSeconds,
                 [.. session.Sets
                     .OrderBy(set => NameOf(set.ExerciseId), StringComparer.Ordinal)
                     .ThenBy(set => set.SetNumber)

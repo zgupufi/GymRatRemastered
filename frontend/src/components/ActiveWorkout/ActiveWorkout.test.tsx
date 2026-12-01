@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getActiveSession, type ActiveSession } from '../../api/sessions'
+import { getActiveSession, getPendingRating, type ActiveSession } from '../../api/sessions'
+import { noPendingRating } from '../../test/pendingRating'
 import { getWorkout, type Workout } from '../../api/workouts'
 import { AuthContext, type AuthApi, type AuthStatus } from '../../auth/AuthContext'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
@@ -61,6 +62,7 @@ describe('workout in progress bar', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getActiveSession).mockResolvedValue(open())
     vi.mocked(getWorkout).mockResolvedValue(workout)
   })
