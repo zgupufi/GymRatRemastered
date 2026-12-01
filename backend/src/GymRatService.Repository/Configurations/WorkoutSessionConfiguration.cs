@@ -8,7 +8,8 @@ public class WorkoutSessionConfiguration : IEntityTypeConfiguration<WorkoutSessi
 {
     public void Configure(EntityTypeBuilder<WorkoutSession> builder)
     {
-        builder.ToTable("WorkoutSessions");
+        builder.ToTable("WorkoutSessions", table => table.HasCheckConstraint("CK_WorkoutSessions_Readiness",
+            "\"Readiness\" IS NULL OR (\"Readiness\" >= 1 AND \"Readiness\" <= 5)"));
 
         builder.HasKey(session => session.Id);
 

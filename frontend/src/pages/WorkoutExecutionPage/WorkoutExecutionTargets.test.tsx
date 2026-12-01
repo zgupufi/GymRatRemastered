@@ -96,6 +96,7 @@ const authValue: AuthApi = {
     email: 'r@example.com',
     weightUnit: WeightUnit.Kilograms,
     defaultRestTimeSeconds: 60,
+    trainingLevel: null,
   },
   login: vi.fn(),
   register: vi.fn(),
@@ -143,7 +144,13 @@ describe('WorkoutExecutionPage targets and effort', () => {
       durationSeconds: null,
       exercises: [],
     })
-    vi.mocked(getActiveSession).mockResolvedValue({ sessionId: null, workoutId: null, startedAt: null, exercises: [] })
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: null,
+      workoutId: null,
+      startedAt: null,
+      readiness: null,
+      exercises: [],
+    })
     vi.mocked(getTargets).mockResolvedValue([benchTarget])
     vi.mocked(startSession).mockResolvedValue({ id: 's1' })
     vi.mocked(saveExerciseSets).mockResolvedValue(undefined)

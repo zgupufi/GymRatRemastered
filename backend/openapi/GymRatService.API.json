@@ -709,6 +709,49 @@
         }
       }
     },
+    "/api/Sessions/{id}/readiness": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReadinessRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReadinessRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReadinessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Sessions/{id}/exercises/{exerciseId}/sets": {
       "put": {
         "tags": [
@@ -1394,6 +1437,7 @@
           "sessionId",
           "workoutId",
           "startedAt",
+          "readiness",
           "exercises"
         ],
         "type": "object",
@@ -1418,6 +1462,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "readiness": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "exercises": {
             "type": "array",
@@ -2129,6 +2180,7 @@
           "startedAt",
           "finishedAt",
           "durationSeconds",
+          "readiness",
           "sets"
         ],
         "type": "object",
@@ -2162,6 +2214,13 @@
             "format": "date-time"
           },
           "durationSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "readiness": {
             "type": [
               "null",
               "integer"
@@ -2723,6 +2782,18 @@
           }
         }
       },
+      "SaveReadinessRequest": {
+        "required": [
+          "readiness"
+        ],
+        "type": "object",
+        "properties": {
+          "readiness": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "ServedTargetRequest": {
         "required": [
           "weightKg",
@@ -2876,10 +2947,19 @@
           "Expired"
         ]
       },
+      "TrainingLevel": {
+        "enum": [
+          "Beginner",
+          "Intermediate",
+          "Advanced",
+          null
+        ]
+      },
       "UpdateUserSettingsRequest": {
         "required": [
           "weightUnit",
-          "defaultRestTimeSeconds"
+          "defaultRestTimeSeconds",
+          "trainingLevel"
         ],
         "type": "object",
         "properties": {
@@ -2899,6 +2979,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "trainingLevel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrainingLevel"
+              }
+            ]
           }
         }
       },
@@ -2952,7 +3042,8 @@
           "lastName",
           "email",
           "weightUnit",
-          "defaultRestTimeSeconds"
+          "defaultRestTimeSeconds",
+          "trainingLevel"
         ],
         "type": "object",
         "properties": {
@@ -2974,6 +3065,16 @@
           "defaultRestTimeSeconds": {
             "type": "integer",
             "format": "int32"
+          },
+          "trainingLevel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrainingLevel"
+              }
+            ]
           }
         }
       },

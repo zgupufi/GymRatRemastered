@@ -102,7 +102,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         // Assert
         Assert.NotNull(export);
         Assert.InRange(export.ExportedAt, before, DateTimeOffset.UtcNow);
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90), export.Profile);
+        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), export.Profile);
         Assert.Empty(export.Workouts);
         Assert.Empty(export.Split);
         Assert.Empty(export.Sessions);
@@ -125,6 +125,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         var pullId = await CreateWorkoutAsync(client, "Pull", squat.Id);
         (await client.PutAsJsonAsync("/api/split/1", new AssignSplitDayRequest(pushId))).EnsureSuccessStatusCode();
         var pushSession = await StartSessionAsync(client, pushId);
+        (await client.PutAsJsonAsync($"/api/sessions/{pushSession}/readiness", new SaveReadinessRequest(4))).EnsureSuccessStatusCode();
         await SaveSetsAsync(
             client,
             pushSession,
@@ -158,12 +159,14 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Equal(pushId, finished.WorkoutId);
         Assert.Equal("Push", finished.WorkoutName);
         Assert.NotNull(finished.FinishedAt);
+        Assert.Equal(4, finished.Readiness);
         Assert.Equal(
             [("Bench Press", 1, 8, 60m, 2, 60m, 8, ProgressionReason.AddRep), ("Bench Press", 2, 6, 62.5m, null, 60m, 8, ProgressionReason.AddRep), ("Squat", 1, 5, 100m, null, null, null, null)],
             finished.Sets.Select(set => (set.ExerciseName, set.SetNumber, set.Reps, set.WeightKg, set.RepsInReserve, set.TargetWeightKg, set.TargetReps, set.TargetReason)));
         var orphaned = export.Sessions.Single(session => session.Id == pullSession);
         Assert.Null(orphaned.WorkoutId);
         Assert.Null(orphaned.WorkoutName);
+        Assert.Null(orphaned.Readiness);
         Assert.Equal(10, Assert.Single(orphaned.Sets).Reps);
         Assert.DoesNotContain(export.Sessions, session => session.Id == otherSession);
         var suggestion = Assert.Single(export.CoachSuggestions);

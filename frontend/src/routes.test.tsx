@@ -79,13 +79,20 @@ describe('AppRoutes', () => {
     })
     vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [], page: 1, pageSize: 10, totalCount: 0 })
     vi.mocked(getSplit).mockResolvedValue([])
-    vi.mocked(getActiveSession).mockResolvedValue({ sessionId: null, workoutId: null, startedAt: null, exercises: [] })
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: null,
+      workoutId: null,
+      startedAt: null,
+      readiness: null,
+      exercises: [],
+    })
     vi.mocked(getUserProfile).mockResolvedValue({
       firstName: 'Rafael',
       lastName: null,
       email: 'r@example.com',
       weightUnit: WeightUnit.Kilograms,
       defaultRestTimeSeconds: 90,
+      trainingLevel: null,
     })
     givenRestorableSession()
     window.scrollTo = vi.fn()

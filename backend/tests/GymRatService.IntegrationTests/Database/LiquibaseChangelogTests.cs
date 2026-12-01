@@ -53,7 +53,8 @@ public sealed partial class LiquibaseChangelogTests
     public void UsersSchema_DefinesEveryColumnOfTheUserEntity()
     {
         // Arrange
-        var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "003-users.xml"));
+        var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "003-users.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "018-training-level.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -65,7 +66,7 @@ public sealed partial class LiquibaseChangelogTests
 
         // Assert
         Assert.Equal("Users", entityType.GetTableName());
-        Assert.Equal(10, columns.Count);
+        Assert.Equal(11, columns.Count);
         Assert.All(columns, column => Assert.Contains($"<column name=\"{column}\"", schema));
         Assert.Contains("indexName=\"IX_Users_Email\" unique=\"true\"", schema);
         Assert.Contains("CREATE OR REPLACE FUNCTION uuid_generate_v7()", schema);
@@ -105,7 +106,8 @@ public sealed partial class LiquibaseChangelogTests
     {
         // Arrange
         var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "006-workout-sessions.xml"))
-            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"));
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "017-session-readiness.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -120,11 +122,12 @@ public sealed partial class LiquibaseChangelogTests
         // Assert
         Assert.Equal("WorkoutSessions", session.GetTableName());
         Assert.Equal("SessionSets", set.GetTableName());
-        Assert.Equal(6, sessionColumns.Count);
+        Assert.Equal(7, sessionColumns.Count);
         Assert.Equal(10, setColumns.Count);
         Assert.All(sessionColumns.Concat(setColumns), column => Assert.Contains($"<column name=\"{column}\"", schema));
         Assert.Contains("<column name=\"Id\" type=\"uuid\" defaultValueComputed=\"uuid_generate_v7()\">", schema);
         Assert.Contains("onDelete=\"SET NULL\"", schema);
+        Assert.Contains("CHECK (\"Readiness\" IS NULL OR \"Readiness\" BETWEEN 1 AND 5)", schema);
     }
 
     [Fact]

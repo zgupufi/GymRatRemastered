@@ -597,6 +597,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Sessions/{id}/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveReadinessRequest"];
+                    "text/json": components["schemas"]["SaveReadinessRequest"];
+                    "application/*+json": components["schemas"]["SaveReadinessRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Sessions/{id}/exercises/{exerciseId}/sets": {
         parameters: {
             query?: never;
@@ -1244,6 +1285,8 @@ export interface components {
             workoutId: null | string;
             /** Format: date-time */
             startedAt: null | string;
+            /** Format: int32 */
+            readiness: null | number;
             exercises: components["schemas"]["LastSessionExerciseDto"][];
         };
         AssignSplitDayRequest: {
@@ -1443,6 +1486,8 @@ export interface components {
             finishedAt: null | string;
             /** Format: int32 */
             durationSeconds: null | number;
+            /** Format: int32 */
+            readiness: null | number;
             sets: components["schemas"]["ExportSetDto"][];
         };
         ExportSetDto: {
@@ -1581,6 +1626,10 @@ export interface components {
             sets: components["schemas"]["SessionSetRequest"][];
             target?: null | components["schemas"]["ServedTargetRequest"];
         };
+        SaveReadinessRequest: {
+            /** Format: int32 */
+            readiness: number;
+        };
         ServedTargetRequest: {
             /** Format: double */
             weightKg: null | number;
@@ -1627,10 +1676,13 @@ export interface components {
         SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout";
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
+        /** @enum {unknown} */
+        TrainingLevel: "Beginner" | "Intermediate" | "Advanced" | null;
         UpdateUserSettingsRequest: {
             weightUnit: null | components["schemas"]["WeightUnit"];
             /** Format: int32 */
             defaultRestTimeSeconds: null | number;
+            trainingLevel: null | components["schemas"]["TrainingLevel"];
         };
         UserExportDto: {
             /** Format: date-time */
@@ -1648,6 +1700,7 @@ export interface components {
             weightUnit: components["schemas"]["WeightUnit"];
             /** Format: int32 */
             defaultRestTimeSeconds: number;
+            trainingLevel: null | components["schemas"]["TrainingLevel"];
         };
         /** @enum {integer} */
         WeightUnit: 0 | 1;
