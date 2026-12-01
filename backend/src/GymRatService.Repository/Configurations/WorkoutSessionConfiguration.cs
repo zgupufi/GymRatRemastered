@@ -8,8 +8,15 @@ public class WorkoutSessionConfiguration : IEntityTypeConfiguration<WorkoutSessi
 {
     public void Configure(EntityTypeBuilder<WorkoutSession> builder)
     {
-        builder.ToTable("WorkoutSessions", table => table.HasCheckConstraint("CK_WorkoutSessions_Readiness",
-            "\"Readiness\" IS NULL OR (\"Readiness\" >= 1 AND \"Readiness\" <= 5)"));
+        builder.ToTable("WorkoutSessions", table =>
+        {
+            table.HasCheckConstraint("CK_WorkoutSessions_Readiness",
+                "\"Readiness\" IS NULL OR (\"Readiness\" >= 1 AND \"Readiness\" <= 5)");
+            table.HasCheckConstraint("CK_WorkoutSessions_SessionRpe",
+                "\"SessionRpe\" IS NULL OR (\"SessionRpe\" >= 0 AND \"SessionRpe\" <= 10)");
+            table.HasCheckConstraint("CK_WorkoutSessions_DurationOverrideSeconds",
+                "\"DurationOverrideSeconds\" IS NULL OR \"DurationOverrideSeconds\" > 0");
+        });
 
         builder.HasKey(session => session.Id);
 

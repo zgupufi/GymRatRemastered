@@ -709,6 +709,91 @@
         }
       }
     },
+    "/api/Sessions/pending-rating": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "SkippedSessionIds",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingRatingDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingRatingDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingRatingDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Sessions/{id}/rating": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSessionRatingRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSessionRatingRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSessionRatingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Sessions/{id}/readiness": {
       "put": {
         "tags": [
@@ -2219,6 +2304,9 @@
           "finishedAt",
           "durationSeconds",
           "readiness",
+          "sessionRpe",
+          "sessionRpeRecordedAt",
+          "durationOverrideSeconds",
           "sets"
         ],
         "type": "object",
@@ -2259,6 +2347,27 @@
             "format": "int32"
           },
           "readiness": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sessionRpe": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sessionRpeRecordedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "durationOverrideSeconds": {
             "type": [
               "null",
               "integer"
@@ -2674,6 +2783,52 @@
           }
         }
       },
+      "PendingRatingDto": {
+        "required": [
+          "sessionId",
+          "workoutName",
+          "finishedAt",
+          "recordedDurationSeconds",
+          "durationNeedsCheck",
+          "isDue"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "workoutName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recordedDurationSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "durationNeedsCheck": {
+            "type": "boolean"
+          },
+          "isDue": {
+            "type": "boolean"
+          }
+        }
+      },
       "ProgressionReason": {
         "enum": [
           "NoHistory",
@@ -2838,6 +2993,28 @@
         "properties": {
           "readiness": {
             "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SaveSessionRatingRequest": {
+        "required": [
+          "sessionRpe"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionRpe": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "durationMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
             "format": "int32"
           }
         }
