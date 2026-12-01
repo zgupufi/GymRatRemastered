@@ -15,4 +15,6 @@ public sealed record ProgressionRules
     public decimal MaximumLoadDropFraction { get; init; } = 0.10m;
 
     public decimal MinimumGridIncreaseFraction { get; init; } = 0.5m;
+
+    public decimal MaximumSingleStepDropFraction { get; init; } = 0.25m;
 }

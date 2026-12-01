@@ -1,8 +1,8 @@
 namespace GymRatService.Service.Progression;
 
-internal sealed record ProgressionExposure(decimal WeightKg, IReadOnlyList<LoggedSet> Sets)
+internal sealed record ProgressionExposure(decimal WeightKg, IReadOnlyList<LoggedSet> Sets, IReadOnlyList<LoggedSet> LaterLighterSets)
 {
-    public int TypicalReps => LowerMedian(Sets.Select(set => set.Reps));
+    public int TypicalReps => TypicalRepsOf(Sets);
 
     public int? TypicalRepsInReserve
     {
@@ -13,6 +13,8 @@ internal sealed record ProgressionExposure(decimal WeightKg, IReadOnlyList<Logge
             return logged.Count == 0 ? null : LowerMedian(logged);
         }
     }
+
+    public static int TypicalRepsOf(IEnumerable<LoggedSet> sets) => LowerMedian(sets.Select(set => set.Reps));
 
     private static int LowerMedian(IEnumerable<int> values)
     {

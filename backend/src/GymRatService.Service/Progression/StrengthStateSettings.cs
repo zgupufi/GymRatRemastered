@@ -36,7 +36,7 @@ public sealed record StrengthStateSettings
 
     public int MaximumEffortRepsInReserve { get; init; }
 
-    public decimal ImplausibleLoadRatio { get; init; } = 5m;
+    public decimal ImplausibleLoadRatio { get; init; } = 8m;
 
     public int MinimumOtherSetsToRejectALoad { get; init; } = 2;
 

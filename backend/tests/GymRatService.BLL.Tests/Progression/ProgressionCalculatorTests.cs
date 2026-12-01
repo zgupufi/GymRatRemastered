@@ -176,7 +176,8 @@ public class ProgressionCalculatorTests
 
     [Theory]
     [InlineData(20, 5, 15)]
-    [InlineData(8, 5, 5)]
+    [InlineData(10, 5, 10)]
+    [InlineData(8, 5, 8)]
     [InlineData(2.5, 2.5, 2.5)]
     [InlineData(61.23, 2.5, 57.5)]
     public void Calculate_LimitsTheLoadDropOnTheGrid(double lastKg, double stepKg, double expectedKg)

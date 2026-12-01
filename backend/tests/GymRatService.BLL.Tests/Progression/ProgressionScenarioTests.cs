@@ -29,6 +29,17 @@ public class ProgressionScenarioTests
         { "bodyweight", "0 x 15 AddRep", "0 x 15 AddRep" },
         { "warm-up before the working sets", "60 x 11 AddRep", "60 x 11 AddRep" },
         { "weight logged in pounds", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight" },
+        { "one top set then two failures at a lighter load, once", "97.5 x 8 Hold", "100 x 8 Hold" },
+        { "one top set then two failures at a lighter load, twice", "97.5 x 8 Stalled", "100 x 8 Stalled" },
+        { "one top set then two failures at a lighter load, three times", "97.5 x 8 Stalled", "95 x 8 Stalled LoadReduced" },
+        { "one top set then missed reps without effort", "95 x 8 Hold", "100 x 8 Hold" },
+        { "one top set then failures after a large drop", "85 x 8 Hold", "100 x 8 Hold" },
+        { "one top set then a single failure at a lighter load", "102.5 x 8 IncreaseWeight", "100 x 12 AddRep" },
+        { "heavy triple before the working sets, once", "100 x 11 AddRep", "100 x 11 AddRep" },
+        { "heavy triple before the working sets, five times", "100 x 11 AddRep", "100 x 11 AddRep" },
+        { "heavy triple before the working sets without effort, three times", "100 x 11 AddRep", "100 x 11 AddRep" },
+        { "heavy triple after the working sets", "100 x 11 AddRep", "100 x 11 AddRep" },
+        { "empty bar warm-up before one heavy working set", "20 x 9 AddRep", "105 x 9 AddRep" },
     };
 
     [Theory]
@@ -85,9 +96,26 @@ public class ProgressionScenarioTests
             "bodyweight" => [Sets(0, null, 15, 14)],
             "warm-up before the working sets" => [[.. Sets(40, null, 10), .. Sets(60, 2, 10, 10, 10)]],
             "weight logged in pounds" => [Sets(61.23m, 2, 12)],
+            "one top set then two failures at a lighter load, once" => [TopThenFailures(97.5m, 0, 6, 5)],
+            "one top set then two failures at a lighter load, twice" => [.. Enumerable.Repeat(TopThenFailures(97.5m, 0, 6, 5), 2)],
+            "one top set then two failures at a lighter load, three times" => [.. Enumerable.Repeat(TopThenFailures(97.5m, 0, 6, 5), 3)],
+            "one top set then missed reps without effort" => [[.. Sets(100, null, 12), .. Sets(95, null, 5, 4)]],
+            "one top set then failures after a large drop" => [TopThenFailures(85, 0, 5, 4)],
+            "one top set then a single failure at a lighter load" => [TopThenFailures(97.5m, 0, 6)],
+            "heavy triple before the working sets, once" => [HeavyTriple(2)],
+            "heavy triple before the working sets, five times" => [.. Enumerable.Repeat(HeavyTriple(2), 5)],
+            "heavy triple before the working sets without effort, three times" => [.. Enumerable.Repeat(HeavyTriple(null), 3)],
+            "heavy triple after the working sets" => [[.. Sets(100, 2, 10, 10, 10), .. Sets(110, 1, 3)]],
+            "empty bar warm-up before one heavy working set" => [[.. Sets(20, null, 10, 8), .. Sets(105, 1, 8)]],
             _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null),
         };
     }
+
+    private static LoggedSet[] TopThenFailures(decimal lighterKg, int repsInReserve, params int[] reps) =>
+        [.. Sets(100, 1, 12), .. Sets(lighterKg, repsInReserve, reps)];
+
+    private static LoggedSet[] HeavyTriple(int? repsInReserve) =>
+        [.. Sets(110, repsInReserve - 1, 3), .. Sets(100, repsInReserve, 10, 10, 10)];
 
     private static List<LoggedSet[]> Then(int times, LoggedSet[] repeated, LoggedSet[] last) =>
         [.. Enumerable.Repeat(repeated, times), last];
