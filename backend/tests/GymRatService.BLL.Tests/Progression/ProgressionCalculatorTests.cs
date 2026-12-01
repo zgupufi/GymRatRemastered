@@ -106,28 +106,99 @@ public class ProgressionCalculatorTests
     }
 
     [Theory]
-    [InlineData(80, 10, 3)]
-    [InlineData(80, 10, null)]
-    [InlineData(80, 8, 3)]
-    [InlineData(100, 8, 2)]
-    public void Calculate_KeepsAFlatLiftStalled_AfterOneLighterOrBadSession(int weightKg, int reps, int? repsInReserve)
+    [InlineData("100x10@2*3 80x10@3", "100x10@2", "SSSS")]
+    [InlineData("100x10@2*3 80x10", "100x10@2", "SSSS")]
+    [InlineData("100x10@2*3 80x8@3", "100x10@2", "SSSS")]
+    [InlineData("100x10@2*3 100x8@2", "100x10@2", "SSSS")]
+    [InlineData("100x10@2*3 80x10@3", "100x9@2", "SSSSS")]
+    [InlineData("100x10@2*4 80x10@3", "100x9@2", "SSSSS")]
+    [InlineData("100x10@2*3 80x10@3", "100x9@1", "SSSSS")]
+    [InlineData("100x10@2*4 100x8@2", "100x9@2", "SSSSS")]
+    [InlineData("100x10@2*3 80x10@3 100x9@1", "100x8@1", "SSSSS")]
+    [InlineData("102.5x9@2", "100x9@1", "ASSSS")]
+    public void Calculate_KeepsStalledOn_WhileTheSameSessionRepeats(string history, string repeated, string expected)
     {
         // Arrange
-        LoggedSet[] usual = [Set(10, 100, 2), Set(10, 100, 2), Set(10, 100, 2)];
-        LoggedSet[] dip = [Set(reps, weightKg, repsInReserve), Set(reps, weightKg, repsInReserve), Set(reps, weightKg, repsInReserve)];
-        List<LoggedSet[]> newestFirst = [dip, usual, usual, usual];
-        var reasons = new List<ProgressionReason>();
+        var newestFirst = Sessions(history);
+        newestFirst.Reverse();
+        var reasons = "";
 
         // Act
-        for (var session = 5; session <= 8; session++)
+        foreach (var _ in expected)
         {
-            newestFirst.Insert(0, usual);
-            reasons.Add(Calculate(Range, [.. newestFirst]).Reason);
+            newestFirst.Insert(0, Sessions(repeated)[0]);
+            reasons += Calculate(Range, [.. newestFirst]).Reason.ToString()[0];
         }
 
         // Assert
-        Assert.Equal(Enumerable.Repeat(ProgressionReason.Stalled, 4), reasons);
+        Assert.Equal(expected, reasons);
     }
+
+    [Fact]
+    public void Calculate_ReadsAClimbBackAfterALighterDayAsProgress()
+    {
+        // Arrange
+        var oldestFirst = Sessions("100x10@2*3 80x10@3 85x10@3 90x10@3 95x10@2 100x10@2");
+
+        // Act
+        var reasons = Enumerable.Range(4, 5)
+            .Select(count => Calculate(Range, [.. oldestFirst.Take(count).Reverse()]).Reason)
+            .ToList();
+
+        // Assert
+        Assert.DoesNotContain(ProgressionReason.Stalled, reasons);
+    }
+
+    [Fact]
+    public void Calculate_NeverSwitchesStalledOffAgain_WhileARepeatedHistoryStaysInTheStrengthWindow()
+    {
+        // Arrange
+        var random = new Random(20261201);
+        decimal[] loads = [95, 97.5m, 100, 102.5m, 80];
+        int?[] efforts = [null, 0, 1, 2, 3];
+        var flips = new List<string>();
+
+        for (var history = 0; history < 20000; history++)
+        {
+            var oldestFirst = Enumerable.Range(0, random.Next(1, 7))
+                .Select(_ => (Load: loads[random.Next(loads.Length)], Reps: random.Next(6, 13), Effort: efforts[random.Next(efforts.Length)]))
+                .ToList();
+            var reasons = "";
+
+            // Act
+            while (oldestFirst.Count < StrengthStateSettings.Default.SessionWindow)
+            {
+                oldestFirst.Add(oldestFirst[^1]);
+                var newestFirst = Enumerable.Reverse(oldestFirst)
+                    .Select(session => new[] { Set(session.Reps, session.Load, session.Effort), Set(session.Reps, session.Load, session.Effort), Set(session.Reps, session.Load, session.Effort) })
+                    .ToArray();
+                reasons += Calculate(Range, newestFirst).Reason == ProgressionReason.Stalled ? 'S' : '.';
+            }
+
+            if (reasons.TrimStart('.').Contains('.'))
+            {
+                flips.Add($"{string.Join(' ', oldestFirst.Select(session => $"{session.Load}x{session.Reps}@{session.Effort}"))} {reasons}");
+            }
+        }
+
+        // Assert
+        Assert.True(flips.Count == 0, $"{flips.Count} flips, for example: {string.Join(" | ", flips.Take(8))}");
+    }
+
+    private static List<LoggedSet[]> Sessions(string oldestFirst) =>
+        oldestFirst.Split(' ')
+            .SelectMany(text =>
+            {
+                var repeat = text.Split('*');
+                var parts = repeat[0].Split('x', '@');
+                var weightKg = decimal.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+                var reps = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+                int? repsInReserve = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : null;
+                var session = Enumerable.Repeat(Set(reps, weightKg, repsInReserve), 3).ToArray();
+
+                return Enumerable.Repeat(session, repeat.Length > 1 ? int.Parse(repeat[1], System.Globalization.CultureInfo.InvariantCulture) : 1);
+            })
+            .ToList();
 
     [Theory]
     [InlineData(2, ProgressionReason.Stalled)]

@@ -12,6 +12,12 @@ public sealed record StallDetectionSettings
 
     public int FlatExposures { get; init; } = 4;
 
+    public int NewBestLookbackExposures { get; init; } = 3;
+
+    public int MinimumExposuresSinceHeavierLoad { get; init; } = 3;
+
+    public int ConsecutiveRisesToClimb { get; init; } = 2;
+
     public int MinimumFlatExposuresWithEffort { get; init; } = 3;
 
     public int MaximumInformativeRepsInReserve { get; init; } = SetScoringSettings.Default.MaximumHighQualityRepsInReserve;

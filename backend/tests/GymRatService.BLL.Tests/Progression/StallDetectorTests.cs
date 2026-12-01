@@ -36,9 +36,11 @@ public class StallDetectorTests
     [InlineData("0x15@1 0x15@1 0x15@1 0x16@1", StallTrend.Progressing)]
     [InlineData("0x15@1 0x15@1 0x15@1 10x15@1", StallTrend.NotEnoughData)]
     [InlineData("100x5@2 100x5@2 80x12@2", StallTrend.NotEnoughData)]
-    [InlineData("105x10@2 105x10@2 100x10@2 100x10@2 100x10@2", StallTrend.Flat)]
+    [InlineData("105x10@2 105x10@2 100x10@2 100x10@2 100x10@2", StallTrend.Stalled)]
     [InlineData("100x10@0 100x10@0 100x10@3 100x10@3", StallTrend.NotEnoughData)]
-    [InlineData("100x10@2 102.5x9@2 102.5x9@2 102.5x9@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 102.5x9@2 102.5x9@2 102.5x9@2", StallTrend.Progressing)]
+    [InlineData("100x10@2 102.5x9@2 102.5x9@2 102.5x9@2 102.5x9@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x10@2 100x10@2 100x8@2 100x9@2 100x10@2", StallTrend.Progressing)]
     [InlineData("100x10@2 100x9@2 100x8@2 100x7@2", StallTrend.Stalled)]
     [InlineData("100x10@2 100x10@2 100x10@2 80x10@3 100x10@2", StallTrend.Stalled)]
     [InlineData("100x10@2 100x10@2 100x10@2 80x10 100x10@2", StallTrend.Stalled)]
@@ -51,10 +53,14 @@ public class StallDetectorTests
     [InlineData("100x8@2 100x10@2 100x10@2 100x9@2", StallTrend.Declining)]
     [InlineData("100x10@2 100x9@2 100x8@1", StallTrend.Declining)]
     [InlineData("100x10@2 100x8@1 100x7@2", StallTrend.Flat)]
-    [InlineData("100x10@1 100x9@1 102.5x8@1", StallTrend.Flat)]
-    [InlineData("100x10@2 100x8@2 100x8@2 100x9@2", StallTrend.Progressing)]
+    [InlineData("100x10@1 100x9@1 102.5x8@1", StallTrend.Progressing)]
+    [InlineData("100x10@1 99.5x10@1 97.5x11@1", StallTrend.Flat)]
+    [InlineData("100x10@2 100x8@2 100x8@2 100x9@2", StallTrend.Stalled)]
     [InlineData("100x10@2 100x10@2 100x9@2 100x8@2", StallTrend.Stalled)]
     [InlineData("105x8@2 100x12@2 100x10@2", StallTrend.Flat)]
+    [InlineData("100x10@2 100x10@2 100x10@2 80x10@2 80x10@2", StallTrend.Flat)]
+    [InlineData("100x10@2 100x10@2 100x10@2 80x10@2 80x10@2 80x10@2", StallTrend.Stalled)]
+    [InlineData("100x10@2 100x9@2 100x9@2 100x9@2 100x10@2", StallTrend.Progressing)]
     public void Detect_ClassifiesTheTrend(string history, StallTrend trend)
     {
         // Act
@@ -65,9 +71,7 @@ public class StallDetectorTests
     }
 
     [Theory]
-    [InlineData("100x10@2", "105x9@2", StallTrend.Progressing)]
-    [InlineData("100x10@2", "100.5x10@2", StallTrend.Progressing)]
-    [InlineData("100x10@2", "101x8@2", StallTrend.Flat)]
+    [InlineData("100x10@2", "101x8@2", StallTrend.Progressing)]
     [InlineData("100x10@2", "97.5x12@2", StallTrend.Progressing)]
     [InlineData("100x10@2", "97.5x11@2", StallTrend.Flat)]
     [InlineData("100x10@2", "90x11@2", StallTrend.Declining)]

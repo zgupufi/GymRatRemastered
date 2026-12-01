@@ -11,19 +11,19 @@ public static class StallDetector
 
         var latest = exposuresOldestFirst[^1];
         var comparable = exposuresOldestFirst.Where(exposure => IsComparable(exposure, latest, settings)).ToList();
-        var trendline = WithoutRecoveredDips(comparable, settings);
 
-        if (trendline.Count < settings.MinimumComparableExposures)
+        if (comparable.Count < settings.MinimumComparableExposures)
         {
             return new StallAssessment(StallTrend.NotEnoughData, comparable, []);
         }
 
-        if (HasRepeatedHighEffortDeclines(trendline, settings))
+        if (HasRepeatedHighEffortDeclines(comparable, settings))
         {
             return new StallAssessment(StallTrend.Stalled, comparable, [StallEvidence.RepeatedHighEffortDeclines]);
         }
 
-        var flatRun = FlatRun(trendline, settings);
+        var hasRecentBest = HasRecentBest(comparable, settings);
+        var flatRun = FlatRun(comparable, hasRecentBest, settings);
         var isFlat = flatRun is not null;
 
         if (flatRun is not null && HasEnoughEffortData(flatRun, settings))
@@ -35,13 +35,12 @@ public static class StallDetector
             ? [StallEvidence.NoMeaningfulImprovement, StallEvidence.NotEnoughEffortData]
             : [];
 
-        if (IsBelowBaseline(trendline, trendline.Count - 1, trendline.Count - 1, settings))
+        if (IsBelowBaseline(comparable, comparable.Count - 1, comparable.Count - 1, settings))
         {
             return new StallAssessment(StallTrend.Declining, comparable, evidence);
         }
 
-        var window = trendline.TakeLast(settings.FlatExposures).ToList();
-        var isImproving = HasImprovement(window, settings) || IsBetterThanPrevious(window, settings);
+        var isImproving = hasRecentBest || IsBetterThanPrevious(comparable, comparable.Count - 1, settings);
 
         return new StallAssessment(isImproving ? StallTrend.Progressing : StallTrend.Flat, comparable, evidence);
     }
@@ -64,27 +63,6 @@ public static class StallDetector
             || Math.Abs(exposure.TypicalReps - latest.TypicalReps) <= settings.MaximumComparableRepDifference;
     }
 
-    private static List<TrendExposure> WithoutRecoveredDips(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings)
-    {
-        var kept = new List<TrendExposure>(exposures.Count);
-
-        for (var index = 0; index < exposures.Count; index++)
-        {
-            var exposure = exposures[index];
-            var isRecoveredDip = IsBelow(exposure, kept, settings)
-                && exposures
-                    .Skip(index + 1)
-                    .Any(later => Compare(exposure, later, settings) == ExposureChange.Better && !IsBelow(later, kept, settings));
-
-            if (!isRecoveredDip)
-            {
-                kept.Add(exposure);
-            }
-        }
-
-        return kept;
-    }
-
     private static bool IsBelow(TrendExposure exposure, IReadOnlyList<TrendExposure> earlier, StallDetectionSettings settings) =>
         earlier.Count > 0
         && earlier
@@ -102,6 +80,11 @@ public static class StallDetector
             return CompareAtSameLoad(earlier, later, laterReps - earlierReps, settings);
         }
 
+        if (later.WeightKg > earlier.WeightKg)
+        {
+            return ExposureChange.Better;
+        }
+
         if (Math.Abs(later.TypicalReps - earlier.TypicalReps) > settings.MaximumComparableRepDifference)
         {
             return ExposureChange.Same;
@@ -110,11 +93,6 @@ public static class StallDetector
         var earlierStrengthKg = OneRepMaxFormula.Estimate(earlier.WeightKg, earlierReps);
         var laterStrengthKg = OneRepMaxFormula.Estimate(later.WeightKg, laterReps);
         var isStronger = laterStrengthKg >= earlierStrengthKg * (1 + settings.MeaningfulStrengthChangeFraction);
-
-        if (later.WeightKg > earlier.WeightKg)
-        {
-            return isStronger || laterReps >= earlierReps ? ExposureChange.Better : ExposureChange.Same;
-        }
 
         if (isStronger)
         {
@@ -170,33 +148,49 @@ public static class StallDetector
     private static bool IsHighEffort(TrendExposure exposure, StallDetectionSettings settings) =>
         exposure.TypicalRepsInReserve <= settings.HighEffortRepsInReserve;
 
-    private static List<TrendExposure>? FlatRun(IReadOnlyList<TrendExposure> comparable, StallDetectionSettings settings)
+    private static bool HasRecentBest(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings)
     {
-        var latestWeightKg = comparable[^1].WeightKg;
-        var run = comparable
-            .Reverse()
-            .TakeWhile(exposure => exposure.WeightKg <= latestWeightKg)
-            .Take(settings.FlatExposures)
-            .Reverse()
-            .ToList();
+        var recent = settings.FlatExposures - 1;
 
-        return run.Count == settings.FlatExposures
-            && !HasImprovement(run, settings)
-            && !IsBetterThanPrevious(run, settings)
-            && !IsFirstDrop(run, settings)
-                ? run
+        return Enumerable.Range(0, exposures.Count)
+            .TakeLast(recent)
+            .Any(index => IsNewBest(exposures, index, settings));
+    }
+
+    private static bool IsNewBest(IReadOnlyList<TrendExposure> exposures, int index, StallDetectionSettings settings) =>
+        index > 0
+        && exposures
+            .Take(index)
+            .TakeLast(settings.NewBestLookbackExposures)
+            .All(earlier => Compare(earlier, exposures[index], settings) == ExposureChange.Better);
+
+    private static List<TrendExposure>? FlatRun(
+        IReadOnlyList<TrendExposure> exposures,
+        bool hasRecentBest,
+        StallDetectionSettings settings)
+    {
+        var latestWeightKg = exposures[^1].WeightKg;
+        var sinceHeavierLoad = exposures.Reverse().TakeWhile(exposure => exposure.WeightKg <= latestWeightKg).Count();
+
+        return exposures.Count >= settings.FlatExposures
+            && !hasRecentBest
+            && sinceHeavierLoad >= settings.MinimumExposuresSinceHeavierLoad
+            && !IsClimbing(exposures, settings)
+            && !IsFirstDrop(exposures, settings)
+                ? exposures.TakeLast(settings.FlatExposures).ToList()
                 : null;
     }
 
-    private static bool IsFirstDrop(IReadOnlyList<TrendExposure> run, StallDetectionSettings settings) =>
-        IsBelowBaseline(run, run.Count - 1, run.Count - 1, settings)
-        && !IsBelowBaseline(run, run.Count - 2, run.Count - 2, settings);
+    private static bool IsFirstDrop(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings) =>
+        IsBelowBaseline(exposures, exposures.Count - 1, exposures.Count - 1, settings)
+        && !IsBelowBaseline(exposures, exposures.Count - 2, exposures.Count - 2, settings);
 
-    private static bool IsBetterThanPrevious(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings) =>
-        Compare(exposures[^2], exposures[^1], settings) == ExposureChange.Better;
+    private static bool IsClimbing(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings) =>
+        Enumerable.Range(exposures.Count - settings.ConsecutiveRisesToClimb, settings.ConsecutiveRisesToClimb)
+            .All(index => IsBetterThanPrevious(exposures, index, settings));
 
-    private static bool HasImprovement(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings) =>
-        exposures.Skip(1).Any(exposure => Compare(exposures[0], exposure, settings) == ExposureChange.Better);
+    private static bool IsBetterThanPrevious(IReadOnlyList<TrendExposure> exposures, int index, StallDetectionSettings settings) =>
+        Compare(exposures[index - 1], exposures[index], settings) == ExposureChange.Better;
 
     private static bool HasEnoughEffortData(IReadOnlyList<TrendExposure> run, StallDetectionSettings settings) =>
         IsInformative(run[^1], settings)
