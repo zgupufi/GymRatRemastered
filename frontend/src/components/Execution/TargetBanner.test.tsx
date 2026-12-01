@@ -18,10 +18,16 @@ const base: ExerciseTarget = {
   lastReps: [12, 12, 12],
 }
 
+function banner(
+  target: Partial<ExerciseTarget> = {},
+  { unit = WeightUnit.Kilograms as WeightUnit, effort = { rirMin: 1, rirMax: 3 }, onUse = vi.fn() } = {},
+) {
+  return <TargetBanner target={{ ...base, ...target }} effort={effort} unit={unit} onUse={onUse} />
+}
+
 describe('TargetBanner', () => {
   it('does not crash on an unexpected reason or missing last reps', () => {
-    const odd = { ...base, reason: 0, lastReps: undefined } as unknown as ExerciseTarget
-    render(<TargetBanner target={odd} unit={WeightUnit.Kilograms} onUse={vi.fn()} />)
+    render(banner({ reason: 0, lastReps: undefined } as unknown as Partial<ExerciseTarget>))
 
     expect(screen.getByText('Add a rep')).toBeInTheDocument()
     expect(screen.getByText('Last time 60 kg ×')).toBeInTheDocument()
@@ -29,7 +35,7 @@ describe('TargetBanner', () => {
 
   it('shows a new weight with last time and uses the target', async () => {
     const onUse = vi.fn()
-    render(<TargetBanner target={base} unit={WeightUnit.Kilograms} onUse={onUse} />)
+    render(banner({}, { onUse }))
 
     expect(screen.getByText('New weight')).toBeInTheDocument()
     expect(screen.getByText('62.5 kg × 8')).toBeInTheDocument()
@@ -39,45 +45,168 @@ describe('TargetBanner', () => {
     expect(onUse).toHaveBeenCalledTimes(1)
   })
 
-  it('asks for a weight the first time without a use button', () => {
-    render(
-      <TargetBanner
-        target={{ ...base, weightKg: null, reason: 'NoHistory', lastWeightKg: null, lastReps: [] }}
-        unit={WeightUnit.Kilograms}
-        onUse={vi.fn()}
-      />,
-    )
+  it('asks for a weight the first time without a use button or a confidence level', () => {
+    render(banner({ weightKg: null, reason: 'NoHistory', lastWeightKg: null, lastReps: [], confidence: null }))
 
     expect(screen.getByText('First time')).toBeInTheDocument()
     expect(screen.getByText('Pick a weight, aim for 8–12')).toBeInTheDocument()
+    expect(screen.getByText('Target effort: Hard–Easy · 1–3+ left')).toBeInTheDocument()
+    expect(
+      screen.getByText('No logged sets yet. Pick a weight you can do in this range at the target effort.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Rate each set after you log it. Later targets use your effort.')).toBeInTheDocument()
+    expect(screen.queryByText(/confidence/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Use target' })).not.toBeInTheDocument()
   })
 
-  it('explains a hold, a stall and bodyweight targets in pounds', () => {
-    const { rerender } = render(
-      <TargetBanner target={{ ...base, reason: 'Hold', weightKg: 100 }} unit={WeightUnit.Pounds} onUse={vi.fn()} />,
-    )
+  it('shows the target effort and why the weight goes up', () => {
+    const { rerender } = render(banner({ reasonDetails: ['TopOfRangeReached'] }))
 
-    expect(screen.getByText('220.5 lbs × 8')).toBeInTheDocument()
-    expect(screen.getByText('Same weight and reps until it feels easier.')).toBeInTheDocument()
+    expect(screen.getByText('All your working sets reached 12 reps, so the weight goes up.')).toBeInTheDocument()
 
-    rerender(
-      <TargetBanner
-        target={{ ...base, reason: 'Stalled', weightKg: 0, lastWeightKg: 0, reps: 10 }}
-        unit={WeightUnit.Kilograms}
-        onUse={vi.fn()}
-      />,
+    rerender(banner({ reasonDetails: ['EasierThanTargetEffort'] }, { effort: { rirMin: 2, rirMax: 2 } }))
+
+    expect(screen.getByText('Target effort: Good · 2 left')).toBeInTheDocument()
+    expect(
+      screen.getByText('Your sets felt easier than your target effort, so the weight goes up.'),
+    ).toBeInTheDocument()
+
+    rerender(banner())
+
+    expect(screen.getByText('The weight goes up.')).toBeInTheDocument()
+  })
+
+  it('explains an added rep, also when lighter sets keep the weight', () => {
+    const { rerender } = render(banner({ reason: 'AddRep', weightKg: 60, reps: 10, lastReps: [9, 9, 8] }))
+
+    expect(screen.getByText('Same weight. Build up to 12 reps before adding weight.')).toBeInTheDocument()
+
+    rerender(banner({ reason: 'AddRep', weightKg: 60, reps: 12 }))
+
+    expect(screen.getByText('Same weight for now, because some lighter sets were a struggle.')).toBeInTheDocument()
+
+    rerender(banner({ reason: 'AddRep', weightKg: 0, lastWeightKg: 0, reps: 11, lastReps: [11, 10, 9] }))
+
+    expect(screen.getByText('Bodyweight × 11')).toBeInTheDocument()
+    expect(screen.getByText('Aim for one more rep than your typical set.')).toBeInTheDocument()
+  })
+
+  it.each([
+    [['RepsBelowRange', 'HarderThanTargetEffort'], 'Your sets fell short of 8 reps. '],
+    [['HarderThanTargetEffort', 'RepeatedLimitSets'], 'Your sets felt harder than your target effort. '],
+    [['RepeatedLimitSets'], 'More than one recent set was at your limit. '],
+    [[], ''],
+  ] as const)('gives the cause of a hold for %j', (details, cause) => {
+    render(banner({ reason: 'Hold', reasonDetails: [...details] }))
+
+    expect(screen.getByText(`${cause}Keep this weight until it feels easier.`)).toBeInTheDocument()
+  })
+
+  it('never says to keep the weight when a hold or stall lowers it, in pounds', () => {
+    const lighter: Partial<ExerciseTarget> = {
+      reason: 'Hold',
+      weightKg: 95,
+      lastWeightKg: 100,
+      lastReps: [7, 7, 6],
+      reasonDetails: ['RepsBelowRange', 'LoadReduced'],
+    }
+    const { rerender } = render(banner(lighter, { unit: WeightUnit.Pounds }))
+
+    expect(screen.getByText('209.5 lbs × 8')).toBeInTheDocument()
+    expect(screen.getByText('Last time 220.5 lbs × 7, 7, 6')).toBeInTheDocument()
+    expect(
+      screen.getByText('Your sets fell short of 8 reps. Use the lighter weight and build back up.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/same weight|keep this weight/i)).not.toBeInTheDocument()
+
+    rerender(banner({ ...lighter, reason: 'Stalled' }, { unit: WeightUnit.Pounds }))
+
+    expect(
+      screen.getByText(
+        'No clear progress over your recent sessions. Use the lighter weight and build back up. Open the coach after your workout for a plan.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('tells a stalled bodyweight exercise to repeat its reps', () => {
+    render(
+      banner({
+        reason: 'Stalled',
+        weightKg: 0,
+        lastWeightKg: 0,
+        reps: 10,
+        reasonDetails: ['RepeatedLimitSets'],
+      }),
     )
 
     expect(screen.getByText('Stalled')).toBeInTheDocument()
-    expect(screen.getByText('Bodyweight × 10')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'No clear progress over your recent sessions. Repeat these reps until they feel easier. Open the coach after your workout for a plan.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('gives no hold advice when a stalled target asks for more reps', () => {
+    render(banner({ reason: 'Stalled', weightKg: 0, lastWeightKg: 0, reps: 11, reasonDetails: [] }))
+
     expect(
       screen.getByText('No clear progress over your recent sessions. Open the coach after your workout for a plan.'),
     ).toBeInTheDocument()
+  })
 
-    rerender(
-      <TargetBanner target={{ ...base, reason: 'AddRep', reps: 9 }} unit={WeightUnit.Kilograms} onUse={vi.fn()} />,
-    )
-    expect(screen.getByText('Add a rep')).toBeInTheDocument()
+  it.each([
+    ['High', 3, [], ['Based on several consistent sessions with effort ratings.']],
+    [
+      'Low',
+      1,
+      ['FewSessions', 'EffortDataNotUsed'],
+      ['Based on only a few sessions.', 'Rate your sets so targets can use your effort.'],
+    ],
+    [
+      'Low',
+      1,
+      ['EffortDataNotUsed', 'LowerBoundOnly'],
+      ['Based on weight and reps only.', 'Rate a set Good, Hard or Max when it feels that way.'],
+    ],
+    [
+      'Medium',
+      2,
+      ['LimitedSessions', 'SparseEffortData'],
+      ['Many recent sessions have no effort ratings.', 'Rate your sets so targets can use your effort.'],
+    ],
+    ['Medium', 2, ['LimitedSessions'], ['More logged sessions will make this firmer.']],
+    [
+      'Medium',
+      2,
+      ['NoHighQualitySets'],
+      [
+        'No recent set of 3–10 reps was rated Good, Hard or Max.',
+        'Rate a set Good, Hard or Max when it feels that way.',
+      ],
+    ],
+    [
+      'Medium',
+      2,
+      ['InconsistentSessions'],
+      ['Your recent sessions differ a lot.', 'Rate your sets so targets can use your effort.'],
+    ],
+  ] as const)('shows %s confidence with %i bars for %j', (confidence, bars, reasons, lines) => {
+    const { container } = render(banner({ confidence, confidenceReasons: [...reasons] }))
+
+    expect(screen.getByText(`${confidence} confidence`)).toBeInTheDocument()
+    expect(container.querySelectorAll('.target-banner__meter i.is-on')).toHaveLength(bars)
+    const shown = container.querySelectorAll('.target-banner__footer p:not(.target-banner__confidence)')
+    expect([...shown].map((line) => line.textContent)).toEqual(lines)
+  })
+
+  it('shows no confidence level for bodyweight', () => {
+    render(banner({ reason: 'AddRep', weightKg: 0, confidence: 'Low', confidenceReasons: ['NoEstimate'] }))
+
+    expect(
+      screen.getByText('Bodyweight targets follow your reps, so there is no confidence level.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Rating your sets shows when to hold.')).toBeInTheDocument()
+    expect(screen.queryByText('Low confidence')).not.toBeInTheDocument()
   })
 })
