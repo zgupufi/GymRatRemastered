@@ -82,6 +82,7 @@ const PROFILE: UserProfile = {
   email: 'rafael@example.com',
   weightUnit: WeightUnit.Kilograms,
   defaultRestTimeSeconds: 90,
+  trainingLevel: null,
 }
 
 function renderHome(activeWorkout: ActiveWorkoutState = { status: 'none' }) {

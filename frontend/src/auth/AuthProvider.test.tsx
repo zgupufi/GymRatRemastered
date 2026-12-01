@@ -22,6 +22,7 @@ const PROFILE: UserProfile = {
   email: 'rafael@example.com',
   weightUnit: WeightUnit.Kilograms,
   defaultRestTimeSeconds: 90,
+  trainingLevel: null,
 }
 const FUTURE = '2999-01-01T00:00:00Z'
 const HINT_KEY = 'gymrat.signedIn'

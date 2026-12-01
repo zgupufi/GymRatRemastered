@@ -3,8 +3,14 @@ import type { Schema } from './schema'
 
 export type UserProfile = Schema<'UserProfileDto'>
 
+export type TrainingLevel = NonNullable<Schema<'TrainingLevel'>>
+
+type SettingsRequest = Schema<'UpdateUserSettingsRequest'>
+
 export type UserSettings = {
-  [Key in keyof Schema<'UpdateUserSettingsRequest'>]: NonNullable<Schema<'UpdateUserSettingsRequest'>[Key]>
+  weightUnit: NonNullable<SettingsRequest['weightUnit']>
+  defaultRestTimeSeconds: NonNullable<SettingsRequest['defaultRestTimeSeconds']>
+  trainingLevel: SettingsRequest['trainingLevel']
 }
 
 export function getUserProfile(signal?: AbortSignal): Promise<UserProfile> {

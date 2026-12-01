@@ -60,7 +60,14 @@ function authValue(weightUnit: WeightUnit): AuthApi {
   return {
     status: 'authenticated',
     sessionExpired: false,
-    user: { firstName: 'Rafael', lastName: null, email: 'r@example.com', weightUnit, defaultRestTimeSeconds: 60 },
+    user: {
+      firstName: 'Rafael',
+      lastName: null,
+      email: 'r@example.com',
+      weightUnit,
+      defaultRestTimeSeconds: 60,
+      trainingLevel: null,
+    },
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

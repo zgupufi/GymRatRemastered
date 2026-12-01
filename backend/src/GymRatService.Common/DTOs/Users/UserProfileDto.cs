@@ -7,4 +7,5 @@ public sealed record UserProfileDto(
     string? LastName,
     string Email,
     WeightUnit WeightUnit,
-    int DefaultRestTimeSeconds);
+    int DefaultRestTimeSeconds,
+    TrainingLevel? TrainingLevel);

@@ -1672,10 +1672,13 @@ export interface components {
         SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout";
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
+        /** @enum {unknown} */
+        TrainingLevel: "Beginner" | "Intermediate" | "Advanced" | null;
         UpdateUserSettingsRequest: {
             weightUnit: null | components["schemas"]["WeightUnit"];
             /** Format: int32 */
             defaultRestTimeSeconds: null | number;
+            trainingLevel: null | components["schemas"]["TrainingLevel"];
         };
         UserExportDto: {
             /** Format: date-time */
@@ -1693,6 +1696,7 @@ export interface components {
             weightUnit: components["schemas"]["WeightUnit"];
             /** Format: int32 */
             defaultRestTimeSeconds: number;
+            trainingLevel: null | components["schemas"]["TrainingLevel"];
         };
         /** @enum {integer} */
         WeightUnit: 0 | 1;

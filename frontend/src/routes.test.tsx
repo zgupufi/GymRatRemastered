@@ -92,6 +92,7 @@ describe('AppRoutes', () => {
       email: 'r@example.com',
       weightUnit: WeightUnit.Kilograms,
       defaultRestTimeSeconds: 90,
+      trainingLevel: null,
     })
     givenRestorableSession()
     window.scrollTo = vi.fn()

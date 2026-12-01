@@ -15,6 +15,7 @@ import { Switch } from '../../components/ui/Switch'
 import { useToast } from '../../components/ui/ToastContext'
 import { saveBlob } from '../../lib/download'
 import { readHapticsEnabled, writeHapticsEnabled } from '../../lib/haptics'
+import { TrainingLevelPicker } from './TrainingLevelPicker'
 import './SettingsPage.css'
 
 export const MIN_REST_SECONDS = 30
@@ -64,6 +65,7 @@ function PreferencesSection({ user }: { user: UserProfile }) {
   const [unit, setUnit] = useState<UnitKey>(user.weightUnit === WeightUnit.Pounds ? 'lbs' : 'kg')
   const [restSeconds, setRestSeconds] = useState(user.defaultRestTimeSeconds)
   const [haptics, setHaptics] = useState(readHapticsEnabled)
+  const [trainingLevel, setTrainingLevel] = useState(user.trainingLevel)
   const [saving, setSaving] = useState(false)
 
   const changeRest = (delta: number) => {
@@ -76,6 +78,7 @@ function PreferencesSection({ user }: { user: UserProfile }) {
       await updateSettings({
         weightUnit: unit === 'lbs' ? WeightUnit.Pounds : WeightUnit.Kilograms,
         defaultRestTimeSeconds: restSeconds,
+        trainingLevel,
       })
       writeHapticsEnabled(haptics)
       showToast('success', 'Settings saved.')
@@ -137,6 +140,7 @@ function PreferencesSection({ user }: { user: UserProfile }) {
           </div>
           <Switch label="Vibration" checked={haptics} onChange={setHaptics} />
         </div>
+        <TrainingLevelPicker value={trainingLevel} onChange={setTrainingLevel} />
       </div>
       <div className="settings-page__save">
         <Button loading={saving} onClick={save}>
