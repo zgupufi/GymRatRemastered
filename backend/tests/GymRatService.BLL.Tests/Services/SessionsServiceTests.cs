@@ -59,8 +59,8 @@ public class SessionsServiceTests
 
         Assert.Equal(2, states.Count);
         Assert.Equal(1, states[_exerciseId].ExposureCount);
-        Assert.Equal(1, states[_exerciseId].RirZeroSetCount);
-        Assert.Empty(states[otherExercise].Points);
+        Assert.Equal(1, states[_exerciseId].MaximumEffortSetCount);
+        Assert.Empty(states[otherExercise].PointsOldestFirst);
         await _sessions.Received(1).GetRecentSetsAsync(_userId,
             Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 2 && ids.Contains(_exerciseId) && ids.Contains(otherExercise)),
             8, CancellationToken.None);

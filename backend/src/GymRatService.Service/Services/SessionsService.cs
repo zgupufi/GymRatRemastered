@@ -220,24 +220,24 @@ public class SessionsService(
         return targets;
     }
 
-    public async Task<IReadOnlyDictionary<Guid, RollingStrengthState>> GetWorkoutStrengthStatesAsync(
+    public async Task<IReadOnlyDictionary<Guid, StrengthState>> GetWorkoutStrengthStatesAsync(
         Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
         var exerciseIds = workout.Exercises.Select(entry => entry.ExerciseId).Distinct().ToArray();
         if (exerciseIds.Length == 0)
         {
-            return new Dictionary<Guid, RollingStrengthState>();
+            return new Dictionary<Guid, StrengthState>();
         }
 
-        var settings = RollingStrengthSettings.Default;
-        var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, settings.EffectiveWindowSize, cancellationToken);
+        var settings = StrengthStateSettings.Default;
+        var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, settings.SessionWindow, cancellationToken);
         var byExercise = sets.ToLookup(set => set.ExerciseId);
         return exerciseIds.ToDictionary(
             id => id,
-            id => RollingStrengthCalculator.Calculate(byExercise[id]
+            id => StrengthStateCalculator.Calculate(byExercise[id]
                 .GroupBy(set => set.SessionId)
-                .Select(group => new StrengthSession(
+                .Select(group => new ExerciseSession(
                     group.First().Session!.StartedAt,
                     group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray()))
                 .ToArray(), settings));
