@@ -1,0 +1,101 @@
+import type { ExerciseTarget, ProgressionReason } from '../../api/sessions'
+
+type ConfidenceLevel = NonNullable<ExerciseTarget['confidence']>
+type ConfidenceReason = NonNullable<ExerciseTarget['confidenceReasons']>[number]
+type ReasonDetail = NonNullable<ExerciseTarget['reasonDetails']>[number]
+
+export type TargetFooter =
+  { kind: 'confidence'; level: ConfidenceLevel; strength: number; lines: string[] } | { kind: 'note'; lines: string[] }
+
+const CONFIDENCE_STRENGTH: Record<ConfidenceLevel, number> = { Low: 1, Medium: 2, High: 3 }
+
+const CONFIDENT_LINE = 'Based on several consistent sessions with effort ratings.'
+
+const CONFIDENCE_LINES: [ConfidenceReason, string][] = [
+  ['NoEstimate', 'Not enough usable sets to judge your strength yet.'],
+  ['FewSessions', 'Based on only a few sessions.'],
+  ['EffortDataNotUsed', 'Based on weight and reps only.'],
+  ['LowerBoundOnly', 'Your rated sets felt easy, so your limit is not known yet.'],
+  ['SparseEffortData', 'Many recent sessions have no effort ratings.'],
+  ['NoHighQualitySets', 'No recent set of 3–10 reps was rated Good, Hard or Max.'],
+  ['InconsistentSessions', 'Your recent sessions differ a lot.'],
+  ['LimitedSessions', 'More logged sessions will make this firmer.'],
+]
+
+const EFFORT_TIP = 'Rate your sets so targets can use your effort.'
+const EASY_ONLY_TIP = 'Rate a set Good, Hard or Max when it feels that way.'
+
+const HOLD_CAUSES: [ReasonDetail, (target: ExerciseTarget) => string][] = [
+  ['RepsBelowRange', (target) => `Your sets fell short of ${target.repsMin} reps.`],
+  ['HarderThanTargetEffort', () => 'Your sets felt harder than your target effort.'],
+  ['RepeatedLimitSets', () => 'More than one recent set was at your limit.'],
+]
+
+function holdAction(target: ExerciseTarget): string {
+  if (target.reasonDetails?.includes('LoadReduced')) {
+    return 'Use the lighter weight and build back up.'
+  }
+  return target.weightKg === 0 ? 'Repeat these reps until they feel easier.' : 'Keep this weight until it feels easier.'
+}
+
+function addRepWhy(target: ExerciseTarget): string {
+  if (target.weightKg === 0) {
+    return 'Aim for one more rep than your typical set.'
+  }
+  const reachedTop = Boolean(target.lastReps?.length) && target.lastReps.every((reps) => reps >= target.repsMax)
+  return reachedTop
+    ? 'Same weight for now, because some lighter sets were a struggle.'
+    : `Same weight. Build up to ${target.repsMax} reps before adding weight.`
+}
+
+const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
+  NoHistory: () => 'No logged sets yet. Pick a weight you can do in this range at the target effort.',
+  IncreaseWeight: (target) => {
+    if (target.reasonDetails?.includes('TopOfRangeReached')) {
+      return `All your working sets reached ${target.repsMax} reps, so the weight goes up.`
+    }
+    return target.reasonDetails?.includes('EasierThanTargetEffort')
+      ? 'Your sets felt easier than your target effort, so the weight goes up.'
+      : 'The weight goes up.'
+  },
+  AddRep: addRepWhy,
+  Hold: (target) => {
+    const cause = HOLD_CAUSES.find(([detail]) => target.reasonDetails?.includes(detail))
+    return [cause?.[1](target), holdAction(target)].filter(Boolean).join(' ')
+  },
+  Stalled: (target) =>
+    `Stalled two sessions in a row. ${holdAction(target)} Open the coach after your workout for a plan.`,
+}
+
+export function targetWhy(target: ExerciseTarget): string | null {
+  return Object.hasOwn(WHY, target.reason) ? WHY[target.reason](target) : null
+}
+
+export function targetFooter(target: ExerciseTarget): TargetFooter | null {
+  if (target.reason === 'NoHistory') {
+    return { kind: 'note', lines: ['Rate each set after you log it. Later targets use your effort.'] }
+  }
+  if (target.weightKg === 0) {
+    return {
+      kind: 'note',
+      lines: [
+        'Bodyweight targets follow your reps, so there is no confidence level.',
+        'Rating your sets shows when to hold.',
+      ],
+    }
+  }
+  const level = target.confidence
+  if (!level) {
+    return null
+  }
+  const reasons = target.confidenceReasons ?? []
+  const reasonLine =
+    level === 'High' ? CONFIDENT_LINE : CONFIDENCE_LINES.find(([reason]) => reasons.includes(reason))?.[1]
+  const tip = level === 'High' ? undefined : reasons.includes('LowerBoundOnly') ? EASY_ONLY_TIP : EFFORT_TIP
+  return {
+    kind: 'confidence',
+    level,
+    strength: CONFIDENCE_STRENGTH[level],
+    lines: [reasonLine, tip].filter((line) => line !== undefined),
+  }
+}
