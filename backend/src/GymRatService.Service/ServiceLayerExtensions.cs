@@ -30,6 +30,7 @@ public static class ServiceLayerExtensions
         services.AddScoped<ISplitService, SplitService>();
         services.AddScoped<ISessionsService, SessionsService>();
         services.AddScoped<ISessionRatingsService, SessionRatingsService>();
+        services.AddScoped<ITrainingLoadService, TrainingLoadService>();
         services.AddScoped<ICoachService, CoachService>();
         services.AddScoped<IChatService, ChatService>();
 

@@ -10,6 +10,14 @@ internal static class SessionMappings
 
     public static LoggedSet ToLoggedSet(this SessionSet set) => new(set.Reps, set.WeightKg, set.RepsInReserve);
 
+    public static TrainingLoadSession ToTrainingLoadSession(this WorkoutSession session) => new(
+        session.Id,
+        session.StartedAt,
+        session.SessionRpe,
+        session.DurationSeconds,
+        session.DurationOverrideSeconds,
+        session.Sets.Select(set => new TrainingLoadSet(set.ExerciseId, set.RepsInReserve)).ToList());
+
     public static ActiveSessionDto ToActiveSessionDto(this WorkoutSession session) => new(
         session.Id,
         session.WorkoutId,

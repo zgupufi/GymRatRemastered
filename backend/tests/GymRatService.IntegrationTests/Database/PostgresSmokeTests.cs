@@ -8,7 +8,10 @@ using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
+using GymRatService.Service.Interfaces;
 using GymRatService.Service.Progression;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Npgsql;
 
 namespace GymRatService.IntegrationTests.Database;
@@ -146,6 +149,34 @@ public sealed class PostgresSmokeTests : IDisposable
         var day = Assert.Single(progress!);
         Assert.Equal(new BestSetDto(8, 62.5m), day.BestSet);
         Assert.NotNull(Assert.Single(targets!).LastWeightKg);
+    }
+
+    [PostgresFact]
+    public async Task TrainingLoad_ReadsARatedSessionFromPostgres()
+    {
+        // Arrange
+        var email = $"{Guid.NewGuid():N}@example.com";
+        var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+        var exerciseId = await FirstExerciseIdAsync(client);
+        var workoutId = await CreateWorkoutAsync(client, exerciseId);
+        var started = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var sessionId = (await started.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+        (await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{exerciseId}/sets",
+            new SaveExerciseSetsRequest([new SessionSetRequest(8, 62.5m, 0)]))).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/rating", new SaveSessionRatingRequest(6, 45))).EnsureSuccessStatusCode();
+
+        // Act
+        using var scope = _factory.Services.CreateScope();
+        var state = await scope.ServiceProvider.GetRequiredService<ITrainingLoadService>()
+            .GetTrainingLoadAsync(Guid.Parse(new JsonWebToken(accessToken).Subject), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(270m, state.Recent.KnownLoad);
+        Assert.Equal(new FailureCount(1, 1, 0), state.Baseline.Failures);
+        Assert.Equal(TrainingLoadComparisonStatus.ShortHistory, state.Comparison.Status);
     }
 
     [PostgresFact]

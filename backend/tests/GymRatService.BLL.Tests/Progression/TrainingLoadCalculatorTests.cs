@@ -1,0 +1,242 @@
+using GymRatService.Common.Enums;
+using GymRatService.Service.Progression;
+
+namespace GymRatService.BLL.Tests.Progression;
+
+public class TrainingLoadCalculatorTests
+{
+    private static readonly DateTimeOffset AsOf = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private static readonly Guid Bench = new("00000000-0000-0000-0000-00000000000a");
+
+    private static readonly Guid Squat = new("00000000-0000-0000-0000-00000000000b");
+
+    [Theory]
+    [InlineData(5, 3600, null, 300)]
+    [InlineData(7, 2700, null, 315)]
+    [InlineData(5, 90, null, 7.5)]
+    [InlineData(0, 3600, null, 0)]
+    [InlineData(6, 3600, 1800, 180)]
+    [InlineData(6, 20000, 3600, 360)]
+    public void Calculate_MultipliesTheRatingByTheEffectiveMinutes(int rpe, int recorded, int? corrected, double expected)
+    {
+        // Act
+        var state = Calculate([Session(1, rpe, recorded, corrected)]);
+
+        // Assert
+        var session = Assert.Single(state.SessionsOldestFirst);
+        Assert.Equal((decimal)expected, session.Load);
+        Assert.Equal((decimal)expected, state.Recent.KnownLoad);
+        Assert.Equal((decimal)expected, state.Baseline.KnownLoad);
+    }
+
+    [Fact]
+    public void Calculate_CountsSessionsWithoutRatingOrTrustedDurationAsUnknown()
+    {
+        // Act
+        var state = Calculate(
+        [
+            Session(1, 5),
+            Session(2, null),
+            Session(3, 5, 14401),
+            Session(4, null, 14401),
+        ]);
+
+        // Assert
+        Assert.Equal(4, state.Recent.SessionCount);
+        Assert.Equal(2, state.Recent.SessionsWithoutRpe);
+        Assert.Equal(2, state.Recent.SessionsWithoutDuration);
+        Assert.Equal(1, state.Recent.SessionsWithLoad);
+        Assert.Equal(300m, state.Recent.KnownLoad);
+        Assert.Equal([null, null, null, 300m], state.SessionsOldestFirst.Select(session => session.Load));
+    }
+
+    [Fact]
+    public void Calculate_ReportsNoLoadInsteadOfZeroWhenNoSessionHasOne()
+    {
+        // Act
+        var state = Calculate([Session(1, null)]);
+
+        // Assert
+        Assert.Null(state.Recent.KnownLoad);
+        Assert.Null(state.Baseline.KnownLoad);
+    }
+
+    [Fact]
+    public void Calculate_ReportsEmptyWindowsWithZeroLoadWithoutSessions()
+    {
+        // Act
+        var state = TrainingLoadCalculator.Calculate([], false, AsOf, TrainingLoadSettings.Default);
+
+        // Assert
+        var empty = new LoadWindow(0, 0, 0, 0, 0m, new FailureCount(0, 0, 0));
+        Assert.Equal(AsOf, state.AsOf);
+        Assert.Equal(empty, state.Recent);
+        Assert.Equal(empty, state.Baseline);
+        Assert.Empty(state.SessionsOldestFirst);
+        Assert.Empty(state.ExerciseFailures);
+        Assert.Equal(Unavailable(TrainingLoadComparisonStatus.ShortHistory), state.Comparison);
+    }
+
+    [Fact]
+    public void Calculate_PlacesSessionsInTheWindowsByTheirStartTime()
+    {
+        // Arrange
+        var sessions = new[]
+        {
+            Session(TimeSpan.FromDays(28), 1),
+            Session(TimeSpan.FromDays(28) - TimeSpan.FromSeconds(1), 2),
+            Session(TimeSpan.FromDays(7), 3),
+            Session(TimeSpan.FromDays(7) - TimeSpan.FromSeconds(1), 4),
+            Session(TimeSpan.Zero, 5),
+            Session(TimeSpan.FromSeconds(-1), 6),
+        };
+
+        // Act
+        var state = Calculate(sessions);
+
+        // Assert
+        Assert.Equal([2, 3, 4, 5], state.SessionsOldestFirst.Select(session => session.SessionRpe!.Value));
+        Assert.Equal(2, state.Recent.SessionCount);
+        Assert.Equal(540m, state.Recent.KnownLoad);
+        Assert.Equal(4, state.Baseline.SessionCount);
+        Assert.Equal(840m, state.Baseline.KnownLoad);
+    }
+
+    [Fact]
+    public void Calculate_ComparesTheLastSevenDaysWithTheWeeklyAverageOfTwentyEight()
+    {
+        // Act
+        var state = Calculate([Session(1, 10), Session(3, 10), Session(10, 5), Session(17, 5), Session(24, 5)]);
+
+        // Assert
+        Assert.Equal(
+            new LoadComparison(TrainingLoadComparisonStatus.Available, 1200m, 525m, 1200m / 525m),
+            state.Comparison);
+    }
+
+    [Fact]
+    public void Calculate_ComparesAWeekOfRestAsZeroLoad()
+    {
+        // Act
+        var state = Calculate([Session(8, 5), Session(15, 5), Session(22, 5)]);
+
+        // Assert
+        Assert.Equal(new LoadComparison(TrainingLoadComparisonStatus.Available, 0m, 225m, 0m), state.Comparison);
+    }
+
+    [Fact]
+    public void Calculate_FillsAnUnknownSessionWithTheAverageOfTheKnownOnesInTheComparison()
+    {
+        // Act
+        var state = Calculate(
+        [
+            Session(1, 5), Session(2, 5), Session(3, 5), Session(4, 5), Session(5, null),
+            Session(10, 5), Session(17, 5), Session(24, 5),
+        ]);
+
+        // Assert
+        Assert.Equal(1200m, state.Recent.KnownLoad);
+        Assert.Equal(
+            new LoadComparison(TrainingLoadComparisonStatus.Available, 1500m, 600m, 2.5m),
+            state.Comparison);
+    }
+
+    [Fact]
+    public void Calculate_DoesNotCompareWithoutHistoryOlderThanTheBaseline()
+    {
+        // Act
+        var state = TrainingLoadCalculator.Calculate(
+            [Session(1, 5), Session(10, 5), Session(17, 5), Session(24, 5)], false, AsOf, TrainingLoadSettings.Default);
+
+        // Assert
+        Assert.Equal(Unavailable(TrainingLoadComparisonStatus.ShortHistory), state.Comparison);
+        Assert.Equal(300m, state.Recent.KnownLoad);
+    }
+
+    [Theory]
+    [InlineData(new[] { 1, 2, 3, 10, 11 }, TrainingLoadComparisonStatus.TooFewActiveWeeks)]
+    [InlineData(new[] { 1, 10, 24 }, TrainingLoadComparisonStatus.Available)]
+    public void Calculate_NeedsSessionsInThreeOfTheFourWeeks(int[] daysAgo, TrainingLoadComparisonStatus expected)
+    {
+        // Act
+        var state = Calculate(daysAgo.Select(days => Session(days, 5)).ToArray());
+
+        // Assert
+        Assert.Equal(expected, state.Comparison.Status);
+    }
+
+    [Theory]
+    [InlineData(4, 1, TrainingLoadComparisonStatus.Available)]
+    [InlineData(3, 1, TrainingLoadComparisonStatus.LowRecentCoverage)]
+    [InlineData(0, 1, TrainingLoadComparisonStatus.LowRecentCoverage)]
+    public void Calculate_NeedsAKnownLoadForEightyPercentOfTheRecentSessions(
+        int known, int unknown, TrainingLoadComparisonStatus expected)
+    {
+        // Arrange
+        var recent = Enumerable.Range(0, known + unknown).Select(index => Session(1, index < known ? 5 : null));
+        var older = new[] { 8, 9, 10, 15, 16, 17, 22, 23, 24 }.Select(days => Session(days, 5));
+
+        // Act
+        var state = Calculate(recent.Concat(older).ToArray());
+
+        // Assert
+        Assert.Equal(expected, state.Comparison.Status);
+    }
+
+    [Fact]
+    public void Calculate_NeedsAKnownLoadForEightyPercentOfTheBaselineSessions()
+    {
+        // Act
+        var state = Calculate([Session(1, 5), Session(10, null), Session(17, 5), Session(24, 5)]);
+
+        // Assert
+        Assert.Equal(Unavailable(TrainingLoadComparisonStatus.LowBaselineCoverage), state.Comparison);
+    }
+
+    [Fact]
+    public void Calculate_HasNoRatioWhenEveryRatingIsZero()
+    {
+        // Act
+        var state = Calculate([Session(1, 0), Session(10, 0), Session(17, 0)]);
+
+        // Assert
+        Assert.Equal(Unavailable(TrainingLoadComparisonStatus.NoBaselineLoad), state.Comparison);
+    }
+
+    [Fact]
+    public void Calculate_CountsFailureSetsPerSessionAndPerExercise()
+    {
+        // Arrange
+        var recent = Session(1, null) with { Sets = [Set(Squat, 0), Set(Bench, 0), Set(Bench, 1), Set(Bench, null)] };
+        var older = Session(10, 5) with { Sets = [Set(Bench, 0), Set(Bench, 0), Set(Bench, 3)] };
+        var outside = Session(30, 5) with { Sets = [Set(Bench, 0)] };
+
+        // Act
+        var state = Calculate([recent, older, outside]);
+
+        // Assert
+        Assert.Equal([new FailureCount(3, 2, 0), new FailureCount(4, 2, 1)], state.SessionsOldestFirst.Select(session => session.Failures));
+        Assert.Equal(new FailureCount(4, 2, 1), state.Recent.Failures);
+        Assert.Equal(new FailureCount(7, 4, 1), state.Baseline.Failures);
+        Assert.Equal(
+            [
+                new ExerciseFailureCount(Bench, new FailureCount(3, 1, 1), new FailureCount(6, 3, 1)),
+                new ExerciseFailureCount(Squat, new FailureCount(1, 1, 0), new FailureCount(1, 1, 0)),
+            ],
+            state.ExerciseFailures);
+    }
+
+    private static TrainingLoadState Calculate(IReadOnlyList<TrainingLoadSession> sessions) =>
+        TrainingLoadCalculator.Calculate(sessions, true, AsOf, TrainingLoadSettings.Default);
+
+    private static TrainingLoadSession Session(int daysAgo, int? rpe, int recordedSeconds = 3600, int? correctedSeconds = null) =>
+        Session(TimeSpan.FromDays(daysAgo), rpe, recordedSeconds, correctedSeconds);
+
+    private static TrainingLoadSession Session(TimeSpan age, int? rpe, int recordedSeconds = 3600, int? correctedSeconds = null) =>
+        new(Guid.CreateVersion7(), AsOf - age, rpe, recordedSeconds, correctedSeconds, []);
+
+    private static TrainingLoadSet Set(Guid exerciseId, int? repsInReserve) => new(exerciseId, repsInReserve);
+
+    private static LoadComparison Unavailable(TrainingLoadComparisonStatus status) => new(status, null, null, null);
+}

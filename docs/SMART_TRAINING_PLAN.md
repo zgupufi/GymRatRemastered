@@ -120,6 +120,16 @@ Approved mockup frame 4. Pending suggestions reload when the widget opens.
 
 Integration with `ScriptedChatClient`: a proposal returns a card and appears in the list while the workout is unchanged; apply changes it (read back with `GET /api/workouts/{id}`); dismiss leaves it unchanged; second apply returns `NotPending`; expired returns `NotPending`; another user gets `NotFound`; stale returns `Stale`; foreign workout, exercise not in workout, empty change, out-of-bound sets, invalid range, wrong-type and missing arguments, and a fourth proposal in one turn all give tool errors and no card; a second proposal for the same exercise dismisses the first; the history tool returns RIR. Unit: validators, filter, service. Frontend: card, apply and dismiss states, reload, error toast.
 
+## Training load and failure counts (ENG-12)
+
+`TrainingLoadService` (through `ITrainingLoadService`) computes this from logged history on each call. Nothing is stored, no endpoint serves it, and targets do not read it yet; ENG-13 and ENG-18 are the planned readers. Thresholds are in `TrainingLoadSettings`.
+
+- A session counts when it is finished. It falls in a window by its start time: the last 7 days, or the last 28 days, which include those 7.
+- Load is session RPE times effective minutes (`SessionDuration`: the correction, else logged time up to 4 hours). Without a rating or a usable duration the load is unknown, not zero. Each window reports how many sessions lack a rating, how many lack a duration (a session can lack both), how many have a load, and the sum of the known loads (empty when there are sessions and none has a load).
+- The comparison sets the 7-day load against the 28-day weekly average. It is given only when a finished session started 28 or more days ago, at least 3 of the 4 weeks have a session, and at least 80% of the sessions in each window have a load. A 7-day window without sessions is a load of 0. In the comparison only, a session with unknown load counts as the average of the known ones in its window. There is no ratio when the weekly average is 0.
+- The ratio describes how dense the last week was. It does not predict injury and must not be presented as if it did.
+- Failure sets are sets logged at RIR 0. They are counted per session, per window, and per exercise for both windows, next to the total sets and the sets without effort, so a low count with little effort data is visible.
+
 ## Delivery
 
 1. Plan and approved mockup.
