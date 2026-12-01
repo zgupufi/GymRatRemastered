@@ -223,9 +223,8 @@ public class SessionsService(
 
     private static ExerciseTargetDto ToTargetDto(WorkoutExercise entry, int order, StrengthState state)
     {
-        var target = ProgressionCalculator.Calculate(
-            new ProgressionSettings(entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax),
-            state);
+        var settings = new ProgressionSettings(entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax);
+        var target = ProgressionCalculator.Calculate(settings, state);
         var hasHistory = target.Reason != ProgressionReason.NoHistory;
 
         return new ExerciseTargetDto(
@@ -242,7 +241,8 @@ public class SessionsService(
             hasHistory ? state.Confidence : null,
             state.Estimate?.Basis,
             hasHistory ? state.ConfidenceReasons : [],
-            target.Details);
+            target.Details,
+            SetAdjustmentCalculator.Calculate(settings, entry.TargetSets).ToDto());
     }
 
     public async Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken)

@@ -7,6 +7,7 @@ export interface SetDraft {
   reps: string
   done: boolean
   effort: number | null
+  adviceAnswered?: boolean
 }
 
 const DEFAULT_SETS = 3
@@ -72,6 +73,15 @@ export function applyTarget(drafts: SetDraft[], target: ExerciseTarget, unit: We
   return drafts.map((draft) =>
     draft.done ? draft : { ...draft, weight: weight ?? draft.weight, reps: String(target.reps) },
   )
+}
+
+export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string): SetDraft[] {
+  return drafts.map((draft, index) => {
+    if (index === sourceIndex) {
+      return { ...draft, adviceAnswered: true }
+    }
+    return draft.done ? draft : { ...draft, weight }
+  })
 }
 
 export function parseWeight(value: string): number {
