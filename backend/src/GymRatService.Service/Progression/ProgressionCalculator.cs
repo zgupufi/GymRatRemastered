@@ -79,8 +79,9 @@ public static class ProgressionCalculator
             .Where(entry => entry.Set.WeightKg > 0 && entry.Set.WeightKg < heaviestKg)
             .GroupBy(entry => entry.Set.WeightKg)
             .Where(load => ProgressionExposure.TypicalRepsOf(load.Select(entry => entry.Set)) >= settings.RepsMin
-                && (load.Any(entry => entry.Index > firstHeaviestIndex)
-                    || (load.Count() > heaviestSets.Count && load.Any(entry => top.Contains(entry.Set)))))
+                && load.Any(entry => top.Contains(entry.Set))
+                && (load.Count() > heaviestSets.Count
+                    || (load.Count() == heaviestSets.Count && load.Any(entry => entry.Index > firstHeaviestIndex))))
             .Select(load => load.Key)
             .DefaultIfEmpty(heaviestKg)
             .Max();
@@ -123,10 +124,14 @@ public static class ProgressionCalculator
             || (exposure.WeightKg > 0 && set.Reps < settings.RepsMin))
         + LighterStruggleCount(settings, exposure, rules);
 
-    private static int LighterStruggleCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules) =>
-        exposure.LaterLighterSets.Count(set =>
+    private static int LighterStruggleCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules)
+    {
+        var struggles = exposure.LaterLighterSets.Count(set =>
             (set.RepsInReserve <= rules.FailureRepsInReserve && set.Reps < settings.RepsMax)
             || (set.Reps < settings.RepsMin && !(set.RepsInReserve > settings.RirMin)));
+
+        return struggles >= exposure.Sets.Count ? struggles : 0;
+    }
 
     private static ProgressionTarget Hold(
         ProgressionSettings settings,

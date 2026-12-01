@@ -40,6 +40,15 @@ public class ProgressionScenarioTests
         { "heavy triple before the working sets without effort, three times", "100 x 11 AddRep", "100 x 11 AddRep" },
         { "heavy triple after the working sets", "100 x 11 AddRep", "100 x 11 AddRep" },
         { "empty bar warm-up before one heavy working set", "20 x 9 AddRep", "105 x 9 AddRep" },
+        { "missed working sets then a finisher at 60, once", "100 x 8 Hold", "100 x 8 Hold" },
+        { "missed working sets then a finisher at 60, three times", "100 x 8 Stalled", "95 x 8 Stalled LoadReduced" },
+        { "missed working sets without effort then a finisher at 50", "100 x 8 Hold", "100 x 8 Hold" },
+        { "failed working sets then a failed finisher at 40", "100 x 8 Hold", "100 x 8 Hold" },
+        { "missed working sets then a cool-down at 40", "100 x 8 Hold", "100 x 8 Hold" },
+        { "missed working sets then one drop set at 92.5", "100 x 8 Hold", "100 x 8 Hold" },
+        { "sets at the top then a drop set to failure, three times", "102.5 x 8 IncreaseWeight", "102.5 x 8 IncreaseWeight" },
+        { "sets inside the range then a drop set to failure, three times", "100 x 11 AddRep", "100 x 11 AddRep" },
+        { "sets inside the range then a short light set, three times", "100 x 11 AddRep", "100 x 11 AddRep" },
     };
 
     [Theory]
@@ -107,12 +116,24 @@ public class ProgressionScenarioTests
             "heavy triple before the working sets without effort, three times" => [.. Enumerable.Repeat(HeavyTriple(null), 3)],
             "heavy triple after the working sets" => [[.. Sets(100, 2, 10, 10, 10), .. Sets(110, 1, 3)]],
             "empty bar warm-up before one heavy working set" => [[.. Sets(20, null, 10, 8), .. Sets(105, 1, 8)]],
+            "missed working sets then a finisher at 60, once" => [MissedThen(1, Sets(60, 1, 12))],
+            "missed working sets then a finisher at 60, three times" => [.. Enumerable.Repeat(MissedThen(1, Sets(60, 1, 12)), 3)],
+            "missed working sets without effort then a finisher at 50" => [MissedThen(null, Sets(50, null, 15))],
+            "failed working sets then a failed finisher at 40" => [[.. Sets(100, 0, 8, 7, 7), .. Sets(40, 0, 15)]],
+            "missed working sets then a cool-down at 40" => [MissedThen(1, Sets(40, null, 10))],
+            "missed working sets then one drop set at 92.5" => [MissedThen(1, Sets(92.5m, 1, 10))],
+            "sets at the top then a drop set to failure, three times" => [.. Enumerable.Repeat<LoggedSet[]>([.. Sets(100, 2, 12, 12, 12), .. Sets(70, 0, 10)], 3)],
+            "sets inside the range then a drop set to failure, three times" => [.. Enumerable.Repeat<LoggedSet[]>([.. Sets(100, 2, 10, 10, 10), .. Sets(70, 0, 10)], 3)],
+            "sets inside the range then a short light set, three times" => [.. Enumerable.Repeat<LoggedSet[]>([.. Sets(100, 2, 10, 10, 10), .. Sets(40, null, 6)], 3)],
             _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null),
         };
     }
 
     private static LoggedSet[] TopThenFailures(decimal lighterKg, int repsInReserve, params int[] reps) =>
         [.. Sets(100, 1, 12), .. Sets(lighterKg, repsInReserve, reps)];
+
+    private static LoggedSet[] MissedThen(int? repsInReserve, LoggedSet[] finisher) =>
+        [.. Sets(100, repsInReserve, 7, 7, 7), .. finisher];
 
     private static LoggedSet[] HeavyTriple(int? repsInReserve) =>
         [.. Sets(110, repsInReserve - 1, 3), .. Sets(100, repsInReserve, 10, 10, 10)];
