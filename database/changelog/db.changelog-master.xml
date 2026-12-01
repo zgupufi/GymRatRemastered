@@ -21,5 +21,6 @@
     <include file="changes/015-custom-exercises.xml" relativeToChangelogFile="true" />
     <include file="changes/017-session-readiness.xml" relativeToChangelogFile="true" />
     <include file="changes/018-training-level.xml" relativeToChangelogFile="true" />
+    <include file="changes/019-target-effort-zone.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

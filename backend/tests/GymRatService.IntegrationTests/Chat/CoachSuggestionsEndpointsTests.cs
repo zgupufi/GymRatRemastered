@@ -429,6 +429,127 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task ProposeReplacement_KeepsTheEffortZoneOfKeptExercises_AndDefaultsAddedOnes()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var row = await SeedExerciseAsync("Row");
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
+        await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 4, RirMin: 0, RirMax: 1)]));
+        Script(Replacement(workoutId, new[] { new { exerciseId = row.Id, targetSets = 3 }, new { exerciseId = bench.Id, targetSets = 3 } }));
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+
+        // Act
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal(
+            [(row.Id, 1, 3), (bench.Id, 0, 1)],
+            workout!.Exercises.Select(entry => (entry.Exercise.Id, entry.RirMin, entry.RirMax)));
+    }
+
+    [Fact]
+    public async Task ProposeExerciseChange_KeepsTheEffortZone_WhenApplied()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
+        await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 4, RirMin: 2, RirMax: 2)]));
+        Script(Proposal(workoutId, bench.Id, new { targetSets = 3 }));
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+
+        // Act
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal((3, 2, 2), (workout!.Exercises[0].TargetSets, workout.Exercises[0].RirMin, workout.Exercises[0].RirMax));
+    }
+
+    [Theory]
+    [InlineData(SuggestionKind.ReplaceExercises)]
+    [InlineData(SuggestionKind.DeleteWorkout)]
+    public async Task Apply_ReturnsStaleAndKeepsTheNewZone_WhenOnlyTheEffortZoneChangedAfterAWorkoutProposal(SuggestionKind kind)
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var row = await SeedExerciseAsync("Row");
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
+        Script(kind == SuggestionKind.ReplaceExercises
+            ? Replacement(workoutId, new[] { new { exerciseId = row.Id, targetSets = 3 } })
+            : Deletion(workoutId));
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+        await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 4, RirMin: 2, RirMax: 2)]));
+
+        // Act
+        var response = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        await AssertBadRequestAsync(response, ErrorCodes.CoachSuggestionStale);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal([(bench.Id, 2, 2)], workout!.Exercises.Select(entry => (entry.Exercise.Id, entry.RirMin, entry.RirMax)));
+    }
+
+    [Fact]
+    public async Task ProposeReplacement_IgnoresAnEffortZoneSentByTheCoach_AndKeepsTheSavedOne()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
+        await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 4, RirMin: 2, RirMax: 2)]));
+        Script(Replacement(workoutId, new[] { new { exerciseId = bench.Id, targetSets = 3, rirMin = 0, rirMax = 0 } }));
+
+        // Act
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal((3, 2, 2), (workout!.Exercises[0].TargetSets, workout.Exercises[0].RirMin, workout.Exercises[0].RirMax));
+        var replacementTool = Assert.IsAssignableFrom<AIFunction>(
+            _chat.Options[^1]!.Tools!.Single(tool => tool.Name == "propose_workout_replacement"));
+        Assert.Contains("targetSets", replacementTool.JsonSchema.GetRawText());
+        Assert.DoesNotContain("rirM", replacementTool.JsonSchema.GetRawText());
+    }
+
+    [Fact]
+    public async Task CreateWorkoutTool_SavesTheEffortZoneOfANewWorkout()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        Script((messages, _) => ToolCount(messages) == 0
+            ? ScriptedChatClient.CallTool(
+                "create_workout",
+                new { name = "Heavy", exercises = new[] { new { exerciseId = bench.Id, targetSets = 3, rirMin = 1, rirMax = 2 } } })
+            : ScriptedChatClient.Reply("Created."));
+
+        // Act
+        await SendAsync(client);
+
+        // Assert
+        var summaries = await client.GetFromJsonAsync<PagedResult<WorkoutSummaryDto>>("/api/workouts");
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{Assert.Single(summaries!.Items).Id}");
+        Assert.Equal((1, 2), (workout!.Exercises[0].RirMin, workout.Exercises[0].RirMax));
+    }
+
+    [Fact]
     public async Task ProposeReplacement_DoesNotReportAMove_WhenOnlyAnEarlierExerciseIsRemoved()
     {
         // Arrange

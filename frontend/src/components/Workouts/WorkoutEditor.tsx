@@ -7,6 +7,14 @@ import { Button } from '../ui/Button'
 import { NumberInput } from '../ui/NumberInput'
 import { Spinner } from '../ui/Spinner'
 import { ExercisePicker } from './ExercisePicker'
+import {
+  DEFAULT_EFFORT_ZONE,
+  EFFORT_ZONE_GROUPS,
+  effortZoneFromKey,
+  effortZoneKey,
+  effortZoneLabel,
+  type EffortZone,
+} from './effortZones'
 
 const DEFAULT_SETS = 3
 const MIN_SETS = 1
@@ -21,6 +29,8 @@ interface EditItem {
   targetSets: string
   repsMin: string
   repsMax: string
+  rirMin: number
+  rirMax: number
 }
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: EditItem[] }
@@ -64,6 +74,8 @@ function toEntries(items: EditItem[]) {
     targetSets: Number(item.targetSets),
     repsMin: Number(item.repsMin),
     repsMax: Number(item.repsMax),
+    rirMin: item.rirMin,
+    rirMax: item.rirMax,
   }))
 }
 
@@ -73,11 +85,12 @@ interface RowProps {
   count: number
   onSetsChange: (value: string) => void
   onRangeChange: (patch: Partial<Pick<EditItem, 'repsMin' | 'repsMax'>>) => void
+  onZoneChange: (zone: EffortZone) => void
   onRemove: () => void
   onMove: (direction: -1 | 1) => void
 }
 
-function ExerciseRow({ item, index, count, onSetsChange, onRangeChange, onRemove, onMove }: RowProps) {
+function ExerciseRow({ item, index, count, onSetsChange, onRangeChange, onZoneChange, onRemove, onMove }: RowProps) {
   const controls = useDragControls()
   const { exercise } = item
 
@@ -147,6 +160,24 @@ function ExerciseRow({ item, index, count, onSetsChange, onRangeChange, onRemove
           onValueChange={(repsMax) => onRangeChange({ repsMax })}
         />
       </fieldset>
+      <label className="workout-editor__effort">
+        <span>Effort</span>
+        <select
+          aria-label={`Target effort for ${exercise.name}`}
+          value={effortZoneKey(item)}
+          onChange={(event) => onZoneChange(effortZoneFromKey(event.target.value))}
+        >
+          {EFFORT_ZONE_GROUPS.map((group) => (
+            <optgroup key={group.label} label={group.label}>
+              {group.zones.map((zone) => (
+                <option key={effortZoneKey(zone)} value={effortZoneKey(zone)}>
+                  {effortZoneLabel(zone)}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
       <button
         type="button"
         className="icon-button icon-button--danger"
@@ -178,6 +209,8 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
             targetSets: String(entry.targetSets),
             repsMin: String(entry.repsMin),
             repsMax: String(entry.repsMax),
+            rirMin: entry.rirMin,
+            rirMax: entry.rirMax,
           }))
         latest.current = loaded
         setState({ status: 'ready', items: loaded })
@@ -260,6 +293,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
               targetSets: String(DEFAULT_SETS),
               repsMin: String(DEFAULT_REPS_MIN),
               repsMax: String(DEFAULT_REPS_MAX),
+              ...DEFAULT_EFFORT_ZONE,
             },
           ])
         }
@@ -280,6 +314,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
               onRangeChange={(patch) =>
                 setItems(items.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)))
               }
+              onZoneChange={(zone) => setItems(items.map((entry, i) => (i === index ? { ...entry, ...zone } : entry)))}
               onRemove={() => setItems(items.filter((_, i) => i !== index))}
               onMove={(direction) => move(index, direction)}
             />
@@ -288,7 +323,8 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
       )}
       <div className="workout-editor__footer">
         <span>
-          Drag the handle to reorder · sets {MIN_SETS}–{MAX_SETS} · reps {MIN_REPS}–{MAX_REPS}
+          Drag the handle to reorder · sets {MIN_SETS}–{MAX_SETS} · reps {MIN_REPS}–{MAX_REPS} · effort is the reps left
+          in reserve at the end of a set
         </span>
         <span className="workout-editor__status" role="status" data-status={saveStatus}>
           {STATUS_TEXT[saveStatus]}

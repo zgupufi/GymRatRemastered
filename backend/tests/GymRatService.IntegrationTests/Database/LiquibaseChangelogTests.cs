@@ -79,7 +79,8 @@ public sealed partial class LiquibaseChangelogTests
     {
         // Arrange
         var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "004-workouts.xml"))
-            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"));
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "019-target-effort-zone.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -95,7 +96,7 @@ public sealed partial class LiquibaseChangelogTests
         Assert.Equal("Workouts", workout.GetTableName());
         Assert.Equal("WorkoutExercises", workoutExercise.GetTableName());
         Assert.Equal(4, workoutColumns.Count);
-        Assert.Equal(8, workoutExerciseColumns.Count);
+        Assert.Equal(10, workoutExerciseColumns.Count);
         Assert.All(workoutColumns.Concat(workoutExerciseColumns), column => Assert.Contains($"<column name=\"{column}\"", schema));
         Assert.Contains("<column name=\"Id\" type=\"uuid\" defaultValueComputed=\"uuid_generate_v7()\">", schema);
     }

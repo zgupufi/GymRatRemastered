@@ -37,6 +37,8 @@ const workout: Workout = {
       targetSets: 2,
       repsMin: 8,
       repsMax: 12,
+      rirMin: 1,
+      rirMax: 3,
       weightStepKg: 2.5,
       exercise: {
         id: 'e1',

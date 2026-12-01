@@ -198,6 +198,81 @@ public sealed class TargetsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task ReplaceExercises_SavesTheEffortZone_AndDefaultsNewExercisesToHardThroughEasy()
+    {
+        // Arrange
+        var (bench, curl, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+
+        // Act
+        var workoutId = await CreateWorkoutAsync(
+            client,
+            new WorkoutExerciseRequest(bench.Id, 3, RirMin: 0, RirMax: 2),
+            new WorkoutExerciseRequest(curl.Id, 3));
+
+        // Assert
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal([(0, 2), (1, 3)], workout!.Exercises.Select(entry => (entry.RirMin, entry.RirMax)));
+    }
+
+    [Fact]
+    public async Task ReplaceExercises_KeepsTheEffortZoneOfEachExercise_WhenItIsOmitted()
+    {
+        // Arrange
+        var (bench, curl, squat) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(
+            client,
+            new WorkoutExerciseRequest(bench.Id, 3, RirMin: 2, RirMax: 2),
+            new WorkoutExerciseRequest(curl.Id, 3, RirMin: 0, RirMax: 1),
+            new WorkoutExerciseRequest(squat.Id, 3, RirMin: 3, RirMax: 3));
+
+        // Act
+        var response = await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest(
+            [
+                new WorkoutExerciseRequest(curl.Id, 2),
+                new WorkoutExerciseRequest(bench.Id, 4),
+                new WorkoutExerciseRequest(squat.Id, 5),
+            ]));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal(
+            [(2, 0, 1), (4, 2, 2), (5, 3, 3)],
+            workout!.Exercises.Select(entry => (entry.TargetSets, entry.RirMin, entry.RirMax)));
+    }
+
+    [Theory]
+    [InlineData(-1, 2, "Exercises[0].RirMin")]
+    [InlineData(1, 4, "Exercises[0].RirMax")]
+    [InlineData(3, 1, "Exercises[0].RirMax")]
+    [InlineData(2, null, "Exercises[0].RirMax")]
+    [InlineData(null, 2, "Exercises[0].RirMin")]
+    public async Task ReplaceExercises_ReturnsInvalidRequestAndKeepsTheZone_ForAnInvalidEffortZone(int? rirMin, int? rirMax, string property)
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, RirMin: 2, RirMax: 2));
+
+        // Act
+        var response = await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises",
+            new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 3, RirMin: rirMin, RirMax: rirMax)]));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal("BLException_Validation_InvalidRequest", error!.Code);
+        Assert.Contains(error.Errors!, entry => entry.Property == property);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal((2, 2), (workout!.Exercises[0].RirMin, workout.Exercises[0].RirMax));
+    }
+
+    [Fact]
     public async Task ReplaceExercises_ReturnsValidationErrors_ForAnInvalidRangeOrStep()
     {
         // Arrange

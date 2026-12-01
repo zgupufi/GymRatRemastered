@@ -301,6 +301,34 @@ public class CoachServiceTests
             Assert.Single(result.Items).Exercises);
     }
 
+    [Theory]
+    [InlineData(false, 1, 3, false)]
+    [InlineData(false, 0, 1, false)]
+    [InlineData(true, 1, 3, false)]
+    [InlineData(true, 2, 3, true)]
+    [InlineData(true, 1, 2, true)]
+    public async Task ApplySuggestionAsync_ChecksTheEffortZoneOfAWorkoutProposal_OnlyWhenTheSnapshotStoredIt(bool storesZone, int rirMin, int rirMax, bool stale)
+    {
+        // Arrange
+        var entry = Entry(4, 8, 12, 2.5m);
+        entry.RirMin = rirMin;
+        entry.RirMax = rirMax;
+        var suggestion = CreateSuggestion(entry);
+        suggestion.Kind = SuggestionKind.DeleteWorkout;
+        var storedZone = storesZone ? ",\"RirMin\":1,\"RirMax\":3" : string.Empty;
+        suggestion.BeforeExercises =
+            $"[{{\"ExerciseId\":\"{_exerciseId}\",\"TargetSets\":4,\"RepsMin\":8,\"RepsMax\":12,\"WeightStepKg\":2.5{storedZone}}}]";
+        _suggestions.ClaimAndRunAsync(suggestion, Arg.Any<Func<Task>>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+            .Returns(SuggestionApplyOutcome.Applied);
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => _service.ApplySuggestionAsync(_userId, suggestion.Id, CancellationToken.None));
+
+        // Assert
+        Assert.Equal(stale ? ErrorCodes.CoachSuggestionStale : null, (exception as BusinessLogicException)?.Code);
+        Assert.Equal(stale, exception is not null);
+    }
+
     private WorkoutExercise Entry(int sets, int repsMin, int repsMax, decimal step) => new()
     {
         ExerciseId = _exerciseId,
