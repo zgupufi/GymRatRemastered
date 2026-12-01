@@ -20,6 +20,10 @@ public static class ProgressionCalculator
             return new ProgressionTarget(null, settings.RepsMin, ProgressionReason.NoHistory, null, [], []);
         }
 
+        var trend = StallDetector.Detect(
+            state.PointsOldestFirst.Select(point => TrendExposureOf(settings, point, rules)).ToList(),
+            rules.StallDetection);
+        var isStalled = trend.Trend == StallTrend.Stalled;
         var last = exposures[0];
         var previous = exposures.ElementAtOrDefault(1);
         var holdDetails = HoldDetails(settings, last, previous, rules);
@@ -30,10 +34,14 @@ public static class ProgressionCalculator
                 && previous.WeightKg == last.WeightKg
                 && HoldDetails(settings, previous, exposures.ElementAtOrDefault(2), rules).Count > 0;
 
-            return Hold(settings, state, last, holdDetails, wasHeld, rules);
+            return Hold(settings, state, last, holdDetails, wasHeld, isStalled, rules);
         }
 
-        return Progress(settings, state, last, rules);
+        var target = Progress(settings, state, last, rules);
+
+        return isStalled && target.Reason == ProgressionReason.AddRep
+            ? target with { Reason = ProgressionReason.Stalled }
+            : target;
     }
 
     public static decimal IncreaseWeight(decimal weightKg, decimal stepKg) =>
@@ -55,6 +63,20 @@ public static class ProgressionCalculator
         var laterLighterSets = all.Skip(firstAnchorIndex + 1).Where(set => set.WeightKg > 0 && set.WeightKg < weightKg).ToList();
 
         return new ProgressionExposure(weightKg, all.Where(set => set.WeightKg == weightKg).ToList(), laterLighterSets);
+    }
+
+    private static TrendExposure TrendExposureOf(ProgressionSettings settings, SessionStrengthPoint point, ProgressionRules rules)
+    {
+        var exposure = Exposure(settings, point, rules);
+        var setsWithEffort = exposure.Sets.Count(set => set.RepsInReserve is not null);
+        var hasEnoughEffort = setsWithEffort >= exposure.Sets.Count * rules.StallDetection.MinimumEffortSetShare;
+
+        return new TrendExposure(
+            exposure.WeightKg,
+            exposure.TypicalReps,
+            hasEnoughEffort ? exposure.TypicalRepsInReserve : null,
+            exposure.Sets.Count,
+            exposure.Sets.Sum(set => set.Reps));
     }
 
     private static decimal AnchorWeight(
@@ -153,9 +175,10 @@ public static class ProgressionCalculator
         ProgressionExposure last,
         List<TargetReasonDetail> details,
         bool wasHeld,
+        bool isStalled,
         ProgressionRules rules)
     {
-        var reason = wasHeld ? ProgressionReason.Stalled : ProgressionReason.Hold;
+        var reason = isStalled ? ProgressionReason.Stalled : ProgressionReason.Hold;
 
         if (last.WeightKg == 0)
         {

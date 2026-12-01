@@ -123,19 +123,35 @@ describe('TargetBanner', () => {
 
     expect(
       screen.getByText(
-        'Stalled two sessions in a row. Use the lighter weight and build back up. Open the coach after your workout for a plan.',
+        'No clear progress over your recent sessions. Use the lighter weight and build back up. Open the coach after your workout for a plan.',
       ),
     ).toBeInTheDocument()
   })
 
   it('tells a stalled bodyweight exercise to repeat its reps', () => {
-    render(banner({ reason: 'Stalled', weightKg: 0, lastWeightKg: 0, reps: 10 }))
+    render(
+      banner({
+        reason: 'Stalled',
+        weightKg: 0,
+        lastWeightKg: 0,
+        reps: 10,
+        reasonDetails: ['RepeatedLimitSets'],
+      }),
+    )
 
     expect(screen.getByText('Stalled')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'Stalled two sessions in a row. Repeat these reps until they feel easier. Open the coach after your workout for a plan.',
+        'No clear progress over your recent sessions. Repeat these reps until they feel easier. Open the coach after your workout for a plan.',
       ),
+    ).toBeInTheDocument()
+  })
+
+  it('gives no hold advice when a stalled target asks for more reps', () => {
+    render(banner({ reason: 'Stalled', weightKg: 0, lastWeightKg: 0, reps: 11, reasonDetails: [] }))
+
+    expect(
+      screen.getByText('No clear progress over your recent sessions. Open the coach after your workout for a plan.'),
     ).toBeInTheDocument()
   })
 

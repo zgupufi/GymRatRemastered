@@ -90,17 +90,131 @@ public class ProgressionCalculatorTests
     }
 
     [Fact]
-    public void Calculate_ReportsStalled_WhenThePreviousSessionWasAlsoAHoldAtTheSameWeight()
+    public void Calculate_ReportsStalled_OnlyWhenTheTrendIsStalled()
     {
         // Act
-        var stalled = Calculate(Range, [Set(8, 80, 0)], [Set(8, 80, 0)]);
-        var otherWeight = Calculate(Range, [Set(8, 80, 0)], [Set(8, 77.5m, 0)]);
-        var previousProgressed = Calculate(Range, [Set(8, 80, 0)], [Set(10, 80, 2)]);
+        var twoHolds = Calculate(Range, [Set(8, 80, 0)], [Set(8, 80, 0)]);
+        var flat = Calculate(Range, [Set(8, 80, 0)], [Set(8, 80, 0)], [Set(8, 80, 0)], [Set(8, 80, 0)]);
+        var flatInsideTheRange = Calculate(Range, [Set(10, 80, 2)], [Set(10, 80, 2)], [Set(10, 80, 2)], [Set(10, 80, 2)]);
+        var flatAtTheTop = Calculate(Range, [Set(12, 80, 2)], [Set(12, 80, 2)], [Set(12, 80, 2)], [Set(12, 80, 2)]);
 
         // Assert
-        Assert.Equal((80m, 8, ProgressionReason.Stalled), (stalled.WeightKg, stalled.Reps, stalled.Reason));
-        Assert.Equal(ProgressionReason.Hold, otherWeight.Reason);
-        Assert.Equal(ProgressionReason.Hold, previousProgressed.Reason);
+        Assert.Equal((80m, 8, ProgressionReason.Hold), (twoHolds.WeightKg, twoHolds.Reps, twoHolds.Reason));
+        Assert.Equal((75m, 8, ProgressionReason.Stalled), (flat.WeightKg, flat.Reps, flat.Reason));
+        Assert.Equal((80m, 11, ProgressionReason.Stalled), (flatInsideTheRange.WeightKg, flatInsideTheRange.Reps, flatInsideTheRange.Reason));
+        Assert.Equal((82.5m, 8, ProgressionReason.IncreaseWeight), (flatAtTheTop.WeightKg, flatAtTheTop.Reps, flatAtTheTop.Reason));
+    }
+
+    [Theory]
+    [InlineData("100x10@2*3 80x10@3", "100x10@2", "SSSS")]
+    [InlineData("100x10@2*3 80x10", "100x10@2", "SSSS")]
+    [InlineData("100x10@2*3 80x8@3", "100x10@2", "SSSS")]
+    [InlineData("100x10@2*3 100x8@2", "100x10@2", "SSSS")]
+    [InlineData("100x10@2*3 80x10@3", "100x9@2", "SSSSS")]
+    [InlineData("100x10@2*4 80x10@3", "100x9@2", "SSSSS")]
+    [InlineData("100x10@2*3 80x10@3", "100x9@1", "SSSSS")]
+    [InlineData("100x10@2*4 100x8@2", "100x9@2", "SSSSS")]
+    [InlineData("100x10@2*3 80x10@3 100x9@1", "100x8@1", "SSSSS")]
+    [InlineData("102.5x9@2", "100x9@1", "ASSSS")]
+    public void Calculate_KeepsStalledOn_WhileTheSameSessionRepeats(string history, string repeated, string expected)
+    {
+        // Arrange
+        var newestFirst = Sessions(history);
+        newestFirst.Reverse();
+        var reasons = "";
+
+        // Act
+        foreach (var _ in expected)
+        {
+            newestFirst.Insert(0, Sessions(repeated)[0]);
+            reasons += Calculate(Range, [.. newestFirst]).Reason.ToString()[0];
+        }
+
+        // Assert
+        Assert.Equal(expected, reasons);
+    }
+
+    [Fact]
+    public void Calculate_ReadsAClimbBackAfterALighterDayAsProgress()
+    {
+        // Arrange
+        var oldestFirst = Sessions("100x10@2*3 80x10@3 85x10@3 90x10@3 95x10@2 100x10@2");
+
+        // Act
+        var reasons = Enumerable.Range(4, 5)
+            .Select(count => Calculate(Range, [.. oldestFirst.Take(count).Reverse()]).Reason)
+            .ToList();
+
+        // Assert
+        Assert.DoesNotContain(ProgressionReason.Stalled, reasons);
+    }
+
+    [Fact]
+    public void Calculate_NeverSwitchesStalledOffAgain_WhileARepeatedHistoryStaysInTheStrengthWindow()
+    {
+        // Arrange
+        var random = new Random(20261201);
+        decimal[] loads = [95, 97.5m, 100, 102.5m, 80];
+        int?[] efforts = [null, 0, 1, 2, 3];
+        var flips = new List<string>();
+
+        for (var history = 0; history < 20000; history++)
+        {
+            var oldestFirst = Enumerable.Range(0, random.Next(1, 7))
+                .Select(_ => (Load: loads[random.Next(loads.Length)], Reps: random.Next(6, 13), Effort: efforts[random.Next(efforts.Length)]))
+                .ToList();
+            var reasons = "";
+
+            // Act
+            while (oldestFirst.Count < StrengthStateSettings.Default.SessionWindow)
+            {
+                oldestFirst.Add(oldestFirst[^1]);
+                var newestFirst = Enumerable.Reverse(oldestFirst)
+                    .Select(session => new[] { Set(session.Reps, session.Load, session.Effort), Set(session.Reps, session.Load, session.Effort), Set(session.Reps, session.Load, session.Effort) })
+                    .ToArray();
+                reasons += Calculate(Range, newestFirst).Reason == ProgressionReason.Stalled ? 'S' : '.';
+            }
+
+            if (reasons.TrimStart('.').Contains('.'))
+            {
+                flips.Add($"{string.Join(' ', oldestFirst.Select(session => $"{session.Load}x{session.Reps}@{session.Effort}"))} {reasons}");
+            }
+        }
+
+        // Assert
+        Assert.True(flips.Count == 0, $"{flips.Count} flips, for example: {string.Join(" | ", flips.Take(8))}");
+    }
+
+    private static List<LoggedSet[]> Sessions(string oldestFirst) =>
+        oldestFirst.Split(' ')
+            .SelectMany(text =>
+            {
+                var repeat = text.Split('*');
+                var parts = repeat[0].Split('x', '@');
+                var weightKg = decimal.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture);
+                var reps = int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture);
+                int? repsInReserve = parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : null;
+                var session = Enumerable.Repeat(Set(reps, weightKg, repsInReserve), 3).ToArray();
+
+                return Enumerable.Repeat(session, repeat.Length > 1 ? int.Parse(repeat[1], System.Globalization.CultureInfo.InvariantCulture) : 1);
+            })
+            .ToList();
+
+    [Theory]
+    [InlineData(2, ProgressionReason.Stalled)]
+    [InlineData(1, ProgressionReason.AddRep)]
+    [InlineData(0, ProgressionReason.AddRep)]
+    public void Calculate_UsesTheEffortOfASessionForTheTrend_OnlyWhenEnoughSetsLoggedIt(
+        int setsWithEffort, ProgressionReason reason)
+    {
+        // Arrange
+        var session = Enumerable.Range(0, 4).Select(index => Set(10, 80, index < setsWithEffort ? 2 : null)).ToArray();
+
+        // Act
+        var target = Calculate(Range, session, session, session, session);
+
+        // Assert
+        Assert.Equal(reason, target.Reason);
     }
 
     [Fact]
@@ -124,7 +238,7 @@ public class ProgressionCalculatorTests
         // Act
         var added = Calculate(Range, [Set(15, 0), Set(14, 0)]);
         var held = Calculate(Range, [Set(5, 0, 0)]);
-        var stalled = Calculate(Range, [Set(5, 0, 0)], [Set(5, 0, 0)]);
+        var stalled = Calculate(Range, [Set(5, 0, 0)], [Set(5, 0, 0)], [Set(5, 0, 0)], [Set(5, 0, 0)]);
         var previousEasy = Calculate(Range, [Set(5, 0, 0)], [Set(5, 0, 2)]);
 
         // Assert

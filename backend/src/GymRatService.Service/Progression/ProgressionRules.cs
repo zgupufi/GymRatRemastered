@@ -4,6 +4,8 @@ public sealed record ProgressionRules
 {
     public static ProgressionRules Default { get; } = new();
 
+    public StallDetectionSettings StallDetection { get; init; } = StallDetectionSettings.Default;
+
     public int MinimumAnchorReps { get; init; } = SetScoringSettings.Default.MinimumBackOffReferenceReps;
 
     public int FailureRepsInReserve { get; init; }

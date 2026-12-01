@@ -40,7 +40,7 @@ public sealed class ChatTools(
         AIFunctionFactory.Create(ReadSplitAsync, "read_split", "Reads the weekly training split of the user, days 1 to 7."),
         AIFunctionFactory.Create(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or muscle."),
         AIFunctionFactory.Create(GetExerciseHistoryAsync, "get_exercise_history", "Gets the last sessions of one exercise with reps, weight in kg and reps in reserve (0 = max effort)."),
-        AIFunctionFactory.Create(GetTargetsAsync, "get_targets", "Gets today's target per exercise of a workout: weight, reps, rep range and reason (Hold, Stalled, IncreaseWeight, AddRep, NoHistory; ReasonDetails says why, and LoadReduced means a lighter weight), with the confidence of the strength estimate behind it."),
+        AIFunctionFactory.Create(GetTargetsAsync, "get_targets", "Gets today's target per exercise of a workout: weight, reps, rep range and reason (Hold, Stalled meaning no progress over several comparable sessions, IncreaseWeight, AddRep, NoHistory; ReasonDetails says why, and LoadReduced means a lighter weight), with the confidence of the strength estimate behind it."),
         AIFunctionFactory.Create(
             ProposeExerciseChangeAsync,
             "propose_exercise_change",

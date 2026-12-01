@@ -65,7 +65,13 @@ const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
     return [cause?.[1](target), holdAction(target)].filter(Boolean).join(' ')
   },
   Stalled: (target) =>
-    `Stalled two sessions in a row. ${holdAction(target)} Open the coach after your workout for a plan.`,
+    [
+      'No clear progress over your recent sessions.',
+      target.reasonDetails?.length ? holdAction(target) : null,
+      'Open the coach after your workout for a plan.',
+    ]
+      .filter(Boolean)
+      .join(' '),
 }
 
 export function targetWhy(target: ExerciseTarget): string | null {
