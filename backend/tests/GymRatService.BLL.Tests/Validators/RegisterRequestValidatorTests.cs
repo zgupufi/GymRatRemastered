@@ -14,7 +14,7 @@ public class RegisterRequestValidatorTests
     {
         // Act
         var result = await _validator.ValidateAsync(
-            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Pounds));
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Pounds, TrainingLevel.Beginner));
 
         // Assert
         Assert.True(result.IsValid);
@@ -28,11 +28,11 @@ public class RegisterRequestValidatorTests
 
         // Act
         var result = await _validator.ValidateAsync(
-            new RegisterRequest("not-an-email", "short", "", new string('p', 51), (WeightUnit)5));
+            new RegisterRequest("not-an-email", "short", "", new string('p', 51), (WeightUnit)5, (TrainingLevel)3));
 
         // Assert
         Assert.Equal(
-            ["Email", "Password", "FirstName", "LastName", "WeightUnit"],
+            ["Email", "Password", "FirstName", "LastName", "WeightUnit", "TrainingLevel"],
             result.Errors.Select(error => error.PropertyName));
     }
 
