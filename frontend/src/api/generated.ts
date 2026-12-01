@@ -1608,6 +1608,7 @@ export interface components {
             firstName: string;
             lastName: null | string;
             weightUnit: components["schemas"]["WeightUnit"];
+            trainingLevel?: null | components["schemas"]["TrainingLevel"];
         };
         RenameWorkoutRequest: {
             name: string;
