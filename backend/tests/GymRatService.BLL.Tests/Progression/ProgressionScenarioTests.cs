@@ -40,6 +40,8 @@ public class ProgressionScenarioTests
         { "heavy triple before the working sets without effort, three times", "100 x 11 AddRep", "100 x 11 AddRep" },
         { "heavy triple after the working sets", "100 x 11 AddRep", "100 x 11 AddRep" },
         { "empty bar warm-up before one heavy working set", "20 x 9 AddRep", "105 x 9 AddRep" },
+        { "105 kg set before heavier-rep missed sets at 100", "100 x 8 Hold", "105 x 8 Hold" },
+        { "missed sets then as many missed lighter sets", "100 x 8 Hold", "100 x 8 Hold" },
         { "115 kg triple before missed working sets, once", "100 x 8 Hold", "100 x 8 Hold" },
         { "115 kg triple after missed working sets, once", "100 x 8 Hold", "100 x 8 Hold" },
         { "failed 115 kg triple and failed working sets, once", "100 x 8 Hold", "100 x 8 Hold" },
@@ -157,6 +159,8 @@ public class ProgressionScenarioTests
             "missed sets then four sets below 70 percent" => [.. Enumerable.Repeat<LoggedSet[]>([.. Sets(100, 1, 7, 7, 7), .. Sets(60, 1, 12, 12, 12, 12)], 1)],
             "missed sets then as many sets more than 10 percent lighter" => [.. Enumerable.Repeat<LoggedSet[]>([.. Sets(100, 1, 7, 7, 7), .. Sets(85, 1, 12, 12, 12)], 1)],
             "as many lighter sets done before missed sets" => [.. Enumerable.Repeat<LoggedSet[]>([.. Sets(92.5m, 1, 10, 10, 10), .. Sets(100, 1, 7, 7, 7)], 1)],
+            "105 kg set before heavier-rep missed sets at 100" => [[.. Sets(105, 1, 7), .. Sets(100, 1, 6, 6, 6)]],
+            "missed sets then as many missed lighter sets" => [[.. Sets(100, 1, 7, 7, 7), .. Sets(92.5m, 1, 7, 7, 7)]],
             _ => throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null),
         };
     }
