@@ -13,7 +13,8 @@
 }
 
 .auth .field__control,
-.auth .segmented--wide .segmented__option:not(.segmented__option--on) {
+.auth .segmented--wide .segmented__option:not(.segmented__option--on),
+.auth .training-level-options__option:not(:has(input:checked)) {
   background: var(--bg-elevated);
 }
 
@@ -111,6 +112,12 @@
   font-size: 0.8125rem;
   font-weight: 600;
   color: var(--text-2);
+}
+
+.auth__group-hint {
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--text-3);
 }
 
 .auth__banner {
