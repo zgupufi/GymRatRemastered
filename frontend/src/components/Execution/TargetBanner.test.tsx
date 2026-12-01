@@ -159,21 +159,29 @@ describe('TargetBanner', () => {
       ['LimitedSessions', 'SparseEffortData'],
       ['Many recent sessions have no effort ratings.', 'Rate your sets so targets can use your effort.'],
     ],
+    ['Medium', 2, ['LimitedSessions'], ['More logged sessions will make this firmer.']],
     [
       'Medium',
       2,
-      ['LimitedSessions'],
-      ['More logged sessions will make this firmer.', 'Rate your sets so targets can use your effort.'],
+      ['NoHighQualitySets'],
+      [
+        'No recent set of 3–10 reps was rated Good, Hard or Max.',
+        'Rate a set Good, Hard or Max when it feels that way.',
+      ],
+    ],
+    [
+      'Medium',
+      2,
+      ['InconsistentSessions'],
+      ['Your recent sessions differ a lot.', 'Rate your sets so targets can use your effort.'],
     ],
   ] as const)('shows %s confidence with %i bars for %j', (confidence, bars, reasons, lines) => {
     const { container } = render(banner({ confidence, confidenceReasons: [...reasons] }))
 
     expect(screen.getByText(`${confidence} confidence`)).toBeInTheDocument()
     expect(container.querySelectorAll('.target-banner__meter i.is-on')).toHaveLength(bars)
-    for (const line of lines) {
-      expect(screen.getByText(line)).toBeInTheDocument()
-    }
-    expect(screen.queryByText(/rate (your sets|a set)/i) === null).toBe(confidence === 'High')
+    const shown = container.querySelectorAll('.target-banner__footer p:not(.target-banner__confidence)')
+    expect([...shown].map((line) => line.textContent)).toEqual(lines)
   })
 
   it('shows no confidence level for bodyweight', () => {

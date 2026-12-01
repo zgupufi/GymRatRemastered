@@ -23,7 +23,8 @@ const CONFIDENCE_LINES: [ConfidenceReason, string][] = [
 ]
 
 const EFFORT_TIP = 'Rate your sets so targets can use your effort.'
-const EASY_ONLY_TIP = 'Rate a set Good, Hard or Max when it feels that way.'
+const NEAR_LIMIT_TIP = 'Rate a set Good, Hard or Max when it feels that way.'
+const NEAR_LIMIT_REASONS: ConfidenceReason[] = ['LowerBoundOnly', 'NoHighQualitySets']
 
 const HOLD_CAUSES: [ReasonDetail, (target: ExerciseTarget) => string][] = [
   ['RepsBelowRange', (target) => `Your sets fell short of ${target.repsMin} reps.`],
@@ -71,6 +72,13 @@ export function targetWhy(target: ExerciseTarget): string | null {
   return Object.hasOwn(WHY, target.reason) ? WHY[target.reason](target) : null
 }
 
+function effortTip(reasons: ConfidenceReason[]): string | undefined {
+  if (reasons.length > 0 && reasons.every((reason) => reason === 'LimitedSessions')) {
+    return undefined
+  }
+  return reasons.some((reason) => NEAR_LIMIT_REASONS.includes(reason)) ? NEAR_LIMIT_TIP : EFFORT_TIP
+}
+
 export function targetFooter(target: ExerciseTarget): TargetFooter | null {
   if (target.reason === 'NoHistory') {
     return { kind: 'note', lines: ['Rate each set after you log it. Later targets use your effort.'] }
@@ -91,7 +99,7 @@ export function targetFooter(target: ExerciseTarget): TargetFooter | null {
   const reasons = target.confidenceReasons ?? []
   const reasonLine =
     level === 'High' ? CONFIDENT_LINE : CONFIDENCE_LINES.find(([reason]) => reasons.includes(reason))?.[1]
-  const tip = level === 'High' ? undefined : reasons.includes('LowerBoundOnly') ? EASY_ONLY_TIP : EFFORT_TIP
+  const tip = level === 'High' ? undefined : effortTip(reasons)
   return {
     kind: 'confidence',
     level,
