@@ -658,7 +658,7 @@
   }
 }
 
-@media (max-width: 359px) {
+@media (max-width: 374px) {
   .workout-editor__reps {
     grid-column: 2 / -1;
     grid-row: 3;
