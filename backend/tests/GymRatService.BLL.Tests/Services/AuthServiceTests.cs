@@ -41,7 +41,7 @@ public class AuthServiceTests
     public async Task RegisterAsync_StoresTheUserWithAHashedPasswordAndANormalizedEmail()
     {
         // Arrange
-        var request = new RegisterRequest(" Ana@Example.com ", "password123", " Ana ", " Pop ", WeightUnit.Pounds);
+        var request = new RegisterRequest(" Ana@Example.com ", "password123", " Ana ", " Pop ", WeightUnit.Pounds, TrainingLevel.Advanced);
         User? stored = null;
         _repository.TryAddAsync(Arg.Do<User>(user => stored = user), Arg.Any<CancellationToken>()).Returns(true);
 
@@ -56,6 +56,7 @@ public class AuthServiceTests
         Assert.Equal("Ana", stored.FirstName);
         Assert.Equal("Pop", stored.LastName);
         Assert.Equal(WeightUnit.Pounds, stored.WeightUnit);
+        Assert.Equal(TrainingLevel.Advanced, stored.TrainingLevel);
         Assert.Equal(90, stored.DefaultRestTimeSeconds);
         Assert.InRange(stored.CreatedAt, Now, DateTimeOffset.UtcNow);
         _passwordHasher.Received(1).Hash("password123");
@@ -76,6 +77,7 @@ public class AuthServiceTests
         // Assert
         Assert.NotNull(stored);
         Assert.Null(stored.LastName);
+        Assert.Null(stored.TrainingLevel);
     }
 
     [Fact]

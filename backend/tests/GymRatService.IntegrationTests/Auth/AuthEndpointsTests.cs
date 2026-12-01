@@ -24,7 +24,7 @@ public sealed class AuthEndpointsTests : IDisposable
         // Act
         var response = await client.PostAsJsonAsync(
             "/api/auth/register",
-            new RegisterRequest(" Ana@Example.com ", "password123", " Ana ", " Pop ", WeightUnit.Pounds));
+            new RegisterRequest(" Ana@Example.com ", "password123", " Ana ", " Pop ", WeightUnit.Pounds, TrainingLevel.Beginner));
 
         // Assert
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
@@ -37,7 +37,53 @@ public sealed class AuthEndpointsTests : IDisposable
         Assert.Equal(7, Guid.Parse(token.Subject).Version);
 
         var profile = await _factory.CreateBearerClient(login.AccessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 90, null), profile);
+        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 90, TrainingLevel.Beginner), profile);
+    }
+
+    [Fact]
+    public async Task Register_LeavesTheTrainingLevelUnset_WhenTheBodyOmitsIt()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var client = _factory.CreateClient();
+
+        // Act
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/register",
+            new { email = "ana@example.com", password = "password123", firstName = "Ana", weightUnit = 0 });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var loginResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest("ana@example.com", "password123"));
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(login);
+        var profile = await _factory.CreateBearerClient(login.AccessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
+        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
+    }
+
+    [Theory]
+    [InlineData("en", "The request is not valid.")]
+    [InlineData("ro", "Cererea nu este validă.")]
+    public async Task Register_ReturnsInvalidRequest_WhenTheTrainingLevelIsUnknown(string language, string expectedMessage)
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var client = _factory.CreateClient();
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(language);
+
+        // Act
+        var response = await client.PostAsJsonAsync(
+            "/api/auth/register",
+            new { email = "ana@example.com", password = "password123", firstName = "Ana", weightUnit = 0, trainingLevel = 3 });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.NotNull(error);
+        Assert.Equal(ErrorCodes.InvalidRequest, error.Code);
+        Assert.Equal(expectedMessage, error.Message);
+        Assert.Equal("TrainingLevel", Assert.Single(error.Errors!).Property);
     }
 
     [Theory]

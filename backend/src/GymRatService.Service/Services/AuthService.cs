@@ -44,6 +44,7 @@ public class AuthService(
             FirstName = request.FirstName.Trim(),
             LastName = string.IsNullOrWhiteSpace(request.LastName) ? null : request.LastName.Trim(),
             WeightUnit = request.WeightUnit,
+            TrainingLevel = request.TrainingLevel,
             CreatedAt = timeProvider.GetUtcNow(),
         };
 
