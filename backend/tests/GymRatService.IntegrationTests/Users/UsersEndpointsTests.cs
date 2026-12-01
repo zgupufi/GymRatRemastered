@@ -242,6 +242,9 @@ public sealed class UsersEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"$.trainingLevel\"", body);
+        Assert.Contains("The JSON value could not be converted", body);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
         Assert.Null(profile?.TrainingLevel);
     }

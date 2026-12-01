@@ -18,6 +18,16 @@
   background: var(--fill-subtle);
   border: 1px solid var(--hairline-strong);
   cursor: pointer;
+  transition: transform 100ms ease-out;
+}
+
+.training-level__option:active {
+  transform: scale(0.99);
+}
+
+.training-level__option .settings-page__text strong {
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 .training-level__option:has(input:checked) {
@@ -51,7 +61,7 @@
 }
 
 .training-level__description {
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: 0.875rem;
   line-height: 1.4;
 }
