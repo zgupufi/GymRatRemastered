@@ -1,0 +1,211 @@
+import { describe, expect, it } from 'vitest'
+import { WeightUnit } from '../../api/auth'
+import type { ExerciseTarget } from '../../api/sessions'
+import { loadAdjustment } from '../../test/loadAdjustment'
+import { earlyLimitSet, setAdvice } from './setAdvice'
+import { answerAdvice, emptyDraft, type SetDraft } from './sets'
+
+const target: ExerciseTarget = {
+  order: 1,
+  exerciseId: 'e1',
+  sets: 3,
+  repsMin: 8,
+  repsMax: 12,
+  weightKg: 60,
+  reps: 9,
+  reason: 'AddRep',
+  lastWeightKg: 60,
+  lastReps: [8, 8, 8],
+  setAdjustment: loadAdjustment,
+}
+
+function done(weight: string, reps: string, effort: number | null): SetDraft {
+  return { weight, reps, effort, done: true }
+}
+
+function advise(source: SetDraft, nextWeight = source.weight, unit: WeightUnit = WeightUnit.Kilograms) {
+  return setAdvice([source, emptyDraft()], target, nextWeight, unit)
+}
+
+describe('setAdvice', () => {
+  it('suggests one step less after a set that was too hard', () => {
+    expect(advise(done('60', '9', 0))).toEqual({
+      kind: 'lighter',
+      setNumber: 1,
+      weight: '57.5',
+      performed: '60',
+      shortOfReps: false,
+    })
+  })
+
+  it('says when the sets fell short of the rep range', () => {
+    expect(advise(done('60', '7', 1))).toMatchObject({ kind: 'lighter', shortOfReps: true })
+    expect(advise(done('60', '8', 0))).toMatchObject({ kind: 'lighter', shortOfReps: false })
+  })
+
+  it('suggests one step more after a set that was too easy', () => {
+    expect(advise(done('60', '8', 3))).toMatchObject({ kind: 'heavier', weight: '62.5', performed: '60' })
+  })
+
+  it.each([
+    [7, null],
+    [8, 'heavier'],
+  ])('needs the heavier rule reps, so %i reps gives %s', (reps, kind) => {
+    expect(advise(done('60', String(reps), 3))?.kind ?? null).toBe(kind)
+  })
+
+  it('uses the last done set before the open one', () => {
+    const drafts = [done('60', '9', 0), done('57.5', '9', 3), emptyDraft()]
+
+    expect(setAdvice(drafts, target, '57.5', WeightUnit.Kilograms)).toMatchObject({
+      kind: 'heavier',
+      setNumber: 2,
+      weight: '60',
+    })
+  })
+
+  it('says nothing on target when the next set already has that weight', () => {
+    expect(advise(done('60', '10', 2), '60')).toBeNull()
+  })
+
+  it.each(['62.5', ''])('offers to keep the weight when the next set would be "%s"', (nextWeight) => {
+    expect(advise(done('60', '10', 2), nextWeight)).toEqual({ kind: 'keep', setNumber: 1, performed: '60' })
+  })
+
+  it('gives no load advice without an effort rating', () => {
+    expect(advise(done('60', '10', null))).toEqual({ kind: 'unrated', setNumber: 1 })
+  })
+
+  it.each([null, 0, 3])('gives no advice at bodyweight with effort %s', (effort) => {
+    expect(advise(done('0', '6', effort))).toBeNull()
+  })
+
+  it.each([
+    ['10', 'lighter'],
+    ['9.75', 'blocked'],
+  ])('only goes lighter from the smallest load the server allows: %s kg is %s', (weight, kind) => {
+    expect(advise(done(weight, '6', 0))?.kind).toBe(kind)
+  })
+
+  it('still goes heavier below the smallest reducible load', () => {
+    expect(advise(done('6', '10', 3))).toMatchObject({ kind: 'heavier', weight: '8.5' })
+  })
+
+  it('marks whether the next set differs when a step down is too big', () => {
+    expect(advise(done('6', '6', 0), '8')).toMatchObject({ kind: 'blocked', differs: true })
+    expect(advise(done('6', '6', 0), '6')).toMatchObject({ kind: 'blocked', differs: false })
+  })
+
+  it('uses the pound step of the weight buttons', () => {
+    expect(advise(done('220', '6', 1), '220', WeightUnit.Pounds)).toMatchObject({ weight: '215' })
+  })
+
+  it('compares the smallest reducible load in kilograms for pounds', () => {
+    expect(advise(done('21', '6', 0), '21', WeightUnit.Pounds)?.kind).toBe('blocked')
+    expect(advise(done('22.5', '6', 0), '22.5', WeightUnit.Pounds)?.kind).toBe('lighter')
+  })
+
+  it('reads a weight typed with a comma', () => {
+    expect(advise(done('62,5', '9', 0), '62,5')).toMatchObject({ performed: '62.5', weight: '60' })
+  })
+
+  it('suggests nothing past the heaviest weight allowed', () => {
+    expect(advise(done('2000', '10', 3))).toBeNull()
+  })
+
+  it('goes away once the open set holds the suggested weight', () => {
+    const drafts = [done('60', '9', 0), { ...emptyDraft(), weight: '57.5' }]
+
+    expect(setAdvice(drafts, target, '57.5', WeightUnit.Kilograms)).toBeNull()
+  })
+
+  it('stays while the open set holds some other weight', () => {
+    const drafts = [done('60', '9', 0), { ...emptyDraft(), weight: '55' }]
+
+    expect(setAdvice(drafts, target, '55', WeightUnit.Kilograms)?.kind).toBe('lighter')
+  })
+
+  it('stays when only the placeholder already shows the suggested weight', () => {
+    expect(advise(done('62.5', '9', 0), '60')).toMatchObject({ kind: 'lighter', weight: '60' })
+  })
+
+  it('goes away once answered', () => {
+    expect(advise({ ...done('60', '9', 0), adviceAnswered: true })).toBeNull()
+  })
+
+  it('says nothing without a done set before the open one, or with no open set', () => {
+    expect(setAdvice([emptyDraft(), emptyDraft()], target, '60', WeightUnit.Kilograms)).toBeNull()
+    expect(setAdvice([done('60', '9', 0), done('60', '9', 0)], target, '60', WeightUnit.Kilograms)).toBeNull()
+  })
+
+  it('says nothing without a target or its rules', () => {
+    const drafts = [done('60', '9', 0), emptyDraft()]
+
+    expect(setAdvice(drafts, undefined, '60', WeightUnit.Kilograms)).toBeNull()
+    expect(setAdvice(drafts, { ...target, setAdjustment: null }, '60', WeightUnit.Kilograms)).toBeNull()
+  })
+
+  it('says nothing after a set that cannot be saved', () => {
+    expect(advise(done('60', '', 0))).toBeNull()
+  })
+
+  it('says nothing for a rating the server sent no rule for', () => {
+    const drafts = [done('60', '9', 0), emptyDraft()]
+    const without = { ...target, setAdjustment: { ...loadAdjustment, triggers: [] } }
+
+    expect(setAdvice(drafts, without, '60', WeightUnit.Kilograms)).toBeNull()
+  })
+})
+
+describe('earlyLimitSet', () => {
+  it('flags the first early set that reached the limit and was too hard', () => {
+    const drafts = [done('60', '10', 2), done('60', '7', 0), emptyDraft()]
+
+    expect(earlyLimitSet(drafts, target)).toBe(2)
+  })
+
+  it('ignores the last planned set and sets added after it', () => {
+    const drafts = [done('60', '10', 2), done('60', '10', 2), done('60', '7', 0), done('60', '7', 0)]
+
+    expect(earlyLimitSet(drafts, target)).toBeNull()
+  })
+
+  it('ignores a set that is not done', () => {
+    expect(earlyLimitSet([{ ...done('60', '7', 0), done: false }], target)).toBeNull()
+  })
+
+  it('ignores a limit set that went past the rep range', () => {
+    expect(earlyLimitSet([done('60', '13', 0), emptyDraft()], target)).toBeNull()
+  })
+
+  it('ignores a hard set whose rating does not flag', () => {
+    expect(earlyLimitSet([done('60', '6', 1), emptyDraft()], target)).toBeNull()
+  })
+
+  it('flags bodyweight sets too', () => {
+    expect(earlyLimitSet([done('0', '6', 0), emptyDraft()], target)).toBe(1)
+  })
+
+  it('stays after later sets and after an answer', () => {
+    const drafts = [{ ...done('60', '7', 0), adviceAnswered: true }, done('57.5', '10', 2), emptyDraft()]
+
+    expect(earlyLimitSet(drafts, target)).toBe(1)
+  })
+
+  it('needs the rules', () => {
+    expect(earlyLimitSet([done('60', '7', 0)], undefined)).toBeNull()
+  })
+})
+
+describe('answerAdvice', () => {
+  it('fills every open set, marks the source and leaves done sets alone', () => {
+    const drafts = [done('60', '9', 0), done('60', '9', 0), emptyDraft(), { ...emptyDraft(), reps: '8' }]
+
+    expect(answerAdvice(drafts, 1, '57.5')).toEqual([
+      done('60', '9', 0),
+      { ...done('60', '9', 0), adviceAnswered: true },
+      { ...emptyDraft(), weight: '57.5' },
+      { ...emptyDraft(), reps: '8', weight: '57.5' },
+    ])
+  })
+})

@@ -2170,6 +2170,16 @@
             "items": {
               "$ref": "#/components/schemas/TargetReasonDetail"
             }
+          },
+          "setAdjustment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SetAdjustmentDto"
+              }
+            ]
           }
         }
       },
@@ -3093,6 +3103,67 @@
               "integer"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "SetAdjustmentDto": {
+        "required": [
+          "loadChangeKg",
+          "lighterFromWeightKg",
+          "earlySetCount",
+          "triggers"
+        ],
+        "type": "object",
+        "properties": {
+          "loadChangeKg": {
+            "type": "number",
+            "format": "double"
+          },
+          "lighterFromWeightKg": {
+            "type": "number",
+            "format": "double"
+          },
+          "earlySetCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetAdjustmentTriggerDto"
+            }
+          }
+        }
+      },
+      "SetAdjustmentTriggerDto": {
+        "required": [
+          "repsInReserve",
+          "lighterUpToReps",
+          "heavierFromReps",
+          "flagsEarlyLimit"
+        ],
+        "type": "object",
+        "properties": {
+          "repsInReserve": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lighterUpToReps": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "heavierFromReps": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "flagsEarlyLimit": {
+            "type": "boolean"
           }
         }
       },

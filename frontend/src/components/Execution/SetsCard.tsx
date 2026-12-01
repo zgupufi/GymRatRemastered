@@ -7,8 +7,10 @@ import { press, spring } from '../../lib/motion'
 import { unitLabel } from '../../lib/weight'
 import { NumberInput } from '../ui/NumberInput'
 import { EffortPicker } from './EffortPicker'
+import { LoadAdvice } from './LoadAdvice'
+import { earlyLimitSet, setAdvice } from './setAdvice'
 import { SetEditor } from './SetEditor'
-import { suggestionFor, weightStep, type SetValues } from './setEntry'
+import { resolveValues, suggestionFor, weightStep, type SetValues } from './setEntry'
 import { canRemoveLast, MAX_SETS, previousFor, type SetDraft } from './sets'
 
 interface SetsCardProps {
@@ -21,6 +23,7 @@ interface SetsCardProps {
   onToggle: (index: number, values?: SetValues) => boolean
   onAdd: () => void
   onRemove: () => void
+  onAnswerAdvice: (sourceIndex: number, weight: string) => void
 }
 
 export function SetsCard({
@@ -33,11 +36,13 @@ export function SetsCard({
   onToggle,
   onAdd,
   onRemove,
+  onAnswerAdvice,
 }: SetsCardProps) {
   const card = useRef<HTMLElement>(null)
   const toggled = useRef<number | null>(null)
   const firstOpen = drafts.findIndex((draft) => !draft.done)
   const step = weightStep(weightStepKg, unit)
+  const flaggedSet = earlyLimitSet(drafts, target)
 
   useEffect(() => {
     if (toggled.current === null) {
@@ -54,6 +59,11 @@ export function SetsCard({
     }
   }
 
+  const answer = (weight: string) => {
+    toggled.current = firstOpen + 1
+    onAnswerAdvice(firstOpen - 1, weight)
+  }
+
   return (
     <section ref={card} className="sets-card" aria-label="Sets">
       <div className="sets-card__columns" aria-hidden="true">
@@ -66,6 +76,7 @@ export function SetsCard({
         const number = index + 1
         const suggestion = suggestionFor(target, previousFor(previous, number), unit)
         if (index === firstOpen) {
+          const advice = setAdvice(drafts, target, resolveValues(draft, suggestion).weight, unit)
           return (
             <SetEditor
               key={number}
@@ -74,6 +85,11 @@ export function SetsCard({
               suggestion={suggestion}
               step={step}
               unit={unit}
+              advice={
+                advice && target ? (
+                  <LoadAdvice advice={advice} repsMin={target.repsMin} unit={unit} onAnswer={answer} />
+                ) : null
+              }
               onChange={(patch) => onChange(index, patch)}
               onLog={(values) => toggle(index, values)}
             />
@@ -123,6 +139,13 @@ export function SetsCard({
           </div>
         )
       })}
+      <div role="status">
+        {flaggedSet === null ? null : (
+          <p className="sets-card__flag">
+            You reached your limit early, on set {flaggedSet}. This exercise is going harder than planned today.
+          </p>
+        )}
+      </div>
       <div className="sets-card__actions">
         <button type="button" className="sets-card__action" disabled={drafts.length >= MAX_SETS} onClick={onAdd}>
           <Plus size={16} aria-hidden="true" />

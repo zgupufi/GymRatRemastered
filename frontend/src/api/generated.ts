@@ -1524,6 +1524,7 @@ export interface components {
             estimateBasis?: null | components["schemas"]["StrengthEstimateBasis"];
             confidenceReasons?: null | components["schemas"]["StrengthConfidenceReason"][];
             reasonDetails?: null | components["schemas"]["TargetReasonDetail"][];
+            setAdjustment?: null | components["schemas"]["SetAdjustmentDto"];
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */
@@ -1762,6 +1763,24 @@ export interface components {
             weightKg: number;
             /** Format: int32 */
             repsInReserve?: null | number;
+        };
+        SetAdjustmentDto: {
+            /** Format: double */
+            loadChangeKg: number;
+            /** Format: double */
+            lighterFromWeightKg: number;
+            /** Format: int32 */
+            earlySetCount: number;
+            triggers: components["schemas"]["SetAdjustmentTriggerDto"][];
+        };
+        SetAdjustmentTriggerDto: {
+            /** Format: int32 */
+            repsInReserve: number;
+            /** Format: int32 */
+            lighterUpToReps: null | number;
+            /** Format: int32 */
+            heavierFromReps: null | number;
+            flagsEarlyLimit: boolean;
         };
         /** @enum {integer} */
         SortDirection: 0 | 1;

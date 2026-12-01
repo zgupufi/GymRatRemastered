@@ -22,6 +22,7 @@ import { AuthContext, type AuthApi } from '../../auth/AuthContext'
 import { ToastProvider } from '../../components/ui/Toast'
 import { WorkoutExecutionPage } from './WorkoutExecutionPage'
 import { expectNoA11yViolations } from '../../test/a11y'
+import { loadAdjustment } from '../../test/loadAdjustment'
 import { setButton } from '../../test/setButton'
 
 vi.mock('../../api/sessions')
@@ -294,6 +295,103 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     expect(screen.queryByRole('region', { name: "Today's target" })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Set 1 weight')).toHaveAttribute('placeholder', '-')
+  })
+
+  async function logAtLimit(user: ReturnType<typeof userEvent.setup>) {
+    vi.mocked(getTargets).mockResolvedValue([{ ...benchTarget, setAdjustment: loadAdjustment }])
+    renderPage()
+    await startToday(user)
+    await user.click(
+      within(screen.getByRole('group', { name: 'Effort for set 1' })).getByRole('button', { name: 'Max' }),
+    )
+    await user.click(setButton(1))
+  }
+
+  const advice = () => screen.queryByRole('group', { name: 'Load advice' })
+
+  it('suggests a lighter load on the next set and applies it only on a tap, without touching done sets', async () => {
+    const user = userEvent.setup()
+    await logAtLimit(user)
+
+    expect(advice()).toHaveTextContent('Set 1 felt harder than your target. Try 60 kg for the remaining sets.')
+    expect(screen.getByLabelText('Set 2 weight')).toHaveValue('')
+    expect(screen.getByText(/You reached your limit early, on set 1\./)).toBeInTheDocument()
+    await expectNoA11yViolations()
+    const saves = vi.mocked(saveExerciseSets).mock.calls.length
+
+    await user.click(screen.getByRole('button', { name: 'Use 60 kg' }))
+
+    expect(screen.getByLabelText('Set 2 weight')).toHaveValue('60')
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('62.5')
+    expect(advice()).not.toBeInTheDocument()
+    expect(setButton(2)).toHaveFocus()
+    expect(saveExerciseSets).toHaveBeenCalledTimes(saves)
+
+    await user.click(setButton(2))
+
+    await vi.waitFor(() =>
+      expect(saveExerciseSets).toHaveBeenLastCalledWith(
+        's1',
+        'e1',
+        [
+          { reps: 8, weightKg: 62.5, repsInReserve: 0 },
+          { reps: 8, weightKg: 60 },
+        ],
+        expect.anything(),
+      ),
+    )
+  })
+
+  it('keeps the lifted weight on Keep and asks again when the effort changes', async () => {
+    const user = userEvent.setup()
+    await logAtLimit(user)
+
+    await user.click(screen.getByRole('button', { name: 'Keep 62.5 kg' }))
+
+    expect(screen.getByLabelText('Set 2 weight')).toHaveValue('62.5')
+    expect(advice()).not.toBeInTheDocument()
+
+    const effort = within(screen.getByRole('group', { name: 'Effort for set 1' }))
+    await user.click(effort.getByRole('button', { name: 'Max' }))
+
+    expect(advice()).toHaveTextContent('Low confidence: set 1 has no effort rating')
+    expect(screen.queryByText(/You reached your limit early/)).not.toBeInTheDocument()
+
+    await user.click(effort.getByRole('button', { name: 'Max' }))
+
+    expect(screen.getByRole('button', { name: 'Use 60 kg' })).toBeInTheDocument()
+  })
+
+  it('asks again after a set is undone and logged again', async () => {
+    const user = userEvent.setup()
+    await logAtLimit(user)
+    await user.click(screen.getByRole('button', { name: 'Keep 62.5 kg' }))
+
+    await user.click(screen.getByRole('button', { name: 'Undo set 1' }))
+    expect(advice()).not.toBeInTheDocument()
+    expect(screen.queryByText(/You reached your limit early/)).not.toBeInTheDocument()
+    await user.click(setButton(1))
+
+    expect(advice()).toBeInTheDocument()
+  })
+
+  it('works out the advice and the early limit again from the saved sets on resume', async () => {
+    vi.mocked(getTargets).mockResolvedValue([{ ...benchTarget, setAdjustment: loadAdjustment }])
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: 's1',
+      workoutId: 'w1',
+      startedAt: new Date().toISOString(),
+      readiness: null,
+      exercises: [{ exerciseId: 'e1', sets: [{ setNumber: 1, reps: 7, weightKg: 62.5, repsInReserve: 0 }] }],
+    })
+
+    renderPage()
+
+    expect(await screen.findByRole('group', { name: 'Load advice' })).toHaveTextContent(
+      'Set 1 fell short of 8 reps. Try 60 kg for the remaining sets.',
+    )
+    expect(screen.getByText(/You reached your limit early, on set 1\./)).toBeInTheDocument()
+    expect(saveExerciseSets).not.toHaveBeenCalled()
   })
 
   it('has no accessibility violations', async () => {

@@ -67,6 +67,17 @@ Replaced by ENG-04. Inputs: today's settings (`TargetSets`, `RepsMin`, `RepsMax`
 
 The target RIR is the middle of the zone, rounded up.
 
+### Set-to-set load adjustment (ENG-06)
+
+Mockup `docs/mockups/GR-ENG-06-set-load-advice.png`. After a done set, the next open set suggests a load for the remaining sets. The rules are computed by `SetAdjustmentCalculator` (thresholds in `SetAdjustmentSettings`) and sent with each target as `setAdjustment`, so the workout screen needs no request between sets. The screen only looks them up.
+
+- `triggers` has one row per effort rating (RIR 0 to 3). A set is too hard when its reps are at most `lighterUpToReps`: below `RirMin` and not past `RepsMax`, or reps plus RIR short of `RepsMin` plus `RirMin`. It is too easy when its reps are at least `heavierFromReps`: above `RirMax` with at least `RepsMin` reps. Anything else keeps the load. With `RirMax` 3 nothing is ever too easy.
+- A change is one weight step (`loadChangeKg`) from the weight just lifted; pounds use the step of the weight buttons. A lighter load is only suggested from `lighterFromWeightKg`, where one step is at most 25 percent of the load. Bodyweight sets (0 kg) get no load advice.
+- Without effort there is no change, and the screen says the advice has low confidence.
+- Early limit: a too hard set at RIR 0 among the first `earlySetCount` sets (every planned set but the last) flags the exercise for this session. The flag is worked out from the sets each time, including after resume, and is not stored. A later task that needs it on the server derives it from the saved sets with the same rules.
+- Nothing changes without a tap. A tap fills the open sets only. "Use" and "Keep" are not saved or exported, and the served target sent with the sets stays the one in the banner.
+- The coach's `get_targets` tool leaves `setAdjustment` out to save tokens.
+
 ### Served target
 
 The client sends the target it showed with each sets PUT; it is stored on that exercise's rows as nullable `SessionSets.TargetWeightKg`, `TargetReps`, `TargetReason`. This lets us measure later whether people follow targets. It is never required.
@@ -77,7 +88,7 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 ### API
 
-- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails }` per position. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment }` per position. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep`. Missing or foreign workout: `Workouts.NotFound`.
 - `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise at the same occurrence index are kept; for a new exercise the defaults (with the equipment step) are used.
 - `WorkoutExerciseDto` gains `repsMin`, `repsMax`, `weightStepKg`.
 - Validator: `RepsMin` and `RepsMax` 1 to 30, `RepsMax >= RepsMin`, `WeightStepKg` one of 1, 1.25, 2, 2.5, 5.
