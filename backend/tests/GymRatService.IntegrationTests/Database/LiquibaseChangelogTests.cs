@@ -105,7 +105,7 @@ public sealed partial class LiquibaseChangelogTests
         // Arrange
         var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "006-workout-sessions.xml"))
             + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"))
-            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "016-session-readiness.xml"));
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "017-session-readiness.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;

@@ -3,7 +3,7 @@
     xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
     xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
     xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="016-session-readiness" author="gymrat">
+    <changeSet id="017-session-readiness" author="gymrat">
         <addColumn tableName="WorkoutSessions">
             <column name="Readiness" type="integer" />
         </addColumn>
