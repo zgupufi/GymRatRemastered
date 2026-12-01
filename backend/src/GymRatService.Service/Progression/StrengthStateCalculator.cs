@@ -1,3 +1,5 @@
+using GymRatService.Common.Enums;
+
 namespace GymRatService.Service.Progression;
 
 public static class StrengthStateCalculator
@@ -34,7 +36,7 @@ public static class StrengthStateCalculator
 
     private static SessionStrengthPoint Point(ExerciseSession session, StrengthStateSettings settings)
     {
-        var topSets = TopSets(SetScorer.Score(session.SetsInPerformedOrder, settings.SetScoring), settings);
+        var topSets = TopSets(SetScorer.Score(PlausibleSets(session.SetsInPerformedOrder, settings), settings.SetScoring), settings);
 
         return new SessionStrengthPoint(
             session.StartedAt,
@@ -43,6 +45,16 @@ public static class StrengthStateCalculator
             Summarise(topSets.Where(set => set.Set is { WeightKg: > 0, Reps: > 0 }).Select(set => RepsAndLoadValue(set, settings))),
             session.SetsInPerformedOrder.Count(set => set.RepsInReserve == settings.MaximumEffortRepsInReserve));
     }
+
+    private static IReadOnlyList<LoggedSet> PlausibleSets(IReadOnlyList<LoggedSet> sets, StrengthStateSettings settings) =>
+        sets.Where(set =>
+        {
+            var others = sets.Where(other => other.WeightKg > 0 && other.WeightKg != set.WeightKg).ToList();
+
+            return others.Count < settings.MinimumOtherSetsToRejectALoad
+                || sets.Count(other => other.WeightKg == set.WeightKg) > 1
+                || set.WeightKg <= others.Max(other => other.WeightKg) * settings.ImplausibleLoadRatio;
+        }).ToList();
 
     private static List<ScoredSet> TopSets(IReadOnlyList<ScoredSet> scored, StrengthStateSettings settings)
     {

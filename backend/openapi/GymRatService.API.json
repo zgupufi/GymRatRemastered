@@ -2047,6 +2047,44 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          "confidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StrengthConfidence"
+              }
+            ]
+          },
+          "estimateBasis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StrengthEstimateBasis"
+              }
+            ]
+          },
+          "confidenceReasons": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StrengthConfidenceReason"
+            }
+          },
+          "reasonDetails": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TargetReasonDetail"
+            }
           }
         }
       },
@@ -2925,6 +2963,33 @@
           }
         }
       },
+      "StrengthConfidence": {
+        "enum": [
+          "Low",
+          "Medium",
+          "High",
+          null
+        ]
+      },
+      "StrengthConfidenceReason": {
+        "enum": [
+          "NoEstimate",
+          "FewSessions",
+          "EffortDataNotUsed",
+          "LimitedSessions",
+          "SparseEffortData",
+          "LowerBoundOnly",
+          "NoHighQualitySets",
+          "InconsistentSessions"
+        ]
+      },
+      "StrengthEstimateBasis": {
+        "enum": [
+          "RirAdjusted",
+          "RepsAndLoad",
+          null
+        ]
+      },
       "SuggestionExerciseChange": {
         "enum": [
           "Kept",
@@ -2945,6 +3010,16 @@
           "Applied",
           "Dismissed",
           "Expired"
+        ]
+      },
+      "TargetReasonDetail": {
+        "enum": [
+          "TopOfRangeReached",
+          "EasierThanTargetEffort",
+          "HarderThanTargetEffort",
+          "RepsBelowRange",
+          "RepeatedLimitSets",
+          "LoadReduced"
         ]
       },
       "TrainingLevel": {

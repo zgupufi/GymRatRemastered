@@ -1440,6 +1440,10 @@ export interface components {
             /** Format: double */
             lastWeightKg: null | number;
             lastReps: number[];
+            confidence?: null | components["schemas"]["StrengthConfidence"];
+            estimateBasis?: null | components["schemas"]["StrengthEstimateBasis"];
+            confidenceReasons?: null | components["schemas"]["StrengthConfidenceReason"][];
+            reasonDetails?: null | components["schemas"]["TargetReasonDetail"][];
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */
@@ -1671,11 +1675,19 @@ export interface components {
             id: string;
         };
         /** @enum {unknown} */
+        StrengthConfidence: "Low" | "Medium" | "High" | null;
+        /** @enum {unknown} */
+        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions";
+        /** @enum {unknown} */
+        StrengthEstimateBasis: "RirAdjusted" | "RepsAndLoad" | null;
+        /** @enum {unknown} */
         SuggestionExerciseChange: "Kept" | "Removed" | "Added";
         /** @enum {unknown} */
         SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout";
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
+        /** @enum {unknown} */
+        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced";
         /** @enum {unknown} */
         TrainingLevel: "Beginner" | "Intermediate" | "Advanced" | null;
         UpdateUserSettingsRequest: {
