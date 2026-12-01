@@ -20,8 +20,6 @@ public class SessionsService(
 {
     private const decimal EpleyRepsDivisor = 30m;
 
-    private const int TargetSessionCount = 2;
-
     private const int HistorySessionCount = 5;
 
     private const int StartSessionAttempts = 3;
@@ -184,47 +182,25 @@ public class SessionsService(
     public async Task<IReadOnlyList<ExerciseTargetDto>> GetTargetsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
+        var states = await LoadStrengthStatesAsync(userId, workout, cancellationToken);
 
-        var exerciseIds = workout.Exercises.Select(entry => entry.ExerciseId).Distinct().ToList();
-        var sets = exerciseIds.Count == 0
-            ? []
-            : await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, TargetSessionCount, cancellationToken);
-
-        var history = sets
-            .GroupBy(set => set.ExerciseId)
-            .ToDictionary(group => group.Key, group => GroupIntoSessions(group));
-
-        var targets = new List<ExerciseTargetDto>();
-
-        foreach (var (entry, index) in workout.Exercises.OrderBy(entry => entry.Position).Select((entry, index) => (entry, index)))
-        {
-            var sessions = history.GetValueOrDefault(entry.ExerciseId) ?? [];
-
-            var target = ProgressionCalculator.Calculate(
-                new ProgressionSettings(entry.RepsMin, entry.RepsMax, entry.WeightStepKg),
-                sessions.ElementAtOrDefault(0) ?? [],
-                sessions.ElementAtOrDefault(1) ?? []);
-
-            targets.Add(new ExerciseTargetDto(
-                index + 1,
-                entry.ExerciseId,
-                entry.TargetSets,
-                entry.RepsMin,
-                entry.RepsMax,
-                target.WeightKg,
-                target.Reps,
-                target.Reason,
-                target.LastWeightKg,
-                target.LastReps));
-        }
-
-        return targets;
+        return workout.Exercises
+            .OrderBy(entry => entry.Position)
+            .Select((entry, index) => ToTargetDto(entry, index + 1, states[entry.ExerciseId]))
+            .ToList();
     }
 
     public async Task<IReadOnlyDictionary<Guid, StrengthState>> GetWorkoutStrengthStatesAsync(
         Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
+
+        return await LoadStrengthStatesAsync(userId, workout, cancellationToken);
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, StrengthState>> LoadStrengthStatesAsync(
+        Guid userId, Workout workout, CancellationToken cancellationToken)
+    {
         var exerciseIds = workout.Exercises.Select(entry => entry.ExerciseId).Distinct().ToArray();
         if (exerciseIds.Length == 0)
         {
@@ -234,6 +210,7 @@ public class SessionsService(
         var settings = StrengthStateSettings.Default;
         var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, settings.SessionWindow, cancellationToken);
         var byExercise = sets.ToLookup(set => set.ExerciseId);
+
         return exerciseIds.ToDictionary(
             id => id,
             id => StrengthStateCalculator.Calculate(byExercise[id]
@@ -242,6 +219,30 @@ public class SessionsService(
                     group.First().Session!.StartedAt,
                     group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray()))
                 .ToArray(), settings));
+    }
+
+    private static ExerciseTargetDto ToTargetDto(WorkoutExercise entry, int order, StrengthState state)
+    {
+        var target = ProgressionCalculator.Calculate(
+            new ProgressionSettings(entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax),
+            state);
+        var hasHistory = target.Reason != ProgressionReason.NoHistory;
+
+        return new ExerciseTargetDto(
+            order,
+            entry.ExerciseId,
+            entry.TargetSets,
+            entry.RepsMin,
+            entry.RepsMax,
+            target.WeightKg,
+            target.Reps,
+            target.Reason,
+            target.LastWeightKg,
+            target.LastReps,
+            hasHistory ? state.Confidence : null,
+            state.Estimate?.Basis,
+            hasHistory ? state.ConfidenceReasons : [],
+            target.Details);
     }
 
     public async Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken)
@@ -256,15 +257,6 @@ public class SessionsService(
                 group.First().Session!.StartedAt,
                 group.OrderBy(set => set.SetNumber).Select(set => set.ToDto()).ToList()))
             .OrderByDescending(session => session.StartedAt)
-            .ToList();
-    }
-
-    private static IReadOnlyList<IReadOnlyList<LoggedSet>> GroupIntoSessions(IEnumerable<SessionSet> sets)
-    {
-        return sets
-            .GroupBy(set => set.SessionId)
-            .OrderByDescending(group => group.First().Session!.StartedAt)
-            .Select(group => (IReadOnlyList<LoggedSet>)group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToList())
             .ToList();
     }
 

@@ -1,5 +1,8 @@
-namespace GymRatService.Service.Progression;
+using System.Text.Json.Serialization;
 
+namespace GymRatService.Common.Enums;
+
+[JsonConverter(typeof(JsonStringEnumConverter))]
 public enum StrengthConfidenceReason
 {
     NoEstimate,

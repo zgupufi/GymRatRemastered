@@ -53,16 +53,19 @@ Integration: save with and without effort and read it back; effort -1 and 4 retu
 
 ### Rules (double progression), in `ProgressionCalculator`
 
-Inputs: today's settings (`TargetSets`, `RepsMin`, `RepsMax`, `WeightStepKg`) and the sets of the last two finished sessions for that exercise.
+Replaced by ENG-04. Inputs: today's settings (`TargetSets`, `RepsMin`, `RepsMax`, `WeightStepKg`, `RirMin`, `RirMax`) and the rolling strength state of the exercise over its last 8 finished sessions. Thresholds are in `ProgressionRules` and `StrengthStateSettings`.
 
 1. No history: `NoHistory`, no weight, reps = `RepsMin`, so the UI says "Pick a weight, aim for 8 to 12".
-2. Working weight = the weight with the most sets in the last session; ties go to the heavier weight. Working sets = the sets at that weight. This ignores one-off typos and single heavier sets. Top-set-plus-backoff programs are a known limit.
-3. Hold: any working set is at RIR 0 or below `RepsMin`. Same weight, reps = lowest working reps clamped to the range. A miss outranks an "Easy" label.
-4. Stalled: Hold, and the session before it was also Hold at the same working weight. Same numbers as Hold; the UI shows "Stalled, ask your coach" and the coach sees it in `get_targets`. No automatic deload.
-5. IncreaseWeight: every working set reached `RepsMax` and none is at RIR 0. Weight = working weight + step, rounded to the step; reps = `RepsMin`.
-6. AddRep: otherwise. Same weight, reps = lowest working reps + 1, capped at `RepsMax`.
-7. Bodyweight (working weight 0): never IncreaseWeight. Reps = lowest working reps + 1 with no cap, or Hold on RIR 0.
-8. Sets = `TargetSets`.
+2. Working weight = the heaviest load of the last session done for at least 3 reps (any load if none). If the typical reps at that load are below `RepsMin`, the heaviest lighter load whose typical reps reach it is used instead, when it has more sets than the heavy load and is at least 70 percent of it, or has as many sets, is within 10 percent of the top and was done after it. With more sets, a load also qualifies when its typical reps miss the range but are higher than those of the heavy load. Working sets = all sets at the working weight. Typical reps and effort = the lower median of the working sets. A single set more than 8 times heavier than every other load, next to at least two other loaded sets, is ignored as a typing mistake.
+3. Hold when any of these is true: typical reps below `RepsMin`; typical RIR below `RirMin`; at least two limit sets (RIR 0 or reps below `RepsMin`); or a limit set in this session and in the one before at the same weight. A lighter set done after the working weight also counts as a limit set when it was at RIR 0 below `RepsMax`, or below `RepsMin` without a logged RIR above `RirMin`. Same weight, reps = typical reps clamped to the range, or `RepsMin` when such a lighter set exists. These lighter sets count only when there are at least as many of them as sets at the working weight, and then block any weight increase, so one drop set after several working sets is ignored. Known limits: a failed attempt above the working weight is ignored; with as many heavy sets as working sets the heavy load stays when the heavy sets come last, or in either order when the other load is more than 10 percent lighter; and repeated warm-ups of at least 70 percent can become the working load before fewer sets that miss the range with fewer reps.
+4. Stalled: Hold, and the session before it was also Hold at the same working weight.
+5. Lighter load: on Stalled, or Hold with typical reps below `RepsMin`, when the estimate is RIR-adjusted, not a lower bound and not low confidence, and the load fitted for `RepsMin` at the target RIR is lower. At most two steps and about 10 percent down (always at least one step, and no reduction when one step is more than 25 percent of the load); reps = `RepsMin`. The reason stays Hold or Stalled and `reasonDetails` has `LoadReduced`.
+6. IncreaseWeight: every working set reached `RepsMax`; or typical effort was easier than `RirMax` and a reliable estimate supports the next load. Never more than one step; the new load is on the step grid unless that would add less than half a step. Reps = `RepsMin`.
+7. AddRep: otherwise. Same weight, reps = typical reps + 1 inside the range.
+8. Bodyweight (working weight 0): never IncreaseWeight. Reps = typical reps + 1 with no cap, or Hold.
+9. Sets = `TargetSets`.
+
+The target RIR is the middle of the zone, rounded up.
 
 ### Served target
 
@@ -74,7 +77,7 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 ### API
 
-- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps }` per position. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails }` per position. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep`. Missing or foreign workout: `Workouts.NotFound`.
 - `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise at the same occurrence index are kept; for a new exercise the defaults (with the equipment step) are used.
 - `WorkoutExerciseDto` gains `repsMin`, `repsMax`, `weightStepKg`.
 - Validator: `RepsMin` and `RepsMax` 1 to 30, `RepsMax >= RepsMin`, `WeightStepKg` one of 1, 1.25, 2, 2.5, 5.

@@ -4,81 +4,252 @@ namespace GymRatService.Service.Progression;
 
 public static class ProgressionCalculator
 {
-    private const int MaximumRepsInReserveForHold = 0;
+    public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state) =>
+        Calculate(settings, state, ProgressionRules.Default);
 
-    public static ProgressionTarget Calculate(ProgressionSettings settings, IReadOnlyList<LoggedSet> last, IReadOnlyList<LoggedSet> previous)
+    public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
     {
-        if (last.Count == 0)
-        {
-            return new ProgressionTarget(null, settings.RepsMin, ProgressionReason.NoHistory, null, []);
-        }
-
-        var working = WorkingSets(last);
-        var weight = working[0].WeightKg;
-        var lowestReps = working.Min(set => set.Reps);
-        var lastReps = working.Select(set => set.Reps).ToList();
-
-        if (weight == 0)
-        {
-            return IsAtMaximumEffort(working)
-                ? new ProgressionTarget(0, lowestReps, HoldReason(settings, previous, weight), weight, lastReps)
-                : new ProgressionTarget(0, lowestReps + 1, ProgressionReason.AddRep, weight, lastReps);
-        }
-
-        if (IsHold(settings, working))
-        {
-            var reps = Math.Clamp(lowestReps, settings.RepsMin, settings.RepsMax);
-
-            return new ProgressionTarget(weight, reps, HoldReason(settings, previous, weight), weight, lastReps);
-        }
-
-        if (working.All(set => set.Reps >= settings.RepsMax))
-        {
-            return new ProgressionTarget(IncreaseWeight(weight, settings.WeightStepKg), settings.RepsMin, ProgressionReason.IncreaseWeight, weight, lastReps);
-        }
-
-        return new ProgressionTarget(weight, Math.Min(lowestReps + 1, settings.RepsMax), ProgressionReason.AddRep, weight, lastReps);
-    }
-
-    public static decimal IncreaseWeight(decimal weightKg, decimal stepKg)
-    {
-        var rounded = Math.Round((weightKg + stepKg) / stepKg, MidpointRounding.AwayFromZero) * stepKg;
-
-        return rounded > weightKg ? rounded : rounded + stepKg;
-    }
-
-    private static List<LoggedSet> WorkingSets(IReadOnlyList<LoggedSet> sets)
-    {
-        return sets
-            .GroupBy(set => set.WeightKg)
-            .OrderByDescending(group => group.Count())
-            .ThenByDescending(group => group.Key)
-            .First()
+        var exposures = state.PointsOldestFirst
+            .Reverse()
+            .Take(3)
+            .Select(point => Exposure(settings, point, rules))
             .ToList();
+
+        if (exposures.Count == 0)
+        {
+            return new ProgressionTarget(null, settings.RepsMin, ProgressionReason.NoHistory, null, [], []);
+        }
+
+        var last = exposures[0];
+        var previous = exposures.ElementAtOrDefault(1);
+        var holdDetails = HoldDetails(settings, last, previous, rules);
+
+        if (holdDetails.Count > 0)
+        {
+            var wasHeld = previous is not null
+                && previous.WeightKg == last.WeightKg
+                && HoldDetails(settings, previous, exposures.ElementAtOrDefault(2), rules).Count > 0;
+
+            return Hold(settings, state, last, holdDetails, wasHeld, rules);
+        }
+
+        return Progress(settings, state, last, rules);
     }
 
-    private static bool IsAtMaximumEffort(IEnumerable<LoggedSet> working) =>
-        working.Any(set => set.RepsInReserve <= MaximumRepsInReserveForHold);
+    public static decimal IncreaseWeight(decimal weightKg, decimal stepKg) =>
+        IncreaseWeight(weightKg, stepKg, ProgressionRules.Default);
 
-    private static bool IsHold(ProgressionSettings settings, IReadOnlyList<LoggedSet> working) =>
-        IsAtMaximumEffort(working) || working.Any(set => set.Reps < settings.RepsMin);
-
-    private static ProgressionReason HoldReason(ProgressionSettings settings, IReadOnlyList<LoggedSet> previous, decimal weight)
+    private static decimal IncreaseWeight(decimal weightKg, decimal stepKg, ProgressionRules rules)
     {
-        if (previous.Count == 0)
-        {
-            return ProgressionReason.Hold;
-        }
+        var onGrid = Math.Floor((weightKg + stepKg) / stepKg) * stepKg;
 
-        var working = WorkingSets(previous);
-
-        if (working[0].WeightKg != weight)
-        {
-            return ProgressionReason.Hold;
-        }
-
-        var wasHold = weight == 0 ? IsAtMaximumEffort(working) : IsHold(settings, working);
-
-        return wasHold ? ProgressionReason.Stalled : ProgressionReason.Hold;
+        return onGrid - weightKg >= stepKg * rules.MinimumGridIncreaseFraction ? onGrid : weightKg + stepKg;
     }
+
+    private static ProgressionExposure Exposure(ProgressionSettings settings, SessionStrengthPoint point, ProgressionRules rules)
+    {
+        var all = point.Sets.Select(scored => scored.Set).ToList();
+        var top = point.TopSets.Select(scored => scored.Set).ToList();
+        var weightKg = AnchorWeight(settings, all, top, rules);
+        var firstAnchorIndex = all.FindIndex(set => set.WeightKg == weightKg);
+        var laterLighterSets = all.Skip(firstAnchorIndex + 1).Where(set => set.WeightKg > 0 && set.WeightKg < weightKg).ToList();
+
+        return new ProgressionExposure(weightKg, all.Where(set => set.WeightKg == weightKg).ToList(), laterLighterSets);
+    }
+
+    private static decimal AnchorWeight(
+        ProgressionSettings settings,
+        List<LoggedSet> all,
+        List<LoggedSet> top,
+        ProgressionRules rules)
+    {
+        var candidates = top.Where(set => set.Reps >= rules.MinimumAnchorReps).ToList();
+        var heaviestKg = (candidates.Count > 0 ? candidates : top).Max(set => set.WeightKg);
+        var heaviestSets = all.Where(set => set.WeightKg == heaviestKg).ToList();
+
+        if (heaviestKg == 0 || ProgressionExposure.TypicalRepsOf(heaviestSets) >= settings.RepsMin)
+        {
+            return heaviestKg;
+        }
+
+        var firstHeaviestIndex = all.FindIndex(set => set.WeightKg == heaviestKg);
+
+        var heaviestTypicalReps = ProgressionExposure.TypicalRepsOf(heaviestSets);
+
+        return all
+            .Select((set, index) => (Set: set, Index: index))
+            .Where(entry => entry.Set.WeightKg > 0 && entry.Set.WeightKg < heaviestKg)
+            .GroupBy(entry => entry.Set.WeightKg)
+            .Where(load =>
+            {
+                var typicalReps = ProgressionExposure.TypicalRepsOf(load.Select(entry => entry.Set));
+                var isInRange = typicalReps >= settings.RepsMin;
+
+                if (load.Count() > heaviestSets.Count)
+                {
+                    return load.Key >= heaviestKg * rules.MinimumReplacementLoadFraction
+                        && (isInRange || typicalReps > heaviestTypicalReps);
+                }
+
+                return isInRange
+                    && load.Count() == heaviestSets.Count
+                    && load.Any(entry => top.Contains(entry.Set))
+                    && load.Any(entry => entry.Index > firstHeaviestIndex);
+            })
+            .Select(load => load.Key)
+            .DefaultIfEmpty(heaviestKg)
+            .Max();
+    }
+
+    private static List<TargetReasonDetail> HoldDetails(
+        ProgressionSettings settings,
+        ProgressionExposure exposure,
+        ProgressionExposure? predecessor,
+        ProgressionRules rules)
+    {
+        var details = new List<TargetReasonDetail>();
+
+        if (exposure.WeightKg > 0 && exposure.TypicalReps < settings.RepsMin)
+        {
+            details.Add(TargetReasonDetail.RepsBelowRange);
+        }
+
+        if (exposure.TypicalRepsInReserve < settings.RirMin)
+        {
+            details.Add(TargetReasonDetail.HarderThanTargetEffort);
+        }
+
+        var limitSets = LimitSetCount(settings, exposure, rules);
+        var repeatsPrevious = limitSets > 0
+            && predecessor is not null
+            && predecessor.WeightKg == exposure.WeightKg
+            && LimitSetCount(settings, predecessor, rules) > 0;
+
+        if (limitSets >= rules.MinimumRepeatedLimitSets || repeatsPrevious)
+        {
+            details.Add(TargetReasonDetail.RepeatedLimitSets);
+        }
+
+        return details;
+    }
+
+    private static int LimitSetCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules) =>
+        exposure.Sets.Count(set => set.RepsInReserve <= rules.FailureRepsInReserve
+            || (exposure.WeightKg > 0 && set.Reps < settings.RepsMin))
+        + LighterStruggleCount(settings, exposure, rules);
+
+    private static int LighterStruggleCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules)
+    {
+        var struggles = exposure.LaterLighterSets.Count(set =>
+            (set.RepsInReserve <= rules.FailureRepsInReserve && set.Reps < settings.RepsMax)
+            || (set.Reps < settings.RepsMin && !(set.RepsInReserve > settings.RirMin)));
+
+        return struggles >= exposure.Sets.Count ? struggles : 0;
+    }
+
+    private static ProgressionTarget Hold(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionExposure last,
+        List<TargetReasonDetail> details,
+        bool wasHeld,
+        ProgressionRules rules)
+    {
+        var reason = wasHeld ? ProgressionReason.Stalled : ProgressionReason.Hold;
+
+        if (last.WeightKg == 0)
+        {
+            return Target(0, last.TypicalReps, reason, last, details);
+        }
+
+        var isRepeatedStruggle = wasHeld || details.Contains(TargetReasonDetail.RepsBelowRange);
+
+        if (isRepeatedStruggle
+            && ReliableEstimate(state) is { IsLowerBound: false } estimate
+            && ReducedWeight(settings, estimate, last.WeightKg, rules) is { } reducedKg)
+        {
+            details.Add(TargetReasonDetail.LoadReduced);
+
+            return Target(reducedKg, settings.RepsMin, reason, last, details);
+        }
+
+        var heldReps = LighterStruggleCount(settings, last, rules) > 0
+            ? settings.RepsMin
+            : Math.Clamp(last.TypicalReps, settings.RepsMin, settings.RepsMax);
+
+        return Target(last.WeightKg, heldReps, reason, last, details);
+    }
+
+    private static ProgressionTarget Progress(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionExposure last,
+        ProgressionRules rules)
+    {
+        if (last.WeightKg == 0)
+        {
+            return Target(0, last.TypicalReps + 1, ProgressionReason.AddRep, last, []);
+        }
+
+        var increasedKg = IncreaseWeight(last.WeightKg, settings.WeightStepKg, rules);
+        var mayIncrease = LighterStruggleCount(settings, last, rules) == 0;
+
+        if (mayIncrease && last.Sets.All(set => set.Reps >= settings.RepsMax))
+        {
+            return Target(increasedKg, settings.RepsMin, ProgressionReason.IncreaseWeight, last, [TargetReasonDetail.TopOfRangeReached]);
+        }
+
+        if (mayIncrease
+            && last.TypicalRepsInReserve > settings.RirMax
+            && ReliableEstimate(state) is { } estimate
+            && FittedWeight(settings, estimate) >= increasedKg)
+        {
+            return Target(increasedKg, settings.RepsMin, ProgressionReason.IncreaseWeight, last, [TargetReasonDetail.EasierThanTargetEffort]);
+        }
+
+        var reps = Math.Min(Math.Max(last.TypicalReps + 1, settings.RepsMin), settings.RepsMax);
+
+        return Target(last.WeightKg, reps, ProgressionReason.AddRep, last, []);
+    }
+
+    private static RollingEstimate? ReliableEstimate(StrengthState state) =>
+        state is { Confidence: not StrengthConfidence.Low, Estimate.Basis: StrengthEstimateBasis.RirAdjusted }
+            ? state.Estimate
+            : null;
+
+    private static decimal FittedWeight(ProgressionSettings settings, RollingEstimate estimate)
+    {
+        var loadKg = OneRepMaxFormula.LoadFor(estimate.ValueKg, settings.RepsMin, settings.TargetRepsInReserve);
+
+        return Math.Round(loadKg / settings.WeightStepKg, MidpointRounding.AwayFromZero) * settings.WeightStepKg;
+    }
+
+    private static decimal? ReducedWeight(
+        ProgressionSettings settings,
+        RollingEstimate estimate,
+        decimal lastWeightKg,
+        ProgressionRules rules)
+    {
+        var stepKg = settings.WeightStepKg;
+        if (stepKg > lastWeightKg * rules.MaximumSingleStepDropFraction)
+        {
+            return null;
+        }
+
+        var limitKg = Math.Min(
+            lastWeightKg - stepKg,
+            Math.Max(lastWeightKg - stepKg * rules.MaximumStepsDown, lastWeightKg * (1 - rules.MaximumLoadDropFraction)));
+        var lowestKg = Math.Ceiling(limitKg / stepKg) * stepKg;
+        var reducedKg = Math.Max(FittedWeight(settings, estimate), lowestKg);
+
+        return reducedKg > 0 && reducedKg < lastWeightKg ? reducedKg : null;
+    }
+
+    private static ProgressionTarget Target(
+        decimal weightKg,
+        int reps,
+        ProgressionReason reason,
+        ProgressionExposure last,
+        IReadOnlyList<TargetReasonDetail> details) =>
+        new(weightKg, reps, reason, last.WeightKg, last.Sets.Select(set => set.Reps).ToList(), details);
 }
