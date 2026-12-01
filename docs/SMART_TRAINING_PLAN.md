@@ -58,14 +58,26 @@ Replaced by ENG-04. Inputs: today's settings (`TargetSets`, `RepsMin`, `RepsMax`
 1. No history: `NoHistory`, no weight, reps = `RepsMin`, so the UI says "Pick a weight, aim for 8 to 12".
 2. Working weight = the heaviest load of the last session done for at least 3 reps (any load if none). If the typical reps at that load are below `RepsMin`, the heaviest lighter load whose typical reps reach it is used instead, when it has more sets than the heavy load and is at least 70 percent of it, or has as many sets, is within 10 percent of the top and was done after it. With more sets, a load also qualifies when its typical reps miss the range but are higher than those of the heavy load. Working sets = all sets at the working weight. Typical reps and effort = the lower median of the working sets. A single set more than 8 times heavier than every other load, next to at least two other loaded sets, is ignored as a typing mistake.
 3. Hold when any of these is true: typical reps below `RepsMin`; typical RIR below `RirMin`; at least two limit sets (RIR 0 or reps below `RepsMin`); or a limit set in this session and in the one before at the same weight. A lighter set done after the working weight also counts as a limit set when it was at RIR 0 below `RepsMax`, or below `RepsMin` without a logged RIR above `RirMin`. Same weight, reps = typical reps clamped to the range, or `RepsMin` when such a lighter set exists. These lighter sets count only when there are at least as many of them as sets at the working weight, and then block any weight increase, so one drop set after several working sets is ignored. Known limits: a failed attempt above the working weight is ignored; with as many heavy sets as working sets the heavy load stays when the heavy sets come last, or in either order when the other load is more than 10 percent lighter; and repeated warm-ups of at least 70 percent can become the working load before fewer sets that miss the range with fewer reps.
-4. Stalled: Hold, and the session before it was also Hold at the same working weight.
-5. Lighter load: on Stalled, or Hold with typical reps below `RepsMin`, when the estimate is RIR-adjusted, not a lower bound and not low confidence, and the load fitted for `RepsMin` at the target RIR is lower. At most two steps and about 10 percent down (always at least one step, and no reduction when one step is more than 25 percent of the load); reps = `RepsMin`. The reason stays Hold or Stalled and `reasonDetails` has `LoadReduced`.
+4. Stalled (ENG-07): the reason of a Hold or AddRep target is Stalled when `StallDetector` finds a stalled trend; an IncreaseWeight target never is. See "Stall detection" below. Two holds in a row at one working weight no longer set the reason, but they still allow the lighter load in rule 5.
+5. Lighter load: on a second Hold in a row at one working weight, or Hold with typical reps below `RepsMin`, when the estimate is RIR-adjusted, not a lower bound and not low confidence, and the load fitted for `RepsMin` at the target RIR is lower. At most two steps and about 10 percent down (always at least one step, and no reduction when one step is more than 25 percent of the load); reps = `RepsMin`. The reason stays Hold or Stalled and `reasonDetails` has `LoadReduced`.
 6. IncreaseWeight: every working set reached `RepsMax`; or typical effort was easier than `RirMax` and a reliable estimate supports the next load. Never more than one step; the new load is on the step grid unless that would add less than half a step. Reps = `RepsMin`.
 7. AddRep: otherwise. Same weight, reps = typical reps + 1 inside the range.
 8. Bodyweight (working weight 0): never IncreaseWeight. Reps = typical reps + 1 with no cap, or Hold.
 9. Sets = `TargetSets`.
 
 The target RIR is the middle of the zone, rounded up.
+
+### Stall detection (ENG-07)
+
+`StallDetector` is pure and works on one exposure per session of the strength state: the working weight, typical reps and effort from rule 2, the set count and total reps. The effort of a session counts only when at least half of its working sets logged it. Thresholds are in `StallDetectionSettings`.
+
+- Comparable to the latest exposure: both bodyweight or both loaded; typical RIR at most 2 apart when both logged it; and the same load, or typical reps at most 2 apart.
+- Better or worse: at the same load, by reps plus RIR (reps alone when either has no RIR); one rep counts. With equal typical reps and effort and the same number of sets, one more total rep is also better. A heavier load is better when it keeps reps plus RIR or raises the RIR-adjusted Epley value by 1 percent, and is never worse. A lighter load is better only when that value rises by 1 percent.
+- A decline is an exposure worse than both comparable exposures before the decline (or the only one there is).
+- States, in this order: `NotEnoughData` (fewer than 3 comparable exposures); `Stalled` after two declines in a row, both at typical RIR 1 or lower, the second not better than the first; `Stalled` when the last 4 comparable exposures, none heavier than the latest, have nothing better than the first of them, the latest is not better than the one before and is not a first decline, and the latest and at least 3 of the 4 have typical RIR 0 to 2; `Declining` when the latest is a decline; `Progressing` when one of the last 4 is better than the first of them or the latest is better than the one before; otherwise `Flat`.
+- No stall is called from low-confidence data: without logged effort, or with Easy (3 or more, so the real reserve is unknown), a flat run stays `Flat` with the evidence `NotEnoughEffortData`.
+- Only the `Stalled` state reaches the API, as the `Stalled` reason. The other states and the evidence are for ENG-08.
+- Known limits: sessions that alternate a heavier and a lighter load can hide a flat trend; failed sets at a lighter load than the working weight are not part of the trend.
 
 ### Served target
 
@@ -131,7 +143,7 @@ Integration with `ScriptedChatClient`: a proposal returns a card and appears in 
 | --- | --- |
 | Split into 3 PRs | One PR as asked; backend and frontend commits, reviewed per feature section |
 | Working weight | Mode of weights, ties to heavier (was heaviest) |
-| Deload | `Stalled` after two holds; coach proposes, no auto deload |
+| Deload | `Stalled` after two holds (replaced by trend detection in ENG-07); coach proposes, no auto deload |
 | Step | Default by equipment; reset to RepsMin kept (standard double progression) |
 | Range precedence | Today's workout settings win |
 | Served target | Stored in nullable session set columns now |

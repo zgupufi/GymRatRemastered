@@ -72,7 +72,7 @@ describe('TargetBanner', () => {
     expect(screen.getByText('Stalled')).toBeInTheDocument()
     expect(screen.getByText('Bodyweight × 10')).toBeInTheDocument()
     expect(
-      screen.getByText('Stalled two sessions in a row. Open the coach after your workout for a plan.'),
+      screen.getByText('No clear progress over your recent sessions. Open the coach after your workout for a plan.'),
     ).toBeInTheDocument()
 
     rerender(

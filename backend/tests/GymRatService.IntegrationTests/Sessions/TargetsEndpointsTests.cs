@@ -148,6 +148,31 @@ public sealed class TargetsEndpointsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(3, 2, ProgressionReason.AddRep)]
+    [InlineData(4, 2, ProgressionReason.Stalled)]
+    [InlineData(5, null, ProgressionReason.AddRep)]
+    [InlineData(5, 3, ProgressionReason.AddRep)]
+    public async Task GetTargets_ReportsStalled_AfterFlatSessionsWithInformativeEffort(
+        int sessions, int? repsInReserve, ProgressionReason reason)
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 1));
+        for (var session = 0; session < sessions; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(10, 100, repsInReserve)] });
+        }
+
+        // Act
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+
+        // Assert
+        var target = Assert.Single(targets!);
+        Assert.Equal((100m, 11, reason), (target.WeightKg!.Value, target.Reps, target.Reason));
+    }
+
+    [Theory]
     [InlineData(1, 3, 100, ProgressionReason.AddRep)]
     [InlineData(0, 2, 102.5, ProgressionReason.IncreaseWeight)]
     public async Task GetTargets_UsesTheEffortZoneOfTheExercise(int rirMin, int rirMax, double weightKg, ProgressionReason reason)
@@ -223,7 +248,7 @@ public sealed class TargetsEndpointsTests : IDisposable
             [
                 (62.5m, 8, ProgressionReason.IncreaseWeight),
                 (14m, 9, ProgressionReason.AddRep),
-                (100m, 5, ProgressionReason.Stalled),
+                (100m, 5, ProgressionReason.Hold),
             ],
             targets.Select(target => (target.WeightKg!.Value, target.Reps, target.Reason)));
         Assert.Equal([12, 12, 12], targets[0].LastReps);

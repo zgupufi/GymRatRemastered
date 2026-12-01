@@ -1,0 +1,26 @@
+namespace GymRatService.Service.Progression;
+
+public sealed record StallDetectionSettings
+{
+    public static StallDetectionSettings Default { get; } = new();
+
+    public int MaximumComparableRepDifference { get; init; } = 2;
+
+    public int MaximumComparableRepsInReserveDifference { get; init; } = 2;
+
+    public int MinimumComparableExposures { get; init; } = 3;
+
+    public int FlatExposures { get; init; } = 4;
+
+    public int MinimumFlatExposuresWithEffort { get; init; } = 3;
+
+    public int MaximumInformativeRepsInReserve { get; init; } = SetScoringSettings.Default.MaximumHighQualityRepsInReserve;
+
+    public int HighEffortRepsInReserve { get; init; } = 1;
+
+    public decimal MeaningfulStrengthChangeFraction { get; init; } = 0.01m;
+
+    public int MinimumRepChange { get; init; } = 1;
+
+    public decimal MinimumEffortSetShare { get; init; } = 0.5m;
+}

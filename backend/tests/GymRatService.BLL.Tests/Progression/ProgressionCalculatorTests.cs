@@ -90,17 +90,36 @@ public class ProgressionCalculatorTests
     }
 
     [Fact]
-    public void Calculate_ReportsStalled_WhenThePreviousSessionWasAlsoAHoldAtTheSameWeight()
+    public void Calculate_ReportsStalled_OnlyWhenTheTrendIsStalled()
     {
         // Act
-        var stalled = Calculate(Range, [Set(8, 80, 0)], [Set(8, 80, 0)]);
-        var otherWeight = Calculate(Range, [Set(8, 80, 0)], [Set(8, 77.5m, 0)]);
-        var previousProgressed = Calculate(Range, [Set(8, 80, 0)], [Set(10, 80, 2)]);
+        var twoHolds = Calculate(Range, [Set(8, 80, 0)], [Set(8, 80, 0)]);
+        var flat = Calculate(Range, [Set(8, 80, 0)], [Set(8, 80, 0)], [Set(8, 80, 0)], [Set(8, 80, 0)]);
+        var flatInsideTheRange = Calculate(Range, [Set(10, 80, 2)], [Set(10, 80, 2)], [Set(10, 80, 2)], [Set(10, 80, 2)]);
+        var flatAtTheTop = Calculate(Range, [Set(12, 80, 2)], [Set(12, 80, 2)], [Set(12, 80, 2)], [Set(12, 80, 2)]);
 
         // Assert
-        Assert.Equal((80m, 8, ProgressionReason.Stalled), (stalled.WeightKg, stalled.Reps, stalled.Reason));
-        Assert.Equal(ProgressionReason.Hold, otherWeight.Reason);
-        Assert.Equal(ProgressionReason.Hold, previousProgressed.Reason);
+        Assert.Equal((80m, 8, ProgressionReason.Hold), (twoHolds.WeightKg, twoHolds.Reps, twoHolds.Reason));
+        Assert.Equal((75m, 8, ProgressionReason.Stalled), (flat.WeightKg, flat.Reps, flat.Reason));
+        Assert.Equal((80m, 11, ProgressionReason.Stalled), (flatInsideTheRange.WeightKg, flatInsideTheRange.Reps, flatInsideTheRange.Reason));
+        Assert.Equal((82.5m, 8, ProgressionReason.IncreaseWeight), (flatAtTheTop.WeightKg, flatAtTheTop.Reps, flatAtTheTop.Reason));
+    }
+
+    [Theory]
+    [InlineData(2, ProgressionReason.Stalled)]
+    [InlineData(1, ProgressionReason.AddRep)]
+    [InlineData(0, ProgressionReason.AddRep)]
+    public void Calculate_UsesTheEffortOfASessionForTheTrend_OnlyWhenEnoughSetsLoggedIt(
+        int setsWithEffort, ProgressionReason reason)
+    {
+        // Arrange
+        var session = Enumerable.Range(0, 4).Select(index => Set(10, 80, index < setsWithEffort ? 2 : null)).ToArray();
+
+        // Act
+        var target = Calculate(Range, session, session, session, session);
+
+        // Assert
+        Assert.Equal(reason, target.Reason);
     }
 
     [Fact]
@@ -124,7 +143,7 @@ public class ProgressionCalculatorTests
         // Act
         var added = Calculate(Range, [Set(15, 0), Set(14, 0)]);
         var held = Calculate(Range, [Set(5, 0, 0)]);
-        var stalled = Calculate(Range, [Set(5, 0, 0)], [Set(5, 0, 0)]);
+        var stalled = Calculate(Range, [Set(5, 0, 0)], [Set(5, 0, 0)], [Set(5, 0, 0)], [Set(5, 0, 0)]);
         var previousEasy = Calculate(Range, [Set(5, 0, 0)], [Set(5, 0, 2)]);
 
         // Assert
