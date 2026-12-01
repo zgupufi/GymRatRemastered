@@ -62,7 +62,6 @@ export function PendingRatingPrompt({ finishedSessionId }: PendingRatingPromptPr
       {pending?.sessionId && pending.recordedDurationSeconds !== null ? (
         <motion.div
           key={pending.sessionId}
-          className="session-rating-slot"
           initial={{ opacity: 0, y: 12 }}
           animate={{ opacity: 1, y: 0 }}
           exit={{ opacity: 0, y: 12, pointerEvents: 'none' }}

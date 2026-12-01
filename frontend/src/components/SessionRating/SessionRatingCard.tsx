@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type SubmitEvent } from 'react'
 import { motion } from 'motion/react'
 import type { PendingRating } from '../../api/sessions'
 import { press, spring } from '../../lib/motion'
@@ -8,6 +8,7 @@ import { useSessionRating } from './useSessionRating'
 import './SessionRating.css'
 
 const MAXIMUM_RPE = 10
+const ARRIVAL_TAP_GUARD_MS = 500
 const SCALE = Array.from({ length: MAXIMUM_RPE + 1 }, (_, value) => value)
 const ANCHORS: Record<number, string> = { 0: 'rest', 5: 'hard', 10: 'maximum' }
 
@@ -47,10 +48,15 @@ export function SessionRatingCard({
   const errorId = useId()
   const container = useRef<HTMLDivElement>(null)
   const ownsFocus = useRef(false)
+  const arrivedAt = useRef(0)
   const durationMissing = durationNeedsCheck && minutes === undefined && !durationSkipped
   const open = rpe === null || editing || durationMissing
   const recordedMinutes = Math.max(MINIMUM_MINUTES, Math.round(recordedDurationSeconds / 60))
   const shownMinutes = minutes ?? (durationNeedsCheck ? null : recordedMinutes)
+
+  useLayoutEffect(() => {
+    arrivedAt.current = performance.now()
+  }, [])
 
   useEffect(() => {
     if (ownsFocus.current) {
@@ -69,6 +75,13 @@ export function SessionRatingCard({
     setEditing(false)
     setDurationSkipped(true)
     setEditingDuration(false)
+  }
+
+  const ignoreEarlyTap = (event: MouseEvent) => {
+    if (event.detail > 0 && performance.now() - arrivedAt.current < ARRIVAL_TAP_GUARD_MS) {
+      event.preventDefault()
+      event.stopPropagation()
+    }
   }
 
   const submitDuration = (event: SubmitEvent) => {
@@ -94,6 +107,7 @@ export function SessionRatingCard({
   return (
     <div
       ref={container}
+      onClickCapture={ignoreEarlyTap}
       onFocus={() => {
         ownsFocus.current = true
       }}

@@ -41,6 +41,18 @@ async function settle() {
   })
 }
 
+let clockOffset = 0
+
+function skipArrivalGuard() {
+  clockOffset += 600
+}
+
+async function findCard() {
+  const heading = await screen.findByRole('heading', { name: title })
+  skipArrivalGuard()
+  return heading
+}
+
 function summary() {
   return screen.getByText(/^Session effort/)
 }
@@ -59,6 +71,8 @@ describe('PendingRatingPrompt', () => {
   })
 
   beforeEach(() => {
+    const realNow = performance.now.bind(performance)
+    vi.spyOn(performance, 'now').mockImplementation(() => realNow() + clockOffset)
     vi.mocked(getPendingRating).mockResolvedValue(due)
     vi.mocked(saveSessionRating).mockResolvedValue()
   })
@@ -66,6 +80,7 @@ describe('PendingRatingPrompt', () => {
   afterEach(() => {
     cleanup()
     localStorage.clear()
+    vi.restoreAllMocks()
     vi.resetAllMocks()
   })
 
@@ -114,7 +129,7 @@ describe('PendingRatingPrompt', () => {
   it('saves with one tap, then lets the answer be changed or kept', async () => {
     const user = userEvent.setup()
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
 
     await user.click(option('7 of 10'))
 
@@ -138,7 +153,7 @@ describe('PendingRatingPrompt', () => {
   it('remembers a skip on this device and moves focus to the page heading', async () => {
     const user = userEvent.setup()
     const first = renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
 
     await user.click(option('Skip'))
     await waitFor(() => expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument())
@@ -163,7 +178,7 @@ describe('PendingRatingPrompt', () => {
   it('removes a card nobody touched once it stops waiting', async () => {
     vi.mocked(getPendingRating).mockResolvedValueOnce(due).mockResolvedValue(noPendingRating)
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
 
     act(() => {
       document.dispatchEvent(new Event('visibilitychange'))
@@ -178,7 +193,7 @@ describe('PendingRatingPrompt', () => {
     )
     const user = userEvent.setup()
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
 
     await user.click(option('7 of 10'))
 
@@ -189,7 +204,7 @@ describe('PendingRatingPrompt', () => {
   it('keeps a corrected duration until the session is rated', async () => {
     const user = userEvent.setup()
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
 
     await user.click(option('Change duration'))
     const input = screen.getByLabelText('Minutes trained')
@@ -210,7 +225,7 @@ describe('PendingRatingPrompt', () => {
   it('saves a duration corrected after the rating', async () => {
     const user = userEvent.setup()
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
     await user.click(option('5 of 10, hard'))
     await user.click(option('Change session effort'))
 
@@ -225,7 +240,7 @@ describe('PendingRatingPrompt', () => {
   it.each(['', '0', '361'])('rejects "%s" minutes', async (value) => {
     const user = userEvent.setup()
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
     await user.click(option('Change duration'))
     const input = screen.getByLabelText('Minutes trained')
     await user.clear(input)
@@ -245,6 +260,7 @@ describe('PendingRatingPrompt', () => {
     renderPrompt()
 
     expect(await screen.findByText(/The timer ran for 9 h 12 min/)).toBeInTheDocument()
+    skipArrivalGuard()
     expect(screen.getByLabelText('Minutes trained')).toHaveValue(null)
     await expectNoA11yViolations()
 
@@ -264,7 +280,7 @@ describe('PendingRatingPrompt', () => {
     vi.mocked(getPendingRating).mockResolvedValue(overlong)
     const user = userEvent.setup()
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
     await user.click(option('7 of 10'))
 
     await user.click(option('Skip'))
@@ -277,7 +293,7 @@ describe('PendingRatingPrompt', () => {
   it('goes back to the last saved answer when a save fails', async () => {
     const user = userEvent.setup()
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
     await user.click(option('4 of 10'))
     vi.mocked(saveSessionRating).mockRejectedValue(new Error('offline'))
     await user.click(option('Change session effort'))
@@ -286,6 +302,32 @@ describe('PendingRatingPrompt', () => {
 
     expect(await screen.findByText('Could not save your session rating.')).toBeInTheDocument()
     expect(summary()).toHaveTextContent('4 of 10')
+  })
+
+  it('ignores taps for half a second after the card arrives, but not the keyboard', async () => {
+    const user = userEvent.setup()
+    renderPrompt()
+    await screen.findByRole('heading', { name: title })
+
+    await user.click(option('7 of 10'))
+    await user.click(option('Skip'))
+
+    expect(saveSessionRating).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: title })).toBeInTheDocument()
+
+    option('3 of 10').focus()
+    await user.keyboard('{Enter}')
+    expect(saveSessionRating).toHaveBeenCalledWith('s1', 3, undefined)
+  })
+
+  it('accepts taps once the card has settled', async () => {
+    const user = userEvent.setup()
+    renderPrompt()
+    await findCard()
+
+    await user.click(option('7 of 10'))
+
+    expect(saveSessionRating).toHaveBeenCalledWith('s1', 7, undefined)
   })
 
   it('asks again about a newer session when the app is reopened', async () => {
@@ -305,7 +347,7 @@ describe('PendingRatingPrompt', () => {
     vi.mocked(getPendingRating).mockResolvedValueOnce(overlong).mockResolvedValue(noPendingRating)
     const user = userEvent.setup()
     renderPrompt()
-    await screen.findByRole('heading', { name: title })
+    await findCard()
     await user.click(option('7 of 10'))
     await user.type(screen.getByLabelText('Minutes trained'), '6')
 
