@@ -65,7 +65,7 @@ public static class StrengthStateCalculator
 
     private static WeightedEstimate RepsAndLoadValue(ScoredSet set, StrengthStateSettings settings) => new(
         OneRepMaxFormula.Estimate(set.Set.WeightKg, set.Set.Reps),
-        false,
+        set.Estimate?.Kind == SetEstimateKind.RirAdjustedLowerBound,
         QualityWeight(set.Quality, settings),
         set.Quality == SetQuality.High);
 

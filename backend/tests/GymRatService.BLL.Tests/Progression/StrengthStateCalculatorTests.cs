@@ -397,18 +397,27 @@ public class StrengthStateCalculatorTests
         Assert.Equal([100m, 70m, 70m], point.TopSets.Select(set => set.Set.WeightKg));
     }
 
-    [Fact]
-    public void Calculate_KeepsTheHeavierUnloggedHistory_OverOneLightEasySession()
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(4, 1)]
+    [InlineData(7, 1)]
+    [InlineData(2, 2)]
+    [InlineData(1, 3)]
+    [InlineData(5, 3)]
+    public void Calculate_KeepsTheHeavierUnloggedHistory_OverLightEasySessions(int unloggedCount, int easyCount)
     {
         // Arrange
-        var unlogged = Repeat(7, Set(8, 100));
+        var unlogged = Enumerable.Range(0, unloggedCount).Select(week => Session(week * 7, Set(8, 100)));
+        var easy = Enumerable.Range(unloggedCount, easyCount).Select(week => Session(week * 7, Set(5, 80, 3)));
 
         // Act
-        var state = Calculate([.. unlogged, Session(49, Set(5, 80, 3))]);
+        var state = Calculate([.. unlogged, .. easy]);
 
         // Assert
         Assert.Equal(StrengthEstimateBasis.RepsAndLoad, state.Estimate!.Basis);
-        Assert.InRange(state.Estimate.ValueKg, Epley(100, 8) * 0.9m, Epley(100, 8));
+        AssertClose(Epley(100, 8), state.Estimate.ValueKg);
+        Assert.False(state.Estimate.IsLowerBound);
         Assert.Contains(StrengthConfidenceReason.EffortDataNotUsed, state.ConfidenceReasons);
     }
 
