@@ -245,6 +245,24 @@ describe('WorkoutExecutionPage deload', () => {
     expect(screen.getByLabelText('Set 4 weight')).toBeInTheDocument()
   })
 
+  it('resets the set cards when a deload replaces a lighter week with the same set count', async () => {
+    vi.mocked(getTargets).mockReset()
+    vi.mocked(getTargets)
+      .mockResolvedValueOnce([{ ...offered, reason: 'ReducedVolume', sets: 2 }])
+      .mockResolvedValue([deloading])
+    const user = userEvent.setup()
+    await startToday(user)
+    await user.click(screen.getByRole('button', { name: 'Do all 3 sets' }))
+    await user.click(screen.getByRole('button', { name: 'Use target' }))
+
+    await user.click(screen.getByRole('button', { name: 'Start deload' }))
+
+    expect(await screen.findByText('90 kg × 6 · 2 sets')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Set 3 weight')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Set 2 weight')).toHaveValue('')
+    expect(screen.getByLabelText('Set 2 weight')).toHaveAttribute('placeholder', '90')
+  })
+
   it('ends a running deload after a confirmation', async () => {
     vi.mocked(getTargets).mockReset()
     vi.mocked(getTargets).mockResolvedValueOnce([deloading]).mockResolvedValue([normal])

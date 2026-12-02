@@ -29,6 +29,7 @@ import {
   addDraft,
   answerAdvice,
   applyTarget,
+  changesPrescription,
   draftsFromSaved,
   emptyDrafts,
   removeLastDraft,
@@ -178,12 +179,8 @@ export function RunningWorkout({
     setBusy(true)
     setDeloadBusy(true)
     const entry = workout.exercises[position]
-    const countFor = (list: ExerciseTarget[]) =>
-      suggestedSets(
-        entry.targetSets,
-        list.find((item) => item.order === position + 1),
-      )
-    const previousCount = countFor(targets)
+    const targetIn = (list: ExerciseTarget[]) => list.find((item) => item.order === position + 1)
+    const previous = targetIn(targets)
     let changed = false
     try {
       let fresh: ExerciseTarget[] = []
@@ -194,8 +191,9 @@ export function RunningWorkout({
         fresh = await getTargets(workout.id)
       })
       setTargets(fresh)
-      const count = countFor(fresh)
-      if (count !== previousCount) {
+      const next = targetIn(fresh)
+      if (changesPrescription(previous, next)) {
+        const count = suggestedSets(entry.targetSets, next)
         setDrafts((current) =>
           current[entry.exercise.id].some((draft) => draft.done)
             ? current

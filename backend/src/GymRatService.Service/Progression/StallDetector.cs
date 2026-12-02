@@ -68,7 +68,8 @@ public static class StallDetector
         IReadOnlyList<TrendExposure> earlierExposures,
         TrendExposure exposure,
         StallDetectionSettings settings) =>
-        earlierExposures.All(earlier => Compare(earlier, exposure, settings) == ExposureChange.Better);
+        earlierExposures.All(earlier => Compare(earlier, exposure, settings) == ExposureChange.Better
+            || IsStrongerAtALighterLoad(earlier, exposure, settings));
 
     private static bool IsComparable(TrendExposure exposure, TrendExposure latest, StallDetectionSettings settings)
     {
@@ -94,11 +95,31 @@ public static class StallDetector
             .TakeLast(settings.DeclineBaselineExposures)
             .All(baseline => Compare(baseline, exposure, settings) == ExposureChange.Worse);
 
-    private static ExposureChange Compare(TrendExposure earlier, TrendExposure later, StallDetectionSettings settings)
+    private static (int Earlier, int Later) RepsToCompare(TrendExposure earlier, TrendExposure later)
     {
         var usesEffort = earlier.TypicalRepsInReserve is not null && later.TypicalRepsInReserve is not null;
-        var earlierReps = earlier.TypicalReps + (usesEffort ? earlier.TypicalRepsInReserve.GetValueOrDefault() : 0);
-        var laterReps = later.TypicalReps + (usesEffort ? later.TypicalRepsInReserve.GetValueOrDefault() : 0);
+
+        return (
+            earlier.TypicalReps + (usesEffort ? earlier.TypicalRepsInReserve.GetValueOrDefault() : 0),
+            later.TypicalReps + (usesEffort ? later.TypicalRepsInReserve.GetValueOrDefault() : 0));
+    }
+
+    private static bool IsStrongerAtALighterLoad(TrendExposure earlier, TrendExposure later, StallDetectionSettings settings)
+    {
+        if (later.WeightKg <= 0 || later.WeightKg >= earlier.WeightKg)
+        {
+            return false;
+        }
+
+        var (earlierReps, laterReps) = RepsToCompare(earlier, later);
+
+        return OneRepMaxFormula.Estimate(later.WeightKg, laterReps)
+            >= OneRepMaxFormula.Estimate(earlier.WeightKg, earlierReps) * (1 + settings.MeaningfulStrengthChangeFraction);
+    }
+
+    private static ExposureChange Compare(TrendExposure earlier, TrendExposure later, StallDetectionSettings settings)
+    {
+        var (earlierReps, laterReps) = RepsToCompare(earlier, later);
 
         if (later.WeightKg == earlier.WeightKg)
         {
@@ -115,14 +136,13 @@ public static class StallDetector
             return ExposureChange.Same;
         }
 
-        var earlierStrengthKg = OneRepMaxFormula.Estimate(earlier.WeightKg, earlierReps);
-        var laterStrengthKg = OneRepMaxFormula.Estimate(later.WeightKg, laterReps);
-        var isStronger = laterStrengthKg >= earlierStrengthKg * (1 + settings.MeaningfulStrengthChangeFraction);
-
-        if (isStronger)
+        if (IsStrongerAtALighterLoad(earlier, later, settings))
         {
             return ExposureChange.Better;
         }
+
+        var earlierStrengthKg = OneRepMaxFormula.Estimate(earlier.WeightKg, earlierReps);
+        var laterStrengthKg = OneRepMaxFormula.Estimate(later.WeightKg, laterReps);
 
         var isWeaker = laterStrengthKg <= earlierStrengthKg * (1 - settings.MeaningfulStrengthChangeFraction);
 

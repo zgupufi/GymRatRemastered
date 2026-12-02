@@ -40,6 +40,15 @@ export function suggestedSets(targetSets: number, target: ExerciseTarget | undef
   return target && hasFewerSets(target) ? target.sets : targetSets
 }
 
+export function changesPrescription(previous: ExerciseTarget | undefined, next: ExerciseTarget | undefined): boolean {
+  return (
+    previous?.reason !== next?.reason ||
+    previous?.sets !== next?.sets ||
+    previous?.weightKg !== next?.weightKg ||
+    previous?.reps !== next?.reps
+  )
+}
+
 export function restoreSets(drafts: SetDraft[], count: number): SetDraft[] {
   let restored = drafts
   while (restored.length < Math.min(count, MAX_SETS)) {

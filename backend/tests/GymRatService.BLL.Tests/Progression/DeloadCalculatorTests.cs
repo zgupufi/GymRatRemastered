@@ -256,6 +256,32 @@ public class DeloadCalculatorTests
         Assert.Null(offer);
     }
 
+    [Theory]
+    [InlineData(6, 95, 8, 97.5, 10)]
+    [InlineData(7, 92.5, 8, 95, 11)]
+    public void Offer_SuggestsNothing_WhenALighterLoadWithManyMoreRepsShowsMoreStrengthAfterALighterDay(
+        int struggleReps, double lighterKg, int lighterReps, double laterKg, int laterReps)
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(2, new SessionSpec(Sets(100, 0, struggleReps, struggleReps, struggleReps))),
+            new(Sets((decimal)lighterKg, 2, lighterReps, lighterReps), ProgressionReason.ReducedLoadAndVolume),
+            .. Repeat(5, new SessionSpec(Sets((decimal)laterKg, 2, laterReps, laterReps, laterReps))),
+        ];
+
+        foreach (var daysApart in new[] { 3, 7 })
+        {
+            var spaced = history.Select((spec, index) => spec with { Day = index * daysApart }).ToArray();
+
+            // Act
+            var offer = Offer(spaced);
+
+            // Assert
+            Assert.Null(offer);
+        }
+    }
+
     [Fact]
     public void Offer_SuggestsADeload_WhenASecondLighterWeekAlsoFails()
     {
