@@ -64,6 +64,12 @@ public static class StallDetector
             .Any(earlier => Compare(earlier, latest, settings) == ExposureChange.Better);
     }
 
+    public static bool BeatsAll(
+        IReadOnlyList<TrendExposure> earlierExposures,
+        TrendExposure exposure,
+        StallDetectionSettings settings) =>
+        earlierExposures.All(earlier => Compare(earlier, exposure, settings) == ExposureChange.Better);
+
     private static bool IsComparable(TrendExposure exposure, TrendExposure latest, StallDetectionSettings settings)
     {
         if ((exposure.WeightKg == 0) != (latest.WeightKg == 0))

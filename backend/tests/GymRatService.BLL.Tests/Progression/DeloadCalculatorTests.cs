@@ -211,6 +211,80 @@ public class DeloadCalculatorTests
         Assert.Null(offer);
     }
 
+    [Theory]
+    [InlineData(105, 10, 105, 10)]
+    [InlineData(100, 11, 100, 11)]
+    [InlineData(100, 12, 102.5, 9)]
+    public void Offer_SuggestsNothing_ForANewStallAfterTheLighterWeekWorked(
+        double firstKg, int firstReps, double laterKg, int laterReps)
+    {
+        // Arrange
+        var progressed = new SessionSpec(Sets((decimal)firstKg, 2, firstReps, firstReps, firstReps));
+        var stalledAgain = new SessionSpec(Sets((decimal)laterKg, 2, laterReps, laterReps, laterReps));
+
+        for (var repeats = 1; repeats <= 5; repeats++)
+        {
+            foreach (var daysApart in new[] { 1, 3, 7 })
+            {
+                SessionSpec[] history = [.. Repeat(5, Flat()), Served(), progressed, .. Repeat(repeats, stalledAgain)];
+                var spaced = history.Select((spec, index) => spec with { Day = index * daysApart }).ToArray();
+
+                // Act
+                var offer = Offer(spaced);
+
+                // Assert
+                Assert.Null(offer);
+            }
+        }
+    }
+
+    [Fact]
+    public void Offer_SuggestsNothing_WhenTrainingImprovedAfterALighterDay()
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(2, new SessionSpec(Sets(100, 0, 6, 5, 5))),
+            new(Sets(97.5m, 2, 8, 8), ProgressionReason.ReducedLoadAndVolume),
+            .. Repeat(5, Flat()),
+        ];
+
+        // Act
+        var offer = Offer(history);
+
+        // Assert
+        Assert.Null(offer);
+    }
+
+    [Fact]
+    public void Offer_SuggestsADeload_WhenASecondLighterWeekAlsoFails()
+    {
+        // Arrange
+        var heavier = new SessionSpec(Sets(105, 2, 10, 10, 10));
+        SessionSpec[] history =
+        [
+            .. Repeat(5, Flat()), Served(),
+            .. Repeat(4, heavier), new(Sets(105, 2, 10, 10), ProgressionReason.ReducedVolume),
+            heavier,
+        ];
+
+        // Act
+        var offer = Offer(history);
+
+        // Assert
+        Assert.Equal(DeloadTrigger.StallAfterRelief, offer);
+    }
+
+    [Fact]
+    public void Offer_SuggestsNothing_WhenNoTrainingBeforeTheLighterSessionIsLeftToCompare()
+    {
+        // Act
+        var offer = Offer([Served(), .. Repeat(6, Flat())]);
+
+        // Assert
+        Assert.Null(offer);
+    }
+
     [Fact]
     public void Offer_SuggestsNothing_WithoutHistory()
     {

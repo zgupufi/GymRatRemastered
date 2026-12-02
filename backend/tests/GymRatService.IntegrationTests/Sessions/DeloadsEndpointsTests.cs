@@ -160,6 +160,80 @@ public sealed class DeloadsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task AcceptedDeload_StillStartsWithTheNextSession_AfterTheOpenOnesSetsAreRemoved()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(8, 100, 1)]);
+        await AcceptAsync(client, workoutId, bench);
+
+        // Act
+        await SaveSetsAsync(client, sessionId, bench, []);
+        var emptied = await GetSingleTargetAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(7, 100, 1)]);
+        var logged = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 3, true), (emptied.Reason, emptied.Sets, emptied.Deload!.StartsNextSession));
+        Assert.Equal((ProgressionReason.Stalled, true), (logged.Reason, logged.Deload!.StartsNextSession));
+        Assert.Null(logged.Deload.EndsAt);
+    }
+
+    [Fact]
+    public async Task AcceptedDeload_KeepsWaiting_WhenTheOnlySetIsRemovedAgain()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+        var sessionId = await StartSessionAsync(client, workoutId);
+
+        // Act
+        await SaveSetsAsync(client, sessionId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        await SaveSetsAsync(client, sessionId, bench, []);
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(ProgressionReason.Deload, target.Reason);
+        Assert.Equal(id, target.Deload!.Id);
+        Assert.Null(target.Deload.EndsAt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EndDeload_OfAWindowWhoseSetsWereRemoved_CancelsItAndKeepsTheStallHistory(bool endsFirst)
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        if (!endsFirst)
+        {
+            await SaveSetsAsync(client, sessionId, bench, []);
+        }
+
+        // Act
+        (await client.PostAsync($"/api/deloads/{id}/end", null)).EnsureSuccessStatusCode();
+        if (endsFirst)
+        {
+            await SaveSetsAsync(client, sessionId, bench, []);
+        }
+
+        var target = await GetSingleTargetAsync(client, workoutId);
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 3), (target.Reason, target.Sets));
+        Assert.Null(target.DeloadOffer);
+        var deload = Assert.Single(export!.Deloads);
+        Assert.Equal((DeloadStatus.Cancelled, (DateTimeOffset?)null, (DateTimeOffset?)null), (deload.Status, deload.StartsAt, deload.EndsAt));
+    }
+
+    [Fact]
     public async Task EndDeload_BeforeItStarts_CancelsItAndKeepsTheOfferQuiet()
     {
         // Arrange

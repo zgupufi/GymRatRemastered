@@ -43,7 +43,8 @@ public static class DeloadCalculator
             return DeloadTrigger.RepeatedDeclines;
         }
 
-        return points.Any(point => point.IsRelief) && StallResponseCalculator.HasLastingStall(settings, state, rules)
+        return ProgressionCalculator.IsUnbeatenSinceTheLatestLighterSession(settings, state, rules)
+            && StallResponseCalculator.HasLastingStall(settings, state, rules)
             ? DeloadTrigger.StallAfterRelief
             : null;
     }

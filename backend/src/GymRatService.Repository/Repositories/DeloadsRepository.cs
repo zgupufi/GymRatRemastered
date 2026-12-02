@@ -80,6 +80,29 @@ public class DeloadsRepository(GymRatDbContext context) : IDeloadsRepository
                 cancellationToken);
     }
 
+    public async Task ClearStartAsync(Guid userId, Guid exerciseId, DateTimeOffset startsAt, CancellationToken cancellationToken)
+    {
+        var started = context.Deloads
+            .Where(deload => deload.UserId == userId && deload.ExerciseId == exerciseId && deload.StartsAt == startsAt);
+
+        await started
+            .Where(deload => deload.Status == DeloadStatus.Accepted)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(deload => deload.StartsAt, (DateTimeOffset?)null)
+                    .SetProperty(deload => deload.EndsAt, (DateTimeOffset?)null),
+                cancellationToken);
+
+        await started
+            .Where(deload => deload.Status == DeloadStatus.Ended)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(deload => deload.Status, DeloadStatus.Cancelled)
+                    .SetProperty(deload => deload.StartsAt, (DateTimeOffset?)null)
+                    .SetProperty(deload => deload.EndsAt, (DateTimeOffset?)null),
+                cancellationToken);
+    }
+
     public async Task ExpirePendingAsync(Guid userId, Guid exerciseId, DateTimeOffset resolvedAt, CancellationToken cancellationToken)
     {
         await context.Deloads

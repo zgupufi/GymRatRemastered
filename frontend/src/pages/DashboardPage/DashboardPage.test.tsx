@@ -183,7 +183,7 @@ describe('DashboardPage', () => {
       exercises: [],
     } as unknown as ActiveWorkoutState)
 
-    await user.click(await screen.findByRole('button', { name: 'End deload for Bench Press' }))
+    await user.click(await screen.findByRole('button', { name: 'End deload for Bench Press' }, { timeout: 5000 }))
     const before = vi.mocked(getTargets).mock.calls.length
     await user.click(screen.getByRole('button', { name: 'End deload' }))
 

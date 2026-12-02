@@ -231,6 +231,20 @@ describe('WorkoutExecutionPage deload', () => {
     expect(screen.queryByRole('button', { name: 'Start deload' })).not.toBeInTheDocument()
   })
 
+  it('keeps typed values and added sets when the offer is declined', async () => {
+    vi.mocked(getTargets).mockResolvedValue([normal])
+    const user = userEvent.setup()
+    await startToday(user)
+    await user.click(screen.getByRole('button', { name: 'Add set' }))
+    await user.type(screen.getByLabelText('Set 2 weight'), '95')
+
+    await user.click(screen.getByRole('button', { name: 'Not now' }))
+
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Start deload' })).not.toBeInTheDocument())
+    expect(screen.getByLabelText('Set 2 weight')).toHaveValue('95')
+    expect(screen.getByLabelText('Set 4 weight')).toBeInTheDocument()
+  })
+
   it('ends a running deload after a confirmation', async () => {
     vi.mocked(getTargets).mockReset()
     vi.mocked(getTargets).mockResolvedValueOnce([deloading]).mockResolvedValue([normal])

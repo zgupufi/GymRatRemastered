@@ -124,18 +124,28 @@ public class SessionsService(
 
         await sessionsRepository.ReplaceSetsAsync(session.Id, exerciseId, sets, cancellationToken);
 
-        if (sets.Count > 0)
-        {
-            var deload = DeloadSettings.Default;
+        await SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, sets.Count > 0, cancellationToken);
+    }
 
-            await deloadsRepository.StartPendingAsync(
-                userId,
-                exerciseId,
-                session.StartedAt,
-                session.StartedAt + deload.Duration,
-                session.StartedAt - deload.PendingLifetime,
-                cancellationToken);
+    private async Task SyncDeloadWindowAsync(
+        Guid userId, Guid exerciseId, DateTimeOffset sessionStartedAt, bool hasSets, CancellationToken cancellationToken)
+    {
+        if (!hasSets)
+        {
+            await deloadsRepository.ClearStartAsync(userId, exerciseId, sessionStartedAt, cancellationToken);
+
+            return;
         }
+
+        var deload = DeloadSettings.Default;
+
+        await deloadsRepository.StartPendingAsync(
+            userId,
+            exerciseId,
+            sessionStartedAt,
+            sessionStartedAt + deload.Duration,
+            sessionStartedAt - deload.PendingLifetime,
+            cancellationToken);
     }
 
     public async Task FinishSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
@@ -262,10 +272,7 @@ public class SessionsService(
         var settings = new ProgressionSettings(entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax);
         var normal = ProgressionCalculator.Calculate(settings, state);
         var current = deloads.Current;
-        var startsNextSession = current is not null
-            && open is not null
-            && open.StartedAt < current.AvailableFrom
-            && open.Sets.Any(set => set.ExerciseId == entry.ExerciseId);
+        var startsNextSession = current is not null && open is not null && open.StartedAt < current.AvailableFrom;
         var deload = current is not null && !startsNextSession
             ? DeloadCalculator.Plan(settings, entry.TargetSets, state, normal)
             : null;

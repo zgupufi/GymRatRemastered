@@ -178,6 +178,12 @@ export function RunningWorkout({
     setBusy(true)
     setDeloadBusy(true)
     const entry = workout.exercises[position]
+    const countFor = (list: ExerciseTarget[]) =>
+      suggestedSets(
+        entry.targetSets,
+        list.find((item) => item.order === position + 1),
+      )
+    const previousCount = countFor(targets)
     let changed = false
     try {
       let fresh: ExerciseTarget[] = []
@@ -188,15 +194,14 @@ export function RunningWorkout({
         fresh = await getTargets(workout.id)
       })
       setTargets(fresh)
-      const count = suggestedSets(
-        entry.targetSets,
-        fresh.find((item) => item.order === position + 1),
-      )
-      setDrafts((current) =>
-        current[entry.exercise.id].some((draft) => draft.done)
-          ? current
-          : { ...current, [entry.exercise.id]: emptyDrafts(count) },
-      )
+      const count = countFor(fresh)
+      if (count !== previousCount) {
+        setDrafts((current) =>
+          current[entry.exercise.id].some((draft) => draft.done)
+            ? current
+            : { ...current, [entry.exercise.id]: emptyDrafts(count) },
+        )
+      }
     } catch {
       showToast('error', changed ? 'Saved, but your targets could not be refreshed. Reopen the workout.' : failure)
       if (!changed) {

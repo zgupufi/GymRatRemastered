@@ -17,7 +17,7 @@ export function EndDeloadModal({ exerciseName, busy, onClose, onConfirm }: EndDe
         <Button size="lg" fullWidth onClick={onClose}>
           Keep deloading
         </Button>
-        <Button variant="danger" size="lg" fullWidth loading={busy} onClick={onConfirm}>
+        <Button variant="secondary" size="lg" fullWidth loading={busy} onClick={onConfirm}>
           End deload
         </Button>
       </div>

@@ -58,6 +58,29 @@ public static class ProgressionCalculator
             .Select(point => TrendExposureOf(settings, point, rules))
             .ToList();
 
+    internal static bool IsUnbeatenSinceTheLatestLighterSession(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionRules rules)
+    {
+        var points = state.TrendPointsOldestFirst.ToList();
+        var lighterIndex = points.FindLastIndex(point => point.IsRelief);
+
+        if (lighterIndex < 0)
+        {
+            return false;
+        }
+
+        var before = points.Take(lighterIndex)
+            .Where(point => !point.IsRelief)
+            .Select(point => TrendExposureOf(settings, point, rules))
+            .ToList();
+
+        return before.Count > 0
+            && !points.Skip(lighterIndex + 1)
+                .Any(point => StallDetector.BeatsAll(before, TrendExposureOf(settings, point, rules), rules.StallDetection));
+    }
+
     internal static ProgressionExposure Exposure(ProgressionSettings settings, SessionStrengthPoint point, ProgressionRules rules)
     {
         var all = point.Sets.Select(scored => scored.Set).ToList();
