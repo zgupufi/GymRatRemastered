@@ -36,6 +36,6 @@ public static class TrendSummarizer
             assessment.Evidence,
             assessment.ComparableExposuresOldestFirst.Count,
             evidence,
-            trend == StallTrend.NotEnoughData ? state.TrendRestartsAt : null);
+            dated.Count < rules.StallDetection.MinimumComparableExposures ? state.TrendRestartsAt : null);
     }
 }

@@ -102,6 +102,39 @@ public class TrendSummarizerTests
         Assert.Null(summary.RestartedAt);
     }
 
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(3, false)]
+    public void Summarize_NamesTheRestart_OnlyWhileTooFewSessionsFollowIt(int sessionsAfterTheRestart, bool isNamed)
+    {
+        // Arrange
+        ExerciseSession[] history = [.. Enumerable.Range(0, 4 + sessionsAfterTheRestart).Select(day => Session(day, 10))];
+
+        // Act
+        var summary = Summarize(history, ProgressionReason.AddRep, FirstDay.AddDays(4));
+
+        // Assert
+        Assert.Equal(isNamed ? FirstDay.AddDays(4) : null, summary.RestartedAt);
+    }
+
+    [Fact]
+    public void Summarize_LeavesTheRestartOut_WhenALaterLoadChangeLeavesTooFewComparableSessions()
+    {
+        // Arrange
+        ExerciseSession[] history =
+        [
+            .. Enumerable.Range(0, 7).Select(day => Session(day, 10)),
+            Session(7, 5, weightKg: 110),
+        ];
+
+        // Act
+        var summary = Summarize(history, ProgressionReason.Hold, FirstDay.AddDays(1));
+
+        // Assert
+        Assert.Equal((StallTrend.NotEnoughData, 1), (summary.Trend, summary.ComparableExposureCount));
+        Assert.Null(summary.RestartedAt);
+    }
+
     private static ExerciseSession Session(int day, int reps, ProgressionReason? served = null, decimal weightKg = 100) =>
         new(FirstDay.AddDays(day), Enumerable.Repeat(new LoggedSet(reps, weightKg, 2), 3).ToArray(), served);
 
