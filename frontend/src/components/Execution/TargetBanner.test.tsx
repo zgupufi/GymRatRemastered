@@ -354,10 +354,24 @@ describe('TargetBanner readiness and fatigue', () => {
   })
 
   it.each(['IncreaseWeight', 'AddRep'] as const)('says that a strong trend keeps the step up on %s', (reason) => {
-    render(banner({ reason, modifiers: ['ReadinessRaisedEffort'], adjustedRirMin: 2, adjustedRirMax: 3 }))
+    render(
+      banner({
+        reason,
+        modifiers: ['ReadinessKeptStep', 'ReadinessRaisedEffort'],
+        adjustedRirMin: 2,
+        adjustedRirMax: 3,
+      }),
+    )
 
     expect(screen.getByText('Your recent sessions are strong, so the step up stays.')).toBeInTheDocument()
     expect(screen.getByText('Stop with more reps left.')).toBeInTheDocument()
+  })
+
+  it('does not claim a strong trend when only the effort was raised', () => {
+    render(banner({ reason: 'AddRep', modifiers: ['ReadinessRaisedEffort'], adjustedRirMin: 2, adjustedRirMax: 3 }))
+
+    expect(screen.getByText('Stop with more reps left.')).toBeInTheDocument()
+    expect(screen.queryByText(/step up stays/)).not.toBeInTheDocument()
   })
 
   it('keeps the hold explanation when only the effort was raised', () => {

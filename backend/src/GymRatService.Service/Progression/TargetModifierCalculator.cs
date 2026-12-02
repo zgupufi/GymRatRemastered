@@ -38,10 +38,16 @@ public static class TargetModifierCalculator
 
             if (Held(settings, target, last) is { } held)
             {
-                var hasStrongTrend = HasStrongTrend(settings, state, target, last, rules);
+                var hasStrongTrend = target.Reason == ProgressionReason.IncreaseWeight
+                    ? ProgressionCalculator.HadEarnedAnIncreaseBeforeTheLatestSession(settings, state, rules)
+                    : ProgressionCalculator.IsClimbingIntoTheLatestSession(settings, state, rules);
                 lostStrongTrend = hasStrongTrend && fatigue.IsPresent;
 
-                if (!hasStrongTrend || fatigue.IsPresent)
+                if (hasStrongTrend && !fatigue.IsPresent)
+                {
+                    modifiers.Add(TargetModifier.ReadinessKeptStep);
+                }
+                else
                 {
                     modified = held.Target;
                     modifiers.Add(held.Modifier);
@@ -100,29 +106,6 @@ public static class TargetModifierCalculator
         var reason = target.Reason == ProgressionReason.AddRep ? ProgressionReason.Hold : target.Reason;
 
         return (target with { Reps = heldReps, Reason = reason }, TargetModifier.ReadinessHeldReps);
-    }
-
-    private static bool HasStrongTrend(
-        ProgressionSettings settings,
-        StrengthState state,
-        ProgressionTarget target,
-        ProgressionExposure last,
-        ProgressionRules rules)
-    {
-        if (target.Reason != ProgressionReason.IncreaseWeight)
-        {
-            return StallDetector.IsClimbing(ProgressionCalculator.TrendExposures(settings, state, rules), rules.StallDetection);
-        }
-
-        if (state.PointsOldestFirst.Count < 2)
-        {
-            return false;
-        }
-
-        var previous = ProgressionCalculator.Exposure(settings, state.PointsOldestFirst[^2], rules);
-
-        return previous.WeightKg == last.WeightKg
-            && (previous.Sets.All(set => set.Reps >= settings.RepsMax) || previous.TypicalRepsInReserve > settings.RirMax);
     }
 
     private static ProgressionSettings RaisedEffort(ProgressionSettings settings, ReadinessSettings readiness) =>

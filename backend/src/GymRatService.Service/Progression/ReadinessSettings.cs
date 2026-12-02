@@ -12,7 +12,5 @@ public sealed record ReadinessSettings
 
     public int MaximumRepsInReserve { get; init; } = EffortZones.Maximum;
 
-    public int RepeatedSessionsLeftOutOfTrend { get; init; } = 1;
-
     public bool IsLow(int? readiness) => readiness <= HighestLowReadiness;
 }

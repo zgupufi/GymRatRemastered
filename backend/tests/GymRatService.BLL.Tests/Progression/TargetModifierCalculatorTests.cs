@@ -64,7 +64,7 @@ public class TargetModifierCalculatorTests
         // Assert
         Assert.Equal(ProgressionReason.IncreaseWeight, modified.Target.Reason);
         Assert.Equal(target, modified.Target);
-        Assert.Equal([TargetModifier.ReadinessRaisedEffort], modified.Modifiers);
+        Assert.Equal([TargetModifier.ReadinessKeptStep, TargetModifier.ReadinessRaisedEffort], modified.Modifiers);
     }
 
     [Fact]
@@ -124,7 +124,61 @@ public class TargetModifierCalculatorTests
 
         // Assert
         Assert.Equal(11, modified.Target.Reps);
-        Assert.Equal([TargetModifier.ReadinessRaisedEffort], modified.Modifiers);
+        Assert.Equal([TargetModifier.ReadinessKeptStep, TargetModifier.ReadinessRaisedEffort], modified.Modifiers);
+    }
+
+    [Fact]
+    public void Apply_HoldsTheExtraRep_WhenTheLatestSessionOnlyRepeated()
+    {
+        // Arrange
+        var state = State(
+            Session(Sets(100, 2, 8, 8, 8)),
+            Session(Sets(100, 2, 9, 9, 9)),
+            Session(Sets(100, 2, 10, 10, 10)),
+            Session(Sets(100, 2, 10, 10, 10)));
+
+        // Act
+        var modified = Apply(state, ProgressionCalculator.Calculate(Settings, state), 1);
+
+        // Assert
+        Assert.Equal(10, modified.Target.Reps);
+        Assert.Contains(TargetModifier.ReadinessHeldReps, modified.Modifiers);
+    }
+
+    [Fact]
+    public void Apply_HoldsTheExtraRep_WhenALighterSessionIsAmongTheLatest()
+    {
+        // Arrange
+        var state = State(
+            Session(Sets(100, 2, 8, 8, 8)),
+            new SessionSpec(Sets(100, 2, 9, 9), ProgressionReason.ReducedVolume),
+            Session(Sets(100, 2, 10, 10, 10)));
+
+        // Act
+        var modified = Apply(state, ProgressionCalculator.Calculate(Settings, state), 1);
+
+        // Assert
+        Assert.Contains(TargetModifier.ReadinessHeldReps, modified.Modifiers);
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(2, ProgressionReason.ReducedVolume)]
+    public void Apply_HoldsTheJump_WhenTheSessionBeforeWasAHoldOrALighterOne(int repsInReserve, ProgressionReason? served)
+    {
+        // Arrange
+        var state = State(
+            new SessionSpec(Sets(100, repsInReserve, 12, 12, 12), served),
+            Session(Sets(100, 2, 12, 12, 12)));
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var modified = Apply(state, target, 1);
+
+        // Assert
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.Equal(100m, modified.Target.WeightKg);
+        Assert.Contains(TargetModifier.ReadinessHeldWeight, modified.Modifiers);
     }
 
     [Fact]
@@ -288,39 +342,29 @@ public class TargetModifierCalculatorTests
     }
 
     [Theory]
-    [InlineData(ProgressionReason.Stalled, 3)]
-    [InlineData(ProgressionReason.AddRep, 2)]
-    [InlineData(ProgressionReason.Stalled, 2, 2)]
-    [InlineData(ProgressionReason.Stalled, null, 4)]
-    public void Calculate_LeavesOneLowReadinessRepeatInARowOutOfTheTrend(ProgressionReason expected, params int?[] readiness)
+    [InlineData(1)]
+    [InlineData(null)]
+    public void Offer_KeepsARepeatedDecline(int? readiness)
     {
         // Arrange
-        var flat = Sets(100, 2, 10, 10, 10);
-        var state = State(
-            [Session(flat), Session(flat), Session(flat), .. readiness.Select(value => Session(flat, value))]);
+        var state = State(new[] { 10, 10, 10, 8, 8 }.Select(reps => Session(Sets(100, reps == 8 ? 0 : 1, reps, reps, reps))).ToArray());
 
         // Act
-        var target = ProgressionCalculator.Calculate(Settings, state);
+        var offer = DeloadCalculator.Offer(
+            Settings, state, ProgressionCalculator.Calculate(Settings, state), null, FirstDay.AddDays(5), readiness);
 
         // Assert
-        Assert.Equal(expected, target.Reason);
+        Assert.Equal(DeloadTrigger.RepeatedDeclines, offer);
     }
 
     [Fact]
-    public void Calculate_KeepsLowReadinessSessionsThatDeclinedInTheTrend()
+    public void Offer_KeepsARepeatedDeclineWithoutEffort_WithLowReadiness()
     {
-        // Arrange
-        var state = State(
-            Session(Sets(100, 1, 10, 10, 10)),
-            Session(Sets(100, 1, 10, 10, 10)),
-            Session(Sets(100, 1, 9, 9, 9), 1),
-            Session(Sets(100, 1, 8, 8, 8), 1));
-
         // Act
-        var target = ProgressionCalculator.Calculate(Settings, state);
+        var offer = Offer(1, 10, 10, 10, 8, 8);
 
         // Assert
-        Assert.Equal(ProgressionReason.Stalled, target.Reason);
+        Assert.Equal(DeloadTrigger.DeclinesWithLowReadiness, offer);
     }
 
     [Theory]
@@ -380,11 +424,11 @@ public class TargetModifierCalculatorTests
     private static LoggedSet[] Sets(decimal weightKg, int? repsInReserve, params int[] reps) =>
         reps.Select(count => new LoggedSet(count, weightKg, repsInReserve)).ToArray();
 
-    private static SessionSpec Session(LoggedSet[] sets, int? readiness = null) => new(sets, readiness);
+    private static SessionSpec Session(LoggedSet[] sets) => new(sets);
 
     private static StrengthState State(params SessionSpec[] history) => StrengthStateCalculator.Calculate(
-        history.Select((spec, index) => new ExerciseSession(FirstDay.AddDays(index), spec.Sets, null, spec.Readiness)).ToList(),
+        history.Select((spec, index) => new ExerciseSession(FirstDay.AddDays(index), spec.Sets, spec.ServedReason)).ToList(),
         StrengthStateSettings.Default);
 
-    private sealed record SessionSpec(LoggedSet[] Sets, int? Readiness);
+    private sealed record SessionSpec(LoggedSet[] Sets, ProgressionReason? ServedReason = null);
 }

@@ -166,14 +166,14 @@ const FATIGUE_LINES: [Modifier, string][] = [
   ['RepeatedFailures', 'Several sets of this exercise reached your limit this week.'],
 ]
 
-function readinessLines(target: ExerciseTarget, modifiers: Modifier[]): string[] {
+function readinessLines(modifiers: Modifier[]): string[] {
   const lines: string[] = []
   const raised = modifiers.includes('ReadinessRaisedEffort')
   if (modifiers.includes('ReadinessHeldWeight')) {
     lines.push('The weight does not go up today.')
   } else if (modifiers.includes('ReadinessHeldReps')) {
     lines.push('No extra rep today.')
-  } else if (raised && (target.reason === 'IncreaseWeight' || target.reason === 'AddRep')) {
+  } else if (modifiers.includes('ReadinessKeptStep')) {
     lines.push('Your recent sessions are strong, so the step up stays.')
   }
   if (raised) {
@@ -184,7 +184,7 @@ function readinessLines(target: ExerciseTarget, modifiers: Modifier[]): string[]
 
 export function targetAdjustment(target: ExerciseTarget): TargetAdjustment | null {
   const modifiers = target.modifiers ?? []
-  const readiness = readinessLines(target, modifiers)
+  const readiness = readinessLines(modifiers)
   const fatigue = FATIGUE_LINES.filter(([modifier]) => modifiers.includes(modifier)).map(([, line]) => line)
   const lines = [...readiness, ...fatigue]
   if (lines.length === 0) {

@@ -2044,7 +2044,7 @@ export interface components {
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
         /** @enum {unknown} */
-        TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
+        TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
         /** @enum {unknown} */
         TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced";
         /** @enum {unknown} */

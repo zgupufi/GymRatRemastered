@@ -7,6 +7,7 @@ public enum TargetModifier
 {
     ReadinessHeldWeight,
     ReadinessHeldReps,
+    ReadinessKeptStep,
     ReadinessRaisedEffort,
     RisingLoad,
     RepeatedFailures,

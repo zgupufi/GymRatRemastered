@@ -16,6 +16,7 @@ import {
   type ExerciseTarget,
   getPendingRating,
 } from '../../api/sessions'
+import { acceptDeload } from '../../api/deloads'
 import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
@@ -25,6 +26,7 @@ import { expectNoA11yViolations } from '../../test/a11y'
 import { setButton } from '../../test/setButton'
 import { WorkoutExecutionPage } from './WorkoutExecutionPage'
 
+vi.mock('../../api/deloads')
 vi.mock('../../api/sessions')
 vi.mock('../../api/split')
 vi.mock('../../api/workouts')
@@ -261,6 +263,35 @@ describe('WorkoutExecutionPage readiness', () => {
 
     expect(screen.getByText('62.5 kg × 8')).toBeInTheDocument()
     expect(screen.queryByText('The weight does not go up today.')).not.toBeInTheDocument()
+  })
+
+  it('keeps a readiness answer given while a deload action reloads the targets', async () => {
+    const offered: ExerciseTarget = {
+      ...target,
+      deloadOffer: { trigger: 'RepeatedDeclines', sets: 1, weightKg: 55, reps: 6, rirMin: 2, rirMax: 3 },
+    }
+    let answerDeload: (targets: ExerciseTarget[]) => void = () => undefined
+    vi.mocked(acceptDeload).mockResolvedValue({ id: 'd1' })
+    vi.mocked(getTargets)
+      .mockResolvedValueOnce([offered])
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerDeload = resolve
+        }),
+      )
+      .mockResolvedValue([heldTarget])
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await user.click(screen.getByRole('button', { name: 'Start deload' }))
+    await waitFor(() => expect(getTargets).toHaveBeenCalledTimes(2))
+
+    await user.click(option('2 of 5, Tired'))
+    await waitFor(() => expect(saveReadiness).toHaveBeenCalled())
+    await act(async () => answerDeload([target]))
+
+    expect(await screen.findByText('The weight does not go up today.')).toBeInTheDocument()
+    expect(screen.getByText('60 kg × 12')).toBeInTheDocument()
   })
 
   it('changes a saved answer', async () => {

@@ -205,9 +205,9 @@ export function RunningWorkout({
         await change()
         changed = true
         await waitForReadinessSave()
+        targetsVersion.current += 1
         fresh = await getTargets(workout.id)
       })
-      targetsVersion.current += 1
       setTargets(fresh)
       const next = targetIn(fresh)
       if (changesPrescription(previous, next)) {

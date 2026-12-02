@@ -497,6 +497,29 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.Null(target.AdjustedRirMin);
     }
 
+    [Fact]
+    public async Task GetTargets_IgnoresReadinessLoggedWithPastSessions()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeWorkoutAsync("ana@example.com");
+        for (var session = 0; session < 4; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, bench, Sets(10, 1, 3));
+        }
+
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveReadinessAsync(client, sessionId, 2);
+        await SaveSetsAsync(client, sessionId, bench, Sets(10, 1, 3));
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((100m, 10, ProgressionReason.ReducedVolume, 2), (target.WeightKg!.Value, target.Reps, target.Reason, target.Sets));
+        Assert.Empty(target.Modifiers!);
+    }
+
     private static async Task SaveReadinessAsync(HttpClient client, Guid sessionId, int readiness)
     {
         var response = await client.PutAsJsonAsync($"/api/sessions/{sessionId}/readiness", new SaveReadinessRequest(readiness));

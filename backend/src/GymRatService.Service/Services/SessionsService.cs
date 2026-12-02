@@ -272,8 +272,7 @@ public class SessionsService(
                 .Select(group => new ExerciseSession(
                     group.First().Session!.StartedAt,
                     group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray(),
-                    group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null),
-                    group.First().Session!.Readiness))
+                    group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null)))
                 .ToArray(), settings, deloads.GetValueOrDefault(id, DeloadTimeline.Empty).TrendRestartsAt));
     }
 

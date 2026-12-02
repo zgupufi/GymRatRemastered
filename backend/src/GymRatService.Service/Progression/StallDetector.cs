@@ -89,9 +89,6 @@ public static class StallDetector
         && Enumerable.Range(exposuresOldestFirst.Count - settings.ConsecutiveRisesToClimb, settings.ConsecutiveRisesToClimb)
             .All(index => IsBetterThanPrevious(exposuresOldestFirst, index, settings));
 
-    public static bool IsRepeat(TrendExposure earlier, TrendExposure later, StallDetectionSettings settings) =>
-        earlier.WeightKg == later.WeightKg && Compare(earlier, later, settings) == ExposureChange.Same;
-
     private static bool IsComparable(TrendExposure exposure, TrendExposure latest, StallDetectionSettings settings)
     {
         if ((exposure.WeightKg == 0) != (latest.WeightKg == 0))

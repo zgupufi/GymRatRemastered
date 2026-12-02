@@ -52,30 +52,40 @@ public static class ProgressionCalculator
         return onGrid - weightKg >= stepKg * rules.MinimumGridIncreaseFraction ? onGrid : weightKg + stepKg;
     }
 
-    internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>
+        state.TrendPointsOldestFirst
+            .Where(point => !point.IsRelief)
+            .Select(point => TrendExposureOf(settings, point, rules))
+            .ToList();
+
+    internal static bool IsClimbingIntoTheLatestSession(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
     {
-        var kept = new List<TrendExposure>();
-        var leftOut = 0;
+        var latest = state.PointsOldestFirst.TakeLast(rules.StallDetection.ConsecutiveRisesToClimb + 1).ToList();
 
-        foreach (var point in state.TrendPointsOldestFirst.Where(point => !point.IsRelief))
+        return !latest.Any(point => point.IsRelief)
+            && StallDetector.IsClimbing(latest.Select(point => TrendExposureOf(settings, point, rules)).ToList(), rules.StallDetection);
+    }
+
+    internal static bool HadEarnedAnIncreaseBeforeTheLatestSession(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionRules rules)
+    {
+        var points = state.PointsOldestFirst;
+
+        if (points.Count < 2 || points[^2].IsRelief)
         {
-            var exposure = TrendExposureOf(settings, point, rules);
-
-            if (rules.Readiness.IsLow(point.Readiness)
-                && leftOut < rules.Readiness.RepeatedSessionsLeftOutOfTrend
-                && kept.Count > 0
-                && StallDetector.IsRepeat(kept[^1], exposure, rules.StallDetection))
-            {
-                leftOut++;
-
-                continue;
-            }
-
-            leftOut = 0;
-            kept.Add(exposure);
+            return false;
         }
 
-        return kept;
+        var latest = Exposure(settings, points[^1], rules);
+        var previous = Exposure(settings, points[^2], rules);
+        var beforeThat = points.Count > 2 ? Exposure(settings, points[^3], rules) : null;
+
+        return previous.WeightKg == latest.WeightKg
+            && HoldDetails(settings, previous, beforeThat, rules).Count == 0
+            && LighterStruggleCount(settings, previous, rules) == 0
+            && (previous.Sets.All(set => set.Reps >= settings.RepsMax) || previous.TypicalRepsInReserve > settings.RirMax);
     }
 
     internal static bool IsUnbeatenSinceTheLatestLighterSession(

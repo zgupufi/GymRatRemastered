@@ -3765,6 +3765,7 @@
         "enum": [
           "ReadinessHeldWeight",
           "ReadinessHeldReps",
+          "ReadinessKeptStep",
           "ReadinessRaisedEffort",
           "RisingLoad",
           "RepeatedFailures"

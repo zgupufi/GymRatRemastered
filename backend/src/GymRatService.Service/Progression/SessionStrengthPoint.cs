@@ -9,8 +9,7 @@ public sealed record SessionStrengthPoint(
     SessionEstimate? RirAdjusted,
     SessionEstimate? RepsAndLoad,
     int MaximumEffortSetCount,
-    ProgressionReason? ServedReason = null,
-    int? Readiness = null)
+    ProgressionReason? ServedReason = null)
 {
     public bool IsRelief => ReliefReasons.Contains(ServedReason);
 }
