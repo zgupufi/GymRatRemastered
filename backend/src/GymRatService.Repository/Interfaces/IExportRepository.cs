@@ -13,5 +13,7 @@ public interface IExportRepository
 
     Task<IReadOnlyDictionary<Guid, string>> GetExerciseNamesAsync(IReadOnlyCollection<Guid> exerciseIds, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Deload>> GetDeloadsAsync(Guid userId, CancellationToken cancellationToken);
+
     IAsyncEnumerable<ExportSetRowDto> StreamSetRows(Guid userId);
 }

@@ -99,4 +99,13 @@
   <data name="InternalServerError" xml:space="preserve">
     <value>An unexpected error occurred. Try again.</value>
   </data>
+  <data name="BLException_DeloadsService_DeloadNotFound" xml:space="preserve">
+    <value>Deload {0} does not exist.</value>
+  </data>
+  <data name="BLException_DeloadsService_DeloadNotActive" xml:space="preserve">
+    <value>This deload is no longer active.</value>
+  </data>
+  <data name="BLException_DeloadsService_DeloadNotOffered" xml:space="preserve">
+    <value>No deload is offered for this exercise right now.</value>
+  </data>
 </root>

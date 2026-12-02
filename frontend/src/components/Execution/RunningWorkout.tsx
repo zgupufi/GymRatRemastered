@@ -4,11 +4,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import type { WeightUnit } from '../../api/auth'
 import {
   finishSession,
+  getTargets,
   saveExerciseSets,
   type ActiveSession,
   type ExerciseTarget,
   type LastSession,
 } from '../../api/sessions'
+import { acceptDeload, declineDeload, endDeload } from '../../api/deloads'
 import type { Workout } from '../../api/workouts'
 import { useRestTimer } from '../../hooks/useRestTimer'
 import { useStopwatch } from '../../hooks/useStopwatch'
@@ -18,6 +20,7 @@ import { displayWeight, unitLabel } from '../../lib/weight'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { useToast } from '../ui/ToastContext'
+import { EndDeloadModal } from '../Deload/EndDeloadModal'
 import { ReadinessPrompt } from './ReadinessPrompt'
 import { RestTimerPill } from './RestTimerPill'
 import { forgetPosition, recallPosition, rememberPosition } from './resumePosition'
@@ -87,14 +90,17 @@ export function RunningWorkout({
   workout,
   sessionId,
   last,
-  targets,
+  targets: initialTargets,
   unit,
   restSeconds,
   resume,
   onFinished,
 }: RunningWorkoutProps) {
   const { showToast } = useToast()
+  const [targets, setTargets] = useState(initialTargets)
   const [drafts, setDrafts] = useState(() => initialDrafts(workout, targets, unit, resume))
+  const [deloadBusy, setDeloadBusy] = useState(false)
+  const [endingDeload, setEndingDeload] = useState<{ id: string; position: number } | null>(null)
   const [index, setIndex] = useState(() => (resume ? resumeIndex(workout, drafts, sessionId) : 0))
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
@@ -166,6 +172,44 @@ export function RunningWorkout({
 
   const saveExercise = (position: number, current: Record<string, SetDraft[]>) =>
     enqueueSave(() => sendSets(position, current))
+
+  const changeDeload = async (position: number, change: () => Promise<unknown>, failure: string) => {
+    window.clearTimeout(advanceTimer.current)
+    setBusy(true)
+    setDeloadBusy(true)
+    const entry = workout.exercises[position]
+    let changed = false
+    try {
+      let fresh: ExerciseTarget[] = []
+      await enqueueSave(async () => {
+        await sendSets(position, latestDrafts.current)
+        await change()
+        changed = true
+        fresh = await getTargets(workout.id)
+      })
+      setTargets(fresh)
+      const count = suggestedSets(
+        entry.targetSets,
+        fresh.find((item) => item.order === position + 1),
+      )
+      setDrafts((current) =>
+        current[entry.exercise.id].some((draft) => draft.done)
+          ? current
+          : { ...current, [entry.exercise.id]: emptyDrafts(count) },
+      )
+    } catch {
+      showToast('error', changed ? 'Saved, but your targets could not be refreshed. Reopen the workout.' : failure)
+      if (!changed) {
+        getTargets(workout.id)
+          .then(setTargets)
+          .catch(() => undefined)
+      }
+    } finally {
+      setBusy(false)
+      setDeloadBusy(false)
+      setEndingDeload(null)
+    }
+  }
 
   const move = async (target: number) => {
     window.clearTimeout(advanceTimer.current)
@@ -336,6 +380,26 @@ export function RunningWorkout({
           setCount={drafts[exercise.id].length}
           onUse={() => updateDrafts((current) => applyTarget(current, target, unit))}
           onRestoreSets={(count) => updateDrafts((current) => restoreSets(current, count))}
+          deloadBusy={deloadBusy || busy}
+          onAcceptDeload={() =>
+            void changeDeload(
+              index,
+              () => acceptDeload(workout.id, exercise.id),
+              'Could not start the deload. Try again.',
+            )
+          }
+          onDeclineDeload={() =>
+            void changeDeload(
+              index,
+              () => declineDeload(workout.id, exercise.id),
+              'Could not save your answer. Try again.',
+            )
+          }
+          onEndDeload={() => {
+            if (target.deload) {
+              setEndingDeload({ id: target.deload.id, position: index })
+            }
+          }}
         />
       ) : null}
       <SetsCard
@@ -378,6 +442,17 @@ export function RunningWorkout({
           </Button>
         )}
       </div>
+      <EndDeloadModal
+        exerciseName={endingDeload ? workout.exercises[endingDeload.position].exercise.name : null}
+        busy={deloadBusy}
+        onClose={() => setEndingDeload(null)}
+        onConfirm={() => {
+          if (endingDeload) {
+            const { id, position } = endingDeload
+            void changeDeload(position, () => endDeload(id), 'Could not end the deload. Try again.')
+          }
+        }}
+      />
       <Modal open={confirmingEnd} title="End this workout?" onClose={() => setConfirmingEnd(false)}>
         <p className="execution__muted">
           {startedCount} of {total} {total === 1 ? 'exercise' : 'exercises'} started. Sets you logged will be saved.

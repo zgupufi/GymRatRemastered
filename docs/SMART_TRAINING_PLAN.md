@@ -96,6 +96,19 @@ Mockup `docs/mockups/GR-ENG-08-stall-responses.png`. `StallResponseCalculator` i
 - The dashboard counts the suggested sets of a session in progress, so after "Do all sets" an exercise shows as complete at the suggested count until more sets are saved.
 - Known limits: a session whose targets did not load saves no reason, so the screen's suggestion is not recorded; a climb below the earlier best that pauses for two sessions reads as a lasting stall; the week is rebuilt from the last 8 sessions of the exercise, so with more sessions than that inside one week the end date can move later.
 
+### Reactive deload (ENG-09)
+
+Mockup `docs/mockups/GR-ENG-09-reactive-deload.png`. The deload is per exercise and only ever offered: it starts when the user accepts. `DeloadCalculator` is pure; thresholds are in `DeloadSettings`. The saved workout is never edited. Table `Deloads` stores what cannot be derived: the answer, the trigger and the window.
+
+- Offer: the stall trend is `Stalled`, the target is not a weight increase, the latest session was not a lighter one and is at most 28 days old, and either there were two declines in a row at high effort (`RepeatedDeclines`), or the stall lasts (two readings, no climb) although a lighter session is among the recent ones (`StallAfterRelief`). So a first stall gets the ENG-08 lighter week, and the deload follows only when that did not help. The offer can appear next to a new lighter week.
+- Deload prescription, from the last session that was not a lighter one: half the sets, rounded up; reps 2 under the typical reps and at most `RepsMin` (bodyweight: three quarters, at least one rep less); about 10 percent less load on the step grid, at most 15 percent or else one step, and no cut when one step is more than 25 percent of the load. Weight and reps never exceed the normal target. The target effort moves to at least RIR 2, one above `RirMin`, up to 3, so no set ever suggests a heavier load.
+- Window: it waits up to 28 days for a session of the exercise and runs 7 days from the start of the first one with saved sets. Weekly training therefore gets one deload session when the next one starts 7 days later or more. A session already open at acceptance is part of it, unless it already has sets of the exercise; then it starts with the next one. It ends by itself.
+- Ending early: before the first session it is cancelled. Later the window is cut at that moment; an open session without sets of the exercise stays outside it.
+- Declining or cancelling hides the offer until 21 days and 3 sessions of the exercise have passed.
+- Sessions inside a window are left out of the strength estimate, the working load and the stall trend, and the 8-session window is filled with other sessions. After a deload the stall trend, the stall responses and the next offer only see sessions from its start on, so nothing fires on the old stall. `Deload` is also in `ReliefReasons`.
+- Training load (ENG-12), progress charts, records and history still include deload sessions.
+- Known limits: a heavier set logged during a deload week does not count for targets; a session that already had sets of the exercise keeps its normal target; an offer rests on the last 8 sessions, so a lighter session older than that no longer supports `StallAfterRelief`.
+
 ### Set-to-set load adjustment (ENG-06)
 
 Mockup `docs/mockups/GR-ENG-06-set-load-advice.png`. After a done set, the next open set suggests a load for the remaining sets. The rules are computed by `SetAdjustmentCalculator` (thresholds in `SetAdjustmentSettings`) and sent with each target as `setAdjustment`, so the workout screen needs no request between sets. The screen only looks them up.
@@ -117,7 +130,8 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 ### API
 
-- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt, deload, deloadOffer }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume | Deload`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/deloads`: waiting and running deloads, standard filter and `PagedResult`. `POST /api/deloads` and `POST /api/deloads/decline` take `{ workoutId, exerciseId }` and need a current offer (`Deloads.NotOffered`); accepting returns 201 with the id. `POST /api/deloads/{id}/end` returns 204. Errors: `Deloads.NotFound` (missing or foreign), `Deloads.NotActive`.
 - `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise at the same occurrence index are kept; for a new exercise the defaults (with the equipment step) are used.
 - `WorkoutExerciseDto` gains `repsMin`, `repsMax`, `weightStepKg`.
 - Validator: `RepsMin` and `RepsMax` 1 to 30, `RepsMax >= RepsMin`, `WeightStepKg` one of 1, 1.25, 2, 2.5, 5.

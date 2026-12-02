@@ -36,6 +36,10 @@ function banner(
       setCount={setCount}
       onUse={onUse}
       onRestoreSets={onRestoreSets}
+      deloadBusy={false}
+      onAcceptDeload={vi.fn()}
+      onDeclineDeload={vi.fn()}
+      onEndDeload={vi.fn()}
     />
   )
 }

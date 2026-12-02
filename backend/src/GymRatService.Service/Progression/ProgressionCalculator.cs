@@ -53,7 +53,7 @@ public static class ProgressionCalculator
     }
 
     internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>
-        state.PointsOldestFirst
+        state.TrendPointsOldestFirst
             .Where(point => !point.IsRelief)
             .Select(point => TrendExposureOf(settings, point, rules))
             .ToList();

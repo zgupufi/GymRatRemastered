@@ -1,4 +1,5 @@
 import type { ExerciseTarget, ProgressionReason } from '../../api/sessions'
+import { formatEndTime } from '../../lib/endTime'
 
 type ConfidenceLevel = NonNullable<ExerciseTarget['confidence']>
 type ConfidenceReason = NonNullable<ExerciseTarget['confidenceReasons']>[number]
@@ -63,8 +64,14 @@ function lighterDayAction(target: ExerciseTarget): string {
   return hasFewerSets(target) ? 'Use less weight and fewer sets.' : 'Use less weight.'
 }
 
+function deloadAction(target: ExerciseTarget): string {
+  const volume = hasFewerSets(target) ? 'do fewer sets and reps' : 'do fewer reps'
+  const action = target.reasonDetails?.includes('LoadReduced') ? `use less weight, ${volume}` : volume
+  return `${action.charAt(0).toUpperCase()}${action.slice(1)}, and stop with more reps left.`
+}
+
 export function isRelief(reason: ProgressionReason): boolean {
-  return reason === 'ReducedVolume' || reason === 'ReducedLoadAndVolume'
+  return reason === 'ReducedVolume' || reason === 'ReducedLoadAndVolume' || reason === 'Deload'
 }
 
 export function hasFewerSets(target: ExerciseTarget): boolean {
@@ -77,14 +84,10 @@ export function setCountLabel(count: number): string {
 
 function reliefPeriod(target: ExerciseTarget): string {
   if (target.reliefEndsAt) {
-    const end = new Date(target.reliefEndsAt).toLocaleString('en-US', {
-      weekday: 'short',
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    })
-    return `Until ${end}.`
+    return `Until ${formatEndTime(target.reliefEndsAt)}.`
+  }
+  if (target.reason === 'Deload') {
+    return 'For one week from your first session of this exercise.'
   }
   return target.reason === 'ReducedVolume'
     ? 'For one week from this session.'
@@ -96,6 +99,9 @@ export function earlySetLimit(target: ExerciseTarget, earlySetCount: number, set
 }
 
 export function reliefNote(target: ExerciseTarget): string | null {
+  if (target.deload?.startsNextSession) {
+    return 'Your deload starts with your next session of this exercise.'
+  }
   if (!isRelief(target.reason)) {
     return null
   }
@@ -133,6 +139,7 @@ const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
   ReducedVolume: (target) => `No clear progress over several sessions of hard sets. ${fewerSetsAction(target)}`,
   ReducedLoadAndVolume: (target) =>
     `You reached your limit more than once in each of your last two sessions. ${lighterDayAction(target)}`,
+  Deload: (target) => `Recovery week. ${deloadAction(target)}`,
 }
 
 export function targetWhy(target: ExerciseTarget): string | null {

@@ -24,6 +24,7 @@ public class ExportService(
         var workouts = await exportRepository.GetWorkoutsAsync(userId, cancellationToken);
         var sessions = await exportRepository.GetSessionsAsync(userId, cancellationToken);
         var coachSuggestions = await exportRepository.GetCoachSuggestionsAsync(userId, cancellationToken);
+        var deloads = await exportRepository.GetDeloadsAsync(userId, cancellationToken);
         var splitDays = await splitRepository.GetByUserAsync(userId, cancellationToken);
 
         var exerciseIds = workouts
@@ -33,6 +34,7 @@ public class ExportService(
             .Concat(coachSuggestions
                 .Where(suggestion => suggestion.ExerciseId.HasValue)
                 .Select(suggestion => suggestion.ExerciseId!.Value))
+            .Concat(deloads.Select(deload => deload.ExerciseId))
             .ToHashSet();
         var exerciseNames = await exportRepository.GetExerciseNamesAsync(exerciseIds, cancellationToken);
         var workoutNames = workouts.ToDictionary(workout => workout.Id, workout => workout.Name);
@@ -105,7 +107,18 @@ public class ExportService(
                 suggestion.Rationale,
                 suggestion.Status,
                 suggestion.CreatedAt,
-                suggestion.ResolvedAt))]);
+                suggestion.ResolvedAt))],
+            [.. deloads.Select(deload => new ExportDeloadDto(
+                deload.Id,
+                deload.ExerciseId,
+                NameOf(deload.ExerciseId),
+                deload.Status,
+                deload.Trigger,
+                deload.CreatedAt,
+                deload.AvailableFrom,
+                deload.StartsAt,
+                deload.EndsAt,
+                deload.ResolvedAt))]);
     }
 
     public async Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, CancellationToken cancellationToken)
