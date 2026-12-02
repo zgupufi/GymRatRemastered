@@ -8,8 +8,10 @@ import {
   hasFewerSets,
   reliefNote,
   setCountLabel,
+  targetAdjustment,
   targetFooter,
   targetWhy,
+  type TargetAdjustment,
   type TargetFooter,
 } from './targetExplanation'
 
@@ -55,6 +57,17 @@ function Footer({ footer }: { footer: TargetFooter }) {
         </p>
       ) : null}
       {footer.lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
+  )
+}
+
+function Adjustment({ adjustment }: { adjustment: TargetAdjustment }) {
+  return (
+    <div className="target-banner__adjustment">
+      <strong>{adjustment.title}</strong>
+      {adjustment.lines.map((line) => (
         <p key={line}>{line}</p>
       ))}
     </div>
@@ -118,8 +131,10 @@ export function TargetBanner({
   const hasWeight = typeof target.weightKg === 'number'
   const why = targetWhy(target)
   const footer = targetFooter(target)
+  const adjustment = targetAdjustment(target)
   const sets = hasFewerSets(target) ? ` · ${setCountLabel(target.sets)}` : ''
-  const { rirMin, rirMax } = target.deload ?? {}
+  const rirMin = target.deload?.rirMin ?? target.adjustedRirMin
+  const rirMax = target.deload?.rirMax ?? target.adjustedRirMax
   const zone = typeof rirMin === 'number' && typeof rirMax === 'number' ? { rirMin, rirMax } : effort
 
   return (
@@ -150,6 +165,7 @@ export function TargetBanner({
         ) : null}
       </div>
       {why ? <p className="target-banner__why">{why}</p> : null}
+      {adjustment ? <Adjustment adjustment={adjustment} /> : null}
       {footer ? <Footer footer={footer} /> : null}
       <Relief
         target={target}

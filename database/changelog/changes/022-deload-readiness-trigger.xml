@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="022-deload-readiness-trigger" author="gymrat">
+        <sql>
+            ALTER TABLE "Deloads" DROP CONSTRAINT "CK_Deloads_Trigger";
+            ALTER TABLE "Deloads"
+                ADD CONSTRAINT "CK_Deloads_Trigger" CHECK ("Trigger" BETWEEN 0 AND 2);
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM "Deloads" WHERE "Trigger" = 2;
+                ALTER TABLE "Deloads" DROP CONSTRAINT "CK_Deloads_Trigger";
+                ALTER TABLE "Deloads"
+                    ADD CONSTRAINT "CK_Deloads_Trigger" CHECK ("Trigger" BETWEEN 0 AND 1);
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

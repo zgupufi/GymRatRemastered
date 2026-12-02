@@ -109,6 +109,21 @@ Mockup `docs/mockups/GR-ENG-09-reactive-deload.png`. The deload is per exercise 
 - Training load (ENG-12), progress charts, records and history still include deload sessions.
 - Known limits: a heavier set logged during a deload week does not count for targets; a session that already had sets of the exercise keeps its normal target; an offer rests on the last 8 sessions, so a lighter session no longer supports `StallAfterRelief` once it, or all the training before it, has left that window.
 
+### Readiness and fatigue modifiers (ENG-13)
+
+Mockup `docs/mockups/GR-ENG-13-readiness-modifiers.png`. `TargetModifierCalculator` is pure and runs after the target, the stall response and the deload. Thresholds are in `ReadinessSettings` and `FatigueSettings`. Nothing new is stored; changeset `022-deload-readiness-trigger.xml` only allows the new deload trigger.
+
+- Readiness is read from the open session, only for the targets of that session's workout. Low is 1 or 2. No readiness, or 3 to 5, changes nothing; high readiness never adds a jump.
+- Low readiness can only make a target easier. A weight increase becomes a hold at the last working weight and typical reps (clamped to the range), and an extra rep is dropped. The target effort moves one up (`RirMin` and `RirMax`, at most 3), also for the set-to-set advice. Sets are unchanged.
+- Strong trend: the increase or extra rep stays and only the effort is raised when the session before earned an increase at the same weight too, or, for an extra rep, when the last two sessions were each better than the one before. Recent fatigue cancels this.
+- Deload targets and first-time targets are left alone.
+- Recent fatigue: the ENG-12 seven-day load is at least 1.3 times the weekly average of 28 days (only when that comparison is available), or the exercise had 3 or more RIR 0 sets in the last seven days. It is reported on stalled and lighter targets, next to a deload offer and when it cancels a strong trend. On its own it never changes a number.
+- Deload trigger `DeclinesWithLowReadiness`: today's readiness is low and the last two comparable sessions are both declines, at any or no logged effort. The other offer conditions of ENG-09 apply, and the two ENG-09 triggers win when they hold.
+- Stall trend: a session logged with low readiness that only repeats the one before is left out, so a hold asked for by the engine is not evidence of a stall. Only one in a row is left out.
+- `ExerciseTargetDto` gains `modifiers` (`ReadinessHeldWeight | ReadinessHeldReps | ReadinessRaisedEffort | RisingLoad | RepeatedFailures`), `adjustedRirMin` and `adjustedRirMax`.
+- Refresh: the workout screen reloads the targets after each saved readiness answer. A failed reload keeps the shown targets and says so. Sets already filled in are not rewritten.
+- Known limits: readiness counts only while its session is open; an increase held for readiness is saved as `Hold`, so exports do not say why; a lifter who always rates low gets a weight increase only after two sessions that earned it.
+
 ### Set-to-set load adjustment (ENG-06)
 
 Mockup `docs/mockups/GR-ENG-06-set-load-advice.png`. After a done set, the next open set suggests a load for the remaining sets. The rules are computed by `SetAdjustmentCalculator` (thresholds in `SetAdjustmentSettings`) and sent with each target as `setAdjustment`, so the workout screen needs no request between sets. The screen only looks them up.
@@ -130,7 +145,7 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 ### API
 
-- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt, deload, deloadOffer }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume | Deload`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt, deload, deloadOffer, modifiers, adjustedRirMin, adjustedRirMax }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume | Deload`. Missing or foreign workout: `Workouts.NotFound`.
 - `GET /api/deloads`: waiting and running deloads, standard filter and `PagedResult`. `POST /api/deloads` and `POST /api/deloads/decline` take `{ workoutId, exerciseId }` and need a current offer (`Deloads.NotOffered`); accepting returns 201 with the id. `POST /api/deloads/{id}/end` returns 204. Errors: `Deloads.NotFound` (missing or foreign), `Deloads.NotActive`.
 - `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise at the same occurrence index are kept; for a new exercise the defaults (with the equipment step) are used.
 - `WorkoutExerciseDto` gains `repsMin`, `repsMax`, `weightStepKg`.

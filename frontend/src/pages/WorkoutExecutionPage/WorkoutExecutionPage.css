@@ -578,6 +578,25 @@
   border-top: 1px solid var(--hairline-strong);
 }
 
+.target-banner__adjustment {
+  margin-top: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--text-2);
+  background: var(--fill-raised);
+  border-radius: var(--radius-md);
+}
+
+.target-banner__adjustment strong {
+  display: block;
+  color: var(--text);
+}
+
+.target-banner__adjustment p + p {
+  margin-top: var(--space-1);
+}
+
 .target-banner__footer {
   margin-top: var(--space-2);
   font-size: 0.8125rem;

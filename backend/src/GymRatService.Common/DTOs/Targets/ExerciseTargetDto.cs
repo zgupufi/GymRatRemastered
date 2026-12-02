@@ -21,4 +21,7 @@ public sealed record ExerciseTargetDto(
     int? PlannedSets = null,
     DateTimeOffset? ReliefEndsAt = null,
     DeloadTargetDto? Deload = null,
-    DeloadOfferDto? DeloadOffer = null);
+    DeloadOfferDto? DeloadOffer = null,
+    IReadOnlyList<TargetModifier>? Modifiers = null,
+    int? AdjustedRirMin = null,
+    int? AdjustedRirMax = null);

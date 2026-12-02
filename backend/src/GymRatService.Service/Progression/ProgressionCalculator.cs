@@ -52,11 +52,31 @@ public static class ProgressionCalculator
         return onGrid - weightKg >= stepKg * rules.MinimumGridIncreaseFraction ? onGrid : weightKg + stepKg;
     }
 
-    internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>
-        state.TrendPointsOldestFirst
-            .Where(point => !point.IsRelief)
-            .Select(point => TrendExposureOf(settings, point, rules))
-            .ToList();
+    internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    {
+        var kept = new List<TrendExposure>();
+        var leftOut = 0;
+
+        foreach (var point in state.TrendPointsOldestFirst.Where(point => !point.IsRelief))
+        {
+            var exposure = TrendExposureOf(settings, point, rules);
+
+            if (rules.Readiness.IsLow(point.Readiness)
+                && leftOut < rules.Readiness.RepeatedSessionsLeftOutOfTrend
+                && kept.Count > 0
+                && StallDetector.IsRepeat(kept[^1], exposure, rules.StallDetection))
+            {
+                leftOut++;
+
+                continue;
+            }
+
+            leftOut = 0;
+            kept.Add(exposure);
+        }
+
+        return kept;
+    }
 
     internal static bool IsUnbeatenSinceTheLatestLighterSession(
         ProgressionSettings settings,

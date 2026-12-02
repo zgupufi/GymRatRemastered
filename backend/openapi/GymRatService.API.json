@@ -2263,7 +2263,8 @@
       "DeloadTrigger": {
         "enum": [
           "StallAfterRelief",
-          "RepeatedDeclines"
+          "RepeatedDeclines",
+          "DeclinesWithLowReadiness"
         ]
       },
       "Difficulty": {
@@ -2552,6 +2553,29 @@
                 "$ref": "#/components/schemas/DeloadOfferDto"
               }
             ]
+          },
+          "modifiers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TargetModifier"
+            }
+          },
+          "adjustedRirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "adjustedRirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3735,6 +3759,15 @@
           "Applied",
           "Dismissed",
           "Expired"
+        ]
+      },
+      "TargetModifier": {
+        "enum": [
+          "ReadinessHeldWeight",
+          "ReadinessHeldReps",
+          "ReadinessRaisedEffort",
+          "RisingLoad",
+          "RepeatedFailures"
         ]
       },
       "TargetReasonDetail": {

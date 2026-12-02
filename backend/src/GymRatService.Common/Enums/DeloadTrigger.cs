@@ -7,4 +7,5 @@ public enum DeloadTrigger
 {
     StallAfterRelief = 0,
     RepeatedDeclines = 1,
+    DeclinesWithLowReadiness = 2,
 }

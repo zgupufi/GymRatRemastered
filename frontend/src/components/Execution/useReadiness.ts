@@ -4,7 +4,7 @@ import { useToast } from '../ui/ToastContext'
 import { isReadinessDismissed, rememberReadinessDismissed } from './readinessDismissal'
 import { enqueueReadinessSave } from './saveQueue'
 
-export function useReadiness(sessionId: string, stored: number | null, trainingStarted: boolean) {
+export function useReadiness(sessionId: string, stored: number | null, trainingStarted: boolean, onSaved: () => void) {
   const { showToast } = useToast()
   const [value, setValue] = useState(stored)
   const [dismissed, setDismissed] = useState(() => trainingStarted || isReadinessDismissed(sessionId))
@@ -17,12 +17,19 @@ export function useReadiness(sessionId: string, stored: number | null, trainingS
     enqueueReadinessSave(async () => {
       await saveReadiness(sessionId, next)
       saved.current = next
-    }).catch(() => {
-      if (request === latest.current) {
-        setValue(saved.current)
-        showToast('error', 'Could not save your readiness.')
-      }
-    })
+    }).then(
+      () => {
+        if (request === latest.current) {
+          onSaved()
+        }
+      },
+      () => {
+        if (request === latest.current) {
+          setValue(saved.current)
+          showToast('error', 'Could not save your readiness.')
+        }
+      },
+    )
   }
 
   const dismiss = () => {

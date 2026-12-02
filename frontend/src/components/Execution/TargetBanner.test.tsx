@@ -324,3 +324,80 @@ describe('TargetBanner', () => {
     expect(screen.queryByRole('button', { name: /Do all/ })).not.toBeInTheDocument()
   })
 })
+
+describe('TargetBanner readiness and fatigue', () => {
+  const held: Partial<ExerciseTarget> = {
+    reason: 'Hold',
+    weightKg: 100,
+    reps: 12,
+    reasonDetails: [],
+    modifiers: ['ReadinessHeldWeight', 'ReadinessRaisedEffort'],
+    adjustedRirMin: 2,
+    adjustedRirMax: 3,
+  }
+
+  it('explains a held weight jump and shows the raised target effort', () => {
+    render(banner(held))
+
+    expect(screen.getByText('Adjusted for low readiness')).toBeInTheDocument()
+    expect(screen.getByText('The weight does not go up today.')).toBeInTheDocument()
+    expect(screen.getByText('Stop with more reps left.')).toBeInTheDocument()
+    expect(screen.getByText('Target effort: Good–Easy · 2–3+ left')).toBeInTheDocument()
+    expect(screen.queryByText(/Keep this weight/)).not.toBeInTheDocument()
+  })
+
+  it('explains a held extra rep', () => {
+    render(banner({ ...held, modifiers: ['ReadinessHeldReps'], adjustedRirMin: null, adjustedRirMax: null }))
+
+    expect(screen.getByText('No extra rep today.')).toBeInTheDocument()
+    expect(screen.queryByText('Stop with more reps left.')).not.toBeInTheDocument()
+  })
+
+  it.each(['IncreaseWeight', 'AddRep'] as const)('says that a strong trend keeps the step up on %s', (reason) => {
+    render(banner({ reason, modifiers: ['ReadinessRaisedEffort'], adjustedRirMin: 2, adjustedRirMax: 3 }))
+
+    expect(screen.getByText('Your recent sessions are strong, so the step up stays.')).toBeInTheDocument()
+    expect(screen.getByText('Stop with more reps left.')).toBeInTheDocument()
+  })
+
+  it('keeps the hold explanation when only the effort was raised', () => {
+    render(
+      banner({
+        ...held,
+        reasonDetails: ['RepsBelowRange'],
+        modifiers: ['ReadinessRaisedEffort'],
+      }),
+    )
+
+    expect(screen.getByText(/Your sets fell short of 8 reps/)).toBeInTheDocument()
+    expect(screen.queryByText(/step up stays/)).not.toBeInTheDocument()
+  })
+
+  it('shows recent fatigue as context of a stall', () => {
+    render(banner({ reason: 'Stalled', modifiers: ['RisingLoad', 'RepeatedFailures'] }))
+
+    expect(screen.getByText('Recent fatigue')).toBeInTheDocument()
+    expect(screen.getByText('Your training load this week is well above your usual week.')).toBeInTheDocument()
+    expect(screen.getByText('Several sets of this exercise reached your limit this week.')).toBeInTheDocument()
+    expect(screen.getByText('Target effort: Hard–Easy · 1–3+ left')).toBeInTheDocument()
+  })
+
+  it('shows no adjustment without modifiers', () => {
+    render(banner({ modifiers: [] }))
+
+    expect(screen.queryByText(/Adjusted for|Recent fatigue/)).not.toBeInTheDocument()
+  })
+
+  it('explains the low readiness deload offer', () => {
+    render(
+      banner({
+        reason: 'Hold',
+        deloadOffer: { trigger: 'DeclinesWithLowReadiness', sets: 2, weightKg: 90, reps: 6, rirMin: 2, rirMax: 3 },
+      }),
+    )
+
+    expect(
+      screen.getByText('Your last two sessions went down and you rated your readiness low today.'),
+    ).toBeInTheDocument()
+  })
+})

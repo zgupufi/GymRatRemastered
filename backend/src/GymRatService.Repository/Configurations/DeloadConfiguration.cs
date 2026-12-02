@@ -11,7 +11,7 @@ public class DeloadConfiguration : IEntityTypeConfiguration<Deload>
         builder.ToTable("Deloads", table =>
         {
             table.HasCheckConstraint("CK_Deloads_Status", "\"Status\" >= 0 AND \"Status\" <= 4");
-            table.HasCheckConstraint("CK_Deloads_Trigger", "\"Trigger\" >= 0 AND \"Trigger\" <= 1");
+            table.HasCheckConstraint("CK_Deloads_Trigger", "\"Trigger\" >= 0 AND \"Trigger\" <= 2");
             table.HasCheckConstraint("CK_Deloads_Window",
                 "(\"StartsAt\" IS NULL AND \"EndsAt\" IS NULL) OR (\"StartsAt\" IS NOT NULL AND \"EndsAt\" IS NOT NULL AND \"EndsAt\" >= \"StartsAt\")");
         });

@@ -13,6 +13,7 @@ import {
   saveReadiness,
   startSession,
   type ActiveSession,
+  type ExerciseTarget,
   getPendingRating,
 } from '../../api/sessions'
 import { noPendingRating } from '../../test/pendingRating'
@@ -186,6 +187,80 @@ describe('WorkoutExecutionPage readiness', () => {
     expect(screen.getByText('4 · Good')).toBeInTheDocument()
     await waitFor(() => expect(saveReadiness).toHaveBeenCalledWith('s1', 4))
     expect(screen.getByRole('button', { name: 'Change readiness' })).toHaveFocus()
+  })
+
+  const target: ExerciseTarget = {
+    order: 1,
+    exerciseId: 'e1',
+    sets: 2,
+    repsMin: 8,
+    repsMax: 12,
+    weightKg: 62.5,
+    reps: 8,
+    reason: 'IncreaseWeight',
+    lastWeightKg: 60,
+    lastReps: [12, 12],
+  }
+
+  const heldTarget: ExerciseTarget = {
+    ...target,
+    weightKg: 60,
+    reps: 12,
+    reason: 'Hold',
+    modifiers: ['ReadinessHeldWeight'],
+  }
+
+  it('refreshes the targets once readiness is saved', async () => {
+    vi.mocked(getTargets).mockResolvedValueOnce([target]).mockResolvedValue([heldTarget])
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    expect(screen.getByText('62.5 kg × 8')).toBeInTheDocument()
+
+    await user.click(option('2 of 5, Tired'))
+
+    expect(await screen.findByText('The weight does not go up today.')).toBeInTheDocument()
+    expect(screen.getByText('60 kg × 12')).toBeInTheDocument()
+    expect(vi.mocked(saveReadiness).mock.invocationCallOrder[0]).toBeLessThan(
+      vi.mocked(getTargets).mock.invocationCallOrder[1],
+    )
+  })
+
+  it('keeps the shown targets when they cannot be refreshed', async () => {
+    vi.mocked(getTargets).mockResolvedValueOnce([target]).mockRejectedValue(new Error('offline'))
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await user.click(option('2 of 5, Tired'))
+
+    expect(await screen.findByText('Readiness saved, but your targets could not be refreshed.')).toBeInTheDocument()
+    expect(screen.getByText('62.5 kg × 8')).toBeInTheDocument()
+  })
+
+  it('ignores an older refresh that answers after a newer one', async () => {
+    let answerFirst: (targets: ExerciseTarget[]) => void = () => undefined
+    vi.mocked(getTargets)
+      .mockResolvedValueOnce([target])
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          answerFirst = resolve
+        }),
+      )
+      .mockResolvedValue([target])
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await user.click(option('2 of 5, Tired'))
+    await waitFor(() => expect(getTargets).toHaveBeenCalledTimes(2))
+    await user.click(screen.getByRole('button', { name: 'Change readiness' }))
+    await user.click(option('5 of 5, Great'))
+    await waitFor(() => expect(getTargets).toHaveBeenCalledTimes(3))
+
+    await act(async () => answerFirst([heldTarget]))
+
+    expect(screen.getByText('62.5 kg × 8')).toBeInTheDocument()
+    expect(screen.queryByText('The weight does not go up today.')).not.toBeInTheDocument()
   })
 
   it('changes a saved answer', async () => {

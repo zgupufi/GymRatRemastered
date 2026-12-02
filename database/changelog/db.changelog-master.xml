@@ -24,5 +24,6 @@
     <include file="changes/019-target-effort-zone.xml" relativeToChangelogFile="true" />
     <include file="changes/020-session-rating.xml" relativeToChangelogFile="true" />
     <include file="changes/021-deloads.xml" relativeToChangelogFile="true" />
+    <include file="changes/022-deload-readiness-trigger.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

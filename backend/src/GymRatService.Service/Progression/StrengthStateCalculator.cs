@@ -50,7 +50,8 @@ public static class StrengthStateCalculator
             Summarise(topSets.Where(set => set.Estimate is { IsLowConfidence: false }).Select(set => RirAdjustedValue(set, settings))),
             Summarise(topSets.Where(set => set.Set is { WeightKg: > 0, Reps: > 0 }).Select(set => RepsAndLoadValue(set, settings))),
             session.SetsInPerformedOrder.Count(set => set.RepsInReserve == settings.MaximumEffortRepsInReserve),
-            session.ServedReason);
+            session.ServedReason,
+            session.Readiness);
     }
 
     private static IReadOnlyList<LoggedSet> PlausibleSets(IReadOnlyList<LoggedSet> sets, StrengthStateSettings settings) =>

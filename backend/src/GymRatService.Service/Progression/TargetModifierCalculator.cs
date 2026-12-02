@@ -1,0 +1,134 @@
+using GymRatService.Common.Enums;
+
+namespace GymRatService.Service.Progression;
+
+public static class TargetModifierCalculator
+{
+    public static ModifiedTarget Apply(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionTarget target,
+        int? readiness,
+        FatigueContext fatigue,
+        bool hasDeloadOffer) =>
+        Apply(settings, state, target, readiness, fatigue, hasDeloadOffer, ProgressionRules.Default);
+
+    public static ModifiedTarget Apply(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionTarget target,
+        int? readiness,
+        FatigueContext fatigue,
+        bool hasDeloadOffer,
+        ProgressionRules rules)
+    {
+        if (target.Reason is ProgressionReason.NoHistory or ProgressionReason.Deload || state.PointsOldestFirst.Count == 0)
+        {
+            return new ModifiedTarget(target, settings, []);
+        }
+
+        var modifiers = new List<TargetModifier>();
+        var modified = target;
+        var modifiedSettings = settings;
+        var lostStrongTrend = false;
+
+        if (rules.Readiness.IsLow(readiness))
+        {
+            var last = ProgressionCalculator.Exposure(settings, state.PointsOldestFirst[^1], rules);
+
+            if (Held(settings, target, last) is { } held)
+            {
+                var hasStrongTrend = HasStrongTrend(settings, state, target, last, rules);
+                lostStrongTrend = hasStrongTrend && fatigue.IsPresent;
+
+                if (!hasStrongTrend || fatigue.IsPresent)
+                {
+                    modified = held.Target;
+                    modifiers.Add(held.Modifier);
+                }
+            }
+
+            modifiedSettings = RaisedEffort(settings, rules.Readiness);
+
+            if (modifiedSettings != settings)
+            {
+                modifiers.Add(TargetModifier.ReadinessRaisedEffort);
+            }
+        }
+
+        var isStallContext = hasDeloadOffer
+            || target.Reason == ProgressionReason.Stalled
+            || ReliefReasons.Contains(target.Reason);
+
+        if (isStallContext || lostStrongTrend)
+        {
+            if (fatigue.HasRisingLoad)
+            {
+                modifiers.Add(TargetModifier.RisingLoad);
+            }
+
+            if (fatigue.HasRepeatedFailures)
+            {
+                modifiers.Add(TargetModifier.RepeatedFailures);
+            }
+        }
+
+        return new ModifiedTarget(modified, modifiedSettings, modifiers);
+    }
+
+    private static (ProgressionTarget Target, TargetModifier Modifier)? Held(
+        ProgressionSettings settings,
+        ProgressionTarget target,
+        ProgressionExposure last)
+    {
+        var heldReps = last.WeightKg == 0 ? last.TypicalReps : Math.Clamp(last.TypicalReps, settings.RepsMin, settings.RepsMax);
+
+        if (target.Reason == ProgressionReason.IncreaseWeight)
+        {
+            return (
+                target with { WeightKg = last.WeightKg, Reps = heldReps, Reason = ProgressionReason.Hold, Details = [] },
+                TargetModifier.ReadinessHeldWeight);
+        }
+
+        if (target.Reason is not (ProgressionReason.AddRep or ProgressionReason.Stalled)
+            || target.WeightKg != last.WeightKg
+            || target.Reps <= heldReps)
+        {
+            return null;
+        }
+
+        var reason = target.Reason == ProgressionReason.AddRep ? ProgressionReason.Hold : target.Reason;
+
+        return (target with { Reps = heldReps, Reason = reason }, TargetModifier.ReadinessHeldReps);
+    }
+
+    private static bool HasStrongTrend(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionTarget target,
+        ProgressionExposure last,
+        ProgressionRules rules)
+    {
+        if (target.Reason != ProgressionReason.IncreaseWeight)
+        {
+            return StallDetector.IsClimbing(ProgressionCalculator.TrendExposures(settings, state, rules), rules.StallDetection);
+        }
+
+        if (state.PointsOldestFirst.Count < 2)
+        {
+            return false;
+        }
+
+        var previous = ProgressionCalculator.Exposure(settings, state.PointsOldestFirst[^2], rules);
+
+        return previous.WeightKg == last.WeightKg
+            && (previous.Sets.All(set => set.Reps >= settings.RepsMax) || previous.TypicalRepsInReserve > settings.RirMax);
+    }
+
+    private static ProgressionSettings RaisedEffort(ProgressionSettings settings, ReadinessSettings readiness) =>
+        settings with
+        {
+            RirMin = Math.Min(settings.RirMin + readiness.RepsInReserveRaise, readiness.MaximumRepsInReserve),
+            RirMax = Math.Min(settings.RirMax + readiness.RepsInReserveRaise, readiness.MaximumRepsInReserve),
+        };
+}

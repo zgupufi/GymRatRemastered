@@ -9,8 +9,9 @@ public static class DeloadCalculator
         StrengthState state,
         ProgressionTarget target,
         DateTimeOffset? declinedAt,
-        DateTimeOffset now) =>
-        Offer(settings, state, target, declinedAt, now, ProgressionRules.Default);
+        DateTimeOffset now,
+        int? readiness = null) =>
+        Offer(settings, state, target, declinedAt, now, readiness, ProgressionRules.Default);
 
     public static DeloadTrigger? Offer(
         ProgressionSettings settings,
@@ -18,6 +19,7 @@ public static class DeloadCalculator
         ProgressionTarget target,
         DateTimeOffset? declinedAt,
         DateTimeOffset now,
+        int? readiness,
         ProgressionRules rules)
     {
         var points = state.TrendPointsOldestFirst;
@@ -31,21 +33,25 @@ public static class DeloadCalculator
             return null;
         }
 
-        var assessment = StallDetector.Detect(ProgressionCalculator.TrendExposures(settings, state, rules), rules.StallDetection);
+        var exposures = ProgressionCalculator.TrendExposures(settings, state, rules);
+        var assessment = StallDetector.Detect(exposures, rules.StallDetection);
 
-        if (assessment.Trend != StallTrend.Stalled)
+        if (assessment.Trend == StallTrend.Stalled)
         {
-            return null;
+            if (assessment.Evidence.Contains(StallEvidence.RepeatedHighEffortDeclines))
+            {
+                return DeloadTrigger.RepeatedDeclines;
+            }
+
+            if (ProgressionCalculator.IsUnbeatenSinceTheLatestLighterSession(settings, state, rules)
+                && StallResponseCalculator.HasLastingStall(settings, state, rules))
+            {
+                return DeloadTrigger.StallAfterRelief;
+            }
         }
 
-        if (assessment.Evidence.Contains(StallEvidence.RepeatedHighEffortDeclines))
-        {
-            return DeloadTrigger.RepeatedDeclines;
-        }
-
-        return ProgressionCalculator.IsUnbeatenSinceTheLatestLighterSession(settings, state, rules)
-            && StallResponseCalculator.HasLastingStall(settings, state, rules)
-            ? DeloadTrigger.StallAfterRelief
+        return rules.Readiness.IsLow(readiness) && StallDetector.HasRepeatedDeclines(exposures, rules.StallDetection)
+            ? DeloadTrigger.DeclinesWithLowReadiness
             : null;
     }
 
