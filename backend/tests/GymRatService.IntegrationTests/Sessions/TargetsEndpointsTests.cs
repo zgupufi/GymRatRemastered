@@ -139,7 +139,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         var target = Assert.Single(targets!);
         Assert.Equal((97.5m, 8, ProgressionReason.ReducedLoadAndVolume), (target.WeightKg!.Value, target.Reps, target.Reason));
         Assert.Equal((2, 3, (DateTimeOffset?)null), (target.Sets, target.PlannedSets!.Value, target.ReliefEndsAt));
-        Assert.Equal(1, target.SetAdjustment!.EarlySetCount);
+        Assert.Equal(2, target.SetAdjustment!.EarlySetCount);
         Assert.Equal((100m, StrengthEstimateBasis.RirAdjusted), (target.LastWeightKg!.Value, target.EstimateBasis!.Value));
         Assert.NotEqual(StrengthConfidence.Low, target.Confidence);
         Assert.Equal(
@@ -190,9 +190,8 @@ public sealed class TargetsEndpointsTests : IDisposable
         }
 
         var afterOneReading = await GetSingleTargetAsync(client, workoutId);
-        var before = DateTimeOffset.UtcNow;
         await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = FlatSets() });
-        var after = DateTimeOffset.UtcNow;
+        _factory.Time.Advance(TimeSpan.FromDays(8));
 
         // Act
         var target = await GetSingleTargetAsync(client, workoutId);
@@ -202,7 +201,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal((ProgressionReason.Stalled, 3), (afterOneReading.Reason, afterOneReading.Sets));
         Assert.Equal((100m, 10, ProgressionReason.ReducedVolume), (target.WeightKg!.Value, target.Reps, target.Reason));
         Assert.Equal((2, 3), (target.Sets, target.PlannedSets!.Value));
-        Assert.InRange(target.ReliefEndsAt!.Value, before.AddDays(7), after.AddDays(7));
+        Assert.Null(target.ReliefEndsAt);
         Assert.Equal(3, Assert.Single(workout!.Exercises).TargetSets);
     }
 
@@ -218,8 +217,9 @@ public sealed class TargetsEndpointsTests : IDisposable
             await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = FlatSets() });
         }
 
-        var started = await GetSingleTargetAsync(client, workoutId);
+        var before = DateTimeOffset.UtcNow;
         var sessionId = await StartSessionAsync(client, workoutId);
+        var after = DateTimeOffset.UtcNow;
         var save = await client.PutAsJsonAsync(
             $"/api/sessions/{sessionId}/exercises/{bench.Id}/sets",
             new SaveExerciseSetsRequest(
@@ -234,7 +234,8 @@ public sealed class TargetsEndpointsTests : IDisposable
         var afterwards = await GetSingleTargetAsync(client, workoutId);
 
         // Assert
-        Assert.Equal((ProgressionReason.ReducedVolume, 2, started.ReliefEndsAt), (during.Reason, during.Sets, during.ReliefEndsAt));
+        Assert.Equal((ProgressionReason.ReducedVolume, 2), (during.Reason, during.Sets));
+        Assert.InRange(during.ReliefEndsAt!.Value, before.AddDays(7), after.AddDays(7));
         Assert.Equal((ProgressionReason.Stalled, 3, (DateTimeOffset?)null), (afterwards.Reason, afterwards.Sets, afterwards.ReliefEndsAt));
     }
 

@@ -28,10 +28,16 @@ public static class StallResponseCalculator
             return unchanged;
         }
 
-        if (ServedVolumeTrigger(points, rules.StallResponse) is { } servedTrigger
-            && VolumeRelief(settings, plannedSets, target, servedTrigger, now, rules) is { } runningRelief)
+        var sets = ReducedSets(plannedSets, rules.StallResponse);
+
+        if (RunningWeek(points, now, rules.StallResponse) is { } week && sets < plannedSets)
         {
-            return runningRelief;
+            var hasNewStruggle = points[^1].ServedReason != ProgressionReason.ReducedLoadAndVolume
+                && HasRepeatedStruggle(settings, points, rules);
+
+            return hasNewStruggle
+                ? LoadAndVolumeRelief(settings, plannedSets, target, points[^1], rules) ?? unchanged
+                : RunningVolumeRelief(settings, sets, target, points, week, rules);
         }
 
         if (points.TakeLast(rules.StallResponse.SessionsBetweenReliefs).Any(point => point.IsRelief))
@@ -46,9 +52,11 @@ public static class StallResponseCalculator
 
         if (target.Reason == ProgressionReason.Stalled
             && !target.Details.Contains(TargetReasonDetail.LoadReduced)
+            && sets < plannedSets
+            && now < points[^1].StartedAt + rules.StallResponse.PendingVolumeReliefLifetime
             && HasLastingStall(settings, state, rules))
         {
-            return VolumeRelief(settings, plannedSets, target, points[^1], now, rules) ?? unchanged;
+            return PendingVolumeRelief(settings, sets, target, points[^1], rules);
         }
 
         return unchanged;
@@ -61,24 +69,39 @@ public static class StallResponseCalculator
         return Math.Max(plannedSets - removed, Math.Min(plannedSets, 1));
     }
 
-    private static SessionStrengthPoint? ServedVolumeTrigger(
+    private static ServedVolumeWeek? RunningWeek(
         IReadOnlyList<SessionStrengthPoint> points,
+        DateTimeOffset now,
         StallResponseSettings settings)
     {
-        var served = points
-            .Select((point, index) => (Point: point, Index: index))
-            .Where(entry => entry.Point.ServedReason == ProgressionReason.ReducedVolume)
-            .ToList();
+        int? first = null;
+        var previous = 0;
 
-        if (served.Count == 0)
+        for (var index = 0; index < points.Count; index++)
+        {
+            if (points[index].ServedReason != ProgressionReason.ReducedVolume)
+            {
+                continue;
+            }
+
+            if (first is not { } started
+                || points[index].StartedAt >= points[started].StartedAt + settings.VolumeReliefDuration
+                || index - previous - 1 >= settings.SessionsBetweenReliefs)
+            {
+                first = index;
+            }
+
+            previous = index;
+        }
+
+        if (first is not { } firstServed)
         {
             return null;
         }
 
-        var weekStart = served[^1].Point.StartedAt - settings.VolumeReliefDuration;
-        var first = served.First(entry => entry.Point.StartedAt > weekStart);
+        var endsAt = points[firstServed].StartedAt + settings.VolumeReliefDuration;
 
-        return points[Math.Max(first.Index - 1, 0)];
+        return now < endsAt ? new ServedVolumeWeek(firstServed, endsAt) : null;
     }
 
     private static bool HasLastingStall(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
@@ -121,32 +144,63 @@ public static class StallResponseCalculator
         return exposure.WeightKg > 0 ? exposure.Sets.Count(set => set.Reps < settings.RepsMin) : 0;
     }
 
-    private static ReliefPlan? VolumeRelief(
+    private static ReliefPlan PendingVolumeRelief(
         ProgressionSettings settings,
-        int plannedSets,
+        int sets,
         ProgressionTarget target,
-        SessionStrengthPoint trigger,
-        DateTimeOffset now,
+        SessionStrengthPoint latest,
         ProgressionRules rules)
     {
-        var endsAt = trigger.StartedAt + rules.StallResponse.VolumeReliefDuration;
-        var sets = ReducedSets(plannedSets, rules.StallResponse);
+        var exposure = ProgressionCalculator.Exposure(settings, latest, rules);
 
-        if (now >= endsAt || sets >= plannedSets)
+        return VolumePlan(target, sets, exposure.WeightKg, HeldReps(settings, exposure), false, null);
+    }
+
+    private static ReliefPlan RunningVolumeRelief(
+        ProgressionSettings settings,
+        int sets,
+        ProgressionTarget target,
+        IReadOnlyList<SessionStrengthPoint> points,
+        ServedVolumeWeek week,
+        ProgressionRules rules)
+    {
+        var beforeWeek = ProgressionCalculator.Exposure(settings, points[Math.Max(week.FirstServedIndex - 1, 0)], rules);
+        var heldReps = HeldReps(settings, beforeWeek);
+        var mustNotExceedTarget = target.Details.Any(IsHoldCause)
+            || points.Skip(week.FirstServedIndex).Any(point => point.ServedReason == ProgressionReason.ReducedLoadAndVolume);
+
+        if (!mustNotExceedTarget || target.WeightKg is not { } targetKg || targetKg > beforeWeek.WeightKg)
         {
-            return null;
+            return VolumePlan(target, sets, beforeWeek.WeightKg, heldReps, false, week.EndsAt);
         }
 
-        var exposure = ProgressionCalculator.Exposure(settings, trigger, rules);
+        var reps = targetKg < beforeWeek.WeightKg ? target.Reps : Math.Min(target.Reps, heldReps);
+
+        return VolumePlan(target, sets, targetKg, reps, target.Details.Contains(TargetReasonDetail.LoadReduced), week.EndsAt);
+    }
+
+    private static bool IsHoldCause(TargetReasonDetail detail) =>
+        detail is TargetReasonDetail.RepsBelowRange
+            or TargetReasonDetail.HarderThanTargetEffort
+            or TargetReasonDetail.RepeatedLimitSets;
+
+    private static ReliefPlan VolumePlan(
+        ProgressionTarget target,
+        int sets,
+        decimal weightKg,
+        int reps,
+        bool isLighterLoad,
+        DateTimeOffset? endsAt)
+    {
+        var details = target.Details.Where(detail => detail != TargetReasonDetail.LoadReduced).ToList();
+
+        if (isLighterLoad)
+        {
+            details.Add(TargetReasonDetail.LoadReduced);
+        }
 
         return new ReliefPlan(
-            target with
-            {
-                WeightKg = exposure.WeightKg,
-                Reps = HeldReps(settings, exposure),
-                Reason = ProgressionReason.ReducedVolume,
-                Details = target.Details.Where(detail => detail != TargetReasonDetail.LoadReduced).ToList(),
-            },
+            target with { WeightKg = weightKg, Reps = reps, Reason = ProgressionReason.ReducedVolume, Details = details },
             sets,
             endsAt);
     }
@@ -160,7 +214,8 @@ public static class StallResponseCalculator
     {
         var exposure = ProgressionCalculator.Exposure(settings, latest, rules);
         var isAlreadyLighter = target.Details.Contains(TargetReasonDetail.LoadReduced);
-        var lighterKg = isAlreadyLighter ? target.WeightKg : SteppedDownWeight(settings, exposure.WeightKg, rules);
+        var steppedKg = SteppedDownWeight(settings, exposure.WeightKg, rules);
+        var lighterKg = isAlreadyLighter ? Lower(target.WeightKg, steppedKg) : steppedKg;
         var sets = ReducedSets(plannedSets, rules.StallResponse);
 
         if (lighterKg is null && sets >= plannedSets)
@@ -193,10 +248,17 @@ public static class StallResponseCalculator
             return null;
         }
 
-        var loweredKg = Math.Ceiling((weightKg - stepKg * rules.StallResponse.LoadStepsDown) / stepKg) * stepKg;
+        var dropKg = stepKg * rules.StallResponse.LoadStepsDown;
+        var onGridKg = Math.Ceiling((weightKg - dropKg) / stepKg) * stepKg;
+        var loweredKg = weightKg - onGridKg >= stepKg * rules.StallResponse.MinimumLoadDropStepFraction
+            ? onGridKg
+            : weightKg - dropKg;
 
-        return loweredKg > 0 && loweredKg < weightKg ? loweredKg : null;
+        return loweredKg > 0 ? loweredKg : null;
     }
+
+    private static decimal? Lower(decimal? first, decimal? second) =>
+        first is { } a && second is { } b ? Math.Min(a, b) : first;
 
     private static int HeldReps(ProgressionSettings settings, ProgressionExposure exposure) =>
         exposure.WeightKg == 0 ? exposure.TypicalReps : Math.Clamp(exposure.TypicalReps, settings.RepsMin, settings.RepsMax);

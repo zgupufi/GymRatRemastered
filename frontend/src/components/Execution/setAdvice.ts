@@ -1,6 +1,7 @@
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget } from '../../api/sessions'
 import { stepWeight, weightStep } from './setEntry'
+import { earlySetLimit } from './targetExplanation'
 import { isValidDraft, parseWeight, type SetDraft } from './sets'
 
 type SetAdjustment = NonNullable<ExerciseTarget['setAdjustment']>
@@ -70,7 +71,7 @@ export function earlyLimitSet(drafts: SetDraft[], target: ExerciseTarget | undef
   if (!adjustment) {
     return null
   }
-  const index = drafts.slice(0, adjustment.earlySetCount).findIndex((draft) => {
+  const index = drafts.slice(0, earlySetLimit(target, adjustment.earlySetCount, drafts.length)).findIndex((draft) => {
     const trigger = adjustment.triggers.find((item) => item.repsInReserve === draft.effort)
     return draft.done && trigger?.flagsEarlyLimit === true && verdictFor(adjustment, draft) === 'lighter'
   })

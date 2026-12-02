@@ -40,6 +40,8 @@ function banner(
   )
 }
 
+const WEEK_NOTE = /^Until Tue, Dec 8, \d{1,2}:\d{2}\s[AP]M\. Your saved workout keeps 3 sets\.$/
+
 const fewerSets: Partial<ExerciseTarget> = {
   reason: 'ReducedVolume',
   weightKg: 100,
@@ -252,12 +254,28 @@ describe('TargetBanner', () => {
     expect(
       screen.getByText('No clear progress over several sessions of hard sets. Keep the weight and do fewer sets.'),
     ).toBeInTheDocument()
-    expect(screen.getByText('Until Tue, Dec 8. Your saved workout keeps 3 sets.')).toBeInTheDocument()
+    expect(screen.getByText(WEEK_NOTE)).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Do all 3 sets' }))
 
     expect(onRestoreSets).toHaveBeenCalledWith(3)
-    expect(screen.getByText('Until Tue, Dec 8. Your saved workout keeps 3 sets.')).toHaveFocus()
+    expect(screen.getByText(WEEK_NOTE)).toHaveFocus()
+  })
+
+  it('says a lighter week starts with this session until one has been logged', () => {
+    render(banner({ ...fewerSets, reliefEndsAt: null }))
+
+    expect(screen.getByText('For one week from this session. Your saved workout keeps 3 sets.')).toBeInTheDocument()
+  })
+
+  it('keeps fewer sets at a lighter weight when the week already holds a lower load', () => {
+    render(banner({ ...fewerSets, weightKg: 97.5, reasonDetails: ['LoadReduced'] }))
+
+    expect(
+      screen.getByText(
+        'No clear progress over several sessions of hard sets. Use the lighter weight and do fewer sets.',
+      ),
+    ).toBeInTheDocument()
   })
 
   it('hides the restore button once all planned sets are on screen', () => {

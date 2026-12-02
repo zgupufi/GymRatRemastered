@@ -8,6 +8,8 @@ public sealed record StallResponseSettings
 
     public TimeSpan VolumeReliefDuration { get; init; } = TimeSpan.FromDays(7);
 
+    public TimeSpan PendingVolumeReliefLifetime { get; init; } = TimeSpan.FromDays(28);
+
     public int ConsecutiveStalledReadings { get; init; } = 2;
 
     public int ClimbLookbackExposures { get; init; } = 2;
@@ -17,4 +19,6 @@ public sealed record StallResponseSettings
     public int SessionsBetweenReliefs { get; init; } = 3;
 
     public int LoadStepsDown { get; init; } = 1;
+
+    public decimal MinimumLoadDropStepFraction { get; init; } = 0.5m;
 }

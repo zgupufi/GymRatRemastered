@@ -247,7 +247,7 @@ public class SessionsService(
             state.Estimate?.Basis,
             hasHistory ? state.ConfidenceReasons : [],
             target.Details,
-            SetAdjustmentCalculator.Calculate(settings, relief.Sets).ToDto(),
+            SetAdjustmentCalculator.Calculate(settings, entry.TargetSets).ToDto(),
             entry.TargetSets,
             relief.EndsAt);
     }
