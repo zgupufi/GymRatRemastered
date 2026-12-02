@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import type { Exercise } from '../../api/exercises'
 import { WeightUnit } from '../../api/auth'
 import { ApiError, setAccessToken } from '../../api/client'
-import { getLastSession, getPendingRating } from '../../api/sessions'
+import { getLastSession, getTargets, getPendingRating } from '../../api/sessions'
 import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
 import { getUserProfile, type UserProfile } from '../../api/users'
@@ -147,6 +147,7 @@ describe('DashboardPage', () => {
     mockWorkouts(0)
     vi.mocked(getSplit).mockResolvedValue(splitWith({}))
     vi.mocked(getWorkout).mockResolvedValue(pushDetails)
+    vi.mocked(getTargets).mockResolvedValue([])
     vi.mocked(getLastSession).mockResolvedValue({
       sessionId: null,
       startedAt: null,
@@ -197,6 +198,43 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('link', { name: 'Resume workout' })).toHaveAttribute('href', '/workout/s1')
     expect(screen.queryByRole('link', { name: /Start workout/ })).not.toBeInTheDocument()
     await expectNoA11yViolations()
+  })
+
+  it('counts the suggested sets of a lighter session in the workout in progress', async () => {
+    vi.mocked(getTargets).mockResolvedValue([
+      {
+        order: 1,
+        exerciseId: 'e1',
+        sets: 2,
+        plannedSets: 3,
+        repsMin: 8,
+        repsMax: 12,
+        weightKg: 100,
+        reps: 9,
+        reason: 'ReducedVolume',
+        lastWeightKg: 100,
+        lastReps: [9, 9, 9],
+      },
+    ])
+    renderHome({
+      status: 'active',
+      sessionId: 's1',
+      startedAt: Date.now(),
+      workout: pushDetails,
+      exercises: [
+        {
+          exerciseId: 'e1',
+          sets: [
+            { setNumber: 1, reps: 9, weightKg: 100 },
+            { setNumber: 2, reps: 9, weightKg: 100 },
+          ],
+        },
+      ],
+    })
+
+    expect(await screen.findByText(/2 of 3 sets logged/)).toBeInTheDocument()
+    const items = within(screen.getByRole('list', { name: 'Exercises in this workout' })).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Bench Press2 of 2 sets')
   })
 
   it('waits to know about an open workout before offering to start one', async () => {

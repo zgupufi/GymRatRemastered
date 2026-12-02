@@ -29,6 +29,8 @@ import {
   draftsFromSaved,
   emptyDrafts,
   removeLastDraft,
+  restoreSets,
+  suggestedSets,
   summarize,
   toEntries,
   type SetDraft,
@@ -54,13 +56,18 @@ interface RunningWorkoutProps {
 
 function initialDrafts(
   workout: Workout,
+  targets: ExerciseTarget[],
   unit: WeightUnit,
   resume: ActiveSession | undefined,
 ): Record<string, SetDraft[]> {
   const drafts: Record<string, SetDraft[]> = {}
-  for (const entry of workout.exercises) {
+  for (const [position, entry] of workout.exercises.entries()) {
     const saved = resume?.exercises.find((item) => item.exerciseId === entry.exercise.id)?.sets
-    drafts[entry.exercise.id] = saved ? draftsFromSaved(entry.targetSets, saved, unit) : emptyDrafts(entry.targetSets)
+    const count = suggestedSets(
+      entry.targetSets,
+      targets.find((item) => item.order === position + 1),
+    )
+    drafts[entry.exercise.id] = saved ? draftsFromSaved(count, saved, unit) : emptyDrafts(count)
   }
   return drafts
 }
@@ -87,7 +94,7 @@ export function RunningWorkout({
   onFinished,
 }: RunningWorkoutProps) {
   const { showToast } = useToast()
-  const [drafts, setDrafts] = useState(() => initialDrafts(workout, unit, resume))
+  const [drafts, setDrafts] = useState(() => initialDrafts(workout, targets, unit, resume))
   const [index, setIndex] = useState(() => (resume ? resumeIndex(workout, drafts, sessionId) : 0))
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
@@ -326,7 +333,9 @@ export function RunningWorkout({
           target={target}
           effort={workout.exercises[index]}
           unit={unit}
+          setCount={drafts[exercise.id].length}
           onUse={() => updateDrafts((current) => applyTarget(current, target, unit))}
+          onRestoreSets={(count) => updateDrafts((current) => restoreSets(current, count))}
         />
       ) : null}
       <SetsCard

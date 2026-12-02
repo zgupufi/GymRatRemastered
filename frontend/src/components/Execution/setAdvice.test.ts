@@ -184,6 +184,14 @@ describe('earlyLimitSet', () => {
     expect(earlyLimitSet(drafts, target)).toBeNull()
   })
 
+  it('follows the sets on screen when fewer sets were suggested', () => {
+    const lighter: ExerciseTarget = { ...target, reason: 'ReducedVolume', sets: 2, plannedSets: 3 }
+    const drafts = [done('60', '10', 2), done('60', '7', 0)]
+
+    expect(earlyLimitSet(drafts, lighter)).toBeNull()
+    expect(earlyLimitSet([...drafts, emptyDraft()], lighter)).toBe(2)
+  })
+
   it('ignores a set that is not done', () => {
     expect(earlyLimitSet([{ ...done('60', '7', 0), done: false }], target)).toBeNull()
   })

@@ -184,9 +184,11 @@ public class SessionsService(
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
         var states = await LoadStrengthStatesAsync(userId, workout, cancellationToken);
 
+        var now = timeProvider.GetUtcNow();
+
         return workout.Exercises
             .OrderBy(entry => entry.Position)
-            .Select((entry, index) => ToTargetDto(entry, index + 1, states[entry.ExerciseId]))
+            .Select((entry, index) => ToTargetDto(entry, index + 1, states[entry.ExerciseId], now))
             .ToList();
     }
 
@@ -217,20 +219,23 @@ public class SessionsService(
                 .GroupBy(set => set.SessionId)
                 .Select(group => new ExerciseSession(
                     group.First().Session!.StartedAt,
-                    group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray()))
+                    group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray(),
+                    group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null)))
                 .ToArray(), settings));
     }
 
-    private static ExerciseTargetDto ToTargetDto(WorkoutExercise entry, int order, StrengthState state)
+    private static ExerciseTargetDto ToTargetDto(WorkoutExercise entry, int order, StrengthState state, DateTimeOffset now)
     {
         var settings = new ProgressionSettings(entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax);
-        var target = ProgressionCalculator.Calculate(settings, state);
+        var relief = StallResponseCalculator.Apply(
+            settings, entry.TargetSets, state, ProgressionCalculator.Calculate(settings, state), now);
+        var target = relief.Target;
         var hasHistory = target.Reason != ProgressionReason.NoHistory;
 
         return new ExerciseTargetDto(
             order,
             entry.ExerciseId,
-            entry.TargetSets,
+            relief.Sets,
             entry.RepsMin,
             entry.RepsMax,
             target.WeightKg,
@@ -242,7 +247,9 @@ public class SessionsService(
             state.Estimate?.Basis,
             hasHistory ? state.ConfidenceReasons : [],
             target.Details,
-            SetAdjustmentCalculator.Calculate(settings, entry.TargetSets).ToDto());
+            SetAdjustmentCalculator.Calculate(settings, entry.TargetSets).ToDto(),
+            entry.TargetSets,
+            relief.EndsAt);
     }
 
     public async Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken)

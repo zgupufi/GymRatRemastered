@@ -10,4 +10,6 @@ public enum ProgressionReason
     IncreaseWeight = 2,
     AddRep = 3,
     Stalled = 4,
+    ReducedVolume = 5,
+    ReducedLoadAndVolume = 6,
 }

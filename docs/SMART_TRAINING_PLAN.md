@@ -63,7 +63,7 @@ Replaced by ENG-04. Inputs: today's settings (`TargetSets`, `RepsMin`, `RepsMax`
 6. IncreaseWeight: every working set reached `RepsMax`; or typical effort was easier than `RirMax` and a reliable estimate supports the next load. Never more than one step; the new load is on the step grid unless that would add less than half a step. Reps = `RepsMin`.
 7. AddRep: otherwise. Same weight, reps = typical reps + 1 inside the range.
 8. Bodyweight (working weight 0): never IncreaseWeight. Reps = typical reps + 1 with no cap, or Hold.
-9. Sets = `TargetSets`.
+9. Sets = `TargetSets`, unless a stall response applies. See "Stall responses" below.
 
 The target RIR is the middle of the zone, rounded up.
 
@@ -80,6 +80,21 @@ The target RIR is the middle of the zone, rounded up.
 - Only the `Stalled` state reaches the API, as the `Stalled` reason. The other states and the evidence are for ENG-08.
 - While the same session repeats and the older history stays within the 8-session window, `Stalled` does not switch off again. Known limits: when older sessions leave that window while the same session repeats, a rare history can lose `Stalled` for a session or two; a climb back after a drop or lighter sessions can read `Stalled` while it is below or at the earlier best, already on its first rise (`100x11` three times, `100x8`, then `100x9`, all at RIR 2) or when it pauses; three or more lighter sessions followed by the old level read as a new best; dates are ignored, so a flat run can span a long break; sessions that alternate a heavier and a lighter load can hide a flat trend; failed sets at a lighter load than the working weight are not part of the trend.
 - For ENG-08: one `Stalled` reading is not steady enough to change a prescription. It needs its own guard before it changes load or sets, for example never while a climb is still below the earlier best, and never on a single reading. A noisy plateau switches the label on and off: in a review simulation at 100 kg and RIR 2 with 9 or 10 reps at random, sessions 8 to 16 were `Stalled` 70 percent of the time and switched about 2.6 times per history.
+
+### Stall responses (ENG-08)
+
+Mockup `docs/mockups/GR-ENG-08-stall-responses.png`. `StallResponseCalculator` is pure and changes the target after `ProgressionCalculator`. Thresholds are in `StallResponseSettings`. The saved workout is never edited, and nothing new is stored: the state comes from the session history and the served target reason saved with each set.
+
+- Fewer sets: `TargetSets` minus a third, rounded (3 to 2, 4 to 3, 5 to 3, 6 to 4, 8 to 5), never below 1. Two planned sets become one, which is more than the 25 to 40 percent of the backlog.
+- Lighter day (`ReducedLoadAndVolume`): the last two sessions were at the same working weight and each had at least two limit sets (RIR 0, or reps below `RepsMin`; with `RirMin` 0 only missed reps count). Fewer sets, and one weight step less at `RepsMin`, or the lighter load of rule 5 when that is lower. Off the step grid the drop is at least half a step. No load cut for bodyweight, or when one step is more than 25 percent of the load. It applies to the next session of the exercise, however late, and ends when a session served with it is finished.
+- Lighter week (`ReducedVolume`): the trend is `Stalled` both with and without the latest session, so one reading is never enough, the latest session is not better than either of the two comparable sessions before it, and the target is neither a weight increase nor a lighter load of rule 5. Two readings on identical sessions need 5 flat sessions, one more than the 3 to 4 of the backlog.
+- Until a session is served with it, the lighter week waits for the next session of the exercise, with no end date, for 28 days after the latest session. The week is 7 days from the start of the first session served with it (`reliefEndsAt`), so weekly training gets one lighter session when the next one starts 7 days later or more. A served session 7 days or more after the first, or after three other sessions, starts a new week.
+- Weight and typical reps are those of the latest session before the week starts, and of the session before the week while it runs, with fewer sets. When the target of rule 3 is a hold, or a lighter day was served during the week, neither weight nor reps go above the normal target. Two struggling sessions in a row give a lighter day inside the week.
+- Outside a running week the lighter day is checked first. After a session served with either reason, three sessions must pass before a new response starts.
+- Sessions served with `ReducedVolume` or `ReducedLoadAndVolume` (`ReliefReasons`) are left out of the stall trend. They still count for the strength estimate and the working load. ENG-09 should add the deload reason to `ReliefReasons` and also leave those sessions out of the estimate.
+- The user can ignore the suggestion: "Do all sets" adds the planned sets back. The served reason is saved all the same, so the session still counts as a lighter one.
+- The dashboard counts the suggested sets of a session in progress, so after "Do all sets" an exercise shows as complete at the suggested count until more sets are saved.
+- Known limits: a session whose targets did not load saves no reason, so the screen's suggestion is not recorded; a climb below the earlier best that pauses for two sessions reads as a lasting stall; the week is rebuilt from the last 8 sessions of the exercise, so with more sessions than that inside one week the end date can move later.
 
 ### Set-to-set load adjustment (ENG-06)
 
@@ -102,7 +117,7 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 ### API
 
-- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment }` per position. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume`. Missing or foreign workout: `Workouts.NotFound`.
 - `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise at the same occurrence index are kept; for a new exercise the defaults (with the equipment step) are used.
 - `WorkoutExerciseDto` gains `repsMin`, `repsMax`, `weightStepKg`.
 - Validator: `RepsMin` and `RepsMax` 1 to 30, `RepsMax >= RepsMin`, `WeightStepKg` one of 1, 1.25, 2, 2.5, 5.

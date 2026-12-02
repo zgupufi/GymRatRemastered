@@ -49,6 +49,64 @@ function addRepWhy(target: ExerciseTarget): string {
     : `Same weight. Build up to ${target.repsMax} reps before adding weight.`
 }
 
+function fewerSetsAction(target: ExerciseTarget): string {
+  if (target.reasonDetails?.includes('LoadReduced')) {
+    return 'Use the lighter weight and do fewer sets.'
+  }
+  return target.weightKg === 0 ? 'Keep these reps and do fewer sets.' : 'Keep the weight and do fewer sets.'
+}
+
+function lighterDayAction(target: ExerciseTarget): string {
+  if (!target.reasonDetails?.includes('LoadReduced')) {
+    return 'Do fewer sets.'
+  }
+  return hasFewerSets(target) ? 'Use less weight and fewer sets.' : 'Use less weight.'
+}
+
+export function isRelief(reason: ProgressionReason): boolean {
+  return reason === 'ReducedVolume' || reason === 'ReducedLoadAndVolume'
+}
+
+export function hasFewerSets(target: ExerciseTarget): boolean {
+  return isRelief(target.reason) && typeof target.plannedSets === 'number' && target.sets < target.plannedSets
+}
+
+export function setCountLabel(count: number): string {
+  return count === 1 ? '1 set' : `${count} sets`
+}
+
+function reliefPeriod(target: ExerciseTarget): string {
+  if (target.reliefEndsAt) {
+    const end = new Date(target.reliefEndsAt).toLocaleString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+    return `Until ${end}.`
+  }
+  return target.reason === 'ReducedVolume'
+    ? 'For one week from this session.'
+    : 'For your next session of this exercise only.'
+}
+
+export function earlySetLimit(target: ExerciseTarget, earlySetCount: number, setsOnScreen: number): number {
+  return hasFewerSets(target) ? Math.max(Math.min(earlySetCount, setsOnScreen - 1), 0) : earlySetCount
+}
+
+export function reliefNote(target: ExerciseTarget): string | null {
+  if (!isRelief(target.reason)) {
+    return null
+  }
+  const period = reliefPeriod(target)
+  const saved =
+    typeof target.plannedSets === 'number' && target.sets < target.plannedSets
+      ? `Your saved workout keeps ${setCountLabel(target.plannedSets)}.`
+      : null
+  return [period, saved].filter(Boolean).join(' ')
+}
+
 const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
   NoHistory: () => 'No logged sets yet. Pick a weight you can do in this range at the target effort.',
   IncreaseWeight: (target) => {
@@ -72,6 +130,9 @@ const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
     ]
       .filter(Boolean)
       .join(' '),
+  ReducedVolume: (target) => `No clear progress over several sessions of hard sets. ${fewerSetsAction(target)}`,
+  ReducedLoadAndVolume: (target) =>
+    `You reached your limit more than once in each of your last two sessions. ${lighterDayAction(target)}`,
 }
 
 export function targetWhy(target: ExerciseTarget): string | null {

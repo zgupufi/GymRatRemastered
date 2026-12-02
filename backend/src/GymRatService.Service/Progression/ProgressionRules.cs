@@ -6,6 +6,8 @@ public sealed record ProgressionRules
 
     public StallDetectionSettings StallDetection { get; init; } = StallDetectionSettings.Default;
 
+    public StallResponseSettings StallResponse { get; init; } = StallResponseSettings.Default;
+
     public int MinimumAnchorReps { get; init; } = SetScoringSettings.Default.MinimumBackOffReferenceReps;
 
     public int FailureRepsInReserve { get; init; }

@@ -47,8 +47,8 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equivalent(
             new[]
             {
-                new ExerciseTargetDto(1, bench.Id, 4, 8, 12, null, 8, ProgressionReason.NoHistory, null, [], null, null, [], []),
-                new ExerciseTargetDto(2, curl.Id, 3, 10, 15, null, 10, ProgressionReason.NoHistory, null, [], null, null, [], []),
+                new ExerciseTargetDto(1, bench.Id, 4, 8, 12, null, 8, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 4),
+                new ExerciseTargetDto(2, curl.Id, 3, 10, 15, null, 10, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 3),
             },
             targets.Select(target => target with { SetAdjustment = null }),
             strict: true);
@@ -137,7 +137,9 @@ public sealed class TargetsEndpointsTests : IDisposable
 
         // Assert
         var target = Assert.Single(targets!);
-        Assert.Equal((97.5m, 8, ProgressionReason.Stalled), (target.WeightKg!.Value, target.Reps, target.Reason));
+        Assert.Equal((97.5m, 8, ProgressionReason.ReducedLoadAndVolume), (target.WeightKg!.Value, target.Reps, target.Reason));
+        Assert.Equal((2, 3, (DateTimeOffset?)null), (target.Sets, target.PlannedSets!.Value, target.ReliefEndsAt));
+        Assert.Equal(2, target.SetAdjustment!.EarlySetCount);
         Assert.Equal((100m, StrengthEstimateBasis.RirAdjusted), (target.LastWeightKg!.Value, target.EstimateBasis!.Value));
         Assert.NotEqual(StrengthConfidence.Low, target.Confidence);
         Assert.Equal(
@@ -173,6 +175,99 @@ public sealed class TargetsEndpointsTests : IDisposable
         // Assert
         var target = Assert.Single(targets!);
         Assert.Equal((100m, 11, reason), (target.WeightKg!.Value, target.Reps, target.Reason));
+    }
+
+    [Fact]
+    public async Task GetTargets_SuggestsFewerSetsForAWeek_AfterALastingStall_WithoutEditingTheWorkout()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        for (var session = 0; session < 4; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = FlatSets() });
+        }
+
+        var afterOneReading = await GetSingleTargetAsync(client, workoutId);
+        await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = FlatSets() });
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 3), (afterOneReading.Reason, afterOneReading.Sets));
+        Assert.Equal((100m, 10, ProgressionReason.ReducedVolume), (target.WeightKg!.Value, target.Reps, target.Reason));
+        Assert.Equal((2, 3), (target.Sets, target.PlannedSets!.Value));
+        Assert.Null(target.ReliefEndsAt);
+        Assert.Equal(3, Assert.Single(workout!.Exercises).TargetSets);
+    }
+
+    [Fact]
+    public async Task GetTargets_KeepsTheLighterWeekThroughItsSessions_AndEndsItAfterSevenDays()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        for (var session = 0; session < 5; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = FlatSets() });
+        }
+
+        var before = DateTimeOffset.UtcNow;
+        var sessionId = await StartSessionAsync(client, workoutId);
+        var after = DateTimeOffset.UtcNow;
+        var save = await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{bench.Id}/sets",
+            new SaveExerciseSetsRequest(
+                [new(10, 100, 2), new(10, 100, 2)],
+                new ServedTargetRequest(100, 10, ProgressionReason.ReducedVolume)));
+        save.EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+
+        // Act
+        var during = await GetSingleTargetAsync(client, workoutId);
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+        var afterwards = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((ProgressionReason.ReducedVolume, 2), (during.Reason, during.Sets));
+        Assert.InRange(during.ReliefEndsAt!.Value, before.AddDays(7), after.AddDays(7));
+        Assert.Equal((ProgressionReason.Stalled, 3, (DateTimeOffset?)null), (afterwards.Reason, afterwards.Sets, afterwards.ReliefEndsAt));
+    }
+
+    [Fact]
+    public async Task GetTargets_EndsTheLighterDay_AfterASessionServedWithIt()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        for (var session = 0; session < 2; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(6, 100, 0), new(5, 100, 0), new(5, 100, 0)] });
+        }
+
+        var lighter = await GetSingleTargetAsync(client, workoutId);
+        var sessionId = await StartSessionAsync(client, workoutId);
+        var save = await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{bench.Id}/sets",
+            new SaveExerciseSetsRequest(
+                [new(8, 97.5m, 2), new(8, 97.5m, 2)],
+                new ServedTargetRequest(97.5m, 8, ProgressionReason.ReducedLoadAndVolume)));
+        save.EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+
+        // Act
+        var next = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((97.5m, ProgressionReason.ReducedLoadAndVolume, 2), (lighter.WeightKg!.Value, lighter.Reason, lighter.Sets));
+        Assert.Equal((97.5m, ProgressionReason.AddRep, 3), (next.WeightKg!.Value, next.Reason, next.Sets));
+        Assert.Null(next.ReliefEndsAt);
     }
 
     [Theory]
@@ -498,6 +593,15 @@ public sealed class TargetsEndpointsTests : IDisposable
         var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms));
 
         return _factory.CreateBearerClient(accessToken);
+    }
+
+    private static SessionSetRequest[] FlatSets() => [new(10, 100, 2), new(10, 100, 2), new(10, 100, 2)];
+
+    private static async Task<ExerciseTargetDto> GetSingleTargetAsync(HttpClient client, Guid workoutId)
+    {
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+
+        return Assert.Single(targets!);
     }
 
     private async Task<(ExerciseCard Bench, ExerciseCard Curl, ExerciseCard Squat)> SeedExercisesAsync()

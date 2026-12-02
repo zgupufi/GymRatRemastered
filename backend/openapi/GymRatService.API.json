@@ -2180,6 +2180,20 @@
                 "$ref": "#/components/schemas/SetAdjustmentDto"
               }
             ]
+          },
+          "plannedSets": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reliefEndsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2845,7 +2859,9 @@
           "Hold",
           "IncreaseWeight",
           "AddRep",
-          "Stalled"
+          "Stalled",
+          "ReducedVolume",
+          "ReducedLoadAndVolume"
         ]
       },
       "ProgressRange": {

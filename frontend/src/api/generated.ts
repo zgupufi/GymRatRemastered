@@ -1525,6 +1525,10 @@ export interface components {
             confidenceReasons?: null | components["schemas"]["StrengthConfidenceReason"][];
             reasonDetails?: null | components["schemas"]["TargetReasonDetail"][];
             setAdjustment?: null | components["schemas"]["SetAdjustmentDto"];
+            /** Format: int32 */
+            plannedSets?: null | number;
+            /** Format: date-time */
+            reliefEndsAt?: null | string;
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */
@@ -1701,7 +1705,7 @@ export interface components {
             isDue: boolean;
         };
         /** @enum {unknown} */
-        ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled";
+        ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled" | "ReducedVolume" | "ReducedLoadAndVolume";
         /** @enum {integer} */
         ProgressRange: 0 | 1 | 2;
         RegisterRequest: {
