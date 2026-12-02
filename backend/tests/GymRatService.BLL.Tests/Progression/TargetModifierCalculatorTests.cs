@@ -196,6 +196,56 @@ public class TargetModifierCalculatorTests
     }
 
     [Fact]
+    public void Apply_HoldsTheJump_RightAfterALighterSession()
+    {
+        // Arrange
+        var state = State(
+            Session(Sets(100, null, 12, 12, 12)),
+            new SessionSpec(Sets(100, 3, 12, 12), ProgressionReason.ReducedVolume));
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var modified = Apply(state, target, 1);
+
+        // Assert
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.Equal(100m, modified.Target.WeightKg);
+        Assert.DoesNotContain(TargetModifier.ReadinessKeptStep, modified.Modifiers);
+    }
+
+    [Fact]
+    public void Apply_NeverKeepsTheStepOfAStalledTarget()
+    {
+        // Arrange
+        var state = State(Session(Sets(100, 2, 8, 8, 8)), Session(Sets(100, 2, 9, 9, 9)), Session(Sets(100, 2, 10, 10, 10)));
+        var target = ProgressionCalculator.Calculate(Settings, state) with { Reason = ProgressionReason.Stalled };
+
+        // Act
+        var modified = Apply(state, target, 1);
+
+        // Assert
+        Assert.Equal(10, modified.Target.Reps);
+        Assert.Equal([TargetModifier.ReadinessHeldReps, TargetModifier.ReadinessRaisedEffort], modified.Modifiers);
+    }
+
+    [Fact]
+    public void Apply_HoldsTheJump_WhenTheSessionBeforeOnlyFeltEasy()
+    {
+        // Arrange
+        var settings = Settings with { RirMax = 2 };
+        var state = State(Session(Sets(100, 3, 11, 11, 11)), Session(Sets(100, 3, 12, 12, 12)));
+        var target = ProgressionCalculator.Calculate(settings, state);
+
+        // Act
+        var modified = TargetModifierCalculator.Apply(settings, state, target, 1, FatigueContext.None, false);
+
+        // Assert
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.Equal(100m, modified.Target.WeightKg);
+        Assert.Contains(TargetModifier.ReadinessHeldWeight, modified.Modifiers);
+    }
+
+    [Fact]
     public void Apply_KeepsTheStalledReason_WhenItHoldsTheExtraRep()
     {
         // Arrange

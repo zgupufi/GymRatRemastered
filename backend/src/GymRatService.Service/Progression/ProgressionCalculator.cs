@@ -73,7 +73,7 @@ public static class ProgressionCalculator
     {
         var points = state.PointsOldestFirst;
 
-        if (points.Count < 2 || points[^2].IsRelief)
+        if (points.Count < 2 || points.TakeLast(2).Any(point => point.IsRelief))
         {
             return false;
         }
@@ -85,7 +85,7 @@ public static class ProgressionCalculator
         return previous.WeightKg == latest.WeightKg
             && HoldDetails(settings, previous, beforeThat, rules).Count == 0
             && LighterStruggleCount(settings, previous, rules) == 0
-            && (previous.Sets.All(set => set.Reps >= settings.RepsMax) || previous.TypicalRepsInReserve > settings.RirMax);
+            && previous.Sets.All(set => set.Reps >= settings.RepsMax);
     }
 
     internal static bool IsUnbeatenSinceTheLatestLighterSession(

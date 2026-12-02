@@ -38,9 +38,7 @@ public static class TargetModifierCalculator
 
             if (Held(settings, target, last) is { } held)
             {
-                var hasStrongTrend = target.Reason == ProgressionReason.IncreaseWeight
-                    ? ProgressionCalculator.HadEarnedAnIncreaseBeforeTheLatestSession(settings, state, rules)
-                    : ProgressionCalculator.IsClimbingIntoTheLatestSession(settings, state, rules);
+                var hasStrongTrend = HasStrongTrend(settings, state, target.Reason, rules);
                 lostStrongTrend = hasStrongTrend && fatigue.IsPresent;
 
                 if (hasStrongTrend && !fatigue.IsPresent)
@@ -107,6 +105,17 @@ public static class TargetModifierCalculator
 
         return (target with { Reps = heldReps, Reason = reason }, TargetModifier.ReadinessHeldReps);
     }
+
+    private static bool HasStrongTrend(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionReason reason,
+        ProgressionRules rules) => reason switch
+        {
+            ProgressionReason.IncreaseWeight => ProgressionCalculator.HadEarnedAnIncreaseBeforeTheLatestSession(settings, state, rules),
+            ProgressionReason.AddRep => ProgressionCalculator.IsClimbingIntoTheLatestSession(settings, state, rules),
+            _ => false,
+        };
 
     private static ProgressionSettings RaisedEffort(ProgressionSettings settings, ReadinessSettings readiness) =>
         settings with

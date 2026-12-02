@@ -115,14 +115,14 @@ Mockup `docs/mockups/GR-ENG-13-readiness-modifiers.png`. `TargetModifierCalculat
 
 - Readiness is read from the open session, only for the targets of that session's workout. Low is 1 or 2. No readiness, or 3 to 5, changes nothing; high readiness never adds a jump.
 - Low readiness can only make a target easier. A weight increase becomes a hold at the last working weight and typical reps (clamped to the range), and an extra rep is dropped. The target effort moves one up (`RirMin` and `RirMax`, at most 3), also for the set-to-set advice. Sets are unchanged.
-- Strong trend (`ReadinessKeptStep`): the increase or extra rep stays and only the effort is raised when the session before earned an increase at the same weight too (so it was not a hold or a lighter session), or, for an extra rep, when each of the last two sessions was better than the one before and none of the three was a lighter session. Recent fatigue cancels this.
+- Strong trend (`ReadinessKeptStep`): the increase or extra rep stays and only the effort is raised in two cases. For an increase, the session before reached the top of the range with every working set at the same weight, was not a hold, and neither it nor the latest session was a lighter one; easy effort alone in the session before does not count. For an extra rep (`AddRep` targets only), each of the last two sessions was better than the one before and none of the three was a lighter session. Stalled targets never keep the step. Recent fatigue cancels this.
 - Deload targets and first-time targets are left alone.
 - Recent fatigue: the ENG-12 seven-day load is at least 1.3 times the weekly average of 28 days (only when that comparison is available), or the exercise had 3 or more RIR 0 sets in the last seven days. It is reported on stalled and lighter targets, next to a deload offer and when it cancels a strong trend. On its own it never changes a number.
 - Deload trigger `DeclinesWithLowReadiness`: today's readiness is low and the last two comparable sessions are both declines, at any or no logged effort. The other offer conditions of ENG-09 apply, and the two ENG-09 triggers win when they hold.
 - Stall trend: readiness logged with past sessions changes nothing; every session counts as it did before.
 - `ExerciseTargetDto` gains `modifiers` (`ReadinessHeldWeight | ReadinessHeldReps | ReadinessKeptStep | ReadinessRaisedEffort | RisingLoad | RepeatedFailures`), `adjustedRirMin` and `adjustedRirMax`.
 - Refresh: the workout screen reloads the targets after each saved readiness answer. A failed reload keeps the shown targets and says so. Sets already filled in are not rewritten.
-- Known limits: readiness counts only while its session is open; an increase held for readiness is saved as `Hold`, so exports do not say why; a lifter who always rates low gets a weight increase only after two sessions that earned it; sessions repeated because of a readiness hold count in the stall trend, so they can bring a stall label and a lighter week sooner.
+- Known limits: readiness counts only while its session is open; an increase held for readiness is saved as `Hold`, so exports do not say why; a lifter who always rates low gets a weight increase only after two sessions that reached the top of the range; sessions repeated because of a readiness hold count in the stall trend, so they can bring a stall label and a lighter week sooner.
 
 ### Set-to-set load adjustment (ENG-06)
 
@@ -193,7 +193,7 @@ Integration with `ScriptedChatClient`: a proposal returns a card and appears in 
 
 ## Training load and failure counts (ENG-12)
 
-`TrainingLoadService` (through `ITrainingLoadService`) computes this from logged history on each call. Nothing is stored, no endpoint serves it, and targets do not read it yet; ENG-13 and ENG-18 are the planned readers. Thresholds are in `TrainingLoadSettings`.
+`TrainingLoadService` (through `ITrainingLoadService`) computes this from logged history on each call. Nothing is stored and no endpoint serves it. Targets read it since ENG-13; ENG-18 is the other planned reader. Thresholds are in `TrainingLoadSettings`.
 
 - A session counts when it is finished. It falls in a window by its start time: the last 7 days, or the last 28 days, which include those 7.
 - Load is session RPE times effective minutes (`SessionDuration`: the correction, else logged time up to 4 hours). Without a rating or a usable duration the load is unknown, not zero. Each window reports how many sessions lack a rating, how many lack a duration (a session can lack both), how many have a load, and the sum of the known loads (empty when there are sessions and none has a load).
