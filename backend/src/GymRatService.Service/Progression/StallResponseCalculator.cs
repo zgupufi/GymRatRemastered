@@ -21,7 +21,7 @@ public static class StallResponseCalculator
         ProgressionRules rules)
     {
         var unchanged = new ReliefPlan(target, plannedSets, null);
-        var points = state.PointsOldestFirst;
+        var points = state.TrendPointsOldestFirst;
 
         if (points.Count == 0)
         {
@@ -104,7 +104,7 @@ public static class StallResponseCalculator
         return now < endsAt ? new ServedVolumeWeek(firstServed, endsAt) : null;
     }
 
-    private static bool HasLastingStall(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    internal static bool HasLastingStall(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
     {
         var exposures = ProgressionCalculator.TrendExposures(settings, state, rules);
         var readings = rules.StallResponse.ConsecutiveStalledReadings;

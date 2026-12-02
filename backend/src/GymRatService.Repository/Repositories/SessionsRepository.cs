@@ -1,3 +1,4 @@
+using GymRatService.Common.Enums;
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
 using Microsoft.EntityFrameworkCore;
@@ -190,7 +191,10 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
         var recent = await context.SessionSets
             .AsNoTracking()
             .Where(set => exerciseIds.Contains(set.ExerciseId) && set.Session!.UserId == userId
-                && set.Session.FinishedAt != null && set.Session.DurationSeconds != null)
+                && set.Session.FinishedAt != null && set.Session.DurationSeconds != null
+                && !context.Deloads.Any(deload => deload.UserId == userId && deload.ExerciseId == set.ExerciseId
+                    && (deload.Status == DeloadStatus.Accepted || deload.Status == DeloadStatus.Ended)
+                    && set.Session.StartedAt >= deload.StartsAt && set.Session.StartedAt < deload.EndsAt))
             .Select(set => new { set.ExerciseId, set.SessionId })
             .Distinct()
             .GroupBy(pair => pair.ExerciseId)

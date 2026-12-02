@@ -1,0 +1,132 @@
+using GymRatService.Common.Enums;
+
+namespace GymRatService.Service.Progression;
+
+public static class DeloadCalculator
+{
+    public static DeloadTrigger? Offer(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionTarget target,
+        DateTimeOffset? declinedAt,
+        DateTimeOffset now) =>
+        Offer(settings, state, target, declinedAt, now, ProgressionRules.Default);
+
+    public static DeloadTrigger? Offer(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionTarget target,
+        DateTimeOffset? declinedAt,
+        DateTimeOffset now,
+        ProgressionRules rules)
+    {
+        var points = state.TrendPointsOldestFirst;
+
+        if (points.Count == 0
+            || target.Reason == ProgressionReason.IncreaseWeight
+            || points[^1].IsRelief
+            || now >= points[^1].StartedAt + rules.Deload.OfferLifetime
+            || IsCoolingDown(points, declinedAt, now, rules.Deload))
+        {
+            return null;
+        }
+
+        var assessment = StallDetector.Detect(ProgressionCalculator.TrendExposures(settings, state, rules), rules.StallDetection);
+
+        if (assessment.Trend != StallTrend.Stalled)
+        {
+            return null;
+        }
+
+        if (assessment.Evidence.Contains(StallEvidence.RepeatedHighEffortDeclines))
+        {
+            return DeloadTrigger.RepeatedDeclines;
+        }
+
+        return ProgressionCalculator.IsUnbeatenSinceTheLatestLighterSession(settings, state, rules)
+            && StallResponseCalculator.HasLastingStall(settings, state, rules)
+            ? DeloadTrigger.StallAfterRelief
+            : null;
+    }
+
+    public static DeloadPlan? Plan(ProgressionSettings settings, int plannedSets, StrengthState state, ProgressionTarget target) =>
+        Plan(settings, plannedSets, state, target, ProgressionRules.Default);
+
+    public static DeloadPlan? Plan(
+        ProgressionSettings settings,
+        int plannedSets,
+        StrengthState state,
+        ProgressionTarget target,
+        ProgressionRules rules)
+    {
+        var point = state.PointsOldestFirst.LastOrDefault(entry => !entry.IsRelief) ?? state.PointsOldestFirst.LastOrDefault();
+
+        if (point is null)
+        {
+            return null;
+        }
+
+        var exposure = ProgressionCalculator.Exposure(settings, point, rules);
+        var cutKg = ReducedWeight(settings, exposure.WeightKg, rules);
+        var weightKg = target.WeightKg is { } targetKg ? Math.Min(cutKg, targetKg) : cutKg;
+        var reps = Math.Min(ReducedReps(settings, exposure, rules.Deload), target.Reps);
+        var repsInReserve = Math.Min(
+            Math.Max(settings.RirMin + rules.Deload.RepsInReserveRaise, rules.Deload.MinimumRepsInReserve),
+            rules.Deload.MaximumRepsInReserve);
+
+        return new DeloadPlan(
+            target with
+            {
+                WeightKg = weightKg,
+                Reps = reps,
+                Reason = ProgressionReason.Deload,
+                Details = weightKg < exposure.WeightKg ? [TargetReasonDetail.LoadReduced] : [],
+            },
+            ReducedSets(plannedSets, rules.Deload),
+            settings with
+            {
+                RepsMin = Math.Min(settings.RepsMin, reps),
+                RirMin = repsInReserve,
+                RirMax = rules.Deload.MaximumRepsInReserve,
+            });
+    }
+
+    public static int ReducedSets(int plannedSets, DeloadSettings settings) =>
+        Math.Max(plannedSets - (int)Math.Floor(plannedSets * settings.VolumeReductionFraction), Math.Min(plannedSets, 1));
+
+    private static bool IsCoolingDown(
+        IReadOnlyList<SessionStrengthPoint> points,
+        DateTimeOffset? declinedAt,
+        DateTimeOffset now,
+        DeloadSettings settings) =>
+        declinedAt is { } declined
+        && (now < declined + settings.DeclineCooldown
+            || points.Count(point => point.StartedAt > declined) < settings.SessionsAfterDecline);
+
+    private static decimal ReducedWeight(ProgressionSettings settings, decimal weightKg, ProgressionRules rules)
+    {
+        var stepKg = settings.WeightStepKg;
+
+        if (stepKg > weightKg * rules.MaximumSingleStepDropFraction)
+        {
+            return weightKg;
+        }
+
+        var onGridKg = Math.Round(weightKg * (1 - rules.Deload.LoadReductionFraction) / stepKg, MidpointRounding.AwayFromZero) * stepKg;
+        var dropKg = weightKg - onGridKg;
+
+        return dropKg >= stepKg * rules.StallResponse.MinimumLoadDropStepFraction
+            && dropKg <= weightKg * rules.Deload.MaximumLoadReductionFraction
+                ? onGridKg
+                : weightKg - stepKg;
+    }
+
+    private static int ReducedReps(ProgressionSettings settings, ProgressionExposure exposure, DeloadSettings deload)
+    {
+        var reps = exposure.WeightKg == 0
+            ? Math.Min((int)Math.Round(exposure.TypicalReps * deload.BodyweightRepFraction, MidpointRounding.AwayFromZero), exposure.TypicalReps - 1)
+            : Math.Min(settings.RepsMin, exposure.TypicalReps - deload.RepReduction);
+
+        return Math.Max(reps, 1);
+    }
+}

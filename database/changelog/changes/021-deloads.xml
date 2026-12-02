@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="021-deloads" author="gymrat">
+        <createTable tableName="Deloads">
+            <column name="Id" type="uuid" defaultValueComputed="uuid_generate_v7()">
+                <constraints primaryKey="true" primaryKeyName="PK_Deloads" nullable="false" />
+            </column>
+            <column name="UserId" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="ExerciseId" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="Status" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="Trigger" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="CreatedAt" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="AvailableFrom" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="StartsAt" type="timestamptz" />
+            <column name="EndsAt" type="timestamptz" />
+            <column name="ResolvedAt" type="timestamptz" />
+        </createTable>
+        <addForeignKeyConstraint baseTableName="Deloads" baseColumnNames="UserId"
+            referencedTableName="Users" referencedColumnNames="Id"
+            constraintName="FK_Deloads_Users_UserId" onDelete="CASCADE" />
+        <addForeignKeyConstraint baseTableName="Deloads" baseColumnNames="ExerciseId"
+            referencedTableName="ExerciseCards" referencedColumnNames="Id"
+            constraintName="FK_Deloads_ExerciseCards_ExerciseId" onDelete="CASCADE" />
+        <createIndex tableName="Deloads" indexName="IX_Deloads_ExerciseId">
+            <column name="ExerciseId" />
+        </createIndex>
+        <createIndex tableName="Deloads" indexName="IX_Deloads_UserId_ExerciseId">
+            <column name="UserId" />
+            <column name="ExerciseId" />
+        </createIndex>
+        <sql>
+            ALTER TABLE "Deloads"
+                ADD CONSTRAINT "CK_Deloads_Status" CHECK ("Status" BETWEEN 0 AND 4);
+            ALTER TABLE "Deloads"
+                ADD CONSTRAINT "CK_Deloads_Trigger" CHECK ("Trigger" BETWEEN 0 AND 1);
+            ALTER TABLE "Deloads"
+                ADD CONSTRAINT "CK_Deloads_Window"
+                CHECK (("StartsAt" IS NULL AND "EndsAt" IS NULL) OR ("StartsAt" IS NOT NULL AND "EndsAt" IS NOT NULL AND "EndsAt" &gt;= "StartsAt"));
+            CREATE UNIQUE INDEX "UX_Deloads_UserId_ExerciseId_Pending"
+                ON "Deloads" ("UserId", "ExerciseId")
+                WHERE "Status" = 0 AND "StartsAt" IS NULL;
+        </sql>
+        <rollback>
+            <dropTable tableName="Deloads" />
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

@@ -28,6 +28,7 @@ public class SessionsServiceTests
             _sessions,
             _workouts,
             _exercises,
+            Substitute.For<IDeloadsRepository>(),
             TimeProvider.System);
     }
 

@@ -521,6 +521,10 @@
   --tone: var(--orange);
 }
 
+.target-banner--deload {
+  --tone: var(--blue);
+}
+
 .target-banner--nohistory {
   --tone: var(--text-3);
 }
@@ -632,6 +636,10 @@
 
 .target-banner__relief p {
   flex: 1;
+}
+
+.target-banner__relief--stacked {
+  display: block;
 }
 
 .target-banner__restore {

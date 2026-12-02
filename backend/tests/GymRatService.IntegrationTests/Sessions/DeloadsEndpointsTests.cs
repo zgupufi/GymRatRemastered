@@ -1,0 +1,505 @@
+using System.Net;
+using System.Net.Http.Json;
+using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Deloads;
+using GymRatService.Common.DTOs.Export;
+using GymRatService.Common.DTOs.Sessions;
+using GymRatService.Common.DTOs.Targets;
+using GymRatService.Common.DTOs.Workouts;
+using GymRatService.Common.Enums;
+using GymRatService.Common.Errors;
+using GymRatService.Common.Filtering;
+using GymRatService.Repository.Entities;
+
+namespace GymRatService.IntegrationTests.Sessions;
+
+public sealed class DeloadsEndpointsTests : IDisposable
+{
+    private readonly GymRatApiFactory _factory = new();
+
+    public void Dispose() => _factory.Dispose();
+
+    [Fact]
+    public async Task Deloads_ReturnUnauthorized_WhenTheCallerIsNotAuthenticated()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var client = _factory.CreateClient();
+        var request = new DeloadOfferRequest(Guid.CreateVersion7(), Guid.CreateVersion7());
+
+        // Act
+        HttpResponseMessage[] responses =
+        [
+            await client.GetAsync("/api/deloads"),
+            await client.PostAsJsonAsync("/api/deloads", request),
+            await client.PostAsJsonAsync("/api/deloads/decline", request),
+            await client.PostAsync($"/api/deloads/{Guid.CreateVersion7()}/end", null),
+        ];
+
+        // Assert
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode));
+    }
+
+    [Fact]
+    public async Task GetTargets_OffersADeload_AfterTwoDeclinesAtHighEffort_WithoutChangingTheTarget()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((100m, ProgressionReason.Stalled, 3), (target.WeightKg!.Value, target.Reason, target.Sets));
+        Assert.Equal(new DeloadOfferDto(DeloadTrigger.RepeatedDeclines, 2, 90m, 6, 2, 3), target.DeloadOffer);
+        Assert.Null(target.Deload);
+        Assert.Equal(bench, target.ExerciseId);
+    }
+
+    [Fact]
+    public async Task GetTargets_OffersADeload_WhenTheStallOutlastsALighterWeek()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeWorkoutAsync("ana@example.com");
+        for (var session = 0; session < 5; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 3));
+        }
+
+        _factory.Time.Advance(TimeSpan.FromDays(1));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 2), ProgressionReason.ReducedVolume);
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+        var afterTheLighterSession = await GetSingleTargetAsync(client, workoutId);
+        await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 3), ProgressionReason.Stalled);
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Null(afterTheLighterSession.DeloadOffer);
+        Assert.Equal(new DeloadOfferDto(DeloadTrigger.StallAfterRelief, 2, 90m, 8, 2, 3), target.DeloadOffer);
+    }
+
+    [Fact]
+    public async Task AcceptedDeload_RunsForAWeekFromItsFirstSession_AndLeavesTheEstimateAndTheTrendAlone()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var before = await GetSingleTargetAsync(client, workoutId);
+
+        // Act
+        var accept = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, bench));
+        var created = await accept.Content.ReadFromJsonAsync<CreateDeloadResponse>();
+        var pending = await GetSingleTargetAsync(client, workoutId);
+        _factory.Time.Advance(TimeSpan.FromDays(10));
+        var started = _factory.Time.GetUtcNow();
+        await CompleteSessionAsync(client, workoutId, bench, [new(6, 90, 3), new(6, 90, 3)], ProgressionReason.Deload);
+        var running = await GetSingleTargetAsync(client, workoutId);
+        _factory.Time.Advance(TimeSpan.FromDays(7));
+        var afterwards = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, accept.StatusCode);
+        Assert.Equal($"/api/deloads/{created!.Id}", accept.Headers.Location?.ToString());
+        Assert.Equal((90m, 6, ProgressionReason.Deload, 2, 3), (pending.WeightKg!.Value, pending.Reps, pending.Reason, pending.Sets, pending.PlannedSets!.Value));
+        Assert.Equal(new DeloadTargetDto(created.Id, null, false, 2, 3), pending.Deload);
+        Assert.Null(pending.DeloadOffer);
+        Assert.Null(pending.ReliefEndsAt);
+        Assert.All(pending.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+        Assert.Equal(1, pending.SetAdjustment.EarlySetCount);
+        Assert.Equal((ProgressionReason.Deload, 100m), (running.Reason, running.LastWeightKg!.Value));
+        Assert.InRange(running.ReliefEndsAt!.Value, started.AddDays(7), started.AddDays(7).AddMinutes(1));
+        Assert.Equal(running.ReliefEndsAt, running.Deload!.EndsAt);
+        Assert.Equal(before.LastReps, afterwards.LastReps);
+        Assert.Equal((100m, ProgressionReason.AddRep, 3), (afterwards.WeightKg!.Value, afterwards.Reason, afterwards.Sets));
+        Assert.Null(afterwards.Deload);
+        Assert.Null(afterwards.DeloadOffer);
+    }
+
+    [Fact]
+    public async Task AcceptedDeload_IncludesTheOpenSession_WhenTheExerciseHasNoSetsInItYet()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, workoutId);
+
+        // Act
+        await AcceptAsync(client, workoutId, bench);
+        var open = await GetSingleTargetAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        var next = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Deload, false), (open.Reason, open.Deload!.StartsNextSession));
+        Assert.Equal((ProgressionReason.Deload, 100m), (next.Reason, next.LastWeightKg!.Value));
+        Assert.NotNull(next.Deload!.EndsAt);
+    }
+
+    [Fact]
+    public async Task AcceptedDeload_StartsWithTheNextSession_WhenTheOpenOneAlreadyHasSets()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(8, 100, 1)]);
+
+        // Act
+        await AcceptAsync(client, workoutId, bench);
+        var open = await GetSingleTargetAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(8, 100, 1), new(7, 100, 1)]);
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        var next = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 3, true), (open.Reason, open.Sets, open.Deload!.StartsNextSession));
+        Assert.Null(open.Deload.RirMin);
+        Assert.Equal((ProgressionReason.Deload, false), (next.Reason, next.Deload!.StartsNextSession));
+        Assert.Null(next.Deload.EndsAt);
+        Assert.Equal([8, 7], next.LastReps);
+    }
+
+    [Fact]
+    public async Task AcceptedDeload_StillStartsWithTheNextSession_AfterTheOpenOnesSetsAreRemoved()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(8, 100, 1)]);
+        await AcceptAsync(client, workoutId, bench);
+
+        // Act
+        await SaveSetsAsync(client, sessionId, bench, []);
+        var emptied = await GetSingleTargetAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(7, 100, 1)]);
+        var logged = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 3, true), (emptied.Reason, emptied.Sets, emptied.Deload!.StartsNextSession));
+        Assert.Equal((ProgressionReason.Stalled, true), (logged.Reason, logged.Deload!.StartsNextSession));
+        Assert.Null(logged.Deload.EndsAt);
+    }
+
+    [Fact]
+    public async Task AcceptedDeload_KeepsWaiting_WhenTheOnlySetIsRemovedAgain()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+        var sessionId = await StartSessionAsync(client, workoutId);
+
+        // Act
+        await SaveSetsAsync(client, sessionId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        await SaveSetsAsync(client, sessionId, bench, []);
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(ProgressionReason.Deload, target.Reason);
+        Assert.Equal(id, target.Deload!.Id);
+        Assert.Null(target.Deload.EndsAt);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EndDeload_OfAWindowWhoseSetsWereRemoved_CancelsItAndKeepsTheStallHistory(bool endsFirst)
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        if (!endsFirst)
+        {
+            await SaveSetsAsync(client, sessionId, bench, []);
+        }
+
+        // Act
+        (await client.PostAsync($"/api/deloads/{id}/end", null)).EnsureSuccessStatusCode();
+        if (endsFirst)
+        {
+            await SaveSetsAsync(client, sessionId, bench, []);
+        }
+
+        var target = await GetSingleTargetAsync(client, workoutId);
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 3), (target.Reason, target.Sets));
+        Assert.Null(target.DeloadOffer);
+        var deload = Assert.Single(export!.Deloads);
+        Assert.Equal((DeloadStatus.Cancelled, (DateTimeOffset?)null, (DateTimeOffset?)null), (deload.Status, deload.StartsAt, deload.EndsAt));
+    }
+
+    [Fact]
+    public async Task EndDeload_BeforeItStarts_CancelsItAndKeepsTheOfferQuiet()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+
+        // Act
+        var end = await client.PostAsync($"/api/deloads/{id}/end", null);
+        var again = await client.PostAsync($"/api/deloads/{id}/end", null);
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, end.StatusCode);
+        await AssertBadRequestAsync(again, ErrorCodes.DeloadNotActive);
+        Assert.Equal((ProgressionReason.Stalled, 3), (target.Reason, target.Sets));
+        Assert.Null(target.Deload);
+        Assert.Null(target.DeloadOffer);
+    }
+
+    [Fact]
+    public async Task EndDeload_WhileRunning_ReturnsNormalTargets_AndKeepsItsSessionsOutOfTheHistory()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+        _factory.Time.Advance(TimeSpan.FromDays(1));
+        await CompleteSessionAsync(client, workoutId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        _factory.Time.Advance(TimeSpan.FromDays(1));
+
+        // Act
+        var end = await client.PostAsync($"/api/deloads/{id}/end", null);
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, end.StatusCode);
+        Assert.Equal((100m, ProgressionReason.AddRep, 3), (target.WeightKg!.Value, target.Reason, target.Sets));
+        Assert.Equal(100m, target.LastWeightKg);
+        Assert.Null(target.Deload);
+        await AssertBadRequestAsync(await client.PostAsync($"/api/deloads/{id}/end", null), ErrorCodes.DeloadNotActive);
+    }
+
+    [Theory]
+    [InlineData(false, 90)]
+    [InlineData(true, 100)]
+    public async Task EndDeload_DuringASession_CountsThatSessionAsADeloadOnlyWhenItHasDeloadSets(bool logsFirst, int lastWeightKg)
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+        await CompleteSessionAsync(client, workoutId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        _factory.Time.Advance(TimeSpan.FromDays(1));
+        var sessionId = await StartSessionAsync(client, workoutId);
+        if (logsFirst)
+        {
+            await SaveSetsAsync(client, sessionId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        }
+
+        _factory.Time.Advance(TimeSpan.FromMinutes(5));
+
+        // Act
+        (await client.PostAsync($"/api/deloads/{id}/end", null)).EnsureSuccessStatusCode();
+        if (!logsFirst)
+        {
+            await SaveSetsAsync(client, sessionId, bench, [new(9, 90, 2)]);
+        }
+
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(lastWeightKg, target.LastWeightKg);
+    }
+
+    [Fact]
+    public async Task DeclineDeload_HidesTheOffer_UntilThreeWeeksAndThreeSessionsHavePassed()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+
+        // Act
+        var decline = await client.PostAsJsonAsync("/api/deloads/decline", new DeloadOfferRequest(workoutId, bench));
+        var declined = await GetSingleTargetAsync(client, workoutId);
+        var again = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, bench));
+        _factory.Time.Advance(TimeSpan.FromDays(22));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 3));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 3));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(9, 1, 3));
+        var early = await GetSingleTargetAsync(client, workoutId);
+        await CompleteSessionAsync(client, workoutId, bench, Sets(8, 1, 3));
+        var later = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, decline.StatusCode);
+        Assert.Null(declined.DeloadOffer);
+        await AssertBadRequestAsync(again, ErrorCodes.DeloadNotOffered);
+        Assert.Null(early.DeloadOffer);
+        Assert.Equal(DeloadTrigger.RepeatedDeclines, later.DeloadOffer?.Trigger);
+    }
+
+    [Fact]
+    public async Task AcceptDeload_RejectsMissingOffersForeignWorkoutsAndOtherExercises()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeWorkoutAsync("ana@example.com");
+        var stranger = await CreateClientAsync("bob@example.com");
+
+        // Act
+        var notOffered = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, bench));
+        var declineNotOffered = await client.PostAsJsonAsync("/api/deloads/decline", new DeloadOfferRequest(workoutId, bench));
+        var otherExercise = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, Guid.CreateVersion7()));
+        var foreign = await stranger.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, bench));
+        var foreignDecline = await stranger.PostAsJsonAsync("/api/deloads/decline", new DeloadOfferRequest(workoutId, bench));
+        var empty = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(Guid.Empty, Guid.Empty));
+
+        // Assert
+        await AssertBadRequestAsync(notOffered, ErrorCodes.DeloadNotOffered);
+        await AssertBadRequestAsync(declineNotOffered, ErrorCodes.DeloadNotOffered);
+        await AssertBadRequestAsync(otherExercise, ErrorCodes.WorkoutExerciseNotFound);
+        await AssertBadRequestAsync(foreign, ErrorCodes.WorkoutNotFound);
+        await AssertBadRequestAsync(foreignDecline, ErrorCodes.WorkoutNotFound);
+        await AssertBadRequestAsync(empty, ErrorCodes.InvalidRequest);
+    }
+
+    [Fact]
+    public async Task Deloads_AreOnlyVisibleToTheirOwner()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var stranger = await CreateClientAsync("bob@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+
+        // Act
+        var foreignEnd = await stranger.PostAsync($"/api/deloads/{id}/end", null);
+        var missingEnd = await client.PostAsync($"/api/deloads/{Guid.CreateVersion7()}/end", null);
+        var foreignList = await stranger.GetFromJsonAsync<PagedResult<DeloadDto>>("/api/deloads");
+        var own = await client.GetFromJsonAsync<PagedResult<DeloadDto>>("/api/deloads");
+
+        // Assert
+        await AssertBadRequestAsync(foreignEnd, ErrorCodes.DeloadNotFound);
+        await AssertBadRequestAsync(missingEnd, ErrorCodes.DeloadNotFound);
+        Assert.Empty(foreignList!.Items);
+        Assert.Equal(new DeloadDto(id, bench, "Bench Press", DeloadTrigger.RepeatedDeclines, null), Assert.Single(own!.Items));
+    }
+
+    [Fact]
+    public async Task GetCurrentDeloads_SearchesByName_AndDropsEndedAndExpiredOnes()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var first = await AcceptAsync(client, workoutId, bench);
+
+        // Act
+        var found = await client.GetFromJsonAsync<PagedResult<DeloadDto>>("/api/deloads?search.term=bench&sort.direction=Descending");
+        var missing = await client.GetFromJsonAsync<PagedResult<DeloadDto>>("/api/deloads?search.term=squat");
+        var invalid = await client.GetAsync("/api/deloads?pagination.page=0");
+        _factory.Time.Advance(TimeSpan.FromDays(29));
+        var expired = await client.GetFromJsonAsync<PagedResult<DeloadDto>>("/api/deloads");
+        var endExpired = await client.PostAsync($"/api/deloads/{first}/end", null);
+        await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 3));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 3));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(9, 1, 3));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(8, 1, 3));
+        var second = await AcceptAsync(client, workoutId, bench);
+        var renewed = await client.GetFromJsonAsync<PagedResult<DeloadDto>>("/api/deloads");
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        // Assert
+        Assert.Equal(first, Assert.Single(found!.Items).Id);
+        Assert.Empty(missing!.Items);
+        await AssertBadRequestAsync(invalid, ErrorCodes.InvalidRequest);
+        Assert.Empty(expired!.Items);
+        await AssertBadRequestAsync(endExpired, ErrorCodes.DeloadNotActive);
+        Assert.Equal(second, Assert.Single(renewed!.Items).Id);
+        Assert.Equal(
+            [(first, DeloadStatus.Expired), (second, DeloadStatus.Accepted)],
+            export!.Deloads.Select(deload => (deload.Id, deload.Status)));
+        Assert.All(export.Deloads, deload => Assert.Equal("Bench Press", deload.ExerciseName));
+    }
+
+    private static SessionSetRequest[] Sets(int reps, int repsInReserve, int count) =>
+        Enumerable.Repeat(new SessionSetRequest(reps, 100, repsInReserve), count).ToArray();
+
+    private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeDeclinesAsync(string email)
+    {
+        var arranged = await ArrangeWorkoutAsync(email);
+
+        foreach (var (reps, repsInReserve) in new[] { (10, 2), (10, 2), (10, 2), (9, 1), (8, 1) })
+        {
+            await CompleteSessionAsync(arranged.Client, arranged.WorkoutId, arranged.ExerciseId, Sets(reps, repsInReserve, 3));
+        }
+
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+
+        return arranged;
+    }
+
+    private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeWorkoutAsync(string email)
+    {
+        var bench = new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest, Equipment = Equipment.Barbell };
+        await _factory.SeedAsync(context => context.Exercises.Add(bench));
+        var client = await CreateClientAsync(email);
+        var response = await client.PostAsJsonAsync("/api/workouts", new CreateWorkoutRequest("Push"));
+        var created = await response.Content.ReadFromJsonAsync<CreateWorkoutResponse>();
+        var workoutId = created?.Id ?? throw new InvalidOperationException("Create workout did not return an id.");
+        var replace = await client.PutAsJsonAsync(
+            $"/api/workouts/{workoutId}/exercises", new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 3)]));
+        replace.EnsureSuccessStatusCode();
+
+        return (client, workoutId, bench.Id);
+    }
+
+    private async Task<HttpClient> CreateClientAsync(string email)
+    {
+        var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms));
+
+        return _factory.CreateBearerClient(accessToken);
+    }
+
+    private static async Task<ExerciseTargetDto> GetSingleTargetAsync(HttpClient client, Guid workoutId)
+    {
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+
+        return Assert.Single(targets!);
+    }
+
+    private static async Task<Guid> AcceptAsync(HttpClient client, Guid workoutId, Guid exerciseId)
+    {
+        var response = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, exerciseId));
+        response.EnsureSuccessStatusCode();
+        var created = await response.Content.ReadFromJsonAsync<CreateDeloadResponse>();
+
+        return created?.Id ?? throw new InvalidOperationException("Accept deload did not return an id.");
+    }
+
+    private static async Task<Guid> StartSessionAsync(HttpClient client, Guid workoutId)
+    {
+        var response = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var created = await response.Content.ReadFromJsonAsync<StartSessionResponse>();
+
+        return created?.Id ?? throw new InvalidOperationException("Start session did not return an id.");
+    }
+
+    private static async Task SaveSetsAsync(
+        HttpClient client, Guid sessionId, Guid exerciseId, SessionSetRequest[] sets, ProgressionReason? served = null)
+    {
+        var target = served is { } reason ? new ServedTargetRequest(sets[0].WeightKg, sets[0].Reps, reason) : null;
+        var response = await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{exerciseId}/sets", new SaveExerciseSetsRequest(sets, target));
+
+        response.EnsureSuccessStatusCode();
+    }
+
+    private static async Task CompleteSessionAsync(
+        HttpClient client, Guid workoutId, Guid exerciseId, SessionSetRequest[] sets, ProgressionReason? served = null)
+    {
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, exerciseId, sets, served);
+
+        var finish = await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
+        finish.EnsureSuccessStatusCode();
+    }
+
+    private static async Task AssertBadRequestAsync(HttpResponseMessage response, string code)
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal(code, error?.Code);
+    }
+}

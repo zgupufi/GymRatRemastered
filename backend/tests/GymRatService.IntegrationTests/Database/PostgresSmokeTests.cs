@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Deloads;
 using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Targets;
@@ -177,6 +178,44 @@ public sealed class PostgresSmokeTests : IDisposable
         Assert.Equal(270m, state.Recent.KnownLoad);
         Assert.Equal(new FailureCount(1, 1, 0), state.Baseline.Failures);
         Assert.Equal(TrainingLoadComparisonStatus.ShortHistory, state.Comparison.Status);
+    }
+
+    [PostgresFact]
+    public async Task Deload_IsOfferedAcceptedStartedAndListedOnPostgres()
+    {
+        // Arrange
+        var client = await CreateClientAsync();
+        var exerciseId = await FirstExerciseIdAsync(client);
+        var workoutId = await CreateWorkoutAsync(client, exerciseId);
+        foreach (var (reps, repsInReserve) in new[] { (10, 2), (10, 2), (10, 2), (9, 1), (8, 1) })
+        {
+            await CompleteSessionAsync(client, workoutId, exerciseId, new SessionSetRequest(reps, 100, repsInReserve));
+        }
+
+        // Act
+        var accepted = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, exerciseId));
+        var id = (await accepted.Content.ReadFromJsonAsync<CreateDeloadResponse>())!.Id;
+        await CompleteSessionAsync(client, workoutId, exerciseId, new SessionSetRequest(6, 90, 3));
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+        var listed = await client.GetFromJsonAsync<PagedResult<DeloadDto>>("/api/deloads?search.term=a");
+        var ended = await client.PostAsync($"/api/deloads/{id}/end", null);
+
+        // Assert
+        var target = Assert.Single(targets!);
+        Assert.Equal((ProgressionReason.Deload, 100m), (target.Reason, target.LastWeightKg!.Value));
+        Assert.NotNull(target.ReliefEndsAt);
+        Assert.All(listed!.Items, deload => Assert.Equal(id, deload.Id));
+        Assert.Equal(HttpStatusCode.NoContent, ended.StatusCode);
+    }
+
+    private static async Task CompleteSessionAsync(HttpClient client, Guid workoutId, Guid exerciseId, SessionSetRequest set)
+    {
+        var started = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var sessionId = (await started.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+        (await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{exerciseId}/sets",
+            new SaveExerciseSetsRequest([set]))).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
     }
 
     [PostgresFact]

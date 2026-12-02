@@ -7,6 +7,7 @@ import { getSplit, type SplitDay } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
 import { useActiveWorkout } from '../../components/ActiveWorkout/ActiveWorkoutContext'
+import { DeloadList } from '../../components/Deload/DeloadList'
 import { PendingRatingPrompt } from '../../components/SessionRating/PendingRatingPrompt'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
@@ -88,6 +89,7 @@ export function DashboardPage() {
   const activeWorkout = useActiveWorkout()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
+  const [endedDeloads, setEndedDeloads] = useState(0)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -115,7 +117,7 @@ export function DashboardPage() {
       {loading ? <Spinner label="Loading your day…" /> : null}
       {activeWorkout.status === 'active' ? (
         <WorkoutInProgress
-          key={activeWorkout.sessionId}
+          key={`${activeWorkout.sessionId}-${endedDeloads}`}
           workout={activeWorkout.workout}
           startedAt={activeWorkout.startedAt}
           sessionId={activeWorkout.sessionId}
@@ -212,6 +214,8 @@ export function DashboardPage() {
           ) : null}
         </motion.section>
       ) : null}
+
+      {loading ? null : <DeloadList onEnded={() => setEndedDeloads((count) => count + 1)} />}
 
       {showPlan && state.status !== 'loading' ? <PendingRatingPrompt /> : null}
 

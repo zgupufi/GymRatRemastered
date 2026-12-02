@@ -99,4 +99,13 @@
   <data name="InternalServerError" xml:space="preserve">
     <value>A apărut o eroare neașteptată. Încearcă din nou.</value>
   </data>
+  <data name="BLException_DeloadsService_DeloadNotFound" xml:space="preserve">
+    <value>Săptămâna de descărcare {0} nu există.</value>
+  </data>
+  <data name="BLException_DeloadsService_DeloadNotActive" xml:space="preserve">
+    <value>Această săptămână de descărcare nu mai este activă.</value>
+  </data>
+  <data name="BLException_DeloadsService_DeloadNotOffered" xml:space="preserve">
+    <value>Momentan nu este propusă o descărcare pentru acest exercițiu.</value>
+  </data>
 </root>

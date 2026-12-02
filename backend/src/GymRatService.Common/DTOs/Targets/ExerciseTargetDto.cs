@@ -19,4 +19,6 @@ public sealed record ExerciseTargetDto(
     IReadOnlyList<TargetReasonDetail>? ReasonDetails = null,
     SetAdjustmentDto? SetAdjustment = null,
     int? PlannedSets = null,
-    DateTimeOffset? ReliefEndsAt = null);
+    DateTimeOffset? ReliefEndsAt = null,
+    DeloadTargetDto? Deload = null,
+    DeloadOfferDto? DeloadOffer = null);

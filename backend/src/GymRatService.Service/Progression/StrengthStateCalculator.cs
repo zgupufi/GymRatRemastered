@@ -4,7 +4,10 @@ namespace GymRatService.Service.Progression;
 
 public static class StrengthStateCalculator
 {
-    public static StrengthState Calculate(IReadOnlyList<ExerciseSession> sessions, StrengthStateSettings settings)
+    public static StrengthState Calculate(
+        IReadOnlyList<ExerciseSession> sessions,
+        StrengthStateSettings settings,
+        DateTimeOffset? trendRestartsAt = null)
     {
         var newestFirst = sessions
             .Where(session => session.SetsInPerformedOrder.Count > 0)
@@ -19,7 +22,7 @@ public static class StrengthStateCalculator
 
         if (estimable.Count == 0)
         {
-            return new StrengthState(null, StrengthConfidence.Low, [StrengthConfidenceReason.NoEstimate], pointsOldestFirst, newestFirst.Count, maximumEffortSets);
+            return new StrengthState(null, StrengthConfidence.Low, [StrengthConfidenceReason.NoEstimate], pointsOldestFirst, newestFirst.Count, maximumEffortSets, trendRestartsAt);
         }
 
         var (basis, rolling, isInconsistent) = SelectRolling(newestFirst, estimable, settings);
@@ -31,7 +34,8 @@ public static class StrengthStateCalculator
             reasons,
             pointsOldestFirst,
             newestFirst.Count,
-            maximumEffortSets);
+            maximumEffortSets,
+            trendRestartsAt);
     }
 
     private static SessionStrengthPoint Point(ExerciseSession session, StrengthStateSettings settings)

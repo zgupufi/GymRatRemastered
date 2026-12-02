@@ -5,6 +5,7 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../../api/exercises'
 import { WeightUnit } from '../../api/auth'
+import { endDeload, getDeloads } from '../../api/deloads'
 import { ApiError, setAccessToken } from '../../api/client'
 import { getLastSession, getTargets, getPendingRating } from '../../api/sessions'
 import { noPendingRating } from '../../test/pendingRating'
@@ -19,6 +20,7 @@ import { ToastProvider } from '../../components/ui/Toast'
 import { HomePage } from '../HomePage'
 import { expectNoA11yViolations } from '../../test/a11y'
 
+vi.mock('../../api/deloads')
 vi.mock('../../api/users')
 vi.mock('../../api/split')
 vi.mock('../../api/sessions')
@@ -142,6 +144,7 @@ describe('DashboardPage', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getDeloads).mockResolvedValue({ items: [], page: 1, pageSize: 100, totalCount: 0 })
     vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getUserProfile).mockResolvedValue(PROFILE)
     mockWorkouts(0)
@@ -161,6 +164,31 @@ describe('DashboardPage', () => {
     localStorage.clear()
     setAccessToken(null)
     vi.resetAllMocks()
+  })
+
+  it('lists a deload and recounts the running workout when it is ended', async () => {
+    vi.mocked(getDeloads).mockResolvedValue({
+      items: [{ id: 'd1', exerciseId: 'e1', exerciseName: 'Bench Press', trigger: 'RepeatedDeclines', endsAt: null }],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+    })
+    vi.mocked(endDeload).mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderHome({
+      status: 'active',
+      sessionId: 's1',
+      workout: pushDetails,
+      startedAt: Date.now(),
+      exercises: [],
+    } as unknown as ActiveWorkoutState)
+
+    await user.click(await screen.findByRole('button', { name: 'End deload for Bench Press' }, { timeout: 5000 }))
+    const before = vi.mocked(getTargets).mock.calls.length
+    await user.click(screen.getByRole('button', { name: 'End deload' }))
+
+    expect(endDeload).toHaveBeenCalledWith('d1')
+    await waitFor(() => expect(vi.mocked(getTargets).mock.calls.length).toBeGreaterThan(before))
   })
 
   it('has no accessibility violations', async () => {

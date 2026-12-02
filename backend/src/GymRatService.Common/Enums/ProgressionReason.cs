@@ -12,4 +12,5 @@ public enum ProgressionReason
     Stalled = 4,
     ReducedVolume = 5,
     ReducedLoadAndVolume = 6,
+    Deload = 7,
 }

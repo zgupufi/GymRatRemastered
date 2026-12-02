@@ -8,4 +8,11 @@ public sealed record StrengthState(
     IReadOnlyList<StrengthConfidenceReason> ConfidenceReasons,
     IReadOnlyList<SessionStrengthPoint> PointsOldestFirst,
     int ExposureCount,
-    int MaximumEffortSetCount);
+    int MaximumEffortSetCount,
+    DateTimeOffset? TrendRestartsAt = null)
+{
+    public IReadOnlyList<SessionStrengthPoint> TrendPointsOldestFirst =>
+        TrendRestartsAt is { } restartsAt
+            ? PointsOldestFirst.Where(point => point.StartedAt >= restartsAt).ToList()
+            : PointsOldestFirst;
+}

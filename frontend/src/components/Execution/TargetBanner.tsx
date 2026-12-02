@@ -2,6 +2,7 @@ import { useRef } from 'react'
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget, ProgressionReason } from '../../api/sessions'
 import { displayWeight, unitLabel } from '../../lib/weight'
+import { DeloadOfferCard } from '../Deload/DeloadOfferCard'
 import { effortZoneLabel, type EffortZone } from '../Workouts/effortZones'
 import {
   hasFewerSets,
@@ -19,6 +20,10 @@ interface TargetBannerProps {
   setCount: number
   onUse: () => void
   onRestoreSets: (count: number) => void
+  deloadBusy: boolean
+  onAcceptDeload: () => void
+  onDeclineDeload: () => void
+  onEndDeload: () => void
 }
 
 const REASON_LABELS: Record<ProgressionReason, string> = {
@@ -29,6 +34,7 @@ const REASON_LABELS: Record<ProgressionReason, string> = {
   Stalled: 'Stalled',
   ReducedVolume: 'Fewer sets',
   ReducedLoadAndVolume: 'Lighter day',
+  Deload: 'Deload',
 }
 
 function formatWeight(weightKg: number, unit: WeightUnit): string {
@@ -55,40 +61,66 @@ function Footer({ footer }: { footer: TargetFooter }) {
   )
 }
 
-function Relief({ target, setCount, onRestoreSets }: Pick<TargetBannerProps, 'target' | 'setCount' | 'onRestoreSets'>) {
+type ReliefProps = Pick<TargetBannerProps, 'target' | 'setCount' | 'onRestoreSets' | 'deloadBusy' | 'onEndDeload'>
+
+function Relief({ target, setCount, onRestoreSets, deloadBusy, onEndDeload }: ReliefProps) {
   const text = useRef<HTMLParagraphElement>(null)
   const note = reliefNote(target)
   if (!note) {
     return null
   }
   const planned = hasFewerSets(target) ? target.plannedSets : null
+  const restore =
+    typeof planned === 'number' && setCount < planned ? (
+      <button
+        type="button"
+        className={target.deload ? undefined : 'target-banner__restore'}
+        onClick={() => {
+          onRestoreSets(planned)
+          text.current?.focus({ preventScroll: true })
+        }}
+      >
+        Do all {setCountLabel(planned)}
+      </button>
+    ) : null
   return (
-    <div className="target-banner__relief">
+    <div className={`target-banner__relief${target.deload ? ' target-banner__relief--stacked' : ''}`}>
       <p ref={text} tabIndex={-1}>
         {note}
       </p>
-      {typeof planned === 'number' && setCount < planned ? (
-        <button
-          type="button"
-          className="target-banner__restore"
-          onClick={() => {
-            onRestoreSets(planned)
-            text.current?.focus({ preventScroll: true })
-          }}
-        >
-          Do all {setCountLabel(planned)}
-        </button>
-      ) : null}
+      {target.deload ? (
+        <div className="deload-actions">
+          {restore}
+          <button type="button" disabled={deloadBusy} onClick={onEndDeload}>
+            End deload
+          </button>
+        </div>
+      ) : (
+        restore
+      )}
     </div>
   )
 }
 
-export function TargetBanner({ target, effort, unit, setCount, onUse, onRestoreSets }: TargetBannerProps) {
+export function TargetBanner({
+  target,
+  effort,
+  unit,
+  setCount,
+  onUse,
+  onRestoreSets,
+  deloadBusy,
+  onAcceptDeload,
+  onDeclineDeload,
+  onEndDeload,
+}: TargetBannerProps) {
   const reason: ProgressionReason = target.reason in REASON_LABELS ? target.reason : 'AddRep'
   const hasWeight = typeof target.weightKg === 'number'
   const why = targetWhy(target)
   const footer = targetFooter(target)
   const sets = hasFewerSets(target) ? ` · ${setCountLabel(target.sets)}` : ''
+  const { rirMin, rirMax } = target.deload ?? {}
+  const zone = typeof rirMin === 'number' && typeof rirMax === 'number' ? { rirMin, rirMax } : effort
 
   return (
     <section className={`target-banner target-banner--${reason.toLowerCase()}`} aria-label="Today's target">
@@ -110,7 +142,7 @@ export function TargetBanner({ target, effort, unit, setCount, onUse, onRestoreS
         ) : null}
       </div>
       <div className="target-banner__meta">
-        <p>Target effort: {effortZoneLabel(effort)}</p>
+        <p>Target effort: {effortZoneLabel(zone)}</p>
         {typeof target.lastWeightKg === 'number' ? (
           <p>
             Last time {formatWeight(target.lastWeightKg, unit)} × {(target.lastReps ?? []).join(', ')}
@@ -119,7 +151,22 @@ export function TargetBanner({ target, effort, unit, setCount, onUse, onRestoreS
       </div>
       {why ? <p className="target-banner__why">{why}</p> : null}
       {footer ? <Footer footer={footer} /> : null}
-      <Relief target={target} setCount={setCount} onRestoreSets={onRestoreSets} />
+      <Relief
+        target={target}
+        setCount={setCount}
+        onRestoreSets={onRestoreSets}
+        deloadBusy={deloadBusy}
+        onEndDeload={onEndDeload}
+      />
+      {target.deloadOffer ? (
+        <DeloadOfferCard
+          offer={target.deloadOffer}
+          unit={unit}
+          busy={deloadBusy}
+          onAccept={onAcceptDeload}
+          onDecline={onDeclineDeload}
+        />
+      ) : null}
     </section>
   )
 }

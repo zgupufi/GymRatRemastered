@@ -313,6 +313,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Deloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    "Search.Term"?: string;
+                    "Sort.By"?: components["schemas"]["DeloadSortField"];
+                    "Sort.Direction"?: components["schemas"]["SortDirection"];
+                    "Pagination.Page"?: number;
+                    "Pagination.PageSize"?: number;
+                    "Pagination.Skip"?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfDeloadDto"];
+                        "application/json": components["schemas"]["PagedResultOfDeloadDto"];
+                        "text/json": components["schemas"]["PagedResultOfDeloadDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DeloadOfferRequest"];
+                    "text/json": components["schemas"]["DeloadOfferRequest"];
+                    "application/*+json": components["schemas"]["DeloadOfferRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CreateDeloadResponse"];
+                        "application/json": components["schemas"]["CreateDeloadResponse"];
+                        "text/json": components["schemas"]["CreateDeloadResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Deloads/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DeloadOfferRequest"];
+                    "text/json": components["schemas"]["DeloadOfferRequest"];
+                    "application/*+json": components["schemas"]["DeloadOfferRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Deloads/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Exercises": {
         parameters: {
             query?: never;
@@ -1459,6 +1604,10 @@ export interface components {
         };
         /** @enum {integer} */
         CoachSuggestionSortField: 0;
+        CreateDeloadResponse: {
+            /** Format: uuid */
+            id: string;
+        };
         CreateWorkoutRequest: {
             name: string;
         };
@@ -1469,6 +1618,52 @@ export interface components {
         DeleteAccountRequest: {
             password: string;
         };
+        DeloadDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            exerciseId: string;
+            exerciseName: string;
+            trigger: components["schemas"]["DeloadTrigger"];
+            /** Format: date-time */
+            endsAt: null | string;
+        };
+        DeloadOfferDto: {
+            trigger: components["schemas"]["DeloadTrigger"];
+            /** Format: int32 */
+            sets: number;
+            /** Format: double */
+            weightKg: null | number;
+            /** Format: int32 */
+            reps: number;
+            /** Format: int32 */
+            rirMin: number;
+            /** Format: int32 */
+            rirMax: number;
+        };
+        DeloadOfferRequest: {
+            /** Format: uuid */
+            workoutId: string;
+            /** Format: uuid */
+            exerciseId: string;
+        };
+        /** @enum {integer} */
+        DeloadSortField: 0;
+        /** @enum {unknown} */
+        DeloadStatus: "Accepted" | "Declined" | "Cancelled" | "Ended" | "Expired";
+        DeloadTargetDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            endsAt: null | string;
+            startsNextSession: boolean;
+            /** Format: int32 */
+            rirMin?: null | number;
+            /** Format: int32 */
+            rirMax?: null | number;
+        };
+        /** @enum {unknown} */
+        DeloadTrigger: "StallAfterRelief" | "RepeatedDeclines";
         /** @enum {unknown} */
         Difficulty: "Beginner" | "Intermediate" | "Advanced" | null;
         /** @enum {unknown} */
@@ -1529,6 +1724,8 @@ export interface components {
             plannedSets?: null | number;
             /** Format: date-time */
             reliefEndsAt?: null | string;
+            deload?: null | components["schemas"]["DeloadTargetDto"];
+            deloadOffer?: null | components["schemas"]["DeloadOfferDto"];
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */
@@ -1560,6 +1757,25 @@ export interface components {
             status: components["schemas"]["SuggestionStatus"];
             /** Format: date-time */
             createdAt: string;
+            /** Format: date-time */
+            resolvedAt: null | string;
+        };
+        ExportDeloadDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            exerciseId: string;
+            exerciseName: string;
+            status: components["schemas"]["DeloadStatus"];
+            trigger: components["schemas"]["DeloadTrigger"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            availableFrom: string;
+            /** Format: date-time */
+            startsAt: null | string;
+            /** Format: date-time */
+            endsAt: null | string;
             /** Format: date-time */
             resolvedAt: null | string;
         };
@@ -1675,6 +1891,15 @@ export interface components {
             /** Format: int32 */
             totalCount: number;
         };
+        PagedResultOfDeloadDto: {
+            items: components["schemas"]["DeloadDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+        };
         PagedResultOfExerciseDto: {
             items: components["schemas"]["ExerciseDto"][];
             /** Format: int32 */
@@ -1705,7 +1930,7 @@ export interface components {
             isDue: boolean;
         };
         /** @enum {unknown} */
-        ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled" | "ReducedVolume" | "ReducedLoadAndVolume";
+        ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled" | "ReducedVolume" | "ReducedLoadAndVolume" | "Deload";
         /** @enum {integer} */
         ProgressRange: 0 | 1 | 2;
         RegisterRequest: {
@@ -1831,6 +2056,7 @@ export interface components {
             split: components["schemas"]["ExportSplitDayDto"][];
             sessions: components["schemas"]["ExportSessionDto"][];
             coachSuggestions: components["schemas"]["ExportCoachSuggestionDto"][];
+            deloads: components["schemas"]["ExportDeloadDto"][];
         };
         UserProfileDto: {
             firstName: string;
