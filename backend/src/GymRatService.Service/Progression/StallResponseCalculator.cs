@@ -153,7 +153,7 @@ public static class StallResponseCalculator
     {
         var exposure = ProgressionCalculator.Exposure(settings, latest, rules);
 
-        return VolumePlan(target, sets, exposure.WeightKg, HeldReps(settings, exposure), false, null);
+        return CappedVolumePlan(settings, sets, target, exposure, false, null);
     }
 
     private static ReliefPlan RunningVolumeRelief(
@@ -165,18 +165,32 @@ public static class StallResponseCalculator
         ProgressionRules rules)
     {
         var beforeWeek = ProgressionCalculator.Exposure(settings, points[Math.Max(week.FirstServedIndex - 1, 0)], rules);
-        var heldReps = HeldReps(settings, beforeWeek);
-        var mustNotExceedTarget = target.Details.Any(IsHoldCause)
-            || points.Skip(week.FirstServedIndex).Any(point => point.ServedReason == ProgressionReason.ReducedLoadAndVolume);
+        var hadLighterDay = points
+            .Skip(week.FirstServedIndex)
+            .Any(point => point.ServedReason == ProgressionReason.ReducedLoadAndVolume);
 
-        if (!mustNotExceedTarget || target.WeightKg is not { } targetKg || targetKg > beforeWeek.WeightKg)
+        return CappedVolumePlan(settings, sets, target, beforeWeek, hadLighterDay, week.EndsAt);
+    }
+
+    private static ReliefPlan CappedVolumePlan(
+        ProgressionSettings settings,
+        int sets,
+        ProgressionTarget target,
+        ProgressionExposure held,
+        bool hadLighterDay,
+        DateTimeOffset? endsAt)
+    {
+        var heldReps = HeldReps(settings, held);
+        var mustNotExceedTarget = hadLighterDay || target.Details.Any(IsHoldCause);
+
+        if (!mustNotExceedTarget || target.WeightKg is not { } targetKg || targetKg > held.WeightKg)
         {
-            return VolumePlan(target, sets, beforeWeek.WeightKg, heldReps, false, week.EndsAt);
+            return VolumePlan(target, sets, held.WeightKg, heldReps, false, endsAt);
         }
 
-        var reps = targetKg < beforeWeek.WeightKg ? target.Reps : Math.Min(target.Reps, heldReps);
+        var reps = targetKg < held.WeightKg ? target.Reps : Math.Min(target.Reps, heldReps);
 
-        return VolumePlan(target, sets, targetKg, reps, target.Details.Contains(TargetReasonDetail.LoadReduced), week.EndsAt);
+        return VolumePlan(target, sets, targetKg, reps, target.Details.Contains(TargetReasonDetail.LoadReduced), endsAt);
     }
 
     private static bool IsHoldCause(TargetReasonDetail detail) =>

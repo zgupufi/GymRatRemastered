@@ -244,6 +244,22 @@ public class StallResponseCalculatorTests
         Assert.Equal((ProgressionReason.ReducedVolume, 2, StartOf(5).AddDays(7)), (plan.Target.Reason, plan.Sets, plan.EndsAt));
     }
 
+    [Fact]
+    public void Apply_DoesNotAskForMoreRepsThanAHold_BeforeTheLighterWeekStarts()
+    {
+        // Arrange
+        var history = Repeat(5, new SessionSpec([new(10, 100, 2), new(6, 90, 0)]));
+        var held = ProgressionCalculator.Calculate(Settings, State(history));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((100m, 8), (held.WeightKg, held.Reps));
+        Assert.Equal((ProgressionReason.ReducedVolume, 2, (DateTimeOffset?)null), (plan.Target.Reason, plan.Sets, plan.EndsAt));
+        Assert.Equal((100m, 8), (plan.Target.WeightKg, plan.Target.Reps));
+    }
+
     [Theory]
     [InlineData(105.23, 102.73)]
     [InlineData(100.24, 97.74)]
