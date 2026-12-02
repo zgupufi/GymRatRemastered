@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentValidation;
 using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.DTOs.Workouts;
@@ -5,6 +6,8 @@ using GymRatService.Common.Errors;
 using GymRatService.Common.Filtering;
 using GymRatService.Service.Exceptions;
 using GymRatService.Service.Interfaces;
+using GymRatService.Service.Mapping;
+using GymRatService.Service.Progression;
 using Microsoft.Extensions.AI;
 
 namespace GymRatService.Service.Services;
@@ -15,6 +18,7 @@ public sealed class ChatTools(
     ISplitService splitService,
     IExercisesService exercisesService,
     ISessionsService sessionsService,
+    ITrainingLoadService trainingLoadService,
     ICoachService coachService,
     IInputValidator inputValidator,
     CancellationToken cancellationToken)
@@ -22,6 +26,8 @@ public sealed class ChatTools(
     private const int SearchResultLimit = 20;
 
     private const int MaximumProposalsPerTurn = 3;
+
+    private static readonly JsonSerializerOptions CompactJson = new(AIJsonUtilities.DefaultOptions) { WriteIndented = false };
 
     private readonly List<CoachSuggestionDto> _suggestions = [];
 
@@ -40,7 +46,14 @@ public sealed class ChatTools(
         AIFunctionFactory.Create(ReadSplitAsync, "read_split", "Reads the weekly training split of the user, days 1 to 7."),
         AIFunctionFactory.Create(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or muscle."),
         AIFunctionFactory.Create(GetExerciseHistoryAsync, "get_exercise_history", "Gets the last sessions of one exercise with reps, weight in kg and reps in reserve (0 = max effort)."),
-        AIFunctionFactory.Create(GetTargetsAsync, "get_targets", "Gets today's target per exercise of a workout: weight, reps, rep range and reason (Hold, Stalled meaning no progress over several comparable sessions, IncreaseWeight, AddRep, NoHistory, ReducedVolume meaning fewer sets for one week after a lasting stall, ending at ReliefEndsAt or, when that is empty, starting with the next session, ReducedLoadAndVolume meaning fewer sets and any lighter weight next time after repeated limit sets, Deload meaning a recovery week the user accepted (DeloadOffer means one is offered, which only the user can accept in the app); ReasonDetails says why, and LoadReduced means a lighter weight; Sets is the suggested count and PlannedSets the saved one), with the confidence of the strength estimate behind it."),
+        AIFunctionFactory.Create(
+            GetTargetsAsync,
+            new AIFunctionFactoryOptions
+            {
+                Name = "get_targets",
+                Description = "Gets the engine findings for a workout: per exercise today's target (weight in kg, reps, sets, rep range, reason, confidence, deload, and deloadOffer, which only the user can accept in the app), the trend and sets at failure; plus the training load. Reasons: Hold, AddRep, IncreaseWeight, NoHistory, Stalled (no progress over comparable sessions), ReducedVolume (fewer sets for one week after a lasting stall, until reliefEndsAt or, when absent, from the next session), ReducedLoadAndVolume (fewer sets, any lighter weight next time after repeated limit sets), Deload (a recovery week the user accepted). reasonDetails says why and LoadReduced means a lighter weight; sets is the suggested count and plannedSets the saved one.",
+                MarshalResult = (result, _, _) => ValueTask.FromResult<object?>(JsonSerializer.Serialize(result, CompactJson)),
+            }),
         AIFunctionFactory.Create(
             ProposeExerciseChangeAsync,
             "propose_exercise_change",
@@ -60,9 +73,10 @@ public sealed class ChatTools(
 
     private Task<object> GetTargetsAsync(Guid workoutId) => RunAsync(async () =>
     {
-        var targets = await sessionsService.GetTargetsAsync(userId, workoutId, cancellationToken);
+        var insights = await sessionsService.GetTargetInsightsAsync(userId, workoutId, cancellationToken);
+        var trainingLoad = await trainingLoadService.GetTrainingLoadAsync(userId, cancellationToken);
 
-        return targets.Select(target => target with { SetAdjustment = null }).ToList();
+        return insights.ToCoachState(trainingLoad, TrainingLoadSettings.Default, CoachStateSettings.Default);
     });
 
     private Task<object> ProposeExerciseChangeAsync(

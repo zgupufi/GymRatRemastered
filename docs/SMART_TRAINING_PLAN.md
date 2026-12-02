@@ -118,7 +118,7 @@ Mockup `docs/mockups/GR-ENG-06-set-load-advice.png`. After a done set, the next 
 - Without effort there is no change, and the screen says the advice has low confidence.
 - Early limit: a too hard set at RIR 0 among the first `earlySetCount` sets (every planned set but the last) flags the exercise for this session. The flag is worked out from the sets each time, including after resume, and is not stored. The step of applying the rules (the first `earlySetCount` sets, a flagging trigger and a too hard set) exists only in TypeScript, so a first server user writes it in C# and tests it against the cases in `setAdvice.test.ts`. Sessions do not store the rep range, effort zone, planned set count or weight step, so ENG-13 and ENG-18 must not work out the flag for a past session from current workout settings: editing a workout would change it.
 - Nothing changes without a tap. A tap fills the open sets only. "Use" and "Keep" are not saved or exported, and the served target sent with the sets stays the one in the banner.
-- The coach's `get_targets` tool leaves `setAdjustment` out to save tokens.
+- The coach's `get_targets` tool leaves `setAdjustment` out to save tokens (see "Coach engine state").
 
 ### Served target
 
@@ -178,13 +178,24 @@ Integration with `ScriptedChatClient`: a proposal returns a card and appears in 
 
 ## Training load and failure counts (ENG-12)
 
-`TrainingLoadService` (through `ITrainingLoadService`) computes this from logged history on each call. Nothing is stored, no endpoint serves it, and targets do not read it yet; ENG-13 and ENG-18 are the planned readers. Thresholds are in `TrainingLoadSettings`.
+`TrainingLoadService` (through `ITrainingLoadService`) computes this from logged history on each call. Nothing is stored, no endpoint serves it, and targets do not read it yet. The coach reads it (see "Coach engine state"); ENG-13 is the other planned reader. Thresholds are in `TrainingLoadSettings`.
 
 - A session counts when it is finished. It falls in a window by its start time: the last 7 days, or the last 28 days, which include those 7.
 - Load is session RPE times effective minutes (`SessionDuration`: the correction, else logged time up to 4 hours). Without a rating or a usable duration the load is unknown, not zero. Each window reports how many sessions lack a rating, how many lack a duration (a session can lack both), how many have a load, and the sum of the known loads (empty when there are sessions and none has a load).
 - The comparison sets the 7-day load against the 28-day weekly average. It is given only when a finished session started 28 or more days ago, at least 3 of the 4 weeks have a session, and at least 80% of the sessions in each window have a load. A 7-day window without sessions is a load of 0. In the comparison only, a session with unknown load is estimated once: one from the last 7 days counts as the average of the known loads in those 7 days, and an older one as the average of all known loads in the 28 days. So the 28-day estimate contains the 7-day estimate, and the ratio cannot exceed 4. There is no ratio when the weekly average is 0.
 - The ratio describes how dense the last week was. It does not predict injury and must not be presented as if it did.
 - Failure sets are sets logged at RIR 0. They are counted per session, per window, and per exercise for both windows, next to the total sets and the sets without effort, so a low count with little effort data is visible.
+
+## Coach engine state (ENG-18)
+
+The coach's `get_targets` tool returns `{ exercises, trainingLoad }` as compact JSON. No number is computed by the model. Thresholds are in `CoachStateSettings`.
+
+- Each exercise has `target` (the `ExerciseTargetDto` the app shows, without `setAdjustment` and empty lists, so `confidence`, `deload` and `deloadOffer` come with it), `trend` and `failures`.
+- `trend` is the ENG-07 reading of the same strength state as the target: `state`, `evidence`, `comparableSessions`, and for `Flat`, `Declining` and `Stalled` the latest 4 compared sessions as text (date in UTC, weight, typical reps, typical RIR when enough sets logged it, working sets). Lighter and deload sessions are left out, and it starts again after a deload. A stalled trend under an `IncreaseWeight` target is sent as `Flat`, because a weight increase is never a stall.
+- `failures` counts sets and RIR 0 sets of the exercise in the last 7 and 28 days, across all workouts; `withoutEffort` is sent only when above 0.
+- `trainingLoad` is the ENG-12 state: both windows, the comparison status, and the estimates and ratio only when it is `Available`. Loads are whole numbers. It is per user, not per workout.
+- The system prompt tells the model to explain these findings, to say when advice rests on low confidence or thin effort data, to quote only numbers from tools or the user, and never to read the ratio as an injury risk. This relies on the prompt; ENG-19 adds enforcement for proposals.
+- Tokens, estimated at 4 characters each on the request sent to the provider, for a workout of 6 exercises with 8 sessions: system prompt and tool schemas about 1,720 before and 1,920 after on every model call; one `get_targets` result about 810 before and 1,020 after. A chat turn that reads targets once (two model calls) grows by about 600 tokens, from about 4,300 to 4,900, of the 30,000 per day.
 
 ## Delivery
 

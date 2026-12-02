@@ -1,0 +1,86 @@
+using System.Globalization;
+using GymRatService.Common.DTOs.Coach;
+using GymRatService.Common.DTOs.Targets;
+using GymRatService.Service.Progression;
+
+namespace GymRatService.Service.Mapping;
+
+internal static class CoachStateMappings
+{
+    public static CoachWorkoutStateDto ToCoachState(
+        this IReadOnlyList<TargetInsight> insights,
+        TrainingLoadState load,
+        TrainingLoadSettings loadSettings,
+        CoachStateSettings settings)
+    {
+        var failures = load.ExerciseFailures.ToDictionary(entry => entry.ExerciseId);
+        var none = new FailureCount(0, 0, 0);
+
+        return new CoachWorkoutStateDto(
+            insights
+                .Select(insight =>
+                {
+                    var counted = failures.GetValueOrDefault(insight.Target.ExerciseId);
+
+                    return new CoachExerciseStateDto(
+                        insight.Target.ToCoachTarget(),
+                        insight.Trend.ToCoachDto(),
+                        new CoachExerciseFailuresDto(
+                            (counted?.Recent ?? none).ToCoachDto(),
+                            (counted?.Baseline ?? none).ToCoachDto()));
+                })
+                .ToList(),
+            load.ToCoachDto(loadSettings, settings));
+    }
+
+    private static ExerciseTargetDto ToCoachTarget(this ExerciseTargetDto target) => target with
+    {
+        SetAdjustment = null,
+        ConfidenceReasons = NullWhenEmpty(target.ConfidenceReasons),
+        ReasonDetails = NullWhenEmpty(target.ReasonDetails),
+    };
+
+    private static CoachTrendDto ToCoachDto(this TrendSummary summary) => new(
+        summary.Trend.ToString(),
+        NullWhenEmpty(summary.Evidence.Select(evidence => evidence.ToString()).ToList()),
+        summary.ComparableExposureCount,
+        NullWhenEmpty(summary.EvidenceExposuresOldestFirst.Select(Describe).ToList()));
+
+    private static string Describe(DatedExposure entry)
+    {
+        var exposure = entry.Exposure;
+        var effort = exposure.TypicalRepsInReserve is { } reserve
+            ? string.Create(CultureInfo.InvariantCulture, $" RIR{reserve}")
+            : string.Empty;
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"{entry.StartedAt.UtcDateTime:yyyy-MM-dd} {exposure.WeightKg:0.##}kg {exposure.TypicalReps}reps{effort} {exposure.SetCount}sets");
+    }
+
+    private static IReadOnlyList<T>? NullWhenEmpty<T>(IReadOnlyList<T>? items) => items is { Count: > 0 } ? items : null;
+
+    private static CoachFailureCountDto ToCoachDto(this FailureCount count) =>
+        new(count.SetCount, count.FailureSetCount, count.SetsWithoutEffortCount > 0 ? count.SetsWithoutEffortCount : null);
+
+    private static CoachTrainingLoadDto ToCoachDto(
+        this TrainingLoadState load, TrainingLoadSettings loadSettings, CoachStateSettings settings) => new(
+        load.Recent.ToCoachDto(loadSettings.RecentWindow, settings),
+        load.Baseline.ToCoachDto(loadSettings.BaselineWindow, settings),
+        load.Comparison.Status.ToString(),
+        Round(load.Comparison.EstimatedRecentLoad, settings.LoadDecimals),
+        Round(load.Comparison.EstimatedBaselineAverageLoad, settings.LoadDecimals),
+        Round(load.Comparison.RecentToBaselineRatio, settings.RatioDecimals));
+
+    private static CoachLoadWindowDto ToCoachDto(this LoadWindow window, TimeSpan length, CoachStateSettings settings) => new(
+        length.Days,
+        window.SessionCount,
+        window.SessionsWithoutRpe,
+        window.SessionsWithoutDuration,
+        window.SessionsWithLoad,
+        Round(window.KnownLoad, settings.LoadDecimals),
+        window.Failures.ToCoachDto());
+
+    private static decimal? Round(decimal? value, int decimals) =>
+        value is { } number ? Math.Round(number, decimals, MidpointRounding.AwayFromZero) : null;
+}
