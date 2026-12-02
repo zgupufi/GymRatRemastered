@@ -105,6 +105,39 @@ public sealed class CoachEngineStateEndpointsTests : IDisposable
         Assert.Equal(nameof(ProgressionReason.Deload), running.GetProperty("target").GetProperty("reason").GetString());
         Assert.True(running.GetProperty("target").TryGetProperty("deload", out _));
         Assert.False(running.GetProperty("target").TryGetProperty("deloadOffer", out _));
+        Assert.False(offered.TryGetProperty("deloadTrigger", out _));
+        Assert.Equal(nameof(DeloadTrigger.RepeatedDeclines), running.GetProperty("deloadTrigger").GetString());
+        Assert.False(running.GetProperty("trend").TryGetProperty("restartedAtDeload", out _));
+    }
+
+    [Fact]
+    public async Task Targets_KeepTheDeloadTriggerAndSayWhereTheTrendRestarted_OnceADeloadSessionIsLogged()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeWorkoutAsync();
+        foreach (var (reps, repsInReserve) in new[] { (10, 2), (10, 2), (10, 2), (9, 0), (8, 0) })
+        {
+            await LogSessionAsync(client, workoutId, bench, Sets(reps, repsInReserve));
+        }
+
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+        var accepted = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, bench));
+        accepted.EnsureSuccessStatusCode();
+        var firstDay = Today();
+        await LogSessionAsync(client, workoutId, bench, Sets(6, 3));
+
+        // Act
+        var exercise = (await ReadStateAsync(client, workoutId)).GetProperty("exercises")[0];
+
+        // Assert
+        Assert.Equal(nameof(ProgressionReason.Deload), exercise.GetProperty("target").GetProperty("reason").GetString());
+        Assert.Equal(nameof(DeloadTrigger.RepeatedDeclines), exercise.GetProperty("deloadTrigger").GetString());
+        var trend = exercise.GetProperty("trend");
+        Assert.Equal(("NotEnoughData", 0), (trend.GetProperty("state").GetString(), trend.GetProperty("comparableSessions").GetInt32()));
+        Assert.InRange(
+            DateOnly.ParseExact(trend.GetProperty("restartedAtDeload").GetString()!, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+            firstDay,
+            Today());
     }
 
     [Fact]
@@ -224,6 +257,11 @@ public sealed class CoachEngineStateEndpointsTests : IDisposable
         Assert.Contains("say that the advice is uncertain and why", system, StringComparison.Ordinal);
         Assert.Contains("Never invent or estimate measurements", system, StringComparison.Ordinal);
         Assert.Contains("never present the ratio as an injury risk", system, StringComparison.Ordinal);
+        Assert.Contains("the engine is already responding", system, StringComparison.Ordinal);
+        Assert.Contains("propose no further cut", system, StringComparison.Ordinal);
+        Assert.Contains("deloadTrigger", system, StringComparison.Ordinal);
+        var tool = _chat.Options[^1]!.Tools!.OfType<AIFunctionDeclaration>().Single(entry => entry.Name == "get_targets");
+        Assert.Contains("when that is absent it has not started and begins with the next session", tool.Description, StringComparison.Ordinal);
     }
 
     private static SessionSetRequest[] Sets(int reps, int? repsInReserve) =>

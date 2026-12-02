@@ -31,6 +31,11 @@ public static class TrendSummarizer
                 .ToList()
             : [];
 
-        return new TrendSummary(trend, assessment.Evidence, assessment.ComparableExposuresOldestFirst.Count, evidence);
+        return new TrendSummary(
+            trend,
+            assessment.Evidence,
+            assessment.ComparableExposuresOldestFirst.Count,
+            evidence,
+            trend == StallTrend.NotEnoughData ? state.TrendRestartsAt : null);
     }
 }

@@ -8,4 +8,5 @@ public sealed record DeloadRecord(
     DateTimeOffset AvailableFrom,
     DateTimeOffset? StartsAt,
     DateTimeOffset? EndsAt,
-    DateTimeOffset? ResolvedAt);
+    DateTimeOffset? ResolvedAt,
+    DeloadTrigger? Trigger = null);

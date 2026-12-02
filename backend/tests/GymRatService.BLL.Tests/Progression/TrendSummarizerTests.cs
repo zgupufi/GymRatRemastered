@@ -85,6 +85,21 @@ public class TrendSummarizerTests
         // Assert
         Assert.Equal((StallTrend.NotEnoughData, 2), (summary.Trend, summary.ComparableExposureCount));
         Assert.Empty(summary.EvidenceExposuresOldestFirst);
+        Assert.Equal(FirstDay.AddDays(4), summary.RestartedAt);
+    }
+
+    [Fact]
+    public void Summarize_LeavesTheRestartOut_OnceEnoughSessionsFollowIt()
+    {
+        // Arrange
+        ExerciseSession[] history = [.. Enumerable.Range(0, 8).Select(day => Session(day, 10))];
+
+        // Act
+        var summary = Summarize(history, ProgressionReason.Stalled, FirstDay.AddDays(2));
+
+        // Assert
+        Assert.Equal(StallTrend.Stalled, summary.Trend);
+        Assert.Null(summary.RestartedAt);
     }
 
     private static ExerciseSession Session(int day, int reps, ProgressionReason? served = null, decimal weightKg = 100) =>

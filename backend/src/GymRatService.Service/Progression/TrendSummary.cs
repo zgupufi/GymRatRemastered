@@ -4,4 +4,5 @@ public sealed record TrendSummary(
     StallTrend Trend,
     IReadOnlyList<StallEvidence> Evidence,
     int ComparableExposureCount,
-    IReadOnlyList<DatedExposure> EvidenceExposuresOldestFirst);
+    IReadOnlyList<DatedExposure> EvidenceExposuresOldestFirst,
+    DateTimeOffset? RestartedAt = null);

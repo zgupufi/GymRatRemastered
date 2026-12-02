@@ -208,10 +208,11 @@ public class SessionsService(
         (await LoadTargetsAsync(userId, workoutId, cancellationToken))
             .Select(loaded => new TargetInsight(
                 loaded.Target,
-                TrendSummarizer.Summarize(ToProgressionSettings(loaded.Entry), loaded.State, loaded.Target.Reason)))
+                TrendSummarizer.Summarize(ToProgressionSettings(loaded.Entry), loaded.State, loaded.Target.Reason),
+                loaded.Deloads.Current?.Trigger))
             .ToList();
 
-    private async Task<IReadOnlyList<(WorkoutExercise Entry, StrengthState State, ExerciseTargetDto Target)>> LoadTargetsAsync(
+    private async Task<IReadOnlyList<(WorkoutExercise Entry, StrengthState State, DeloadTimeline Deloads, ExerciseTargetDto Target)>> LoadTargetsAsync(
         Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
@@ -222,11 +223,13 @@ public class SessionsService(
 
         return workout.Exercises
             .OrderBy(entry => entry.Position)
-            .Select((entry, index) => (
-                entry,
-                states[entry.ExerciseId],
-                ToTargetDto(
-                    entry, index + 1, states[entry.ExerciseId], deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty), open, now)))
+            .Select((entry, index) =>
+            {
+                var state = states[entry.ExerciseId];
+                var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
+
+                return (entry, state, timeline, ToTargetDto(entry, index + 1, state, timeline, open, now));
+            })
             .ToList();
     }
 

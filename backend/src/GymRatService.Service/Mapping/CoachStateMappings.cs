@@ -24,6 +24,7 @@ internal static class CoachStateMappings
 
                     return new CoachExerciseStateDto(
                         insight.Target.ToCoachTarget(),
+                        insight.DeloadTrigger?.ToString(),
                         insight.Trend.ToCoachDto(),
                         new CoachExerciseFailuresDto(
                             (counted?.Recent ?? none).ToCoachDto(),
@@ -44,7 +45,8 @@ internal static class CoachStateMappings
         summary.Trend.ToString(),
         NullWhenEmpty(summary.Evidence.Select(evidence => evidence.ToString()).ToList()),
         summary.ComparableExposureCount,
-        NullWhenEmpty(summary.EvidenceExposuresOldestFirst.Select(Describe).ToList()));
+        NullWhenEmpty(summary.EvidenceExposuresOldestFirst.Select(Describe).ToList()),
+        summary.RestartedAt is { } restartedAt ? DateOnly.FromDateTime(restartedAt.UtcDateTime) : null);
 
     private static string Describe(DatedExposure entry)
     {
