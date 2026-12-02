@@ -122,7 +122,7 @@ Mockup `docs/mockups/GR-ENG-13-readiness-modifiers.png`. `TargetModifierCalculat
 - Stall trend: readiness logged with past sessions changes nothing; every session counts as it did before.
 - `ExerciseTargetDto` gains `modifiers` (`ReadinessHeldWeight | ReadinessHeldReps | ReadinessKeptStep | ReadinessRaisedEffort | RisingLoad | RepeatedFailures`), `adjustedRirMin` and `adjustedRirMax`.
 - Refresh: the workout screen reloads the targets after each saved readiness answer. A failed reload keeps the shown targets and says so. Sets already filled in are not rewritten.
-- Known limits: readiness counts only while its session is open; an increase held for readiness is saved as `Hold`, so exports do not say why; a lifter who always rates low gets a weight increase only after two sessions that reached the top of the range; sessions repeated because of a readiness hold count in the stall trend, so they can bring a stall label and a lighter week sooner.
+- Known limits: readiness counts only while its session is open; an increase held for readiness is saved as `Hold`, so exports do not say why; a lifter who always rates low gets a weight increase only when the session before the latest also reached the top of the range at that weight (the latest may earn the increase by easy effort alone); sessions repeated because of a readiness hold count in the stall trend, so they can bring a stall label and a lighter week sooner.
 
 ### Set-to-set load adjustment (ENG-06)
 
