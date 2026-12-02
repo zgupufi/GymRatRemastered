@@ -1,0 +1,389 @@
+using GymRatService.Common.Enums;
+using GymRatService.Service.Progression;
+
+namespace GymRatService.BLL.Tests.Progression;
+
+public class StallResponseCalculatorTests
+{
+    private static readonly DateTimeOffset FirstDay = new(2026, 1, 1, 18, 0, 0, TimeSpan.Zero);
+
+    private static readonly ProgressionSettings Settings = new(8, 12, 2.5m);
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(2, 1)]
+    [InlineData(3, 2)]
+    [InlineData(4, 3)]
+    [InlineData(5, 3)]
+    [InlineData(6, 4)]
+    [InlineData(7, 5)]
+    [InlineData(8, 5)]
+    [InlineData(10, 7)]
+    public void ReducedSets_RemovesAboutAThird_AndNeverGoesBelowOne(int planned, int expected)
+    {
+        // Act
+        var sets = StallResponseCalculator.ReducedSets(planned, StallResponseSettings.Default);
+
+        // Assert
+        Assert.Equal(expected, sets);
+    }
+
+    [Fact]
+    public void Apply_ChangesNothing_WithoutHistory()
+    {
+        // Act
+        var plan = Apply(3, FirstDay);
+
+        // Assert
+        Assert.Equal((ProgressionReason.NoHistory, 3, (DateTimeOffset?)null), (plan.Target.Reason, plan.Sets, plan.EndsAt));
+    }
+
+    [Fact]
+    public void Apply_ChangesNothing_OnASingleStalledReading()
+    {
+        // Arrange
+        var history = Repeat(4, Flat());
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 3, (DateTimeOffset?)null), (plan.Target.Reason, plan.Sets, plan.EndsAt));
+    }
+
+    [Fact]
+    public void Apply_CutsSetsForOneWeek_AfterTwoStalledReadingsInARow()
+    {
+        // Arrange
+        var history = Repeat(5, Flat());
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((100m, 10, ProgressionReason.ReducedVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Equal(2, plan.Sets);
+        Assert.Equal(StartOf(4).AddDays(7), plan.EndsAt);
+    }
+
+    [Theory]
+    [InlineData(6, 23, ProgressionReason.ReducedVolume, 2)]
+    [InlineData(7, 0, ProgressionReason.Stalled, 3)]
+    public void Apply_EndsTheLighterWeek_SevenDaysAfterTheSessionThatStartedIt(
+        int days, int hours, ProgressionReason reason, int sets)
+    {
+        // Arrange
+        var history = Repeat(5, Flat());
+
+        // Act
+        var plan = Apply(3, StartOf(4).AddDays(days).AddHours(hours), history);
+
+        // Assert
+        Assert.Equal((reason, sets), (plan.Target.Reason, plan.Sets));
+    }
+
+    [Fact]
+    public void Apply_ChangesNothing_WhenThereIsOnlyOnePlannedSet()
+    {
+        // Arrange
+        var history = Repeat(5, Flat());
+
+        // Act
+        var plan = Apply(1, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 1), (plan.Target.Reason, plan.Sets));
+    }
+
+    [Fact]
+    public void Apply_KeepsTheSameWeekAndLoad_WhateverHappensInTheLighterSessions()
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(5, Flat()),
+            new(Sets(100, 0, 6, 5), ProgressionReason.ReducedVolume, 4.5),
+            new(Sets(95, 2, 12, 12), ProgressionReason.ReducedVolume, 5),
+        ];
+
+        // Act
+        var plan = Apply(3, FirstDay.AddDays(6), history);
+
+        // Assert
+        Assert.Equal((100m, 10, ProgressionReason.ReducedVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Equal((2, StartOf(4).AddDays(7)), (plan.Sets, plan.EndsAt));
+    }
+
+    [Fact]
+    public void Apply_KeepsTheLighterWeek_WhenASessionInItWasServedAnotherTarget()
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(5, Flat()),
+            new(Sets(100, 2, 10, 10), ProgressionReason.ReducedVolume),
+            new(Sets(100, 2, 10), ProgressionReason.AddRep),
+        ];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((ProgressionReason.ReducedVolume, 2, StartOf(4).AddDays(7)), (plan.Target.Reason, plan.Sets, plan.EndsAt));
+    }
+
+    [Theory]
+    [InlineData(0, ProgressionReason.Stalled)]
+    [InlineData(1, ProgressionReason.Stalled)]
+    [InlineData(2, ProgressionReason.Stalled)]
+    [InlineData(3, ProgressionReason.ReducedVolume)]
+    public void Apply_WaitsForThreeNormalSessions_BeforeAnotherLighterWeek(int normalSessions, ProgressionReason reason)
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(5, Flat()),
+            new(Sets(100, 2, 10, 10), ProgressionReason.ReducedVolume),
+            .. Repeat(normalSessions, Flat()),
+        ];
+        var now = StartOf(4).AddDays(7);
+
+        // Act
+        var plan = Apply(3, now, history);
+
+        // Assert
+        Assert.Equal(reason, plan.Target.Reason);
+        Assert.Equal(reason == ProgressionReason.ReducedVolume ? 2 : 3, plan.Sets);
+    }
+
+    [Theory]
+    [InlineData(new[] { 11, 11, 11, 8, 8, 9 }, false)]
+    [InlineData(new[] { 11, 11, 11, 8, 8, 9, 9 }, false)]
+    [InlineData(new[] { 11, 11, 11, 8, 8, 9, 9, 9 }, true)]
+    public void Apply_DoesNotCutSets_WhileAClimbBackIsStillRising(int[] reps, bool isRelieved)
+    {
+        // Arrange
+        var history = reps.Select(count => new SessionSpec(Sets(100, 2, count, count, count))).ToArray();
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal(isRelieved, plan.Target.Reason == ProgressionReason.ReducedVolume);
+        Assert.Equal(isRelieved ? 2 : 3, plan.Sets);
+    }
+
+    [Fact]
+    public void Apply_CutsLoadAndSetsForTheNextSession_AfterRepeatedLimitSetsTwiceInARow()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(4, Strong()), .. Repeat(2, Collapse())];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((97.5m, 8, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Equal((2, (DateTimeOffset?)null), (plan.Sets, plan.EndsAt));
+        Assert.Single(plan.Target.Details, TargetReasonDetail.LoadReduced);
+    }
+
+    [Fact]
+    public void Apply_StillCutsLoadAndSets_WhenTheNextSessionComesWeeksLater()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(4, Strong()), .. Repeat(2, Collapse())];
+
+        // Act
+        var plan = Apply(3, FirstDay.AddDays(200), history);
+
+        // Assert
+        Assert.Equal(ProgressionReason.ReducedLoadAndVolume, plan.Target.Reason);
+    }
+
+    [Fact]
+    public void Apply_EndsTheLighterDay_AfterOneSessionServedWithIt()
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(4, Strong()),
+            .. Repeat(2, Collapse()),
+            new(Sets(97.5m, 0, 8, 8), ProgressionReason.ReducedLoadAndVolume),
+        ];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.NotEqual(ProgressionReason.ReducedLoadAndVolume, plan.Target.Reason);
+        Assert.Equal(3, plan.Sets);
+    }
+
+    [Fact]
+    public void Apply_ChangesNothing_AfterOneStrugglingSession()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(4, Strong()), Collapse()];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Hold, 3), (plan.Target.Reason, plan.Sets));
+    }
+
+    [Fact]
+    public void Apply_ChangesNothing_WhenEachSessionHasOnlyOneLimitSet()
+    {
+        // Arrange
+        var history = Repeat(3, new SessionSpec([new(10, 100, 2), new(10, 100, 2), new(10, 100, 0)]));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal(3, plan.Sets);
+        Assert.NotEqual(ProgressionReason.ReducedLoadAndVolume, plan.Target.Reason);
+    }
+
+    [Fact]
+    public void Apply_ChangesNothing_WhenTheTwoStrugglesWereAtDifferentWeights()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(4, Strong()), Collapse(), new(Sets(102.5m, 0, 6, 5, 5))];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal(3, plan.Sets);
+    }
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(6, true)]
+    public void Apply_CountsOnlyMissedReps_WhenTheEffortZoneAllowsFailure(int reps, bool isRelieved)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m, 0, 2);
+        var history = Repeat(2, new SessionSpec(Sets(100, 0, reps, reps, reps)));
+
+        // Act
+        var plan = Apply(settings, 3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal(isRelieved, plan.Target.Reason == ProgressionReason.ReducedLoadAndVolume);
+    }
+
+    [Fact]
+    public void Apply_StepsTheLoadDown_WhenNoEffortWasLogged()
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec(Sets(100, null, 6, 5, 5)));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((97.5m, 8, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Contains(TargetReasonDetail.LoadReduced, plan.Target.Details);
+    }
+
+    [Fact]
+    public void Apply_CutsOnlySets_ForBodyweight()
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec(Sets(0, 0, 8, 8, 6)));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((0m, 8, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Equal(2, plan.Sets);
+        Assert.DoesNotContain(TargetReasonDetail.LoadReduced, plan.Target.Details);
+    }
+
+    [Theory]
+    [InlineData(3, 2, ProgressionReason.ReducedLoadAndVolume)]
+    [InlineData(1, 1, ProgressionReason.Hold)]
+    public void Apply_CutsOnlySets_WhenOneStepIsTooLargeADrop(int planned, int sets, ProgressionReason reason)
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec(Sets(5, 0, 9, 9, 9)));
+
+        // Act
+        var plan = Apply(planned, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((5m, reason, sets), (plan.Target.WeightKg, plan.Target.Reason, plan.Sets));
+    }
+
+    [Fact]
+    public void Apply_CutsOnlyTheLoad_WhenThereIsOnePlannedSet()
+    {
+        // Arrange
+        var history = Repeat(2, Collapse());
+
+        // Act
+        var plan = Apply(1, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((97.5m, 1, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Sets, plan.Target.Reason));
+    }
+
+    [Fact]
+    public void Calculate_LeavesLighterSessionsOutOfTheStallTrend()
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(4, Flat()),
+            new(Sets(80, 1, 8, 8), ProgressionReason.ReducedLoadAndVolume),
+            new(Sets(80, 1, 7, 7), ProgressionReason.ReducedVolume),
+            Flat(),
+        ];
+
+        // Act
+        var target = ProgressionCalculator.Calculate(Settings, State(history));
+
+        // Assert
+        Assert.Equal(ProgressionReason.Stalled, target.Reason);
+    }
+
+    private static SessionSpec Flat() => new(Sets(100, 2, 10, 10, 10));
+
+    private static SessionSpec Strong() => new(Sets(100, 2, 9, 9, 9));
+
+    private static SessionSpec Collapse() => new(Sets(100, 0, 6, 5, 5));
+
+    private static SessionSpec[] Repeat(int count, SessionSpec session) => Enumerable.Repeat(session, count).ToArray();
+
+    private static LoggedSet[] Sets(decimal weightKg, int? repsInReserve, params int[] reps) =>
+        reps.Select(count => new LoggedSet(count, weightKg, repsInReserve)).ToArray();
+
+    private static DateTimeOffset StartOf(int index) => FirstDay.AddDays(index);
+
+    private static DateTimeOffset DayAfter(SessionSpec[] history) => StartOf(history.Length);
+
+    private static StrengthState State(SessionSpec[] history) => StrengthStateCalculator.Calculate(
+        history
+            .Select((session, index) => new ExerciseSession(
+                FirstDay.AddDays(session.Day ?? index), session.Sets, session.ServedReason))
+            .ToList(),
+        StrengthStateSettings.Default);
+
+    private static ReliefPlan Apply(int plannedSets, DateTimeOffset now, params SessionSpec[] history) =>
+        Apply(Settings, plannedSets, now, history);
+
+    private static ReliefPlan Apply(ProgressionSettings settings, int plannedSets, DateTimeOffset now, SessionSpec[] history)
+    {
+        var state = State(history);
+
+        return StallResponseCalculator.Apply(settings, plannedSets, state, ProgressionCalculator.Calculate(settings, state), now);
+    }
+
+    private sealed record SessionSpec(LoggedSet[] Sets, ProgressionReason? ServedReason = null, double? Day = null);
+}

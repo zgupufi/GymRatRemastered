@@ -200,6 +200,59 @@ describe('WorkoutExecutionPage targets and effort', () => {
     expect(screen.queryByRole('region', { name: "Today's target" })).not.toBeInTheDocument()
   })
 
+  it('starts with the suggested set count, restores the planned sets and sends the served reason', async () => {
+    vi.mocked(getTargets).mockResolvedValue([
+      { ...benchTarget, reason: 'ReducedVolume', sets: 1, plannedSets: 2, reliefEndsAt: '2026-12-08T12:00:00Z' },
+    ])
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    expect(screen.getByText('62.5 kg × 8 · 1 set')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Set 2 weight')).not.toBeInTheDocument()
+    await expectNoA11yViolations()
+
+    await user.click(screen.getByRole('button', { name: 'Do all 2 sets' }))
+
+    expect(screen.getByLabelText('Set 2 weight')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Do all 2 sets' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Log 62.5 kg × 8' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 62.5 }], {
+      weightKg: 62.5,
+      reps: 8,
+      reason: 'ReducedVolume',
+    })
+  })
+
+  it('keeps the suggested set count when a session is resumed', async () => {
+    vi.mocked(getTargets).mockResolvedValue([
+      { ...benchTarget, reason: 'ReducedLoadAndVolume', sets: 1, plannedSets: 2 },
+    ])
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: 's1',
+      workoutId: 'w1',
+      startedAt: new Date().toISOString(),
+      readiness: null,
+      exercises: [],
+    })
+    render(
+      <MemoryRouter initialEntries={['/workout/s1']}>
+        <AuthContext.Provider value={authValue}>
+          <ToastProvider>
+            <Routes>
+              <Route path="workout/:sessionId?" element={<WorkoutExecutionPage />} />
+            </Routes>
+          </ToastProvider>
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByLabelText('Set 1 weight')).toBeInTheDocument()
+    expect(screen.queryByLabelText('Set 2 weight')).not.toBeInTheDocument()
+  })
+
   it('logs a set that matches the target with one tap', async () => {
     const user = userEvent.setup()
     renderPage()

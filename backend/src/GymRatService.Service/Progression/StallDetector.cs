@@ -45,6 +45,25 @@ public static class StallDetector
         return new StallAssessment(isImproving ? StallTrend.Progressing : StallTrend.Flat, comparable, evidence);
     }
 
+    public static bool IsBetterThanAnyRecent(
+        IReadOnlyList<TrendExposure> exposuresOldestFirst,
+        int lookback,
+        StallDetectionSettings settings)
+    {
+        if (exposuresOldestFirst.Count == 0)
+        {
+            return false;
+        }
+
+        var latest = exposuresOldestFirst[^1];
+
+        return exposuresOldestFirst
+            .SkipLast(1)
+            .Where(exposure => IsComparable(exposure, latest, settings))
+            .TakeLast(lookback)
+            .Any(earlier => Compare(earlier, latest, settings) == ExposureChange.Better);
+    }
+
     private static bool IsComparable(TrendExposure exposure, TrendExposure latest, StallDetectionSettings settings)
     {
         if ((exposure.WeightKg == 0) != (latest.WeightKg == 0))

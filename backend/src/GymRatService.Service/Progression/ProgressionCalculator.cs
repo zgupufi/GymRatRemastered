@@ -20,9 +20,7 @@ public static class ProgressionCalculator
             return new ProgressionTarget(null, settings.RepsMin, ProgressionReason.NoHistory, null, [], []);
         }
 
-        var trend = StallDetector.Detect(
-            state.PointsOldestFirst.Select(point => TrendExposureOf(settings, point, rules)).ToList(),
-            rules.StallDetection);
+        var trend = StallDetector.Detect(TrendExposures(settings, state, rules), rules.StallDetection);
         var isStalled = trend.Trend == StallTrend.Stalled;
         var last = exposures[0];
         var previous = exposures.ElementAtOrDefault(1);
@@ -54,7 +52,13 @@ public static class ProgressionCalculator
         return onGrid - weightKg >= stepKg * rules.MinimumGridIncreaseFraction ? onGrid : weightKg + stepKg;
     }
 
-    private static ProgressionExposure Exposure(ProgressionSettings settings, SessionStrengthPoint point, ProgressionRules rules)
+    internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>
+        state.PointsOldestFirst
+            .Where(point => !point.IsRelief)
+            .Select(point => TrendExposureOf(settings, point, rules))
+            .ToList();
+
+    internal static ProgressionExposure Exposure(ProgressionSettings settings, SessionStrengthPoint point, ProgressionRules rules)
     {
         var all = point.Sets.Select(scored => scored.Set).ToList();
         var top = point.TopSets.Select(scored => scored.Set).ToList();
@@ -155,7 +159,7 @@ public static class ProgressionCalculator
         return details;
     }
 
-    private static int LimitSetCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules) =>
+    internal static int LimitSetCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules) =>
         exposure.Sets.Count(set => set.RepsInReserve <= rules.FailureRepsInReserve
             || (exposure.WeightKg > 0 && set.Reps < settings.RepsMin))
         + LighterStruggleCount(settings, exposure, rules);

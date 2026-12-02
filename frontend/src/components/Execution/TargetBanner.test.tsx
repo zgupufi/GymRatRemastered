@@ -20,9 +20,42 @@ const base: ExerciseTarget = {
 
 function banner(
   target: Partial<ExerciseTarget> = {},
-  { unit = WeightUnit.Kilograms as WeightUnit, effort = { rirMin: 1, rirMax: 3 }, onUse = vi.fn() } = {},
+  {
+    unit = WeightUnit.Kilograms as WeightUnit,
+    effort = { rirMin: 1, rirMax: 3 },
+    onUse = vi.fn(),
+    setCount = 2,
+    onRestoreSets = vi.fn(),
+  } = {},
 ) {
-  return <TargetBanner target={{ ...base, ...target }} effort={effort} unit={unit} onUse={onUse} />
+  return (
+    <TargetBanner
+      target={{ ...base, ...target }}
+      effort={effort}
+      unit={unit}
+      setCount={setCount}
+      onUse={onUse}
+      onRestoreSets={onRestoreSets}
+    />
+  )
+}
+
+const fewerSets: Partial<ExerciseTarget> = {
+  reason: 'ReducedVolume',
+  weightKg: 100,
+  reps: 9,
+  sets: 2,
+  plannedSets: 3,
+  reliefEndsAt: '2026-12-08T12:00:00Z',
+}
+
+const lighterDay: Partial<ExerciseTarget> = {
+  reason: 'ReducedLoadAndVolume',
+  weightKg: 97.5,
+  reps: 8,
+  sets: 3,
+  plannedSets: 4,
+  reasonDetails: ['RepeatedLimitSets', 'LoadReduced'],
 }
 
 describe('TargetBanner', () => {
@@ -208,5 +241,64 @@ describe('TargetBanner', () => {
     ).toBeInTheDocument()
     expect(screen.getByText('Rating your sets shows when to hold.')).toBeInTheDocument()
     expect(screen.queryByText('Low confidence')).not.toBeInTheDocument()
+  })
+
+  it('suggests fewer sets with the end of the lighter week and restores all sets', async () => {
+    const onRestoreSets = vi.fn()
+    render(banner(fewerSets, { onRestoreSets }))
+
+    expect(screen.getByText('Fewer sets')).toBeInTheDocument()
+    expect(screen.getByText('100 kg × 9 · 2 sets')).toBeInTheDocument()
+    expect(
+      screen.getByText('No clear progress over several sessions of hard sets. Keep the weight and do fewer sets.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Until Tue, Dec 8. Your saved workout keeps 3 sets.')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Do all 3 sets' }))
+
+    expect(onRestoreSets).toHaveBeenCalledWith(3)
+    expect(screen.getByText('Until Tue, Dec 8. Your saved workout keeps 3 sets.')).toHaveFocus()
+  })
+
+  it('hides the restore button once all planned sets are on screen', () => {
+    render(banner(fewerSets, { setCount: 3 }))
+
+    expect(screen.queryByRole('button', { name: /Do all/ })).not.toBeInTheDocument()
+  })
+
+  it('explains a lighter day for the next session only', () => {
+    render(banner(lighterDay, { setCount: 3 }))
+
+    expect(screen.getByText('Lighter day')).toBeInTheDocument()
+    expect(screen.getByText('97.5 kg × 8 · 3 sets')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'You reached your limit more than once in each of your last two sessions. Use less weight and fewer sets.',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('For your next session of this exercise only. Your saved workout keeps 4 sets.'),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Do all 4 sets' })).toBeInTheDocument()
+  })
+
+  it('only cuts sets on a bodyweight lighter day', () => {
+    render(banner({ ...lighterDay, weightKg: 0, sets: 1, plannedSets: 2, reasonDetails: ['RepeatedLimitSets'] }))
+
+    expect(screen.getByText('Bodyweight × 8 · 1 set')).toBeInTheDocument()
+    expect(
+      screen.getByText('You reached your limit more than once in each of your last two sessions. Do fewer sets.'),
+    ).toBeInTheDocument()
+  })
+
+  it('only cuts the weight when one set is planned', () => {
+    render(banner({ ...lighterDay, sets: 1, plannedSets: 1 }, { setCount: 1 }))
+
+    expect(screen.getByText('97.5 kg × 8')).toBeInTheDocument()
+    expect(
+      screen.getByText('You reached your limit more than once in each of your last two sessions. Use less weight.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('For your next session of this exercise only.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Do all/ })).not.toBeInTheDocument()
   })
 })

@@ -1,6 +1,7 @@
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget, SessionSet, SessionSetEntry } from '../../api/sessions'
 import { displayWeight, restoredWeight, toKilograms } from '../../lib/weight'
+import { hasFewerSets } from './targetExplanation'
 
 export interface SetDraft {
   weight: string
@@ -33,6 +34,18 @@ export function emptyDraft(): SetDraft {
 export function emptyDrafts(targetSets: number): SetDraft[] {
   const count = targetSets > 0 ? targetSets : DEFAULT_SETS
   return Array.from({ length: count }, emptyDraft)
+}
+
+export function suggestedSets(targetSets: number, target: ExerciseTarget | undefined): number {
+  return target && hasFewerSets(target) ? target.sets : targetSets
+}
+
+export function restoreSets(drafts: SetDraft[], count: number): SetDraft[] {
+  let restored = drafts
+  while (restored.length < Math.min(count, MAX_SETS)) {
+    restored = addDraft(restored)
+  }
+  return restored
 }
 
 export function draftsFromSaved(targetSets: number, saved: SessionSet[] | undefined, unit: WeightUnit): SetDraft[] {

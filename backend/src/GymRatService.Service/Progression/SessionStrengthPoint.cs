@@ -1,3 +1,5 @@
+using GymRatService.Common.Enums;
+
 namespace GymRatService.Service.Progression;
 
 public sealed record SessionStrengthPoint(
@@ -6,4 +8,8 @@ public sealed record SessionStrengthPoint(
     IReadOnlyList<ScoredSet> TopSets,
     SessionEstimate? RirAdjusted,
     SessionEstimate? RepsAndLoad,
-    int MaximumEffortSetCount);
+    int MaximumEffortSetCount,
+    ProgressionReason? ServedReason = null)
+{
+    public bool IsRelief => ReliefReasons.Contains(ServedReason);
+}
