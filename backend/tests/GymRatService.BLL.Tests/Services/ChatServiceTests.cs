@@ -32,6 +32,7 @@ public class ChatServiceTests
             Substitute.For<ISplitService>(),
             Substitute.For<IExercisesService>(),
             Substitute.For<ISessionsService>(),
+            Substitute.For<ITrainingLoadService>(),
             Substitute.For<ICoachService>(),
             Substitute.For<IInputValidator>(),
             _usageLimiter,

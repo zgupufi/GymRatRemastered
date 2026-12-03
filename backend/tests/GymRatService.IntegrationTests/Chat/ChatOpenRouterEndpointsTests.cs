@@ -86,6 +86,29 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
         Assert.Equal("Pull day", workouts.GetProperty("items")[0].GetProperty("name").GetString());
     }
 
+    [Fact]
+    public async Task SendMessage_SendsTheTargetsToolResultAsCompactJson()
+    {
+        // Arrange
+        var workoutId = Guid.Empty;
+        var client = await StartAsync(request => request.Body.GetProperty("messages").EnumerateArray().Any(message => message.GetProperty("role").GetString() == "tool")
+            ? FakeOpenRouterReply.Text("Nothing logged yet.")
+            : FakeOpenRouterReply.ToolCall("get_targets", JsonSerializer.Serialize(new { workoutId })));
+        var created = await client.PostAsJsonAsync("/api/workouts", new GymRatService.Common.DTOs.Workouts.CreateWorkoutRequest("Push"));
+        workoutId = (await created.Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Workouts.CreateWorkoutResponse>())!.Id;
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("How am I doing?", null));
+
+        // Assert
+        var toolMessage = _server!.Requests[1].Body.GetProperty("messages").EnumerateArray().Single(message => message.GetProperty("role").GetString() == "tool");
+        var content = toolMessage.GetProperty("content").GetString()!;
+        Assert.StartsWith("{\"exercises\":[]", content, StringComparison.Ordinal);
+        using var state = JsonDocument.Parse(content);
+        Assert.Equal(0, state.RootElement.GetProperty("exercises").GetArrayLength());
+        Assert.Equal("ShortHistory", state.RootElement.GetProperty("trainingLoad").GetProperty("comparison").GetString());
+    }
+
     [Theory]
     [InlineData(429)]
     [InlineData(500)]
