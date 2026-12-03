@@ -276,7 +276,12 @@ public static class ProgressionCalculator
 
         if (mayIncrease && last.Sets.All(set => set.Reps >= settings.RepsMax))
         {
-            return Target(increasedKg, settings.RepsMin, ProgressionReason.IncreaseWeight, last, [TargetReasonDetail.TopOfRangeReached]);
+            return Target(
+                EarnedWeight(settings, state, last, increasedKg, rules),
+                settings.RepsMin,
+                ProgressionReason.IncreaseWeight,
+                last,
+                [TargetReasonDetail.TopOfRangeReached]);
         }
 
         if (mayIncrease
@@ -284,12 +289,42 @@ public static class ProgressionCalculator
             && ReliableEstimate(state) is { } estimate
             && FittedWeight(settings, estimate) >= increasedKg)
         {
-            return Target(increasedKg, settings.RepsMin, ProgressionReason.IncreaseWeight, last, [TargetReasonDetail.EasierThanTargetEffort]);
+            return Target(
+                EarnedWeight(settings, state, last, increasedKg, rules),
+                settings.RepsMin,
+                ProgressionReason.IncreaseWeight,
+                last,
+                [TargetReasonDetail.EasierThanTargetEffort]);
         }
 
         var reps = Math.Min(Math.Max(last.TypicalReps + 1, settings.RepsMin), settings.RepsMax);
 
         return Target(last.WeightKg, reps, ProgressionReason.AddRep, last, []);
+    }
+
+    private static decimal EarnedWeight(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionExposure last,
+        decimal singleStepKg,
+        ProgressionRules rules)
+    {
+        if (rules.MaximumStepsUp <= 1
+            || state.PointsOldestFirst[^1].IsRelief
+            || LimitSetCount(settings, last, rules) > 0
+            || !last.Sets.All(set => set.RepsInReserve >= settings.TargetRepsInReserve)
+            || ReliableEstimate(state) is not { } estimate)
+        {
+            return singleStepKg;
+        }
+
+        var supportedKg = Math.Min(FittedWeight(settings, estimate), last.WeightKg * (1 + rules.MaximumMultiStepIncreaseFraction));
+
+        return Enumerable.Range(1, rules.MaximumStepsUp - 1)
+            .Select(extraSteps => singleStepKg + extraSteps * settings.WeightStepKg)
+            .Where(weightKg => weightKg <= supportedKg)
+            .DefaultIfEmpty(singleStepKg)
+            .Max();
     }
 
     private static RollingEstimate? ReliableEstimate(StrengthState state) =>

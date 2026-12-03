@@ -43,6 +43,7 @@ public static class TargetModifierCalculator
 
                 if (hasStrongTrend && !fatigue.IsPresent)
                 {
+                    modified = SingleStep(settings, target, last);
                     modifiers.Add(TargetModifier.ReadinessKeptStep);
                 }
                 else
@@ -105,6 +106,11 @@ public static class TargetModifierCalculator
 
         return (target with { Reps = heldReps, Reason = reason }, TargetModifier.ReadinessHeldReps);
     }
+
+    private static ProgressionTarget SingleStep(ProgressionSettings settings, ProgressionTarget target, ProgressionExposure last) =>
+        target.Reason == ProgressionReason.IncreaseWeight && target.WeightKg is { } targetKg
+            ? target with { WeightKg = Math.Min(targetKg, ProgressionCalculator.IncreaseWeight(last.WeightKg, settings.WeightStepKg)) }
+            : target;
 
     private static bool HasStrongTrend(
         ProgressionSettings settings,

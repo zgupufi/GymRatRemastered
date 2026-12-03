@@ -60,7 +60,7 @@ Replaced by ENG-04. Inputs: today's settings (`TargetSets`, `RepsMin`, `RepsMax`
 3. Hold when any of these is true: typical reps below `RepsMin`; typical RIR below `RirMin`; at least two limit sets (RIR 0 or reps below `RepsMin`); or a limit set in this session and in the one before at the same weight. A lighter set done after the working weight also counts as a limit set when it was at RIR 0 below `RepsMax`, or below `RepsMin` without a logged RIR above `RirMin`. Same weight, reps = typical reps clamped to the range, or `RepsMin` when such a lighter set exists. These lighter sets count only when there are at least as many of them as sets at the working weight, and then block any weight increase, so one drop set after several working sets is ignored. Known limits: a failed attempt above the working weight is ignored; with as many heavy sets as working sets the heavy load stays when the heavy sets come last, or in either order when the other load is more than 10 percent lighter; and repeated warm-ups of at least 70 percent can become the working load before fewer sets that miss the range with fewer reps.
 4. Stalled (ENG-07): the reason of a Hold or AddRep target is Stalled when `StallDetector` finds a stalled trend; an IncreaseWeight target never is. See "Stall detection" below. Two holds in a row at one working weight no longer set the reason, but they still allow the lighter load in rule 5.
 5. Lighter load: on a second Hold in a row at one working weight, or Hold with typical reps below `RepsMin`, when the estimate is RIR-adjusted, not a lower bound and not low confidence, and the load fitted for `RepsMin` at the target RIR is lower. At most two steps and about 10 percent down (always at least one step, and no reduction when one step is more than 25 percent of the load); reps = `RepsMin`. The reason stays Hold or Stalled and `reasonDetails` has `LoadReduced`.
-6. IncreaseWeight: every working set reached `RepsMax`; or typical effort was easier than `RirMax` and a reliable estimate supports the next load. Never more than one step; the new load is on the step grid unless that would add less than half a step. Reps = `RepsMin`.
+6. IncreaseWeight: every working set reached `RepsMax`; or typical effort was easier than `RirMax` and a reliable estimate supports the next load. One step, or two for some beginners (see "Personalised rates"); the new load is on the step grid unless that would add less than half a step. Reps = `RepsMin`.
 7. AddRep: otherwise. Same weight, reps = typical reps + 1 inside the range.
 8. Bodyweight (working weight 0): never IncreaseWeight. Reps = typical reps + 1 with no cap, or Hold.
 9. Sets = `TargetSets`, unless a stall response applies. See "Stall responses" below.
@@ -123,6 +123,25 @@ Mockup `docs/mockups/GR-ENG-13-readiness-modifiers.png`. `TargetModifierCalculat
 - `ExerciseTargetDto` gains `modifiers` (`ReadinessHeldWeight | ReadinessHeldReps | ReadinessKeptStep | ReadinessRaisedEffort | RisingLoad | RepeatedFailures`), `adjustedRirMin` and `adjustedRirMax`.
 - Refresh: the workout screen reloads the targets after each saved readiness answer. A failed reload keeps the shown targets and says so. Sets already filled in are not rewritten.
 - Known limits: readiness counts only while its session is open; an increase held for readiness is saved as `Hold`, so exports do not say why; a lifter who always rates low gets a weight increase only when the session before the latest also reached the top of the range at that weight (the latest may earn the increase by easy effort alone); sessions repeated because of a readiness hold count in the stall trend, so they can bring a stall label and a lighter week sooner.
+
+### Personalised rates (ENG-17)
+
+`ProgressionProfileSettings` is one table keyed by the user's level (unset is Intermediate, through `TrainingLevels.Effective`) and the ENG-16 exercise class. `ProgressionRules.PersonalisedFor` turns a row into the rules used by the target, the stall response, the deload offer and plan, the readiness modifiers and the coach trend. The level is read on each request, so a change applies at once and re-reads the same history. The saved workout and its weight step are never changed.
+
+| Level | Exercise class | Largest jump | Flat stall |
+| --- | --- | --- | --- |
+| Beginner | Lower compound | 2 steps, within 10% of the weight | 1 session later |
+| Beginner | Upper compound | 2 steps, within 5% of the weight | standard |
+| Beginner | Other and unknown | 1 step | standard |
+| Intermediate | Lower compound | 1 step | 1 session later |
+| Intermediate | Other and unknown | 1 step | standard |
+| Advanced | All | 1 step | 1 session later |
+
+- The second step is added to an `IncreaseWeight` target only when every working set was rated at the target RIR or easier, there is no limit set, the latest session was not a lighter or deload one, the estimate is RIR-adjusted and not low confidence, and the load it fits for `RepsMin` at the target RIR reaches the two-step weight. Otherwise the increase is one step, as before. It never turns another target into an increase.
+- Low readiness never keeps a two-step jump: a strong trend (`ReadinessKeptStep`) keeps one step. Recent fatigue alone changes no number, so it does not shrink the jump.
+- A later flat stall means the flat rule of "Stall detection" must have given `Stalled` on the previous reading too: 5 identical sessions instead of 4. The lighter week and the `StallAfterRelief` deload follow one session later as well. The two-declines rule and the low-readiness deload trigger are the same for everyone. A longer comparison run was not used, because a repeated history could then switch `Stalled` off again.
+- Deload and lighter-session prescriptions (sets, reps, load cut, effort), set-to-set advice and the strength estimate are the same for every profile. No per-exercise rep to load curves are used.
+- Known limits: custom exercises have no movement pattern, so they get the Unknown class; sign-up preselects Intermediate, so a stored Intermediate may not be a deliberate choice; secondary muscles and equipment do not affect the class.
 
 ### Set-to-set load adjustment (ENG-06)
 

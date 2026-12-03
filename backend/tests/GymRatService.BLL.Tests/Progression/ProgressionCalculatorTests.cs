@@ -149,14 +149,20 @@ public class ProgressionCalculatorTests
         Assert.DoesNotContain(ProgressionReason.Stalled, reasons);
     }
 
-    [Fact]
-    public void Calculate_NeverSwitchesStalledOffAgain_WhileARepeatedHistoryStaysInTheStrengthWindow()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    public void Calculate_NeverSwitchesStalledOffAgain_WhileARepeatedHistoryStaysInTheStrengthWindow(int extraFlatSessions)
     {
         // Arrange
         var random = new Random(20261201);
         decimal[] loads = [95, 97.5m, 100, 102.5m, 80];
         int?[] efforts = [null, 0, 1, 2, 3];
         var flips = new List<string>();
+        var rules = ProgressionRules.Default with
+        {
+            StallDetection = StallDetectionSettings.Default with { EarlierStalledReadingsForAFlatRun = extraFlatSessions },
+        };
 
         for (var history = 0; history < 20000; history++)
         {
@@ -169,10 +175,13 @@ public class ProgressionCalculatorTests
             while (oldestFirst.Count < StrengthStateSettings.Default.SessionWindow)
             {
                 oldestFirst.Add(oldestFirst[^1]);
-                var newestFirst = Enumerable.Reverse(oldestFirst)
-                    .Select(session => new[] { Set(session.Reps, session.Load, session.Effort), Set(session.Reps, session.Load, session.Effort), Set(session.Reps, session.Load, session.Effort) })
-                    .ToArray();
-                reasons += Calculate(Range, newestFirst).Reason == ProgressionReason.Stalled ? 'S' : '.';
+                var sessions = oldestFirst
+                    .Select((session, index) => new ExerciseSession(
+                        FirstDay.AddDays(index),
+                        Enumerable.Repeat(Set(session.Reps, session.Load, session.Effort), 3).ToArray()))
+                    .ToList();
+                var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+                reasons += ProgressionCalculator.Calculate(Range, state, rules).Reason == ProgressionReason.Stalled ? 'S' : '.';
             }
 
             if (reasons.TrimStart('.').Contains('.'))

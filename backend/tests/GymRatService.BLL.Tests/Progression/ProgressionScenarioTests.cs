@@ -100,6 +100,49 @@ public class ProgressionScenarioTests
         Assert.Equal(newTarget, Describe(target));
     }
 
+    public static TheoryData<string, TrainingLevel, BodyRegion, ExerciseMechanic, string> PersonalisedScenarios()
+    {
+        var data = new TheoryData<string, TrainingLevel, BodyRegion, ExerciseMechanic, string>();
+
+        foreach (var (scenario, beginnerSquat, beginnerBench, beginnerCurl, intermediateSquat, advancedBench) in new[]
+        {
+            ("top of the range at target effort, three times", "65 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight"),
+            ("heavy top of the range at target effort, three times", "105 x 8 IncreaseWeight", "105 x 8 IncreaseWeight", "102.5 x 8 IncreaseWeight", "102.5 x 8 IncreaseWeight", "102.5 x 8 IncreaseWeight"),
+            ("missing RIR at the top of the range", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight"),
+            ("same reps in the zone, four times", "100 x 11 AddRep", "100 x 11 Stalled", "100 x 11 Stalled", "100 x 11 AddRep", "100 x 11 AddRep"),
+            ("same reps in the zone, five times", "100 x 11 Stalled", "100 x 11 Stalled", "100 x 11 Stalled", "100 x 11 Stalled", "100 x 11 Stalled"),
+            ("two sessions of falling reps at high effort", "100 x 9 Stalled", "100 x 9 Stalled", "100 x 9 Stalled", "100 x 9 Stalled", "100 x 9 Stalled"),
+        })
+        {
+            data.Add(scenario, TrainingLevel.Beginner, BodyRegion.Lower, ExerciseMechanic.Compound, beginnerSquat);
+            data.Add(scenario, TrainingLevel.Beginner, BodyRegion.Upper, ExerciseMechanic.Compound, beginnerBench);
+            data.Add(scenario, TrainingLevel.Beginner, BodyRegion.Upper, ExerciseMechanic.Isolation, beginnerCurl);
+            data.Add(scenario, TrainingLevel.Intermediate, BodyRegion.Lower, ExerciseMechanic.Compound, intermediateSquat);
+            data.Add(scenario, TrainingLevel.Advanced, BodyRegion.Upper, ExerciseMechanic.Compound, advancedBench);
+        }
+
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(PersonalisedScenarios))]
+    public void Calculate_GivesThePersonalisedTarget_ForALevelAndClass(
+        string scenario, TrainingLevel level, BodyRegion region, ExerciseMechanic mechanic, string expected)
+    {
+        // Arrange
+        var sessions = History(scenario)
+            .Select((sets, index) => new ExerciseSession(FirstDay.AddDays(index * 3), sets))
+            .ToList();
+        var rules = ProgressionRules.Default.PersonalisedFor(level, new ExerciseClassProfile(region, mechanic));
+
+        // Act
+        var target = ProgressionCalculator.Calculate(
+            new ProgressionSettings(8, 12, 2.5m), StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default), rules);
+
+        // Assert
+        Assert.Equal(expected, Describe(target));
+    }
+
     private static string Describe(ProgressionTarget target)
     {
         var weight = target.WeightKg?.ToString("0.##", CultureInfo.InvariantCulture);
@@ -120,6 +163,9 @@ public class ProgressionScenarioTests
             "one top set then two failures at a lighter load, four times" => [.. Enumerable.Repeat(TopThenFailures(97.5m, 0, 6, 5), 4)],
             "missed working sets then a finisher at 60, four times" => [.. Enumerable.Repeat(MissedThen(1, Sets(60, 1, 12)), 4)],
             "same reps in the zone, three times" => [.. Enumerable.Repeat(Sets(100, 2, 10, 10, 10), 3)],
+            "top of the range at target effort, three times" => [.. Enumerable.Repeat(Sets(60, 2, 12, 12, 12), 3)],
+            "heavy top of the range at target effort, three times" => [.. Enumerable.Repeat(Sets(100, 2, 12, 12, 12), 3)],
+            "same reps in the zone, five times" => [.. Enumerable.Repeat(Sets(100, 2, 10, 10, 10), 5)],
             "same reps in the zone, four times" => [.. Enumerable.Repeat(Sets(100, 2, 10, 10, 10), 4)],
             "same reps rated easy, six times" => [.. Enumerable.Repeat(Sets(100, 3, 10, 10, 10), 6)],
             "same reps without effort, six times" => [.. Enumerable.Repeat(Sets(100, null, 10, 10, 10), 6)],
