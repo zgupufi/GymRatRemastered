@@ -505,6 +505,26 @@ public sealed class CoachPatternEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Propose_ReleasesARevertedExerciseByItsOwnTraining_AfterAnAppliedSwap()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(1, StalledOnOneSet);
+        var press = await SeedAsync("Machine Press", Equipment.Barbell);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId = press })).Reply.Suggestions);
+        (await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null)).EnsureSuccessStatusCode();
+        await ReplaceAsync(client, workoutId, new WorkoutExerciseRequest(bench, 1));
+
+        // Act
+        var reverted = await ReadProposalsAsync(client, workoutId);
+        await LogAsync(client, workoutId, bench, "10:2");
+        var trained = await ReadProposalsAsync(client, workoutId);
+
+        // Assert
+        Assert.Null(reverted);
+        Assert.Equal(nameof(CoachPattern.Stalled), trained!.Value.GetProperty("pattern").GetString());
+    }
+
+    [Fact]
     public async Task Propose_CutsALongMessageAndRationaleBetweenCharacters()
     {
         // Arrange
