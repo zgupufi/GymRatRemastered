@@ -6,4 +6,5 @@ public sealed record CoachExerciseStateDto(
     ExerciseTargetDto Target,
     string? DeloadTrigger,
     CoachTrendDto Trend,
-    CoachExerciseFailuresDto Failures);
+    CoachExerciseFailuresDto Failures,
+    CoachProposalOptionsDto? Proposals = null);

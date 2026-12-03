@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="023-coach-patterns" author="gymrat">
+        <addColumn tableName="CoachSuggestions">
+            <column name="RirMin" type="integer" />
+            <column name="RirMax" type="integer" />
+            <column name="BeforeRirMin" type="integer" />
+            <column name="BeforeRirMax" type="integer" />
+            <column name="NewExerciseId" type="uuid" />
+            <column name="Basis" type="integer" />
+            <column name="Pattern" type="integer" />
+            <column name="Evidence" type="text" />
+            <column name="UserMessage" type="varchar(300)" />
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="CoachSuggestions" baseColumnNames="NewExerciseId"
+            referencedTableName="ExerciseCards" referencedColumnNames="Id"
+            constraintName="FK_CoachSuggestions_ExerciseCards_NewExerciseId" onDelete="CASCADE" />
+        <createIndex tableName="CoachSuggestions" indexName="IX_CoachSuggestions_NewExerciseId">
+            <column name="NewExerciseId" />
+        </createIndex>
+        <sql>
+            ALTER TABLE "CoachSuggestions"
+                ADD CONSTRAINT "CK_CoachSuggestions_EffortZone" CHECK (("RirMin" IS NULL OR "RirMin" BETWEEN 0 AND 3) AND ("RirMax" IS NULL OR "RirMax" BETWEEN 0 AND 3));
+            ALTER TABLE "CoachSuggestions"
+                ADD CONSTRAINT "CK_CoachSuggestions_Basis" CHECK ("Basis" IS NULL OR "Basis" BETWEEN 0 AND 1);
+            ALTER TABLE "CoachSuggestions"
+                ADD CONSTRAINT "CK_CoachSuggestions_Pattern" CHECK ("Pattern" IS NULL OR "Pattern" BETWEEN 0 AND 4);
+        </sql>
+        <rollback>
+            <delete tableName="CoachSuggestions">
+                <where>"Kind" IN (3, 4)</where>
+            </delete>
+            <sql>
+                ALTER TABLE "CoachSuggestions" DROP CONSTRAINT "CK_CoachSuggestions_Pattern";
+                ALTER TABLE "CoachSuggestions" DROP CONSTRAINT "CK_CoachSuggestions_Basis";
+                ALTER TABLE "CoachSuggestions" DROP CONSTRAINT "CK_CoachSuggestions_EffortZone";
+            </sql>
+            <dropColumn tableName="CoachSuggestions" columnName="UserMessage" />
+            <dropColumn tableName="CoachSuggestions" columnName="Evidence" />
+            <dropColumn tableName="CoachSuggestions" columnName="Pattern" />
+            <dropColumn tableName="CoachSuggestions" columnName="Basis" />
+            <dropColumn tableName="CoachSuggestions" columnName="NewExerciseId" />
+            <dropColumn tableName="CoachSuggestions" columnName="BeforeRirMax" />
+            <dropColumn tableName="CoachSuggestions" columnName="BeforeRirMin" />
+            <dropColumn tableName="CoachSuggestions" columnName="RirMax" />
+            <dropColumn tableName="CoachSuggestions" columnName="RirMin" />
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

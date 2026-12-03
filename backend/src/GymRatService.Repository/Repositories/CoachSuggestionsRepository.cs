@@ -32,6 +32,34 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
         return await WithDetails(query).ToPagedResultAsync(filter.Pagination, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> GetExerciseIdsAwaitingTrainingAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    {
+        var applied = context.CoachSuggestions
+            .AsNoTracking()
+            .Where(suggestion => suggestion.UserId == userId
+                && suggestion.WorkoutId == workoutId
+                && suggestion.Status == SuggestionStatus.Applied
+                && suggestion.Basis == CoachProposalBasis.Pattern);
+
+        var changed = await applied
+            .Where(suggestion => !context.SessionSets.Any(set => set.ExerciseId == suggestion.ExerciseId
+                && set.Session!.UserId == userId
+                && set.Session.FinishedAt != null
+                && set.Session.StartedAt > suggestion.ResolvedAt))
+            .Select(suggestion => suggestion.ExerciseId)
+            .ToListAsync(cancellationToken);
+
+        var swappedIn = await applied
+            .Where(suggestion => !context.SessionSets.Any(set => set.ExerciseId == suggestion.NewExerciseId
+                && set.Session!.UserId == userId
+                && set.Session.FinishedAt != null
+                && set.Session.StartedAt > suggestion.ResolvedAt))
+            .Select(suggestion => suggestion.NewExerciseId)
+            .ToListAsync(cancellationToken);
+
+        return changed.Concat(swappedIn).OfType<Guid>().Distinct().ToList();
+    }
+
     public async Task<IReadOnlyList<CoachSuggestion>> GetPendingByUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         return await context.CoachSuggestions
@@ -92,13 +120,18 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
             .Where(entry => entry.TargetSets == suggestion.BeforeTargetSets
                 && entry.RepsMin == suggestion.BeforeRepsMin
                 && entry.RepsMax == suggestion.BeforeRepsMax
-                && entry.WeightStepKg == suggestion.BeforeWeightStepKg)
+                && entry.WeightStepKg == suggestion.BeforeWeightStepKg
+                && (suggestion.BeforeRirMin == null || entry.RirMin == suggestion.BeforeRirMin)
+                && (suggestion.BeforeRirMax == null || entry.RirMax == suggestion.BeforeRirMax))
             .ExecuteUpdateAsync(
                 setters => setters
+                    .SetProperty(entry => entry.ExerciseId, settings.ExerciseId)
                     .SetProperty(entry => entry.TargetSets, settings.TargetSets)
                     .SetProperty(entry => entry.RepsMin, settings.RepsMin)
                     .SetProperty(entry => entry.RepsMax, settings.RepsMax)
-                    .SetProperty(entry => entry.WeightStepKg, settings.WeightStepKg),
+                    .SetProperty(entry => entry.WeightStepKg, settings.WeightStepKg)
+                    .SetProperty(entry => entry.RirMin, settings.RirMin)
+                    .SetProperty(entry => entry.RirMax, settings.RirMax),
                 cancellationToken);
 
         if (updated != total)

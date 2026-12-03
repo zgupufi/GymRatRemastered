@@ -84,6 +84,21 @@
   <data name="BLException_CoachService_SuggestionStale" xml:space="preserve">
     <value>Antrenamentul s-a schimbat după sugestia {0}. Întreabă din nou antrenorul.</value>
   </data>
+  <data name="BLException_CoachService_SuggestionOutdated" xml:space="preserve">
+    <value>Antrenamentele tale s-au schimbat după sugestia {0}. Întreabă din nou antrenorul.</value>
+  </data>
+  <data name="BLException_CoachService_NoDetectedPattern" xml:space="preserve">
+    <value>Niciun tipar detectat în antrenamente nu susține o modificare la exercițiul {0}.</value>
+  </data>
+  <data name="BLException_CoachService_ChangeNotSupportedByPattern" xml:space="preserve">
+    <value>Tiparul detectat nu susține această modificare la exercițiul {0}.</value>
+  </data>
+  <data name="BLException_CoachService_UserRequestRequired" xml:space="preserve">
+    <value>Înlocuirea exercițiilor unui antrenament are nevoie de o cerere de la tine.</value>
+  </data>
+  <data name="BLException_CoachService_InvalidVariant" xml:space="preserve">
+    <value>Exercițiul {0} nu este o variantă care îl poate înlocui pe acesta.</value>
+  </data>
   <data name="BLException_CoachService_InvalidChange" xml:space="preserve">
     <value>Modificarea propusă nu este permisă.</value>
   </data>

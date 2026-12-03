@@ -25,9 +25,15 @@ const CHANGED_EVENT = 'gymrat:chat-changed'
 
 export type SuggestionAction = 'apply' | 'dismiss'
 
-export type ChatSuggestion = CoachSuggestion & { editedSinceProposed?: boolean; workoutDeleted?: boolean }
+export type ChatSuggestion = CoachSuggestion & {
+  editedSinceProposed?: boolean
+  outdated?: boolean
+  workoutDeleted?: boolean
+}
 
 const STALE_CODE = 'BLException_CoachService_SuggestionStale'
+
+const OUTDATED_CODE = 'BLException_CoachService_SuggestionOutdated'
 
 const UNAVAILABLE_CODES = [
   STALE_CODE,
@@ -62,13 +68,17 @@ function findSuggestion(entries: ChatEntry[], id: string): ChatSuggestion | unde
   return entries.flatMap((entry) => entry.suggestions ?? []).find((suggestion) => suggestion.id === id)
 }
 
-function withUnavailable(entries: ChatEntry[], id: string, editedSinceProposed: boolean): ChatEntry[] {
+function withUnavailable(
+  entries: ChatEntry[],
+  id: string,
+  why: Pick<ChatSuggestion, 'editedSinceProposed' | 'outdated'>,
+): ChatEntry[] {
   return entries.map((entry) =>
     entry.suggestions
       ? {
           ...entry,
           suggestions: entry.suggestions.map((suggestion) =>
-            suggestion.id === id ? { ...suggestion, status: 'Expired' as const, editedSinceProposed } : suggestion,
+            suggestion.id === id ? { ...suggestion, status: 'Expired' as const, ...why } : suggestion,
           ),
         }
       : entry,
@@ -242,10 +252,14 @@ export function useChat() {
         }
       } catch (error) {
         const code = error instanceof ApiError ? error.code : undefined
+        if (code === OUTDATED_CODE) {
+          commit(withUnavailable(entriesRef.current, suggestionId, { outdated: true }))
+          return
+        }
         if (!target || !isWorkoutProposal(target) || !code || !UNAVAILABLE_CODES.includes(code)) {
           throw error
         }
-        commit(withUnavailable(entriesRef.current, suggestionId, code === STALE_CODE))
+        commit(withUnavailable(entriesRef.current, suggestionId, { editedSinceProposed: code === STALE_CODE }))
         if (action === 'apply' && code !== STALE_CODE) {
           announceWorkoutsChanged()
           refreshSuggestions().catch(() => undefined)

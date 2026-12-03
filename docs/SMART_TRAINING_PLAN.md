@@ -229,8 +229,59 @@ The coach's `get_targets` tool returns `{ exercises, trainingLoad }` as compact 
 - `trend` is the ENG-07 reading of the same strength state as the target: `state`, `evidence`, `comparableSessions`, and for `Flat`, `Declining` and `Stalled` the latest 4 compared sessions as text (date in UTC, weight, typical reps, typical RIR when enough sets logged it, working sets). Lighter and deload sessions are left out, and it starts again after a deload; while fewer than 3 sessions that are not lighter or deload ones follow the restart, the trend carries `restartedAtDeload`. A stalled trend under an `IncreaseWeight` target, also one held for low readiness (`ReadinessHeldWeight`), is sent as `Flat`, because a weight increase is never a stall.
 - `failures` counts sets and RIR 0 sets of the exercise in the last 7 and 28 days, across all workouts; `withoutEffort` is sent only when above 0.
 - `trainingLoad` is the ENG-12 state: both windows, the comparison status, and the estimates and ratio only when it is `Available`. Loads are whole numbers. It is per user, not per workout.
-- The system prompt tells the model to explain these findings, to say when advice rests on low confidence or thin effort data, to quote only numbers from tools or the user, never to read the ratio as an injury risk, and to propose no further cut while the engine is already responding (`ReducedVolume`, `ReducedLoadAndVolume`, `Deload` or a present deload). This relies on the prompt; ENG-19 adds enforcement for proposals.
+- The system prompt tells the model to explain these findings, to say when advice rests on low confidence or thin effort data, to quote only numbers from tools or the user, never to read the ratio as an injury risk, and to propose no further cut while the engine is already responding (`ReducedVolume`, `ReducedLoadAndVolume`, `Deload` or a present deload). ENG-19 enforces this for proposals the user did not ask for.
 - Tokens, estimated at 4 characters each on the request sent to the provider, for a workout of 6 exercises with 8 sessions: system prompt and tool schemas about 1,720 before and 2,040 after on every model call; one `get_targets` result about 810 before and 1,020 after. A chat turn that reads targets once (two model calls) grows by about 850 tokens, from about 4,260 to 5,110, of the 30,000 per day. ENG-13 adds a sentence on `modifiers` to the tool description and a deload trigger to the prompt, about 50 tokens on every model call by the added text; a result grows only when a modifier fired.
+
+## Coach proposals limited to detected patterns (ENG-19)
+
+The server accepts a coach proposal only when it matches a pattern the engine found and stays inside that pattern's bounds, or when it is marked as a request from the user. The table is `CoachProposalPolicy`, the detection is `CoachPatternDetector`, and the thresholds are in `CoachProposalSettings`.
+
+### Patterns
+
+Read per exercise from the ENG-18 trend (personalised rules), the 28-day failure counts and the target. "Frequent failure" is at least 3 sets at RIR 0 that are also at least 25% of the sets with effort. While the engine is already responding (`ReducedVolume`, `ReducedLoadAndVolume`, `Deload`, or a deload waiting or running) there is no pattern, so the coach proposes structural changes only after the temporary response.
+
+| Pattern | Detected when | May propose, one at a time |
+| --- | --- | --- |
+| `StalledAtLimit` | `Stalled` with frequent failure or repeated high-effort declines | 1 set fewer; wider rep range; higher target RIR; variant swap |
+| `Stalled` | any other `Stalled` | shifted rep range; next smaller weight step; variant swap |
+| `DecliningAtLimit` | `Declining` with frequent failure | 1 set fewer; higher target RIR |
+| `FrequentFailure` | frequent failure with any other trend | higher target RIR |
+| `DeloadOffered` | the target carries a `deloadOffer` | that deload |
+
+Bounds: a rep range end moves at most 4; a wider range keeps both old ends inside it; a shifted range is not narrower; each target RIR end goes up by at most 1 within 0 to 3; the weight step goes to the next smaller allowed one. A rising training load is shown as evidence and never makes a pattern by itself.
+
+One finding backs one change. After a pattern-based card is applied, the exercise (and for a swap, the variant) has no pattern in that workout until a finished session with that exercise starts after the card was applied; each of the two is released by its own training. This holds for `get_targets`, new proposals and applying other pending cards, so the bounds cannot be chained on the same sessions. The engine's own deload offer stays available.
+
+A variant is a catalog exercise (not custom, not archived) with the same main muscle and movement pattern that is not in the workout yet. A swap keeps sets, reps and target effort, and takes the default step of the new equipment when the equipment differs.
+
+### What the user asked for
+
+The server cannot tell a request from the coach's own idea, so it does not trust the model to prove it. The mechanism is:
+
+- The prompt allows `userRequested` only when the user's latest message itself asks for the change; agreeing to the coach's idea does not count. The server cannot check this.
+- The model must set `userRequested` for a change without a matching pattern. Without it the proposal is rejected (`NoDetectedPattern` or `ChangeNotSupportedByPattern`).
+- Such a card is always labelled "Your request", never "From your training", and shows the user's current chat message, copied by the server (up to 300 characters). The model cannot write that text.
+- Today's bounds still apply: sets within 1, reps 1 to 30, the allowed steps, target RIR 0 to 3.
+- Replacing a workout's exercise list always needs `userRequested`. Deletion, creating and renaming are unchanged.
+- A deload is never available on request alone: it needs the engine's offer.
+
+A model that sets the flag wrongly can only produce a card that says it is the user's request, quotes what the user wrote, and changes nothing until they apply it.
+
+### Cards and apply
+
+- Every exercise card stores its basis, pattern and evidence (compared sessions, repeated declines, sets at failure out of sets with effort, rising load, confidence, and the offer for a deload). The app words it; the coach's rationale is shown separately.
+- Apply keeps the stale check, now including the target effort zone. A pattern-based change or swap is also checked against the engine again, and a deload against the same offer; otherwise the card expires with `SuggestionOutdated`.
+- Applying a deload card accepts the offer like the button in the app.
+
+### Coach tools
+
+`get_targets` adds `proposals { pattern, changes, variants }` per exercise when something may be proposed (up to 3 variants, same equipment first). `propose_exercise_change` gains `rirMin`, `rirMax` and `userRequested`; `propose_exercise_swap` and `propose_deload` are new.
+
+Tokens, estimated at 4 characters each for a workout of 6 stalled exercises with 8 sessions: system prompt and tool schemas about 1,800 before and 2,170 after on every model call; one `get_targets` result about 990 before and 1,100 after. A chat turn that reads targets once grows by about 850 tokens of the 30,000 per day.
+
+### Data model
+
+Changeset `023-coach-patterns.xml`: `CoachSuggestions` gains nullable `RirMin`, `RirMax`, `BeforeRirMin`, `BeforeRirMax`, `NewExerciseId` (FK, cascade), `Basis` (0 pattern, 1 user request), `Pattern` (0 to 4, as in the table above), `Evidence` (JSON) and `UserMessage varchar(300)`. `Kind` adds 3 swap and 4 deload. All of it is in the data export and is removed with the account.
 
 ## Delivery
 

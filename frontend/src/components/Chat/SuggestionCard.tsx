@@ -1,5 +1,11 @@
 import { Check } from 'lucide-react'
+import { useContext } from 'react'
+import { WeightUnit } from '../../api/auth'
 import type { CoachSuggestion } from '../../api/coach'
+import { AuthContext } from '../../auth/AuthContext'
+import { offerPrescription } from '../Deload/deloadText'
+import { effortZoneLabel } from '../Workouts/effortZones'
+import { CoachBasis } from './CoachBasis'
 import { suggestionErrorMessage } from './suggestionErrors'
 import { isWorkoutProposal } from './suggestionKind'
 import type { ChatSuggestion, SuggestionAction } from './useChat'
@@ -13,12 +19,70 @@ interface SuggestionCardProps {
 
 interface Change {
   label: string
-  from: string
+  from?: string
   to: string
 }
 
-function changesOf(suggestion: CoachSuggestion): Change[] {
+interface CardText {
+  title: string
+  apply: string
+  applying: string
+  note?: string
+}
+
+const CHANGE_TEXT: CardText = { title: 'Suggested change', apply: 'Apply', applying: 'Applying…' }
+
+const KIND_TEXT: Partial<Record<CoachSuggestion['kind'], CardText>> = {
+  SwapExercise: {
+    title: 'Suggested swap',
+    apply: 'Swap',
+    applying: 'Swapping…',
+    note: 'Sets, reps and target effort stay. Logged sets stay in your history.',
+  },
+  Deload: {
+    title: 'Suggested deload',
+    apply: 'Start deload',
+    applying: 'Starting…',
+    note: 'Your saved workout does not change.',
+  },
+}
+
+function deloadChanges(suggestion: CoachSuggestion, unit: WeightUnit): Change[] {
+  const offer = suggestion.evidence?.deload
+  return offer
+    ? [
+        { label: 'For one week', to: offerPrescription(offer, unit) },
+        { label: 'Target effort', to: effortZoneLabel(offer) },
+      ]
+    : []
+}
+
+function effortChange(suggestion: CoachSuggestion): Change[] {
+  const { currentRirMin, currentRirMax } = suggestion
+  if (typeof currentRirMin !== 'number' || typeof currentRirMax !== 'number') {
+    return []
+  }
+  const rirMin = suggestion.rirMin ?? currentRirMin
+  const rirMax = suggestion.rirMax ?? currentRirMax
+  return rirMin === currentRirMin && rirMax === currentRirMax
+    ? []
+    : [
+        {
+          label: 'Target effort',
+          from: effortZoneLabel({ rirMin: currentRirMin, rirMax: currentRirMax }),
+          to: effortZoneLabel({ rirMin, rirMax }),
+        },
+      ]
+}
+
+function changesOf(suggestion: CoachSuggestion, unit: WeightUnit): Change[] {
+  if (suggestion.kind === 'Deload') {
+    return deloadChanges(suggestion, unit)
+  }
   const changes: Change[] = []
+  if (suggestion.kind === 'SwapExercise') {
+    changes.push({ label: 'Exercise', from: suggestion.exerciseName, to: suggestion.newExerciseName ?? '' })
+  }
   if (suggestion.targetSets !== null && suggestion.targetSets !== suggestion.currentTargetSets) {
     changes.push({ label: 'Sets', from: String(suggestion.currentTargetSets), to: String(suggestion.targetSets) })
   }
@@ -34,7 +98,7 @@ function changesOf(suggestion: CoachSuggestion): Change[] {
   if (suggestion.weightStepKg !== null && suggestion.weightStepKg !== suggestion.currentWeightStepKg) {
     changes.push({ label: 'Step', from: `${suggestion.currentWeightStepKg} kg`, to: `${suggestion.weightStepKg} kg` })
   }
-  return changes
+  return [...changes, ...effortChange(suggestion)]
 }
 
 const RESOLVED_TEXT: Record<Exclude<CoachSuggestion['status'], 'Pending'>, string> = {
@@ -58,28 +122,37 @@ export function SuggestionCard({ suggestion: raw, onResolve }: SuggestionCardPro
 function ExerciseChangeCard({ suggestion, onResolve }: SuggestionCardProps) {
   const { busy, error, resolve, cardRef } = useSuggestionResolve(suggestion, onResolve, suggestionErrorMessage)
   const title = `${suggestion.exerciseName} · ${suggestion.workoutName}`
+  const text = KIND_TEXT[suggestion.kind] ?? CHANGE_TEXT
+  const unit = useContext(AuthContext)?.user?.weightUnit ?? WeightUnit.Kilograms
 
   return (
     <section
       ref={cardRef}
       tabIndex={-1}
       className={`coach__suggestion coach__suggestion--${suggestion.status.toLowerCase()}`}
-      aria-label={`Suggested change for ${title}`}
+      aria-label={`${text.title} for ${title}`}
     >
-      {suggestion.status === 'Pending' ? <p className="coach__suggestion-eyebrow">Suggested change</p> : null}
+      {suggestion.status === 'Pending' ? <p className="coach__suggestion-eyebrow">{text.title}</p> : null}
       <p className="coach__suggestion-title">{title}</p>
       {suggestion.status === 'Pending' ? (
         <>
           <dl className="coach__suggestion-changes">
-            {changesOf(suggestion).map((change) => (
+            {changesOf(suggestion, unit).map((change) => (
               <div key={change.label}>
                 <dt>{change.label}</dt>
                 <dd>
-                  <s>{change.from}</s> → <strong>{change.to}</strong>
+                  {change.from === undefined ? null : (
+                    <>
+                      <s>{change.from}</s> →{' '}
+                    </>
+                  )}
+                  <strong>{change.to}</strong>
                 </dd>
               </div>
             ))}
           </dl>
+          {text.note ? <p className="coach__suggestion-note">{text.note}</p> : null}
+          <CoachBasis suggestion={suggestion} />
           <p className="coach__suggestion-why">{suggestion.rationale}</p>
           {error ? (
             <p className="coach__suggestion-error" role="alert">
@@ -93,7 +166,7 @@ function ExerciseChangeCard({ suggestion, onResolve }: SuggestionCardProps) {
               disabled={busy !== null}
               onClick={() => void resolve('apply')}
             >
-              {busy === 'apply' ? 'Applying…' : 'Apply'}
+              {busy === 'apply' ? text.applying : text.apply}
             </button>
             <button
               type="button"
@@ -106,10 +179,17 @@ function ExerciseChangeCard({ suggestion, onResolve }: SuggestionCardProps) {
           </div>
         </>
       ) : (
-        <p className="coach__suggestion-resolved">
-          {suggestion.status === 'Applied' ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
-          {RESOLVED_TEXT[suggestion.status]}
-        </p>
+        <>
+          <p className="coach__suggestion-resolved">
+            {suggestion.status === 'Applied' ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
+            {RESOLVED_TEXT[suggestion.status]}
+          </p>
+          {suggestion.status === 'Expired' && suggestion.outdated ? (
+            <p className="coach__suggestion-note">
+              Your training changed after this was suggested. Ask the coach again.
+            </p>
+          ) : null}
+        </>
       )}
     </section>
   )

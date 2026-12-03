@@ -11,6 +11,8 @@ public interface IExerciseCardsRepository
 
     Task<IReadOnlyList<ExerciseCard>> GetByIdsAsync(Guid userId, IReadOnlyCollection<Guid> ids, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<ExerciseCard>> GetCatalogVariantsAsync(ExerciseCard exercise, IReadOnlyCollection<Guid> excludedIds, int count, CancellationToken cancellationToken);
+
     Task<ExerciseCard?> GetOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken);
 
     Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken);

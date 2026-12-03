@@ -60,6 +60,16 @@ public static class ErrorCodes
 
     public const string CoachSuggestionInvalidChange = "BLException_CoachService_InvalidChange";
 
+    public const string CoachSuggestionOutdated = "BLException_CoachService_SuggestionOutdated";
+
+    public const string CoachNoDetectedPattern = "BLException_CoachService_NoDetectedPattern";
+
+    public const string CoachChangeNotSupported = "BLException_CoachService_ChangeNotSupportedByPattern";
+
+    public const string CoachUserRequestRequired = "BLException_CoachService_UserRequestRequired";
+
+    public const string CoachInvalidVariant = "BLException_CoachService_InvalidVariant";
+
     public const string CoachTooManyProposals = "BLException_CoachService_TooManyProposals";
 
     public const string InvalidRequest = "BLException_Validation_InvalidRequest";
