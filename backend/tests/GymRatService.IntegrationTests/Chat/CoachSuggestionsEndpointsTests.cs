@@ -186,8 +186,8 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
         Script((messages, _) => ToolCount(messages) switch
         {
-            0 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 3, rationale = "First." }),
-            1 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 5, rationale = "Second." }),
+            0 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 3, userRequested = true, rationale = "First." }),
+            1 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 5, userRequested = true, rationale = "Second." }),
             _ => ScriptedChatClient.Reply("Two ideas."),
         });
 
@@ -213,7 +213,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         }
 
         Script((messages, _) => ToolCount(messages) < 4
-            ? ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId = workoutIds[ToolCount(messages)], exerciseId = bench.Id, targetSets = 3, rationale = "Less." })
+            ? ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId = workoutIds[ToolCount(messages)], exerciseId = bench.Id, targetSets = 3, userRequested = true, rationale = "Less." })
             : ScriptedChatClient.Reply("Done."));
 
         // Act
@@ -235,7 +235,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         Script((messages, _) => ToolCount(messages) switch
         {
             < 3 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 9, rationale = "Too much." }),
-            3 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 3, rationale = "Valid." }),
+            3 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 3, userRequested = true, rationale = "Valid." }),
             _ => ScriptedChatClient.Reply("Done."),
         });
 
@@ -659,11 +659,11 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var unknownExercise = Guid.CreateVersion7();
         (string Tool, object Arguments)[] proposals =
         [
-            ("propose_workout_replacement", new { workoutId = foreignWorkoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 } }, rationale = "x" }),
-            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = unknownExercise, targetSets = 3 } }, rationale = "x" }),
-            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 4 } }, rationale = "x" }),
-            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 }, new { exerciseId = bench.Id, targetSets = 3 } }, rationale = "x" }),
-            ("propose_workout_replacement", new { workoutId, exercises = Enumerable.Range(0, 51).Select(_ => new { exerciseId = Guid.CreateVersion7(), targetSets = 3 }).ToArray(), rationale = "x" }),
+            ("propose_workout_replacement", new { workoutId = foreignWorkoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 } }, rationale = "x", userRequested = true }),
+            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = unknownExercise, targetSets = 3 } }, rationale = "x", userRequested = true }),
+            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 4 } }, rationale = "x", userRequested = true }),
+            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 }, new { exerciseId = bench.Id, targetSets = 3 } }, rationale = "x", userRequested = true }),
+            ("propose_workout_replacement", new { workoutId, exercises = Enumerable.Range(0, 51).Select(_ => new { exerciseId = Guid.CreateVersion7(), targetSets = 3 }).ToArray(), rationale = "x", userRequested = true }),
             ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 } } }),
             ("propose_workout_deletion", new { workoutId = foreignWorkoutId, rationale = "x" }),
             ("propose_workout_deletion", new { workoutId }),
@@ -745,7 +745,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
 
     private static Func<IReadOnlyList<ChatMessage>, ChatOptions?, ChatResponse> Replacement(Guid workoutId, object exercises, string rationale = "Better split.") =>
         (messages, _) => ToolCount(messages) == 0
-            ? ScriptedChatClient.CallTool("propose_workout_replacement", new { workoutId, exercises, rationale })
+            ? ScriptedChatClient.CallTool("propose_workout_replacement", new { workoutId, exercises, rationale, userRequested = true })
             : ScriptedChatClient.Reply("Proposed. Tap Apply to confirm.");
 
     private static Func<IReadOnlyList<ChatMessage>, ChatOptions?, ChatResponse> Deletion(Guid workoutId, string rationale = "Never used.") =>
@@ -763,6 +763,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         arguments["workoutId"] = workoutId;
         arguments["exerciseId"] = exerciseId;
         arguments["rationale"] = "Stalled.";
+        arguments["userRequested"] = true;
 
         return (messages, _) => ToolCount(messages) == 0
             ? ScriptedChatClient.CallTool("propose_exercise_change", arguments)

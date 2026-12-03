@@ -92,13 +92,18 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
             .Where(entry => entry.TargetSets == suggestion.BeforeTargetSets
                 && entry.RepsMin == suggestion.BeforeRepsMin
                 && entry.RepsMax == suggestion.BeforeRepsMax
-                && entry.WeightStepKg == suggestion.BeforeWeightStepKg)
+                && entry.WeightStepKg == suggestion.BeforeWeightStepKg
+                && (suggestion.BeforeRirMin == null || entry.RirMin == suggestion.BeforeRirMin)
+                && (suggestion.BeforeRirMax == null || entry.RirMax == suggestion.BeforeRirMax))
             .ExecuteUpdateAsync(
                 setters => setters
+                    .SetProperty(entry => entry.ExerciseId, settings.ExerciseId)
                     .SetProperty(entry => entry.TargetSets, settings.TargetSets)
                     .SetProperty(entry => entry.RepsMin, settings.RepsMin)
                     .SetProperty(entry => entry.RepsMax, settings.RepsMax)
-                    .SetProperty(entry => entry.WeightStepKg, settings.WeightStepKg),
+                    .SetProperty(entry => entry.WeightStepKg, settings.WeightStepKg)
+                    .SetProperty(entry => entry.RirMin, settings.RirMin)
+                    .SetProperty(entry => entry.RirMax, settings.RirMax),
                 cancellationToken);
 
         if (updated != total)

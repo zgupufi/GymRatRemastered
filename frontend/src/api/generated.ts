@@ -1543,6 +1543,24 @@ export interface components {
         };
         /** @enum {unknown} */
         ChatRole: "User" | "Assistant";
+        CoachEvidenceDto: {
+            /** Format: int32 */
+            comparableSessions: number;
+            repeatedDeclines: boolean;
+            /** Format: int32 */
+            failureSets: number;
+            /** Format: int32 */
+            setsWithEffort: number;
+            /** Format: int32 */
+            failureWindowDays: number;
+            risingLoad: boolean;
+            confidence: null | components["schemas"]["StrengthConfidence"];
+            deload?: null | components["schemas"]["DeloadOfferDto"];
+        };
+        /** @enum {unknown} */
+        CoachPattern: "StalledAtLimit" | "Stalled" | "DecliningAtLimit" | "FrequentFailure" | "DeloadOffered" | null;
+        /** @enum {unknown} */
+        CoachProposalBasis: "Pattern" | "UserRequest" | null;
         CoachSuggestionDto: {
             /** Format: uuid */
             id: string;
@@ -1575,6 +1593,21 @@ export interface components {
             sessionCount: number;
             rationale: string;
             status: components["schemas"]["SuggestionStatus"];
+            /** Format: int32 */
+            rirMin?: null | number;
+            /** Format: int32 */
+            rirMax?: null | number;
+            /** Format: int32 */
+            currentRirMin?: null | number;
+            /** Format: int32 */
+            currentRirMax?: null | number;
+            /** Format: uuid */
+            newExerciseId?: null | string;
+            newExerciseName?: null | string;
+            basis?: null | components["schemas"]["CoachProposalBasis"];
+            pattern?: null | components["schemas"]["CoachPattern"];
+            evidence?: null | components["schemas"]["CoachEvidenceDto"];
+            userMessage?: null | string;
         };
         CoachSuggestionExerciseDto: {
             /** Format: uuid */
@@ -1764,6 +1797,21 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             resolvedAt: null | string;
+            /** Format: int32 */
+            rirMin: null | number;
+            /** Format: int32 */
+            rirMax: null | number;
+            /** Format: int32 */
+            beforeRirMin: null | number;
+            /** Format: int32 */
+            beforeRirMax: null | number;
+            /** Format: uuid */
+            newExerciseId: null | string;
+            newExerciseName: null | string;
+            basis: null | components["schemas"]["CoachProposalBasis"];
+            pattern: null | components["schemas"]["CoachPattern"];
+            evidence: null | components["schemas"]["CoachEvidenceDto"];
+            userMessage: null | string;
         };
         ExportDeloadDto: {
             /** Format: uuid */
@@ -2040,7 +2088,7 @@ export interface components {
         /** @enum {unknown} */
         SuggestionExerciseChange: "Kept" | "Removed" | "Added";
         /** @enum {unknown} */
-        SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout";
+        SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout" | "SwapExercise" | "Deload";
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
         /** @enum {unknown} */

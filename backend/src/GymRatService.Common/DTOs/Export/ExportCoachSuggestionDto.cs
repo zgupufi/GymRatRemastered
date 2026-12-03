@@ -1,3 +1,4 @@
+using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.Enums;
 
 namespace GymRatService.Common.DTOs.Export;
@@ -20,4 +21,14 @@ public sealed record ExportCoachSuggestionDto(
     string Rationale,
     SuggestionStatus Status,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? ResolvedAt);
+    DateTimeOffset? ResolvedAt,
+    int? RirMin,
+    int? RirMax,
+    int? BeforeRirMin,
+    int? BeforeRirMax,
+    Guid? NewExerciseId,
+    string? NewExerciseName,
+    CoachProposalBasis? Basis,
+    CoachPattern? Pattern,
+    CoachEvidenceDto? Evidence,
+    string? UserMessage);

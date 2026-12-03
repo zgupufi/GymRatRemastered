@@ -1852,6 +1852,79 @@
           "Assistant"
         ]
       },
+      "CoachEvidenceDto": {
+        "required": [
+          "comparableSessions",
+          "repeatedDeclines",
+          "failureSets",
+          "setsWithEffort",
+          "failureWindowDays",
+          "risingLoad",
+          "confidence"
+        ],
+        "type": "object",
+        "properties": {
+          "comparableSessions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repeatedDeclines": {
+            "type": "boolean"
+          },
+          "failureSets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "setsWithEffort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failureWindowDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "risingLoad": {
+            "type": "boolean"
+          },
+          "confidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StrengthConfidence"
+              }
+            ]
+          },
+          "deload": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeloadOfferDto"
+              }
+            ]
+          }
+        }
+      },
+      "CoachPattern": {
+        "enum": [
+          "StalledAtLimit",
+          "Stalled",
+          "DecliningAtLimit",
+          "FrequentFailure",
+          "DeloadOffered",
+          null
+        ]
+      },
+      "CoachProposalBasis": {
+        "enum": [
+          "Pattern",
+          "UserRequest",
+          null
+        ]
+      },
       "CoachSuggestionDto": {
         "required": [
           "id",
@@ -1978,6 +2051,83 @@
           },
           "status": {
             "$ref": "#/components/schemas/SuggestionStatus"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "currentRirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "currentRirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "newExerciseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "newExerciseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "basis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachProposalBasis"
+              }
+            ]
+          },
+          "pattern": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachPattern"
+              }
+            ]
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachEvidenceDto"
+              }
+            ]
+          },
+          "userMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2598,7 +2748,17 @@
           "rationale",
           "status",
           "createdAt",
-          "resolvedAt"
+          "resolvedAt",
+          "rirMin",
+          "rirMax",
+          "beforeRirMin",
+          "beforeRirMax",
+          "newExerciseId",
+          "newExerciseName",
+          "basis",
+          "pattern",
+          "evidence",
+          "userMessage"
         ],
         "type": "object",
         "properties": {
@@ -2698,6 +2858,83 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "beforeRirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "beforeRirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "newExerciseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "newExerciseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "basis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachProposalBasis"
+              }
+            ]
+          },
+          "pattern": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachPattern"
+              }
+            ]
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachEvidenceDto"
+              }
+            ]
+          },
+          "userMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3750,7 +3987,9 @@
         "enum": [
           "ExerciseChange",
           "ReplaceExercises",
-          "DeleteWorkout"
+          "DeleteWorkout",
+          "SwapExercise",
+          "Deload"
         ]
       },
       "SuggestionStatus": {

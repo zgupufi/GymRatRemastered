@@ -34,6 +34,9 @@ public class ExportService(
             .Concat(coachSuggestions
                 .Where(suggestion => suggestion.ExerciseId.HasValue)
                 .Select(suggestion => suggestion.ExerciseId!.Value))
+            .Concat(coachSuggestions
+                .Where(suggestion => suggestion.NewExerciseId.HasValue)
+                .Select(suggestion => suggestion.NewExerciseId!.Value))
             .Concat(deloads.Select(deload => deload.ExerciseId))
             .ToHashSet();
         var exerciseNames = await exportRepository.GetExerciseNamesAsync(exerciseIds, cancellationToken);
@@ -107,7 +110,17 @@ public class ExportService(
                 suggestion.Rationale,
                 suggestion.Status,
                 suggestion.CreatedAt,
-                suggestion.ResolvedAt))],
+                suggestion.ResolvedAt,
+                suggestion.RirMin,
+                suggestion.RirMax,
+                suggestion.BeforeRirMin,
+                suggestion.BeforeRirMax,
+                suggestion.NewExerciseId,
+                suggestion.NewExerciseId is { } newExerciseId ? NameOf(newExerciseId) : null,
+                suggestion.Basis,
+                suggestion.Pattern,
+                CoachEvidenceSerializer.Deserialize(suggestion.Evidence),
+                suggestion.UserMessage))],
             [.. deloads.Select(deload => new ExportDeloadDto(
                 deload.Id,
                 deload.ExerciseId,

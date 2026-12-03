@@ -10,7 +10,8 @@ internal static class CoachStateMappings
     public static CoachWorkoutStateDto ToCoachState(
         this WorkoutInsights insights,
         TrainingLoadSettings loadSettings,
-        CoachStateSettings settings)
+        CoachStateSettings settings,
+        IReadOnlyDictionary<Guid, CoachProposalOptionsDto> proposals)
     {
         var load = insights.TrainingLoad;
         var failures = load.ExerciseFailures.ToDictionary(entry => entry.ExerciseId);
@@ -28,7 +29,8 @@ internal static class CoachStateMappings
                         insight.Trend.ToCoachDto(),
                         new CoachExerciseFailuresDto(
                             (counted?.Recent ?? none).ToCoachDto(),
-                            (counted?.Baseline ?? none).ToCoachDto()));
+                            (counted?.Baseline ?? none).ToCoachDto()),
+                        proposals.GetValueOrDefault(insight.Target.ExerciseId));
                 })
                 .ToList(),
             load.ToCoachDto(loadSettings, settings));
