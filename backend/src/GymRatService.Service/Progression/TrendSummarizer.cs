@@ -20,7 +20,8 @@ public static class TrendSummarizer
                 ProgressionCalculator.TrendExposures(settings, state, rules),
                 (point, exposure) => new DatedExposure(point.StartedAt, exposure))
             .ToList();
-        var assessment = StallDetector.Detect(dated.Select(entry => entry.Exposure).ToList(), rules.StallDetection);
+        var assessment = StallDetector.Detect(
+            dated.Select(entry => entry.Exposure).ToList(), ProgressionCalculator.TrendDetection(state, rules));
         var trend = assessment.Trend == StallTrend.Stalled && targetReason == ProgressionReason.IncreaseWeight
             ? StallTrend.Flat
             : assessment.Trend;

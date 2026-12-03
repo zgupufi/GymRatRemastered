@@ -34,7 +34,7 @@ public static class DeloadCalculator
         }
 
         var exposures = ProgressionCalculator.TrendExposures(settings, state, rules);
-        var assessment = StallDetector.Detect(exposures, rules.StallDetection);
+        var assessment = StallDetector.Detect(exposures, ProgressionCalculator.TrendDetection(state, rules));
 
         if (assessment.Trend == StallTrend.Stalled)
         {

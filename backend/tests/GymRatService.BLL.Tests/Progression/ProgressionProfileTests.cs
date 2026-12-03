@@ -48,24 +48,56 @@ public class ProgressionProfileTests
         Assert.Equal(ProgressionRules.Default, rules);
     }
 
-    [Fact]
-    public void PersonalisedFor_KeepsTwoStallReadingsAndALighterSessionInsideTheStrengthWindow()
+    [Theory]
+    [InlineData(new[] { 0 }, true)]
+    [InlineData(new[] { 0, 3 }, true)]
+    [InlineData(new[] { 0, 2, 4 }, true)]
+    [InlineData(new[] { 0, 1, 3, 4 }, false)]
+    public void Replay_RunsTheStandardStallAndDeloadCycleOneSessionLater_ForAPatientProfile(int[] weekdays, bool reachesAnOffer)
     {
         // Arrange
-        var profiles = ProgressionProfileSettings.Default;
+        var rules = Rules(TrainingLevel.Intermediate, BodyRegion.Lower, ExerciseMechanic.Compound);
 
         // Act
-        var longest = Enum.GetValues<TrainingLevel>()
-            .SelectMany(level => Enum.GetValues<BodyRegion>()
-                .SelectMany(region => Enum.GetValues<ExerciseMechanic>()
-                    .Select(mechanic => profiles.For(level, new ExerciseClassProfile(region, mechanic)).ExtraFlatSessions)))
-            .Max();
+        var standard = Replay(weekdays, ProgressionRules.Default);
+        var patient = Replay(weekdays, rules);
 
         // Assert
-        const int lighterSessions = 1;
-        var needed = StallDetectionSettings.Default.FlatExposures + longest
-            + ProgressionRules.Default.StallResponse.ConsecutiveStalledReadings - 1 + lighterSessions;
-        Assert.True(needed <= StrengthStateSettings.Default.SessionWindow);
+        Assert.Equal(reachesAnOffer, patient.Any(session => session.HasOffer));
+        Assert.Contains(patient, session => session.Served == ProgressionReason.ReducedVolume);
+        Assert.Equal(standard.Skip(3).SkipLast(1), patient.Skip(4));
+    }
+
+    [Theory]
+    [InlineData("105x7@0,100x12@2,100x12@2,100x12@2")]
+    [InlineData("105x5@0,100x12@2,100x12@2,100x12@2,100x12@2")]
+    [InlineData("105x7@2,100x12@2,100x12@2,100x12@2")]
+    [InlineData("120x3,100x12@2,100x12@2,100x12@2")]
+    public void Calculate_RaisesOneStepOnly_AfterAStruggleAboveTheWorkingLoad(string latest)
+    {
+        // Arrange
+        var state = StateOf(Sets("100x12@2"), Sets("100x12@2"), Exact(latest));
+
+        // Act
+        var target = ProgressionCalculator.Calculate(Settings, state, BeginnerSquat);
+
+        // Assert
+        Assert.Equal((ProgressionReason.IncreaseWeight, 102.5m), (target.Reason, target.WeightKg!.Value));
+    }
+
+    [Theory]
+    [InlineData("100x10@2 100x10@2 100x10@2 100x10@2 100x10 100x10@2", StallTrend.Stalled)]
+    [InlineData("100x10 100x10 100x10 100x10 100x10@2", StallTrend.Flat)]
+    public void Detect_DoesNotAddASecondDelay_ForASessionWithoutEffort(string history, StallTrend trend)
+    {
+        // Arrange
+        var rules = Rules(TrainingLevel.Intermediate, BodyRegion.Lower, ExerciseMechanic.Compound);
+
+        // Act
+        var summary = TrendSummarizer.Summarize(Settings, State(history), ProgressionReason.AddRep, CoachStateSettings.Default, rules);
+
+        // Assert
+        Assert.Equal(trend, summary.Trend);
     }
 
     [Theory]
@@ -217,6 +249,42 @@ public class ProgressionProfileTests
         Assert.Contains(TargetModifier.ReadinessKeptStep, modified.Modifiers);
     }
 
+    private static List<ReplayedSession> Replay(int[] weekdays, ProgressionRules rules)
+    {
+        var history = new List<ExerciseSession>();
+        var replayed = new List<ReplayedSession>();
+
+        for (var index = 0; index < 30; index++)
+        {
+            var now = FirstDay.AddDays(7 * (index / weekdays.Length) + weekdays[index % weekdays.Length]);
+            var state = StrengthStateCalculator.Calculate(history, StrengthStateSettings.Default);
+            var target = ProgressionCalculator.Calculate(Settings, state, rules);
+            var relief = StallResponseCalculator.Apply(Settings, 3, state, target, now, rules);
+            var offer = DeloadCalculator.Offer(Settings, state, target, null, now, null, rules);
+            var served = relief.Target.Reason;
+            replayed.Add(new ReplayedSession(served, offer is not null));
+            history.Add(new ExerciseSession(now, Enumerable.Repeat(new LoggedSet(10, 100, 2), relief.Sets).ToList(), served));
+        }
+
+        return replayed;
+    }
+
+    private static StrengthState StateOf(params List<LoggedSet>[] sessions) => StrengthStateCalculator.Calculate(
+        sessions.Select((sets, index) => new ExerciseSession(FirstDay.AddDays(index), sets)).ToList(),
+        StrengthStateSettings.Default);
+
+    private static List<LoggedSet> Exact(string session) => session.Split(',').Select(Parse).ToList();
+
+    private static LoggedSet Parse(string text)
+    {
+        var parts = text.Split('x', '@');
+
+        return new LoggedSet(
+            int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
+            decimal.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
+            parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : null);
+    }
+
     private static ProgressionRules Rules(TrainingLevel level, BodyRegion region, ExerciseMechanic mechanic) =>
         ProgressionRules.Default.PersonalisedFor(level, new ExerciseClassProfile(region, mechanic));
 
@@ -237,15 +305,10 @@ public class ProgressionProfileTests
     {
         var groups = session.Split(',');
 
-        return groups.SelectMany(group =>
-        {
-            var parts = group.Split('x', '@');
-            var set = new LoggedSet(
-                int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture),
-                decimal.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture),
-                parts.Length > 2 ? int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture) : null);
-
-            return Enumerable.Repeat(set, groups.Length > 1 && group == groups[^1] ? 1 : 3);
-        }).ToList();
+        return groups
+            .SelectMany(group => Enumerable.Repeat(Parse(group), groups.Length > 1 && group == groups[^1] ? 1 : 3))
+            .ToList();
     }
+
+    private sealed record ReplayedSession(ProgressionReason Served, bool HasOffer);
 }

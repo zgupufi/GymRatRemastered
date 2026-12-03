@@ -102,8 +102,11 @@ public static class StallDetector
         var baseSettings = settings with { EarlierStalledReadingsForAFlatRun = 0 };
 
         return Enumerable.Range(1, settings.EarlierStalledReadingsForAFlatRun)
-            .All(sessionsBack => Detect(exposures.SkipLast(sessionsBack).ToList(), baseSettings).Trend == StallTrend.Stalled);
+            .All(sessionsBack => IsStalledOrFlatWithoutEffort(Detect(exposures.SkipLast(sessionsBack).ToList(), baseSettings)));
     }
+
+    private static bool IsStalledOrFlatWithoutEffort(StallAssessment assessment) =>
+        assessment.Trend == StallTrend.Stalled || assessment.Evidence.Contains(StallEvidence.NotEnoughEffortData);
 
     private static bool IsComparable(TrendExposure exposure, TrendExposure latest, StallDetectionSettings settings)
     {
