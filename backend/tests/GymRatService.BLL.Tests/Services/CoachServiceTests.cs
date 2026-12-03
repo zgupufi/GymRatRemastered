@@ -39,8 +39,11 @@ public class CoachServiceTests
             Substitute.For<ISessionsRepository>(),
             _sessionsService,
             Substitute.For<IDeloadsService>(),
+            TimeProvider.System,
             NullLogger<CoachService>.Instance);
 
+        _suggestions.GetExerciseIdsAwaitingTrainingAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns([]);
         _sessionsService.GetTargetInsightsAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(Insights());
     }

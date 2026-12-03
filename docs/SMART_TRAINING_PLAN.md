@@ -250,12 +250,15 @@ Read per exercise from the ENG-18 trend (personalised rules), the 28-day failure
 
 Bounds: a rep range end moves at most 4; a wider range keeps both old ends inside it; a shifted range is not narrower; each target RIR end goes up by at most 1 within 0 to 3; the weight step goes to the next smaller allowed one. A rising training load is shown as evidence and never makes a pattern by itself.
 
+One finding backs one change. After a pattern-based card is applied, the exercise (and for a swap, the variant) has no pattern in that workout until a finished session with that exercise starts after the card was applied. This holds for `get_targets`, new proposals and applying other pending cards, so the bounds cannot be chained on the same sessions. The engine's own deload offer stays available.
+
 A variant is a catalog exercise (not custom, not archived) with the same main muscle and movement pattern that is not in the workout yet. A swap keeps sets, reps and target effort, and takes the default step of the new equipment when the equipment differs.
 
 ### What the user asked for
 
 The server cannot tell a request from the coach's own idea, so it does not trust the model to prove it. The mechanism is:
 
+- The prompt allows `userRequested` only when the user's latest message itself asks for the change; agreeing to the coach's idea does not count. The server cannot check this.
 - The model must set `userRequested` for a change without a matching pattern. Without it the proposal is rejected (`NoDetectedPattern` or `ChangeNotSupportedByPattern`).
 - Such a card is always labelled "Your request", never "From your training", and shows the user's current chat message, copied by the server (up to 300 characters). The model cannot write that text.
 - Today's bounds still apply: sets within 1, reps 1 to 30, the allowed steps, target RIR 0 to 3.

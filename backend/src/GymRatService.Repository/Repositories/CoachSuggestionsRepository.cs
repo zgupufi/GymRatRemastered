@@ -32,6 +32,28 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
         return await WithDetails(query).ToPagedResultAsync(filter.Pagination, cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Guid>> GetExerciseIdsAwaitingTrainingAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    {
+        var changes = await context.CoachSuggestions
+            .AsNoTracking()
+            .Where(suggestion => suggestion.UserId == userId
+                && suggestion.WorkoutId == workoutId
+                && suggestion.Status == SuggestionStatus.Applied
+                && suggestion.Basis == CoachProposalBasis.Pattern
+                && !context.SessionSets.Any(set => set.ExerciseId == (suggestion.NewExerciseId ?? suggestion.ExerciseId)
+                    && set.Session!.UserId == userId
+                    && set.Session.FinishedAt != null
+                    && set.Session.StartedAt > suggestion.ResolvedAt))
+            .Select(suggestion => new { suggestion.ExerciseId, suggestion.NewExerciseId })
+            .ToListAsync(cancellationToken);
+
+        return changes
+            .SelectMany(change => new[] { change.ExerciseId, change.NewExerciseId })
+            .OfType<Guid>()
+            .Distinct()
+            .ToList();
+    }
+
     public async Task<IReadOnlyList<CoachSuggestion>> GetPendingByUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         return await context.CoachSuggestions
