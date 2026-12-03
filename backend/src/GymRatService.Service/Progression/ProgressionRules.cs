@@ -10,6 +10,8 @@ public sealed record ProgressionRules
 
     public DeloadSettings Deload { get; init; } = DeloadSettings.Default;
 
+    public ReadinessSettings Readiness { get; init; } = ReadinessSettings.Default;
+
     public int MinimumAnchorReps { get; init; } = SetScoringSettings.Default.MinimumBackOffReferenceReps;
 
     public int FailureRepsInReserve { get; init; }

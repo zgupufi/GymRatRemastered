@@ -47,8 +47,8 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equivalent(
             new[]
             {
-                new ExerciseTargetDto(1, bench.Id, 4, 8, 12, null, 8, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 4),
-                new ExerciseTargetDto(2, curl.Id, 3, 10, 15, null, 10, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 3),
+                new ExerciseTargetDto(1, bench.Id, 4, 8, 12, null, 8, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 4, Modifiers: []),
+                new ExerciseTargetDto(2, curl.Id, 3, 10, 15, null, 10, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 3, Modifiers: []),
             },
             targets.Select(target => target with { SetAdjustment = null }),
             strict: true);

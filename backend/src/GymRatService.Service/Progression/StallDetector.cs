@@ -71,6 +71,24 @@ public static class StallDetector
         earlierExposures.All(earlier => Compare(earlier, exposure, settings) == ExposureChange.Better
             || IsStrongerAtALighterLoad(earlier, exposure, settings));
 
+    public static bool HasRepeatedDeclines(IReadOnlyList<TrendExposure> exposuresOldestFirst, StallDetectionSettings settings)
+    {
+        if (exposuresOldestFirst.Count == 0)
+        {
+            return false;
+        }
+
+        var latest = exposuresOldestFirst[^1];
+        var comparable = exposuresOldestFirst.Where(exposure => IsComparable(exposure, latest, settings)).ToList();
+
+        return comparable.Count >= settings.MinimumComparableExposures && EndsInRepeatedDeclines(comparable, _ => true, settings);
+    }
+
+    public static bool IsClimbing(IReadOnlyList<TrendExposure> exposuresOldestFirst, StallDetectionSettings settings) =>
+        exposuresOldestFirst.Count > settings.ConsecutiveRisesToClimb
+        && Enumerable.Range(exposuresOldestFirst.Count - settings.ConsecutiveRisesToClimb, settings.ConsecutiveRisesToClimb)
+            .All(index => IsBetterThanPrevious(exposuresOldestFirst, index, settings));
+
     private static bool IsComparable(TrendExposure exposure, TrendExposure latest, StallDetectionSettings settings)
     {
         if ((exposure.WeightKg == 0) != (latest.WeightKg == 0))
@@ -179,13 +197,19 @@ public static class StallDetector
         StallDetectionSettings settings) =>
         IsBelow(exposures[index], exposures.Take(firstDeclineIndex).ToList(), settings);
 
-    private static bool HasRepeatedHighEffortDeclines(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings)
+    private static bool HasRepeatedHighEffortDeclines(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings) =>
+        EndsInRepeatedDeclines(exposures, exposure => IsHighEffort(exposure, settings), settings);
+
+    private static bool EndsInRepeatedDeclines(
+        IReadOnlyList<TrendExposure> exposures,
+        Func<TrendExposure, bool> counts,
+        StallDetectionSettings settings)
     {
         var firstDeclineIndex = exposures.Count - settings.RepeatedDeclineCount;
 
         return firstDeclineIndex > 0
             && Enumerable.Range(firstDeclineIndex, settings.RepeatedDeclineCount).All(index =>
-                IsHighEffort(exposures[index], settings)
+                counts(exposures[index])
                 && IsBelowBaseline(exposures, index, firstDeclineIndex, settings)
                 && (index == firstDeclineIndex || Compare(exposures[index - 1], exposures[index], settings) != ExposureChange.Better));
     }
@@ -229,10 +253,6 @@ public static class StallDetector
     private static bool IsFirstDrop(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings) =>
         IsBelowBaseline(exposures, exposures.Count - 1, exposures.Count - 1, settings)
         && !IsBelowBaseline(exposures, exposures.Count - 2, exposures.Count - 2, settings);
-
-    private static bool IsClimbing(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings) =>
-        Enumerable.Range(exposures.Count - settings.ConsecutiveRisesToClimb, settings.ConsecutiveRisesToClimb)
-            .All(index => IsBetterThanPrevious(exposures, index, settings));
 
     private static bool IsBetterThanPrevious(IReadOnlyList<TrendExposure> exposures, int index, StallDetectionSettings settings) =>
         Compare(exposures[index - 1], exposures[index], settings) == ExposureChange.Better;

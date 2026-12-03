@@ -4,6 +4,12 @@ import { formatEndTime } from '../../lib/endTime'
 type ConfidenceLevel = NonNullable<ExerciseTarget['confidence']>
 type ConfidenceReason = NonNullable<ExerciseTarget['confidenceReasons']>[number]
 type ReasonDetail = NonNullable<ExerciseTarget['reasonDetails']>[number]
+type Modifier = NonNullable<ExerciseTarget['modifiers']>[number]
+
+export interface TargetAdjustment {
+  title: string
+  lines: string[]
+}
 
 export type TargetFooter =
   { kind: 'confidence'; level: ConfidenceLevel; strength: number; lines: string[] } | { kind: 'note'; lines: string[] }
@@ -142,8 +148,49 @@ const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
   Deload: (target) => `Recovery week. ${deloadAction(target)}`,
 }
 
+function isHeldForReadiness(target: ExerciseTarget): boolean {
+  return Boolean(
+    target.modifiers?.some((modifier) => modifier === 'ReadinessHeldWeight' || modifier === 'ReadinessHeldReps'),
+  )
+}
+
 export function targetWhy(target: ExerciseTarget): string | null {
+  if (target.reason === 'Hold' && isHeldForReadiness(target)) {
+    return null
+  }
   return Object.hasOwn(WHY, target.reason) ? WHY[target.reason](target) : null
+}
+
+const FATIGUE_LINES: [Modifier, string][] = [
+  ['RisingLoad', 'Your training load this week is well above your usual week.'],
+  ['RepeatedFailures', 'Several sets of this exercise reached your limit this week.'],
+]
+
+function readinessLines(modifiers: Modifier[]): string[] {
+  const lines: string[] = []
+  const raised = modifiers.includes('ReadinessRaisedEffort')
+  if (modifiers.includes('ReadinessHeldWeight')) {
+    lines.push('The weight does not go up today.')
+  } else if (modifiers.includes('ReadinessHeldReps')) {
+    lines.push('No extra rep today.')
+  } else if (modifiers.includes('ReadinessKeptStep')) {
+    lines.push('Your recent sessions are strong, so the step up stays.')
+  }
+  if (raised) {
+    lines.push('Stop with more reps left.')
+  }
+  return lines
+}
+
+export function targetAdjustment(target: ExerciseTarget): TargetAdjustment | null {
+  const modifiers = target.modifiers ?? []
+  const readiness = readinessLines(modifiers)
+  const fatigue = FATIGUE_LINES.filter(([modifier]) => modifiers.includes(modifier)).map(([, line]) => line)
+  const lines = [...readiness, ...fatigue]
+  if (lines.length === 0) {
+    return null
+  }
+  return { title: readiness.length > 0 ? 'Adjusted for low readiness' : 'Recent fatigue', lines }
 }
 
 function effortTip(reasons: ConfidenceReason[]): string | undefined {

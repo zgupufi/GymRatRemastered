@@ -1663,7 +1663,7 @@ export interface components {
             rirMax?: null | number;
         };
         /** @enum {unknown} */
-        DeloadTrigger: "StallAfterRelief" | "RepeatedDeclines";
+        DeloadTrigger: "StallAfterRelief" | "RepeatedDeclines" | "DeclinesWithLowReadiness";
         /** @enum {unknown} */
         Difficulty: "Beginner" | "Intermediate" | "Advanced" | null;
         /** @enum {unknown} */
@@ -1726,6 +1726,11 @@ export interface components {
             reliefEndsAt?: null | string;
             deload?: null | components["schemas"]["DeloadTargetDto"];
             deloadOffer?: null | components["schemas"]["DeloadOfferDto"];
+            modifiers?: null | components["schemas"]["TargetModifier"][];
+            /** Format: int32 */
+            adjustedRirMin?: null | number;
+            /** Format: int32 */
+            adjustedRirMax?: null | number;
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */
@@ -2038,6 +2043,8 @@ export interface components {
         SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout";
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
+        /** @enum {unknown} */
+        TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
         /** @enum {unknown} */
         TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced";
         /** @enum {unknown} */

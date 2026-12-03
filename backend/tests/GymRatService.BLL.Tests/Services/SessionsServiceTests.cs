@@ -5,6 +5,7 @@ using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
 using GymRatService.Service.Exceptions;
+using GymRatService.Service.Interfaces;
 using GymRatService.Service.Services;
 using NSubstitute;
 
@@ -29,6 +30,7 @@ public class SessionsServiceTests
             _workouts,
             _exercises,
             Substitute.For<IDeloadsRepository>(),
+            Substitute.For<ITrainingLoadService>(),
             TimeProvider.System);
     }
 

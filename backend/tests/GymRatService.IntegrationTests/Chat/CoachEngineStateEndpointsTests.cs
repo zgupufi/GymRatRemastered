@@ -63,6 +63,7 @@ public sealed class CoachEngineStateEndpointsTests : IDisposable
         Assert.InRange(DateOnly.ParseExact(compared[^1][..10], "yyyy-MM-dd", CultureInfo.InvariantCulture), firstDay, Today());
         Assert.False(target.TryGetProperty("reasonDetails", out _));
         Assert.False(target.TryGetProperty("confidenceReasons", out _));
+        Assert.False(target.TryGetProperty("modifiers", out _));
         var failures = exercise.GetProperty("failures");
         Assert.Equal((15, 0, 0), Counts(failures.GetProperty("recent")));
         Assert.False(failures.GetProperty("recent").TryGetProperty("withoutEffort", out _));
@@ -260,8 +261,37 @@ public sealed class CoachEngineStateEndpointsTests : IDisposable
         Assert.Contains("the engine is already responding", system, StringComparison.Ordinal);
         Assert.Contains("propose no further cut", system, StringComparison.Ordinal);
         Assert.Contains("deloadTrigger", system, StringComparison.Ordinal);
+        Assert.Contains(nameof(DeloadTrigger.DeclinesWithLowReadiness), system, StringComparison.Ordinal);
         var tool = _chat.Options[^1]!.Tools!.OfType<AIFunctionDeclaration>().Single(entry => entry.Name == "get_targets");
         Assert.Contains("when that is absent it has not started and begins with the next session", tool.Description, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Targets_KeepTheTrendOfAWeightIncreaseThatWasOnlyHeldForReadiness()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeWorkoutAsync();
+        foreach (var repsInReserve in new[] { 2, 2, 2, 2, 2, 0, 0, 2 })
+        {
+            await LogSessionAsync(client, workoutId, bench, Sets(12, repsInReserve));
+        }
+
+        var before = await ReadStateAsync(client, workoutId);
+        var started = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var sessionId = (await started.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+        (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/readiness", new SaveReadinessRequest(1))).EnsureSuccessStatusCode();
+
+        // Act
+        var after = await ReadStateAsync(client, workoutId);
+
+        // Assert
+        var normal = Assert.Single(before.GetProperty("exercises").EnumerateArray());
+        var held = Assert.Single(after.GetProperty("exercises").EnumerateArray());
+        Assert.Equal(nameof(ProgressionReason.IncreaseWeight), normal.GetProperty("target").GetProperty("reason").GetString());
+        Assert.Equal(nameof(ProgressionReason.Hold), held.GetProperty("target").GetProperty("reason").GetString());
+        Assert.Contains(nameof(TargetModifier.ReadinessHeldWeight), Strings(held.GetProperty("target").GetProperty("modifiers")));
+        Assert.Equal("Flat", normal.GetProperty("trend").GetProperty("state").GetString());
+        Assert.Equal("Flat", held.GetProperty("trend").GetProperty("state").GetString());
     }
 
     private static SessionSetRequest[] Sets(int reps, int? repsInReserve) =>

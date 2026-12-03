@@ -58,6 +58,36 @@ public static class ProgressionCalculator
             .Select(point => TrendExposureOf(settings, point, rules))
             .ToList();
 
+    internal static bool IsClimbingIntoTheLatestSession(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    {
+        var latest = state.PointsOldestFirst.TakeLast(rules.StallDetection.ConsecutiveRisesToClimb + 1).ToList();
+
+        return !latest.Any(point => point.IsRelief)
+            && StallDetector.IsClimbing(latest.Select(point => TrendExposureOf(settings, point, rules)).ToList(), rules.StallDetection);
+    }
+
+    internal static bool HadEarnedAnIncreaseBeforeTheLatestSession(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionRules rules)
+    {
+        var points = state.PointsOldestFirst;
+
+        if (points.Count < 2 || points.TakeLast(2).Any(point => point.IsRelief))
+        {
+            return false;
+        }
+
+        var latest = Exposure(settings, points[^1], rules);
+        var previous = Exposure(settings, points[^2], rules);
+        var beforeThat = points.Count > 2 ? Exposure(settings, points[^3], rules) : null;
+
+        return previous.WeightKg == latest.WeightKg
+            && HoldDetails(settings, previous, beforeThat, rules).Count == 0
+            && LighterStruggleCount(settings, previous, rules) == 0
+            && previous.Sets.All(set => set.Reps >= settings.RepsMax);
+    }
+
     internal static bool IsUnbeatenSinceTheLatestLighterSession(
         ProgressionSettings settings,
         StrengthState state,

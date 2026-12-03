@@ -18,7 +18,6 @@ public sealed class ChatTools(
     ISplitService splitService,
     IExercisesService exercisesService,
     ISessionsService sessionsService,
-    ITrainingLoadService trainingLoadService,
     ICoachService coachService,
     IInputValidator inputValidator,
     CancellationToken cancellationToken)
@@ -51,7 +50,7 @@ public sealed class ChatTools(
             new AIFunctionFactoryOptions
             {
                 Name = "get_targets",
-                Description = "Gets the engine findings for a workout: per exercise today's target (weight in kg, reps, sets, rep range, reason, confidence, deload, and deloadOffer, which only the user can accept in the app), the trend and sets at failure; plus the training load. Reasons: Hold, AddRep, IncreaseWeight, NoHistory, Stalled (no progress over comparable sessions), ReducedVolume (fewer sets for one week after a lasting stall; ends at reliefEndsAt, and when that is absent it has not started and begins with the next session), ReducedLoadAndVolume (fewer sets, any lighter weight next time after repeated limit sets), Deload (a recovery week the user accepted). reasonDetails says why and LoadReduced means a lighter weight; sets is the suggested count and plannedSets the saved one.",
+                Description = "Gets the engine findings for a workout: per exercise today's target (weight in kg, reps, sets, rep range, reason, confidence, deload, and deloadOffer, which only the user can accept in the app), the trend and sets at failure; plus the training load. Reasons: Hold, AddRep, IncreaseWeight, NoHistory, Stalled (no progress over comparable sessions), ReducedVolume (fewer sets for one week after a lasting stall; ends at reliefEndsAt, and when that is absent it has not started and begins with the next session), ReducedLoadAndVolume (fewer sets, any lighter weight next time after repeated limit sets), Deload (a recovery week the user accepted). reasonDetails says why and LoadReduced means a lighter weight; sets is the suggested count and plannedSets the saved one. modifiers: Readiness* is what low readiness today changed (adjustedRirMin/Max: raised effort), others flag recent fatigue.",
                 MarshalResult = (result, _, _) => ValueTask.FromResult<object?>(JsonSerializer.Serialize(result, CompactJson)),
             }),
         AIFunctionFactory.Create(
@@ -74,9 +73,8 @@ public sealed class ChatTools(
     private Task<object> GetTargetsAsync(Guid workoutId) => RunAsync(async () =>
     {
         var insights = await sessionsService.GetTargetInsightsAsync(userId, workoutId, cancellationToken);
-        var trainingLoad = await trainingLoadService.GetTrainingLoadAsync(userId, cancellationToken);
 
-        return insights.ToCoachState(trainingLoad, TrainingLoadSettings.Default, CoachStateSettings.Default);
+        return insights.ToCoachState(TrainingLoadSettings.Default, CoachStateSettings.Default);
     });
 
     private Task<object> ProposeExerciseChangeAsync(

@@ -17,6 +17,7 @@ public class SessionsService(
     IWorkoutsRepository workoutsRepository,
     IExerciseCardsRepository exerciseCardsRepository,
     IDeloadsRepository deloadsRepository,
+    ITrainingLoadService trainingLoadService,
     TimeProvider timeProvider) : ISessionsService
 {
     private const decimal EpleyRepsDivisor = 30m;
@@ -202,17 +203,23 @@ public class SessionsService(
     }
 
     public async Task<IReadOnlyList<ExerciseTargetDto>> GetTargetsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken) =>
-        (await LoadTargetsAsync(userId, workoutId, cancellationToken)).Select(loaded => loaded.Target).ToList();
+        (await LoadTargetsAsync(userId, workoutId, cancellationToken)).Targets.Select(loaded => loaded.Target).ToList();
 
-    public async Task<IReadOnlyList<TargetInsight>> GetTargetInsightsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken) =>
-        (await LoadTargetsAsync(userId, workoutId, cancellationToken))
-            .Select(loaded => new TargetInsight(
-                loaded.Target,
-                TrendSummarizer.Summarize(ToProgressionSettings(loaded.Entry), loaded.State, loaded.Target.Reason),
-                loaded.Deloads.Current?.Trigger))
-            .ToList();
+    public async Task<WorkoutInsights> GetTargetInsightsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    {
+        var (targets, load) = await LoadTargetsAsync(userId, workoutId, cancellationToken);
 
-    private async Task<IReadOnlyList<(WorkoutExercise Entry, StrengthState State, DeloadTimeline Deloads, ExerciseTargetDto Target)>> LoadTargetsAsync(
+        return new WorkoutInsights(
+            targets
+                .Select(loaded => new TargetInsight(
+                    loaded.Target,
+                    TrendSummarizer.Summarize(ToProgressionSettings(loaded.Entry), loaded.State, ReasonBeforeReadiness(loaded.Target)),
+                    loaded.Deloads.Current?.Trigger))
+                .ToList(),
+            load);
+    }
+
+    private async Task<(IReadOnlyList<(WorkoutExercise Entry, StrengthState State, DeloadTimeline Deloads, ExerciseTargetDto Target)> Targets, TrainingLoadState Load)> LoadTargetsAsync(
         Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
@@ -220,17 +227,22 @@ public class SessionsService(
         var open = ActiveSessions.Current(await sessionsRepository.GetOpenAsync(userId, cancellationToken), now);
         var deloads = await LoadDeloadTimelinesAsync(userId, workout, open?.StartedAt ?? now, cancellationToken);
         var states = await LoadStrengthStatesAsync(userId, workout, deloads, cancellationToken);
+        var load = await trainingLoadService.GetTrainingLoadAsync(userId, cancellationToken);
+        var readiness = open?.WorkoutId == workoutId ? open.Readiness : null;
 
-        return workout.Exercises
+        var targets = workout.Exercises
             .OrderBy(entry => entry.Position)
             .Select((entry, index) =>
             {
                 var state = states[entry.ExerciseId];
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
+                var fatigue = FatigueContext.From(load, entry.ExerciseId);
 
-                return (entry, state, timeline, ToTargetDto(entry, index + 1, state, timeline, open, now));
+                return (entry, state, timeline, ToTargetDto(entry, index + 1, state, timeline, open, readiness, fatigue, now));
             })
             .ToList();
+
+        return (targets, load);
     }
 
     public async Task<IReadOnlyDictionary<Guid, StrengthState>> GetWorkoutStrengthStatesAsync(
@@ -284,7 +296,14 @@ public class SessionsService(
     }
 
     private static ExerciseTargetDto ToTargetDto(
-        WorkoutExercise entry, int order, StrengthState state, DeloadTimeline deloads, WorkoutSession? open, DateTimeOffset now)
+        WorkoutExercise entry,
+        int order,
+        StrengthState state,
+        DeloadTimeline deloads,
+        WorkoutSession? open,
+        int? readiness,
+        FatigueContext fatigue,
+        DateTimeOffset now)
     {
         var settings = ToProgressionSettings(entry);
         var normal = ProgressionCalculator.Calculate(settings, state);
@@ -296,8 +315,13 @@ public class SessionsService(
         var relief = deload is null
             ? StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now)
             : new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt);
-        var target = relief.Target;
-        var offer = current is null ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now) : null;
+        var offer = current is null
+            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness)
+            : null;
+        var modified = TargetModifierCalculator.Apply(
+            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null);
+        var target = modified.Target;
+        var isEffortRaised = modified.Modifiers.Contains(TargetModifier.ReadinessRaisedEffort);
         var hasHistory = target.Reason != ProgressionReason.NoHistory;
 
         return new ExerciseTargetDto(
@@ -315,22 +339,34 @@ public class SessionsService(
             state.Estimate?.Basis,
             hasHistory ? state.ConfidenceReasons : [],
             target.Details,
-            SetAdjustmentCalculator.Calculate(deload?.Settings ?? settings, deload?.Sets ?? entry.TargetSets).ToDto(),
+            SetAdjustmentCalculator.Calculate(modified.Settings, deload?.Sets ?? entry.TargetSets).ToDto(),
             entry.TargetSets,
             relief.EndsAt,
             current is null
                 ? null
                 : new DeloadTargetDto(current.Id, current.EndsAt, startsNextSession, deload?.Settings.RirMin, deload?.Settings.RirMax),
-            offer);
+            offer,
+            modified.Modifiers,
+            isEffortRaised ? modified.Settings.RirMin : null,
+            isEffortRaised ? modified.Settings.RirMax : null);
     }
+
+    private static ProgressionReason ReasonBeforeReadiness(ExerciseTargetDto target) =>
+        target.Modifiers?.Contains(TargetModifier.ReadinessHeldWeight) == true ? ProgressionReason.IncreaseWeight : target.Reason;
 
     private static ProgressionSettings ToProgressionSettings(WorkoutExercise entry) =>
         new(entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax);
 
     private static DeloadOfferDto? ToDeloadOffer(
-        ProgressionSettings settings, int plannedSets, StrengthState state, ProgressionTarget target, DateTimeOffset? declinedAt, DateTimeOffset now)
+        ProgressionSettings settings,
+        int plannedSets,
+        StrengthState state,
+        ProgressionTarget target,
+        DateTimeOffset? declinedAt,
+        DateTimeOffset now,
+        int? readiness)
     {
-        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now) is not { } trigger
+        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness) is not { } trigger
             || DeloadCalculator.Plan(settings, plannedSets, state, target) is not { } plan)
         {
             return null;

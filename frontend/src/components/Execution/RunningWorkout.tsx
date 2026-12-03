@@ -24,7 +24,7 @@ import { EndDeloadModal } from '../Deload/EndDeloadModal'
 import { ReadinessPrompt } from './ReadinessPrompt'
 import { RestTimerPill } from './RestTimerPill'
 import { forgetPosition, recallPosition, rememberPosition } from './resumePosition'
-import { enqueueSave, waitForReadinessSave } from './saveQueue'
+import { enqueueSave, waitForPendingSaves, waitForReadinessSave } from './saveQueue'
 import {
   addDraft,
   answerAdvice,
@@ -113,10 +113,26 @@ export function RunningWorkout({
     new Set(resume?.exercises.filter((item) => item.sets.length > 0).map((item) => item.exerciseId)),
   )
   const rest = useRestTimer()
+  const targetsVersion = useRef(0)
+  const refreshTargets = async () => {
+    const version = ++targetsVersion.current
+    try {
+      await waitForPendingSaves()
+      const fresh = await getTargets(workout.id)
+      if (version === targetsVersion.current) {
+        setTargets(fresh)
+      }
+    } catch {
+      if (version === targetsVersion.current) {
+        showToast('error', 'Readiness saved, but your targets could not be refreshed.')
+      }
+    }
+  }
   const readiness = useReadiness(
     sessionId,
     resume?.readiness ?? null,
     resume?.exercises.some((item) => item.sets.length > 0) ?? false,
+    () => void refreshTargets(),
   )
   const elapsed = useStopwatch(true, resume?.startedAt ? Date.parse(resume.startedAt) : undefined)
 
@@ -188,6 +204,8 @@ export function RunningWorkout({
         await sendSets(position, latestDrafts.current)
         await change()
         changed = true
+        await waitForReadinessSave()
+        targetsVersion.current += 1
         fresh = await getTargets(workout.id)
       })
       setTargets(fresh)

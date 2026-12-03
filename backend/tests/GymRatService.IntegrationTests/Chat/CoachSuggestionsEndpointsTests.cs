@@ -26,6 +26,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         _factory.ChatClient = _chat;
         _factory.Settings["AiCoach:MaximumToolIterations"] = "8";
         _factory.Settings["AiCoach:RateLimitRequests"] = "20";
+        _factory.Settings["AiCoach:DailyTokenBudget"] = "100000";
     }
 
     public void Dispose() => _factory.Dispose();

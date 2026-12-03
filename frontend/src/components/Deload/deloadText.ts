@@ -8,6 +8,7 @@ export type DeloadOffer = NonNullable<ExerciseTarget['deloadOffer']>
 const OFFER_REASONS: Record<DeloadOffer['trigger'], string> = {
   StallAfterRelief: 'Progress is still flat after lighter training.',
   RepeatedDeclines: 'Your last two sessions went down while the effort stayed high.',
+  DeclinesWithLowReadiness: 'Your last two sessions went down and you rated your readiness low today.',
 }
 
 export function offerReason(offer: DeloadOffer): string {

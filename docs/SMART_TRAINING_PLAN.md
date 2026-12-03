@@ -109,6 +109,21 @@ Mockup `docs/mockups/GR-ENG-09-reactive-deload.png`. The deload is per exercise 
 - Training load (ENG-12), progress charts, records and history still include deload sessions.
 - Known limits: a heavier set logged during a deload week does not count for targets; a session that already had sets of the exercise keeps its normal target; an offer rests on the last 8 sessions, so a lighter session no longer supports `StallAfterRelief` once it, or all the training before it, has left that window.
 
+### Readiness and fatigue modifiers (ENG-13)
+
+Mockup `docs/mockups/GR-ENG-13-readiness-modifiers.png`. `TargetModifierCalculator` is pure and runs after the target, the stall response and the deload. Thresholds are in `ReadinessSettings` and `FatigueSettings`. Nothing new is stored; changeset `022-deload-readiness-trigger.xml` only allows the new deload trigger.
+
+- Readiness is read from the open session, only for the targets of that session's workout. Low is 1 or 2. No readiness, or 3 to 5, changes nothing; high readiness never adds a jump.
+- Low readiness can only make a target easier. A weight increase becomes a hold at the last working weight and typical reps (clamped to the range), and an extra rep is dropped. The target effort moves one up (`RirMin` and `RirMax`, at most 3), also for the set-to-set advice. Sets are unchanged.
+- Strong trend (`ReadinessKeptStep`): the increase or extra rep stays and only the effort is raised in two cases. For an increase, the session before reached the top of the range with every working set at the same weight, was not a hold, and neither it nor the latest session was a lighter one; easy effort alone in the session before does not count. For an extra rep (`AddRep` targets only), each of the last two sessions was better than the one before and none of the three was a lighter session. Stalled targets never keep the step. Recent fatigue cancels this.
+- Deload targets and first-time targets are left alone.
+- Recent fatigue: the ENG-12 seven-day load is at least 1.3 times the weekly average of 28 days (only when that comparison is available), or the exercise had 3 or more RIR 0 sets in the last seven days. It is reported on stalled and lighter targets, next to a deload offer and when it cancels a strong trend. On its own it never changes a number.
+- Deload trigger `DeclinesWithLowReadiness`: today's readiness is low and the last two comparable sessions are both declines, at any or no logged effort. The other offer conditions of ENG-09 apply, and the two ENG-09 triggers win when they hold.
+- Stall trend: readiness logged with past sessions changes nothing; every session counts as it did before.
+- `ExerciseTargetDto` gains `modifiers` (`ReadinessHeldWeight | ReadinessHeldReps | ReadinessKeptStep | ReadinessRaisedEffort | RisingLoad | RepeatedFailures`), `adjustedRirMin` and `adjustedRirMax`.
+- Refresh: the workout screen reloads the targets after each saved readiness answer. A failed reload keeps the shown targets and says so. Sets already filled in are not rewritten.
+- Known limits: readiness counts only while its session is open; an increase held for readiness is saved as `Hold`, so exports do not say why; a lifter who always rates low gets a weight increase only when the session before the latest also reached the top of the range at that weight (the latest may earn the increase by easy effort alone); sessions repeated because of a readiness hold count in the stall trend, so they can bring a stall label and a lighter week sooner.
+
 ### Set-to-set load adjustment (ENG-06)
 
 Mockup `docs/mockups/GR-ENG-06-set-load-advice.png`. After a done set, the next open set suggests a load for the remaining sets. The rules are computed by `SetAdjustmentCalculator` (thresholds in `SetAdjustmentSettings`) and sent with each target as `setAdjustment`, so the workout screen needs no request between sets. The screen only looks them up.
@@ -130,7 +145,7 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 ### API
 
-- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt, deload, deloadOffer }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume | Deload`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt, deload, deloadOffer, modifiers, adjustedRirMin, adjustedRirMax }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume | Deload`. Missing or foreign workout: `Workouts.NotFound`.
 - `GET /api/deloads`: waiting and running deloads, standard filter and `PagedResult`. `POST /api/deloads` and `POST /api/deloads/decline` take `{ workoutId, exerciseId }` and need a current offer (`Deloads.NotOffered`); accepting returns 201 with the id. `POST /api/deloads/{id}/end` returns 204. Errors: `Deloads.NotFound` (missing or foreign), `Deloads.NotActive`.
 - `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise at the same occurrence index are kept; for a new exercise the defaults (with the equipment step) are used.
 - `WorkoutExerciseDto` gains `repsMin`, `repsMax`, `weightStepKg`.
@@ -178,7 +193,7 @@ Integration with `ScriptedChatClient`: a proposal returns a card and appears in 
 
 ## Training load and failure counts (ENG-12)
 
-`TrainingLoadService` (through `ITrainingLoadService`) computes this from logged history on each call. Nothing is stored, no endpoint serves it, and targets do not read it yet. The coach reads it (see "Coach engine state"); ENG-13 is the other planned reader. Thresholds are in `TrainingLoadSettings`.
+`TrainingLoadService` (through `ITrainingLoadService`) computes this from logged history on each call. Nothing is stored and no endpoint serves it. Targets read it (ENG-13) and so does the coach (see "Coach engine state"). Thresholds are in `TrainingLoadSettings`.
 
 - A session counts when it is finished. It falls in a window by its start time: the last 7 days, or the last 28 days, which include those 7.
 - Load is session RPE times effective minutes (`SessionDuration`: the correction, else logged time up to 4 hours). Without a rating or a usable duration the load is unknown, not zero. Each window reports how many sessions lack a rating, how many lack a duration (a session can lack both), how many have a load, and the sum of the known loads (empty when there are sessions and none has a load).
@@ -191,11 +206,11 @@ Integration with `ScriptedChatClient`: a proposal returns a card and appears in 
 The coach's `get_targets` tool returns `{ exercises, trainingLoad }` as compact JSON. No number is computed by the model. Thresholds are in `CoachStateSettings`.
 
 - Each exercise has `target` (the `ExerciseTargetDto` the app shows, without `setAdjustment` and empty lists, so `confidence`, `deload` and `deloadOffer` come with it), `trend` and `failures`, and while a deload is waiting or running `deloadTrigger`, the reason it was offered.
-- `trend` is the ENG-07 reading of the same strength state as the target: `state`, `evidence`, `comparableSessions`, and for `Flat`, `Declining` and `Stalled` the latest 4 compared sessions as text (date in UTC, weight, typical reps, typical RIR when enough sets logged it, working sets). Lighter and deload sessions are left out, and it starts again after a deload; while fewer than 3 sessions that are not lighter or deload ones follow the restart, the trend carries `restartedAtDeload`. A stalled trend under an `IncreaseWeight` target is sent as `Flat`, because a weight increase is never a stall.
+- `trend` is the ENG-07 reading of the same strength state as the target: `state`, `evidence`, `comparableSessions`, and for `Flat`, `Declining` and `Stalled` the latest 4 compared sessions as text (date in UTC, weight, typical reps, typical RIR when enough sets logged it, working sets). Lighter and deload sessions are left out, and it starts again after a deload; while fewer than 3 sessions that are not lighter or deload ones follow the restart, the trend carries `restartedAtDeload`. A stalled trend under an `IncreaseWeight` target, also one held for low readiness (`ReadinessHeldWeight`), is sent as `Flat`, because a weight increase is never a stall.
 - `failures` counts sets and RIR 0 sets of the exercise in the last 7 and 28 days, across all workouts; `withoutEffort` is sent only when above 0.
 - `trainingLoad` is the ENG-12 state: both windows, the comparison status, and the estimates and ratio only when it is `Available`. Loads are whole numbers. It is per user, not per workout.
 - The system prompt tells the model to explain these findings, to say when advice rests on low confidence or thin effort data, to quote only numbers from tools or the user, never to read the ratio as an injury risk, and to propose no further cut while the engine is already responding (`ReducedVolume`, `ReducedLoadAndVolume`, `Deload` or a present deload). This relies on the prompt; ENG-19 adds enforcement for proposals.
-- Tokens, estimated at 4 characters each on the request sent to the provider, for a workout of 6 exercises with 8 sessions: system prompt and tool schemas about 1,720 before and 2,040 after on every model call; one `get_targets` result about 810 before and 1,020 after. A chat turn that reads targets once (two model calls) grows by about 850 tokens, from about 4,260 to 5,110, of the 30,000 per day.
+- Tokens, estimated at 4 characters each on the request sent to the provider, for a workout of 6 exercises with 8 sessions: system prompt and tool schemas about 1,720 before and 2,040 after on every model call; one `get_targets` result about 810 before and 1,020 after. A chat turn that reads targets once (two model calls) grows by about 850 tokens, from about 4,260 to 5,110, of the 30,000 per day. ENG-13 adds a sentence on `modifiers` to the tool description and a deload trigger to the prompt, about 50 tokens on every model call by the added text; a result grows only when a modifier fired.
 
 ## Delivery
 

@@ -413,6 +413,120 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.All(export.Deloads, deload => Assert.Equal("Bench Press", deload.ExerciseName));
     }
 
+    [Fact]
+    public async Task GetTargets_HoldsTheJump_OnlyWhileTheOpenSessionOfTheWorkoutHasLowReadiness()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeWorkoutAsync("ana@example.com");
+        await CompleteSessionAsync(client, workoutId, bench, Sets(12, 2, 3));
+        var other = await client.PostAsJsonAsync("/api/workouts", new CreateWorkoutRequest("Other"));
+        var otherId = (await other.Content.ReadFromJsonAsync<CreateWorkoutResponse>())!.Id;
+        await client.PutAsJsonAsync(
+            $"/api/workouts/{otherId}/exercises", new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench, 3)]));
+        var normal = await GetSingleTargetAsync(client, workoutId);
+
+        // Act
+        var sessionId = await StartSessionAsync(client, workoutId);
+        var unrated = await GetSingleTargetAsync(client, workoutId);
+        await SaveReadinessAsync(client, sessionId, 5);
+        var high = await GetSingleTargetAsync(client, workoutId);
+        await SaveReadinessAsync(client, sessionId, 2);
+        var low = await GetSingleTargetAsync(client, workoutId);
+        var elsewhere = await GetSingleTargetAsync(client, otherId);
+
+        // Assert
+        Assert.All(
+            [normal, unrated, high, elsewhere],
+            target =>
+            {
+                Assert.Equal((102.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg!.Value, target.Reps, target.Reason));
+                Assert.Empty(target.Modifiers!);
+                Assert.Null(target.AdjustedRirMin);
+                Assert.Null(target.AdjustedRirMax);
+            });
+        Assert.Equal((100m, 12, ProgressionReason.Hold), (low.WeightKg!.Value, low.Reps, low.Reason));
+        Assert.Equal([TargetModifier.ReadinessHeldWeight, TargetModifier.ReadinessRaisedEffort], low.Modifiers);
+        Assert.Equal((2, 3), (low.AdjustedRirMin!.Value, low.AdjustedRirMax!.Value));
+        Assert.All(low.SetAdjustment!.Triggers, trigger => Assert.Equal(trigger.RepsInReserve > 3, trigger.HeavierFromReps is not null));
+    }
+
+    [Fact]
+    public async Task GetTargets_OffersADeload_AfterTwoDeclinesAndLowReadiness_AndStoresTheTrigger()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeWorkoutAsync("ana@example.com");
+        foreach (var reps in new[] { 10, 10, 10, 9, 8 })
+        {
+            await CompleteSessionAsync(client, workoutId, bench, Enumerable.Repeat(new SessionSetRequest(reps, 100, null), 3).ToArray());
+        }
+
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+        var before = await GetSingleTargetAsync(client, workoutId);
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveReadinessAsync(client, sessionId, 1);
+
+        // Act
+        var offered = await GetSingleTargetAsync(client, workoutId);
+        var id = await AcceptAsync(client, workoutId, bench);
+        var accepted = await GetSingleTargetAsync(client, workoutId);
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        // Assert
+        Assert.Null(before.DeloadOffer);
+        Assert.Equal(DeloadTrigger.DeclinesWithLowReadiness, offered.DeloadOffer?.Trigger);
+        Assert.Equal(ProgressionReason.Deload, accepted.Reason);
+        Assert.Empty(accepted.Modifiers!);
+        var stored = Assert.Single(export!.Deloads);
+        Assert.Equal((id, DeloadTrigger.DeclinesWithLowReadiness), (stored.Id, stored.Trigger));
+    }
+
+    [Fact]
+    public async Task GetTargets_FlagsRepeatedFailuresOfTheWeekOnAStalledExercise()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var before = await GetSingleTargetAsync(client, workoutId);
+        await CompleteSessionAsync(client, workoutId, bench, Sets(8, 0, 3));
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Empty(before.Modifiers!);
+        Assert.Contains(TargetModifier.RepeatedFailures, target.Modifiers!);
+        Assert.Null(target.AdjustedRirMin);
+    }
+
+    [Fact]
+    public async Task GetTargets_IgnoresReadinessLoggedWithPastSessions()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeWorkoutAsync("ana@example.com");
+        for (var session = 0; session < 4; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, bench, Sets(10, 1, 3));
+        }
+
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveReadinessAsync(client, sessionId, 2);
+        await SaveSetsAsync(client, sessionId, bench, Sets(10, 1, 3));
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((100m, 10, ProgressionReason.ReducedVolume, 2), (target.WeightKg!.Value, target.Reps, target.Reason, target.Sets));
+        Assert.Empty(target.Modifiers!);
+    }
+
+    private static async Task SaveReadinessAsync(HttpClient client, Guid sessionId, int readiness)
+    {
+        var response = await client.PutAsJsonAsync($"/api/sessions/{sessionId}/readiness", new SaveReadinessRequest(readiness));
+
+        response.EnsureSuccessStatusCode();
+    }
+
     private static SessionSetRequest[] Sets(int reps, int repsInReserve, int count) =>
         Enumerable.Repeat(new SessionSetRequest(reps, 100, repsInReserve), count).ToArray();
 
