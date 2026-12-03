@@ -23,7 +23,7 @@ public interface ISessionsService
 
     Task<IReadOnlyList<ExerciseTargetDto>> GetTargetsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<TargetInsight>> GetTargetInsightsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
+    Task<WorkoutInsights> GetTargetInsightsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
 
     Task<IReadOnlyDictionary<Guid, StrengthState>> GetWorkoutStrengthStatesAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
 

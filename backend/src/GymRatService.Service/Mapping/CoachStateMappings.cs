@@ -8,16 +8,16 @@ namespace GymRatService.Service.Mapping;
 internal static class CoachStateMappings
 {
     public static CoachWorkoutStateDto ToCoachState(
-        this IReadOnlyList<TargetInsight> insights,
-        TrainingLoadState load,
+        this WorkoutInsights insights,
         TrainingLoadSettings loadSettings,
         CoachStateSettings settings)
     {
+        var load = insights.TrainingLoad;
         var failures = load.ExerciseFailures.ToDictionary(entry => entry.ExerciseId);
         var none = new FailureCount(0, 0, 0);
 
         return new CoachWorkoutStateDto(
-            insights
+            insights.Exercises
                 .Select(insight =>
                 {
                     var counted = failures.GetValueOrDefault(insight.Target.ExerciseId);

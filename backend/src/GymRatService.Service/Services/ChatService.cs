@@ -20,7 +20,6 @@ public class ChatService(
     ISplitService splitService,
     IExercisesService exercisesService,
     ISessionsService sessionsService,
-    ITrainingLoadService trainingLoadService,
     ICoachService coachService,
     IInputValidator inputValidator,
     IChatUsageLimiter usageLimiter,
@@ -49,7 +48,7 @@ public class ChatService(
     public async Task<ChatMessageResponse> SendMessageAsync(Guid userId, ChatMessageRequest request, CancellationToken cancellationToken)
     {
         var settings = options.Value;
-        var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, trainingLoadService, coachService, inputValidator, cancellationToken);
+        var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, coachService, inputValidator, cancellationToken);
 
         var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt) };
         messages.AddRange(RecentHistory(request.History ?? [], settings)

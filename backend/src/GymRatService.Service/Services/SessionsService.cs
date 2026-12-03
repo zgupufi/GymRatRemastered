@@ -203,17 +203,23 @@ public class SessionsService(
     }
 
     public async Task<IReadOnlyList<ExerciseTargetDto>> GetTargetsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken) =>
-        (await LoadTargetsAsync(userId, workoutId, cancellationToken)).Select(loaded => loaded.Target).ToList();
+        (await LoadTargetsAsync(userId, workoutId, cancellationToken)).Targets.Select(loaded => loaded.Target).ToList();
 
-    public async Task<IReadOnlyList<TargetInsight>> GetTargetInsightsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken) =>
-        (await LoadTargetsAsync(userId, workoutId, cancellationToken))
-            .Select(loaded => new TargetInsight(
-                loaded.Target,
-                TrendSummarizer.Summarize(ToProgressionSettings(loaded.Entry), loaded.State, ReasonBeforeReadiness(loaded.Target)),
-                loaded.Deloads.Current?.Trigger))
-            .ToList();
+    public async Task<WorkoutInsights> GetTargetInsightsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    {
+        var (targets, load) = await LoadTargetsAsync(userId, workoutId, cancellationToken);
 
-    private async Task<IReadOnlyList<(WorkoutExercise Entry, StrengthState State, DeloadTimeline Deloads, ExerciseTargetDto Target)>> LoadTargetsAsync(
+        return new WorkoutInsights(
+            targets
+                .Select(loaded => new TargetInsight(
+                    loaded.Target,
+                    TrendSummarizer.Summarize(ToProgressionSettings(loaded.Entry), loaded.State, ReasonBeforeReadiness(loaded.Target)),
+                    loaded.Deloads.Current?.Trigger))
+                .ToList(),
+            load);
+    }
+
+    private async Task<(IReadOnlyList<(WorkoutExercise Entry, StrengthState State, DeloadTimeline Deloads, ExerciseTargetDto Target)> Targets, TrainingLoadState Load)> LoadTargetsAsync(
         Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
@@ -224,7 +230,7 @@ public class SessionsService(
         var load = await trainingLoadService.GetTrainingLoadAsync(userId, cancellationToken);
         var readiness = open?.WorkoutId == workoutId ? open.Readiness : null;
 
-        return workout.Exercises
+        var targets = workout.Exercises
             .OrderBy(entry => entry.Position)
             .Select((entry, index) =>
             {
@@ -235,6 +241,8 @@ public class SessionsService(
                 return (entry, state, timeline, ToTargetDto(entry, index + 1, state, timeline, open, readiness, fatigue, now));
             })
             .ToList();
+
+        return (targets, load);
     }
 
     public async Task<IReadOnlyDictionary<Guid, StrengthState>> GetWorkoutStrengthStatesAsync(

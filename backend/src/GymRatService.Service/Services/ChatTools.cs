@@ -18,7 +18,6 @@ public sealed class ChatTools(
     ISplitService splitService,
     IExercisesService exercisesService,
     ISessionsService sessionsService,
-    ITrainingLoadService trainingLoadService,
     ICoachService coachService,
     IInputValidator inputValidator,
     CancellationToken cancellationToken)
@@ -74,9 +73,8 @@ public sealed class ChatTools(
     private Task<object> GetTargetsAsync(Guid workoutId) => RunAsync(async () =>
     {
         var insights = await sessionsService.GetTargetInsightsAsync(userId, workoutId, cancellationToken);
-        var trainingLoad = await trainingLoadService.GetTrainingLoadAsync(userId, cancellationToken);
 
-        return insights.ToCoachState(trainingLoad, TrainingLoadSettings.Default, CoachStateSettings.Default);
+        return insights.ToCoachState(TrainingLoadSettings.Default, CoachStateSettings.Default);
     });
 
     private Task<object> ProposeExerciseChangeAsync(
