@@ -1,3 +1,5 @@
+using FluentValidation;
+using FluentValidation.Results;
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Targets;
 using GymRatService.Common.Enums;
@@ -27,9 +29,82 @@ public class SessionsService(
 
     private const int StartSessionAttempts = 3;
 
+    public async Task<SessionHistoryDto> GetHistoryAsync(Guid userId, SessionHistoryFilter filter, CancellationToken cancellationToken)
+    {
+        var timeZone = ResolveTimeZone(filter.TimeZone);
+        var (page, starts) = await sessionsRepository.GetHistoryAsync(
+            userId, StartOfDayUtc(filter.From, timeZone), StartOfDayUtc(filter.To, timeZone), filter.Pagination, cancellationToken);
+        var days = starts
+            .GroupBy(start => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(start, timeZone).DateTime))
+            .OrderBy(group => group.Key)
+            .Select(group => new SessionHistoryDayDto(group.Key, group.Count()))
+            .ToList();
+        return new SessionHistoryDto(page.Items, page.Page, page.PageSize, page.TotalCount, days);
+    }
+
+    public async Task<SessionDetailDto> GetFinishedSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    {
+        var session = await sessionsRepository.GetFinishedAsync(userId, id, cancellationToken)
+            ?? throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
+
+        return new SessionDetailDto(
+            session.Id,
+            session.WorkoutName,
+            session.StartedAt,
+            session.DurationSeconds,
+            session.Sets.OrderBy(set => set.Id).GroupBy(set => set.ExerciseId)
+                .Select(group => new SessionDetailExerciseDto(
+                    group.Key,
+                    group.First().Exercise.Name,
+                    group.OrderBy(set => set.SetNumber).Select(set => set.ToDto()).ToList()))
+                .ToList());
+    }
+
+    public async Task CorrectSessionAsync(Guid userId, Guid id, CorrectSessionRequest request, CancellationToken cancellationToken)
+    {
+        var result = await sessionsRepository.CorrectFinishedAsync(userId, id, request.Sets, cancellationToken);
+        if (result == SessionCorrectionResult.SessionNotFound)
+        {
+            throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
+        }
+
+        if (result == SessionCorrectionResult.SetNotFound)
+        {
+            throw new ValidationException([new ValidationFailure(nameof(request.Sets), "Each correction must identify a set in this session.")]);
+        }
+    }
+
+    public async Task DeleteFinishedSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    {
+        if (!await sessionsRepository.DeleteFinishedAsync(userId, id, cancellationToken))
+        {
+            throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
+        }
+    }
+
+    private static TimeZoneInfo ResolveTimeZone(string? timeZone) =>
+        string.IsNullOrEmpty(timeZone) ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+
+    private static DateTimeOffset? StartOfDayUtc(DateOnly? date, TimeZoneInfo timeZone)
+    {
+        if (date is not { } day)
+        {
+            return null;
+        }
+
+        var local = day.ToDateTime(TimeOnly.MinValue);
+        while (timeZone.IsInvalidTime(local))
+        {
+            local = local.AddMinutes(1);
+        }
+
+        var offset = timeZone.IsAmbiguousTime(local) ? timeZone.GetAmbiguousTimeOffsets(local).Max() : timeZone.GetUtcOffset(local);
+        return new DateTimeOffset(local, offset).ToUniversalTime();
+    }
+
     public async Task<StartSessionResponse> StartSessionAsync(Guid userId, StartSessionRequest request, CancellationToken cancellationToken)
     {
-        await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
+        var workout = await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
 
         for (var attempt = 0; attempt < StartSessionAttempts; attempt++)
         {
@@ -50,6 +125,7 @@ public class SessionsService(
             {
                 UserId = userId,
                 WorkoutId = request.WorkoutId,
+                WorkoutName = workout.Name,
                 StartedAt = now,
             };
 
@@ -182,7 +258,7 @@ public class SessionsService(
 
         var sets = await sessionsRepository.GetBestSetPerSessionAsync(userId, exerciseId, GetRangeStart(filter.Range, timeProvider.GetUtcNow()), cancellationToken);
 
-        var timeZone = string.IsNullOrEmpty(filter.TimeZone) ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(filter.TimeZone);
+        var timeZone = ResolveTimeZone(filter.TimeZone);
 
         return sets
             .GroupBy(set => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(set.Session!.StartedAt, timeZone).DateTime))

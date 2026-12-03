@@ -1,6 +1,7 @@
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 export const MINIMUM_PASSWORD_LENGTH = 8
+export const MAXIMUM_PASSWORD_LENGTH = 128
 export const MAXIMUM_NAME_LENGTH = 50
 export const MAXIMUM_EMAIL_LENGTH = 100
 
@@ -25,6 +26,9 @@ export function validateNewPassword(value: string): string | undefined {
   }
   if (value.length < MINIMUM_PASSWORD_LENGTH) {
     return `Use at least ${MINIMUM_PASSWORD_LENGTH} characters.`
+  }
+  if (value.length > MAXIMUM_PASSWORD_LENGTH) {
+    return `Use at most ${MAXIMUM_PASSWORD_LENGTH} characters.`
   }
   return undefined
 }

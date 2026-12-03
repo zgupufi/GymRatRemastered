@@ -8,6 +8,8 @@ public class WorkoutSessionConfiguration : IEntityTypeConfiguration<WorkoutSessi
 {
     public void Configure(EntityTypeBuilder<WorkoutSession> builder)
     {
+        builder.Property(session => session.WorkoutName).HasMaxLength(100);
+
         builder.ToTable("WorkoutSessions", table =>
         {
             table.HasCheckConstraint("CK_WorkoutSessions_Readiness",

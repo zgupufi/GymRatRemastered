@@ -25,4 +25,6 @@ public class SessionSet
     public ProgressionReason? TargetReason { get; set; }
 
     public WorkoutSession? Session { get; set; }
+
+    public ExerciseCard Exercise { get; set; } = null!;
 }

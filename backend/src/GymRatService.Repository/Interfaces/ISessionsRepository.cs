@@ -1,9 +1,21 @@
+using GymRatService.Common.DTOs.Sessions;
+using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
 
 namespace GymRatService.Repository.Interfaces;
 
 public interface ISessionsRepository
 {
+    Task<(PagedResult<SessionSummaryDto> Page, IReadOnlyList<DateTimeOffset> Starts)> GetHistoryAsync(
+        Guid userId, DateTimeOffset? from, DateTimeOffset? to, PaginationFilter pagination, CancellationToken cancellationToken);
+
+    Task<WorkoutSession?> GetFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
+    Task<SessionCorrectionResult> CorrectFinishedAsync(
+        Guid userId, Guid id, IReadOnlyList<SessionSetCorrection> changes, CancellationToken cancellationToken);
+
+    Task<bool> DeleteFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
     Task<WorkoutSession?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
     Task<WorkoutSession?> GetActiveAsync(Guid userId, CancellationToken cancellationToken);
@@ -37,4 +49,11 @@ public interface ISessionsRepository
     Task<IReadOnlyList<SessionSet>> GetRecentExerciseSetsAsync(Guid userId, Guid exerciseId, int sessionCount, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SessionSet>> GetRecentSetsAsync(Guid userId, IReadOnlyCollection<Guid> exerciseIds, int sessionCount, CancellationToken cancellationToken);
+}
+
+public enum SessionCorrectionResult
+{
+    Applied,
+    SessionNotFound,
+    SetNotFound,
 }

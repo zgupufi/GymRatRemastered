@@ -441,6 +441,27 @@ public sealed class TargetsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task CorrectSession_UsesTheCorrectedSetForTheNextTarget()
+    {
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 1, 8, 12));
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench.Id, new SessionSetRequest(11, 60, 2));
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        var url = $"/api/workouts/{workoutId}/targets";
+        var before = Assert.Single((await client.GetFromJsonAsync<List<ExerciseTargetDto>>(url))!);
+        Assert.Equal(60m, before.WeightKg);
+
+        var correction = new CorrectSessionRequest([new(bench.Id, 1, 12, 60, 2)]);
+        (await client.PutAsJsonAsync($"/api/sessions/{sessionId}", correction)).EnsureSuccessStatusCode();
+
+        var after = Assert.Single((await client.GetFromJsonAsync<List<ExerciseTargetDto>>(url))!);
+        Assert.Equal(62.5m, after.WeightKg);
+        Assert.Equal(ProgressionReason.IncreaseWeight, after.Reason);
+    }
+
+    [Fact]
     public async Task GetTargets_ReturnsWorkoutNotFound_ForAnotherUsersWorkout()
     {
         // Arrange

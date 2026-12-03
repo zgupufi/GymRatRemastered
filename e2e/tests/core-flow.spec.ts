@@ -46,7 +46,7 @@ test('register, plan, train, resume and review progress', async ({ page }, testI
   await page.goto('/register')
   await page.getByLabel('First name').fill('Smoke')
   await page.getByLabel('Email').fill(uniqueEmail(testInfo.project.name))
-  await page.getByLabel('Password').fill(PASSWORD)
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD)
   await page.getByRole('button', { name: 'Create account' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
   await expect(page).toHaveURL(/\/$/)

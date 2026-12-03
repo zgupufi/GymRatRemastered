@@ -8,6 +8,8 @@ public class WorkoutSession
 
     public Guid? WorkoutId { get; set; }
 
+    public string? WorkoutName { get; set; }
+
     public DateTimeOffset StartedAt { get; set; }
 
     public DateTimeOffset? FinishedAt { get; set; }

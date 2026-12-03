@@ -71,6 +71,26 @@ describe('LoginPage', () => {
     expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/')
   })
 
+  it('toggles the same password input by keyboard without submitting', async () => {
+    renderLogin()
+    const password = screen.getByLabelText('Password')
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
+    expect(password).toHaveAttribute('autocomplete', 'current-password')
+    expect(password).toHaveAttribute('type', 'password')
+
+    await userEvent.type(password, 'secret123')
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Show password' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByLabelText('Password')).toBe(password)
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveValue('secret123')
+    await userEvent.keyboard(' ')
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveValue('secret123')
+    expect(login).not.toHaveBeenCalled()
+  })
+
   it('links to the register page', async () => {
     renderLogin()
 
