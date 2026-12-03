@@ -344,8 +344,10 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var results = ScriptedChatClient.ToolResultElements(_chat.Calls[^1]);
         var set = results[0][0].GetProperty("sets")[0];
         Assert.Equal((8, 80m, 0), (set.GetProperty("reps").GetInt32(), set.GetProperty("weightKg").GetDecimal(), set.GetProperty("repsInReserve").GetInt32()));
-        Assert.Equal(nameof(ProgressionReason.Hold), results[1][0].GetProperty("reason").GetString());
-        Assert.False(results[1][0].TryGetProperty("setAdjustment", out _));
+        using var state = JsonDocument.Parse(results[1].GetString()!);
+        var target = state.RootElement.GetProperty("exercises")[0].GetProperty("target");
+        Assert.Equal(nameof(ProgressionReason.Hold), target.GetProperty("reason").GetString());
+        Assert.False(target.TryGetProperty("setAdjustment", out _));
     }
 
     [Fact]
