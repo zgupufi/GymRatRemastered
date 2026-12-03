@@ -20,7 +20,7 @@ public static class ProgressionCalculator
             return new ProgressionTarget(null, settings.RepsMin, ProgressionReason.NoHistory, null, [], []);
         }
 
-        var trend = StallDetector.Detect(TrendExposures(settings, state, rules), rules.StallDetection);
+        var trend = StallDetector.Detect(TrendExposures(settings, state, rules), TrendDetection(state, rules));
         var isStalled = trend.Trend == StallTrend.Stalled;
         var last = exposures[0];
         var previous = exposures.ElementAtOrDefault(1);
@@ -57,6 +57,11 @@ public static class ProgressionCalculator
             .Where(point => !point.IsRelief)
             .Select(point => TrendExposureOf(settings, point, rules))
             .ToList();
+
+    internal static StallDetectionSettings TrendDetection(StrengthState state, ProgressionRules rules) =>
+        state.TrendPointsOldestFirst.Any(point => point.IsRelief)
+            ? rules.StallDetection with { EarlierStalledReadingsForAFlatRun = 0 }
+            : rules.StallDetection;
 
     internal static bool IsClimbingIntoTheLatestSession(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
     {
@@ -276,7 +281,12 @@ public static class ProgressionCalculator
 
         if (mayIncrease && last.Sets.All(set => set.Reps >= settings.RepsMax))
         {
-            return Target(increasedKg, settings.RepsMin, ProgressionReason.IncreaseWeight, last, [TargetReasonDetail.TopOfRangeReached]);
+            return Target(
+                EarnedWeight(settings, state, last, increasedKg, rules),
+                settings.RepsMin,
+                ProgressionReason.IncreaseWeight,
+                last,
+                [TargetReasonDetail.TopOfRangeReached]);
         }
 
         if (mayIncrease
@@ -284,13 +294,51 @@ public static class ProgressionCalculator
             && ReliableEstimate(state) is { } estimate
             && FittedWeight(settings, estimate) >= increasedKg)
         {
-            return Target(increasedKg, settings.RepsMin, ProgressionReason.IncreaseWeight, last, [TargetReasonDetail.EasierThanTargetEffort]);
+            return Target(
+                EarnedWeight(settings, state, last, increasedKg, rules),
+                settings.RepsMin,
+                ProgressionReason.IncreaseWeight,
+                last,
+                [TargetReasonDetail.EasierThanTargetEffort]);
         }
 
         var reps = Math.Min(Math.Max(last.TypicalReps + 1, settings.RepsMin), settings.RepsMax);
 
         return Target(last.WeightKg, reps, ProgressionReason.AddRep, last, []);
     }
+
+    private static decimal EarnedWeight(
+        ProgressionSettings settings,
+        StrengthState state,
+        ProgressionExposure last,
+        decimal singleStepKg,
+        ProgressionRules rules)
+    {
+        if (rules.MaximumStepsUp <= 1
+            || state.PointsOldestFirst[^1].IsRelief
+            || LimitSetCount(settings, last, rules) > 0
+            || StruggledAboveTheWorkingLoad(settings, state.PointsOldestFirst[^1], last)
+            || !last.Sets.All(set => set.RepsInReserve >= settings.TargetRepsInReserve)
+            || ReliableEstimate(state) is not { } estimate)
+        {
+            return singleStepKg;
+        }
+
+        var supportedKg = Math.Min(FittedWeight(settings, estimate), last.WeightKg * (1 + rules.MaximumMultiStepIncreaseFraction));
+
+        return Enumerable.Range(1, rules.MaximumStepsUp - 1)
+            .Select(extraSteps => singleStepKg + extraSteps * settings.WeightStepKg)
+            .Where(weightKg => weightKg <= supportedKg)
+            .DefaultIfEmpty(singleStepKg)
+            .Max();
+    }
+
+    private static bool StruggledAboveTheWorkingLoad(
+        ProgressionSettings settings,
+        SessionStrengthPoint latest,
+        ProgressionExposure exposure) =>
+        latest.Sets.Any(scored => scored.Set.WeightKg > exposure.WeightKg
+            && (scored.Set.Reps < settings.RepsMin || scored.Set.RepsInReserve < settings.TargetRepsInReserve));
 
     private static RollingEstimate? ReliableEstimate(StrengthState state) =>
         state is { Confidence: not StrengthConfidence.Low, Estimate.Basis: StrengthEstimateBasis.RirAdjusted }

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Targets;
 using GymRatService.Common.DTOs.Workouts;
@@ -56,6 +57,68 @@ public sealed class TargetsEndpointsTests : IDisposable
             [(2.5m, 10m, 3), (2m, 8m, 2)],
             targets.Select(target => (target.SetAdjustment!.LoadChangeKg, target.SetAdjustment.LighterFromWeightKg, target.SetAdjustment.EarlySetCount)));
         Assert.Equal([2.5m, 2m], workout!.Exercises.Select(entry => entry.WeightStepKg));
+    }
+
+    [Theory]
+    [InlineData(TrainingLevel.Beginner, 105, 105, 102.5)]
+    [InlineData(TrainingLevel.Intermediate, 102.5, 102.5, 102.5)]
+    [InlineData(null, 102.5, 102.5, 102.5)]
+    public async Task GetTargets_SizesTheJumpByLevelAndExerciseClass(
+        TrainingLevel? level, double squatKg, double benchKg, double customKg)
+    {
+        // Arrange
+        var (bench, _, squat) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com", level);
+        var created = await client.PostAsJsonAsync("/api/exercises", new SaveCustomExerciseRequest("My press", MuscleGroup.Legs, Equipment.Barbell, null, null));
+        var custom = await created.Content.ReadFromJsonAsync<ExerciseDto>() ?? throw new InvalidOperationException("No exercise id.");
+        var workoutId = await CreateWorkoutAsync(
+            client,
+            new WorkoutExerciseRequest(squat.Id, 3),
+            new WorkoutExerciseRequest(bench.Id, 3),
+            new WorkoutExerciseRequest(custom.Id, 3));
+        SessionSetRequest[] top = [new(12, 100, 2), new(12, 100, 2), new(12, 100, 2)];
+
+        for (var session = 0; session < 3; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [squat.Id] = top, [bench.Id] = top, [custom.Id] = top });
+        }
+
+        // Act
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+
+        // Assert
+        Assert.Equal(
+            [(decimal)squatKg, (decimal)benchKg, (decimal)customKg],
+            targets!.Select(target => target.WeightKg!.Value));
+        Assert.All(targets!, target => Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason));
+        Assert.All(targets!, target => Assert.Equal(2.5m, target.SetAdjustment!.LoadChangeKg));
+    }
+
+    [Theory]
+    [InlineData(TrainingLevel.Intermediate, ProgressionReason.Stalled, ProgressionReason.Stalled, ProgressionReason.ReducedVolume)]
+    [InlineData(TrainingLevel.Advanced, ProgressionReason.AddRep, ProgressionReason.Stalled, ProgressionReason.Stalled)]
+    public async Task GetTargets_CallsAStallLater_ForLowerBodyCompoundsAndAdvancedLifters(
+        TrainingLevel level, ProgressionReason benchAfterFour, ProgressionReason squatAfterFive, ProgressionReason benchAfterFive)
+    {
+        // Arrange
+        var (bench, _, squat) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com", level);
+        var workoutId = await CreateWorkoutAsync(
+            client, new WorkoutExerciseRequest(squat.Id, 3), new WorkoutExerciseRequest(bench.Id, 3));
+
+        for (var session = 0; session < 4; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [squat.Id] = FlatSets(), [bench.Id] = FlatSets() });
+        }
+
+        // Act
+        var afterFour = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+        await CompleteSessionAsync(client, workoutId, new() { [squat.Id] = FlatSets(), [bench.Id] = FlatSets() });
+        var afterFive = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+
+        // Assert
+        Assert.Equal([ProgressionReason.AddRep, benchAfterFour], afterFour!.Select(target => target.Reason));
+        Assert.Equal([squatAfterFive, benchAfterFive], afterFive!.Select(target => target.Reason));
     }
 
     [Fact]
@@ -588,9 +651,10 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal(code, error?.Code);
     }
 
-    private async Task<HttpClient> CreateClientAsync(string email)
+    private async Task<HttpClient> CreateClientAsync(string email, TrainingLevel? level = null)
     {
-        var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms));
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms, level));
 
         return _factory.CreateBearerClient(accessToken);
     }

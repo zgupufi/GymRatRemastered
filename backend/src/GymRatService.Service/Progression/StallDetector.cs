@@ -24,16 +24,24 @@ public static class StallDetector
 
         var hasRecentBest = HasRecentBest(comparable, settings);
         var flatRun = FlatRun(comparable, hasRecentBest, settings);
-        var isFlat = flatRun is not null;
+        var hasEffortData = flatRun is not null && HasEnoughEffortData(flatRun, settings);
 
-        if (flatRun is not null && HasEnoughEffortData(flatRun, settings))
+        if (hasEffortData && WasStalledBefore(exposuresOldestFirst, settings))
         {
             return new StallAssessment(StallTrend.Stalled, comparable, [StallEvidence.NoMeaningfulImprovement]);
         }
 
-        IReadOnlyList<StallEvidence> evidence = isFlat
-            ? [StallEvidence.NoMeaningfulImprovement, StallEvidence.NotEnoughEffortData]
-            : [];
+        List<StallEvidence> evidence = [];
+
+        if (flatRun is not null)
+        {
+            evidence.Add(StallEvidence.NoMeaningfulImprovement);
+
+            if (!hasEffortData)
+            {
+                evidence.Add(StallEvidence.NotEnoughEffortData);
+            }
+        }
 
         if (IsBelowBaseline(comparable, comparable.Count - 1, comparable.Count - 1, settings))
         {
@@ -88,6 +96,17 @@ public static class StallDetector
         exposuresOldestFirst.Count > settings.ConsecutiveRisesToClimb
         && Enumerable.Range(exposuresOldestFirst.Count - settings.ConsecutiveRisesToClimb, settings.ConsecutiveRisesToClimb)
             .All(index => IsBetterThanPrevious(exposuresOldestFirst, index, settings));
+
+    private static bool WasStalledBefore(IReadOnlyList<TrendExposure> exposures, StallDetectionSettings settings)
+    {
+        var baseSettings = settings with { EarlierStalledReadingsForAFlatRun = 0 };
+
+        return Enumerable.Range(1, settings.EarlierStalledReadingsForAFlatRun)
+            .All(sessionsBack => IsStalledOrFlatWithoutEffort(Detect(exposures.SkipLast(sessionsBack).ToList(), baseSettings)));
+    }
+
+    private static bool IsStalledOrFlatWithoutEffort(StallAssessment assessment) =>
+        assessment.Trend == StallTrend.Stalled || assessment.Evidence.Contains(StallEvidence.NotEnoughEffortData);
 
     private static bool IsComparable(TrendExposure exposure, TrendExposure latest, StallDetectionSettings settings)
     {

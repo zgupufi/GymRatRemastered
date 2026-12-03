@@ -108,10 +108,11 @@ public static class StallResponseCalculator
     {
         var exposures = ProgressionCalculator.TrendExposures(settings, state, rules);
         var readings = rules.StallResponse.ConsecutiveStalledReadings;
+        var detection = ProgressionCalculator.TrendDetection(state, rules);
 
         return exposures.Count >= readings
             && Enumerable.Range(0, readings).All(sessionsBack => StallDetector
-                .Detect(exposures.Take(exposures.Count - sessionsBack).ToList(), rules.StallDetection)
+                .Detect(exposures.Take(exposures.Count - sessionsBack).ToList(), detection)
                 .Trend == StallTrend.Stalled)
             && !StallDetector.IsBetterThanAnyRecent(exposures, rules.StallResponse.ClimbLookbackExposures, rules.StallDetection);
     }

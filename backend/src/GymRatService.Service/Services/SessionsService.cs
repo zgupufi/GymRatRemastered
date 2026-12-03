@@ -17,6 +17,7 @@ public class SessionsService(
     IWorkoutsRepository workoutsRepository,
     IExerciseCardsRepository exerciseCardsRepository,
     IDeloadsRepository deloadsRepository,
+    IUsersRepository usersRepository,
     ITrainingLoadService trainingLoadService,
     TimeProvider timeProvider) : ISessionsService
 {
@@ -213,13 +214,18 @@ public class SessionsService(
             targets
                 .Select(loaded => new TargetInsight(
                     loaded.Target,
-                    TrendSummarizer.Summarize(ToProgressionSettings(loaded.Entry), loaded.State, ReasonBeforeReadiness(loaded.Target)),
+                    TrendSummarizer.Summarize(
+                        ToProgressionSettings(loaded.Entry),
+                        loaded.State,
+                        ReasonBeforeReadiness(loaded.Target),
+                        CoachStateSettings.Default,
+                        loaded.Rules),
                     loaded.Deloads.Current?.Trigger))
                 .ToList(),
             load);
     }
 
-    private async Task<(IReadOnlyList<(WorkoutExercise Entry, StrengthState State, DeloadTimeline Deloads, ExerciseTargetDto Target)> Targets, TrainingLoadState Load)> LoadTargetsAsync(
+    private async Task<(IReadOnlyList<(WorkoutExercise Entry, StrengthState State, DeloadTimeline Deloads, ProgressionRules Rules, ExerciseTargetDto Target)> Targets, TrainingLoadState Load)> LoadTargetsAsync(
         Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
@@ -229,6 +235,8 @@ public class SessionsService(
         var states = await LoadStrengthStatesAsync(userId, workout, deloads, cancellationToken);
         var load = await trainingLoadService.GetTrainingLoadAsync(userId, cancellationToken);
         var readiness = open?.WorkoutId == workoutId ? open.Readiness : null;
+        var user = await usersRepository.GetByIdAsync(userId, cancellationToken);
+        var level = (user?.TrainingLevel).Effective();
 
         var targets = workout.Exercises
             .OrderBy(entry => entry.Position)
@@ -237,8 +245,9 @@ public class SessionsService(
                 var state = states[entry.ExerciseId];
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
                 var fatigue = FatigueContext.From(load, entry.ExerciseId);
+                var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
 
-                return (entry, state, timeline, ToTargetDto(entry, index + 1, state, timeline, open, readiness, fatigue, now));
+                return (entry, state, timeline, rules, ToTargetDto(entry, index + 1, state, timeline, open, readiness, fatigue, rules, now));
             })
             .ToList();
 
@@ -303,23 +312,24 @@ public class SessionsService(
         WorkoutSession? open,
         int? readiness,
         FatigueContext fatigue,
+        ProgressionRules rules,
         DateTimeOffset now)
     {
         var settings = ToProgressionSettings(entry);
-        var normal = ProgressionCalculator.Calculate(settings, state);
+        var normal = ProgressionCalculator.Calculate(settings, state, rules);
         var current = deloads.Current;
         var startsNextSession = current is not null && open is not null && open.StartedAt < current.AvailableFrom;
         var deload = current is not null && !startsNextSession
-            ? DeloadCalculator.Plan(settings, entry.TargetSets, state, normal)
+            ? DeloadCalculator.Plan(settings, entry.TargetSets, state, normal, rules)
             : null;
         var relief = deload is null
-            ? StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now)
+            ? StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules)
             : new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt);
         var offer = current is null
-            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness)
+            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, rules)
             : null;
         var modified = TargetModifierCalculator.Apply(
-            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null);
+            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null, rules);
         var target = modified.Target;
         var isEffortRaised = modified.Modifiers.Contains(TargetModifier.ReadinessRaisedEffort);
         var hasHistory = target.Reason != ProgressionReason.NoHistory;
@@ -354,6 +364,11 @@ public class SessionsService(
     private static ProgressionReason ReasonBeforeReadiness(ExerciseTargetDto target) =>
         target.Modifiers?.Contains(TargetModifier.ReadinessHeldWeight) == true ? ProgressionReason.IncreaseWeight : target.Reason;
 
+    private static ExerciseClassProfile ClassOf(WorkoutExercise entry) =>
+        entry.Exercise is { } exercise
+            ? ExerciseClassifier.Classify(exercise.MainMuscle, exercise.MovementPattern)
+            : ExerciseClassProfile.Neutral;
+
     private static ProgressionSettings ToProgressionSettings(WorkoutExercise entry) =>
         new(entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax);
 
@@ -364,10 +379,11 @@ public class SessionsService(
         ProgressionTarget target,
         DateTimeOffset? declinedAt,
         DateTimeOffset now,
-        int? readiness)
+        int? readiness,
+        ProgressionRules rules)
     {
-        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness) is not { } trigger
-            || DeloadCalculator.Plan(settings, plannedSets, state, target) is not { } plan)
+        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules) is not { } trigger
+            || DeloadCalculator.Plan(settings, plannedSets, state, target, rules) is not { } plan)
         {
             return null;
         }
