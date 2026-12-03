@@ -26,6 +26,16 @@ public interface ISessionsRepository
 
     Task DeleteAsync(Guid id, CancellationToken cancellationToken);
 
+    Task SetReadinessAsync(Guid id, int readiness, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<WorkoutSession>> GetFinishedStartedBetweenAsync(Guid userId, DateTimeOffset startedAfter, DateTimeOffset startedUntil, CancellationToken cancellationToken);
+
+    Task<bool> HasFinishedStartedByAsync(Guid userId, DateTimeOffset startedUntil, CancellationToken cancellationToken);
+
+    Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, IReadOnlyCollection<Guid> excludedIds, CancellationToken cancellationToken);
+
+    Task SetRatingAsync(Guid id, int sessionRpe, DateTimeOffset recordedAt, int? durationOverrideSeconds, CancellationToken cancellationToken);
+
     Task ReplaceSetsAsync(Guid sessionId, Guid exerciseId, IReadOnlyList<SessionSet> sets, CancellationToken cancellationToken);
 
     Task FinishAsync(Guid id, DateTimeOffset finishedAt, int durationSeconds, CancellationToken cancellationToken);

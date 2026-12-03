@@ -7,4 +7,7 @@ public sealed record ProposeExerciseChangeRequest(
     int? RepsMin,
     int? RepsMax,
     decimal? WeightStepKg,
-    string Rationale);
+    string Rationale,
+    int? RirMin = null,
+    int? RirMax = null,
+    bool UserRequested = false);

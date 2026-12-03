@@ -1,6 +1,7 @@
 import { Check } from 'lucide-react'
 import { ApiError } from '../../api/client'
 import { DAY_NAMES } from '../../lib/dayNames'
+import { CoachBasis } from './CoachBasis'
 import { suggestionErrorMessage } from './suggestionErrors'
 import type { ChatSuggestion, SuggestionAction } from './useChat'
 import { useSuggestionResolve } from './useSuggestionResolve'
@@ -262,6 +263,7 @@ function ReplacementDetails({ suggestion }: { suggestion: ChatSuggestion }) {
       {suggestion.exercises.some((exercise) => exercise.change === 'Removed') ? (
         <p className="coach__proposal-note">Logged sets for the removed exercises stay in your history.</p>
       ) : null}
+      <CoachBasis suggestion={suggestion} />
     </>
   )
 }

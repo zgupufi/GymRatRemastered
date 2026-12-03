@@ -59,6 +59,7 @@ describe('RegisterPage', () => {
       email: 'rafael@example.com',
       weightUnit: WeightUnit.Kilograms,
       defaultRestTimeSeconds: 90,
+      trainingLevel: null,
     })
   })
 
@@ -75,6 +76,31 @@ describe('RegisterPage', () => {
     expect(screen.getByText('Use 8 to 128 characters.')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Kg (Kilograms)' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Lbs (Pounds)' })).not.toBeChecked()
+  })
+
+  it('offers each training level with intermediate selected by default', () => {
+    renderRegister()
+
+    expect(screen.getByRole('radiogroup', { name: 'Training level' })).toHaveAccessibleDescription(
+      'Your lifting experience. You can change it later in Settings.',
+    )
+    expect(screen.getByRole('radio', { name: 'Beginner' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Intermediate' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Advanced' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Beginner' })).toHaveAccessibleDescription(
+      'New to lifting, or less than about a year of regular training.',
+    )
+  })
+
+  it.each(['Beginner', 'Advanced'])('sends %s when it is chosen', async (level) => {
+    renderRegister()
+
+    await fillRequired()
+    await userEvent.click(screen.getByRole('radio', { name: level }))
+    await submit()
+
+    await screen.findByRole('heading', { name: 'Home page' })
+    expect(register).toHaveBeenCalledWith(expect.objectContaining({ trainingLevel: level }))
   })
 
   it('reveals and masks the same new-password field', async () => {
@@ -144,6 +170,7 @@ describe('RegisterPage', () => {
       firstName: 'Rafael',
       lastName: null,
       weightUnit: 0,
+      trainingLevel: 'Intermediate',
     })
     expect(login).toHaveBeenCalledWith({ email: 'rafael@example.com', password: 'secret123' })
   })
@@ -183,6 +210,7 @@ describe('RegisterPage', () => {
     expect(button).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByLabelText('Email')).toBeDisabled()
     expect(screen.getByRole('radio', { name: 'Kg (Kilograms)' })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: 'Intermediate' })).toBeDisabled()
   })
 
   it('marks the email field when the account already exists, and clears it on edit', async () => {

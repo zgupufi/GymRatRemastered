@@ -104,6 +104,22 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ExerciseCard>> GetCatalogVariantsAsync(
+        ExerciseCard exercise, IReadOnlyCollection<Guid> excludedIds, int count, CancellationToken cancellationToken)
+    {
+        return await context.Exercises
+            .AsNoTracking()
+            .Where(candidate => candidate.OwnerId == null && candidate.ArchivedAt == null
+                && candidate.Id != exercise.Id && !excludedIds.Contains(candidate.Id)
+                && candidate.MainMuscle == exercise.MainMuscle
+                && candidate.MovementPattern != null && candidate.MovementPattern == exercise.MovementPattern)
+            .OrderBy(candidate => candidate.Equipment == exercise.Equipment ? 0 : 1)
+            .ThenBy(candidate => candidate.Name)
+            .ThenBy(candidate => candidate.Id)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+    }
+
     public Task<ExerciseCard?> GetOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
         context.Exercises.SingleOrDefaultAsync(exercise =>
             exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt == null, cancellationToken);

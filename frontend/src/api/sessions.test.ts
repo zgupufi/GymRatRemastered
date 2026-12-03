@@ -1,6 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setAccessToken } from './client'
-import { finishSession, getActiveSession, getLastSession, saveExerciseSets, startSession } from './sessions'
+import {
+  finishSession,
+  getActiveSession,
+  getLastSession,
+  getPendingRating,
+  saveExerciseSets,
+  saveReadiness,
+  saveSessionRating,
+  startSession,
+} from './sessions'
 
 function stubFetch(response: Response) {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response)
@@ -40,6 +49,39 @@ describe('sessions api', () => {
     expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ sets: [{ reps: 8, weightKg: 60 }] }))
   })
 
+  it('saves the readiness of a session', async () => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }))
+
+    await saveReadiness('s1', 4)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/s1/readiness')
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('PUT')
+    expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify({ readiness: 4 }))
+  })
+
+  it.each([
+    [[], '/api/sessions/pending-rating'],
+    [['s1', 's2'], '/api/sessions/pending-rating?skippedSessionIds=s1&skippedSessionIds=s2'],
+  ])('loads the session waiting for a rating, skipping %s', async (skipped, url) => {
+    const fetchMock = stubFetch(Response.json({ sessionId: null }))
+
+    expect(await getPendingRating(skipped)).toEqual({ sessionId: null })
+    expect(fetchMock.mock.calls[0][0]).toBe(url)
+  })
+
+  it.each([
+    [undefined, { sessionRpe: 7 }],
+    [65, { sessionRpe: 7, durationMinutes: 65 }],
+  ])('saves a session rating with the duration %s', async (minutes, body) => {
+    const fetchMock = stubFetch(new Response(null, { status: 204 }))
+
+    await saveSessionRating('s1', 7, minutes)
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/sessions/s1/rating')
+    expect(fetchMock.mock.calls[0][1]?.method).toBe('PUT')
+    expect(fetchMock.mock.calls[0][1]?.body).toBe(JSON.stringify(body))
+  })
+
   it('finishes a session', async () => {
     const fetchMock = stubFetch(new Response(null, { status: 204 }))
 
@@ -50,9 +92,10 @@ describe('sessions api', () => {
   })
 
   it.each([
-    ['a set save', () => saveExerciseSets('s1', 'e1', [{ reps: 8, weightKg: 60 }])],
-    ['finishing', () => finishSession('s1')],
-  ])('gives up on %s that gets no answer', async (_, call) => {
+    ['a set save', () => saveExerciseSets('s1', 'e1', [{ reps: 8, weightKg: 60 }]), 15_000],
+    ['finishing', () => finishSession('s1'), 15_000],
+    ['a readiness save', () => saveReadiness('s1', 3), 4_000],
+  ])('gives up on %s that gets no answer', async (_, call, limit) => {
     const controller = new AbortController()
     const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(controller.signal)
     vi.stubGlobal(
@@ -69,7 +112,7 @@ describe('sessions api', () => {
     controller.abort()
 
     await expect(request).rejects.toMatchObject({ status: 0 })
-    expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000)
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(limit)
     timeout.mockRestore()
   })
 

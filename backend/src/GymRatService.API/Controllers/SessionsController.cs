@@ -9,7 +9,7 @@ namespace GymRatService.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public class SessionsController(ISessionsService sessionsService) : ControllerBase
+public class SessionsController(ISessionsService sessionsService, ISessionRatingsService sessionRatingsService) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<SessionHistoryDto>> GetHistoryAsync([FromQuery] SessionHistoryFilter filter, CancellationToken cancellationToken)
@@ -57,6 +57,36 @@ public class SessionsController(ISessionsService sessionsService) : ControllerBa
         var response = await sessionsService.GetActiveSessionAsync(userId, cancellationToken);
 
         return Ok(response);
+    }
+
+    [HttpGet("pending-rating")]
+    public async Task<ActionResult<PendingRatingDto>> GetPendingRatingAsync([FromQuery] PendingRatingRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+
+        var response = await sessionRatingsService.GetPendingRatingAsync(userId, request, cancellationToken);
+
+        return Ok(response);
+    }
+
+    [HttpPut("{id}/rating")]
+    public async Task<IActionResult> SaveRatingAsync(Guid id, SaveSessionRatingRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+
+        await sessionRatingsService.SaveRatingAsync(userId, id, request, cancellationToken);
+
+        return NoContent();
+    }
+
+    [HttpPut("{id}/readiness")]
+    public async Task<IActionResult> SaveReadinessAsync(Guid id, SaveReadinessRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+
+        await sessionsService.SaveReadinessAsync(userId, id, request, cancellationToken);
+
+        return NoContent();
     }
 
     [HttpPut("{id}/exercises/{exerciseId}/sets")]

@@ -8,4 +8,5 @@ public sealed record UserExportDto(
     IReadOnlyList<ExportWorkoutDto> Workouts,
     IReadOnlyList<ExportSplitDayDto> Split,
     IReadOnlyList<ExportSessionDto> Sessions,
-    IReadOnlyList<ExportCoachSuggestionDto> CoachSuggestions);
+    IReadOnlyList<ExportCoachSuggestionDto> CoachSuggestions,
+    IReadOnlyList<ExportDeloadDto> Deloads);

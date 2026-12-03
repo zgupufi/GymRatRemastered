@@ -1,8 +1,10 @@
+import { useEffect, useState } from 'react'
 import { motion } from 'motion/react'
 import { Check, Play } from 'lucide-react'
-import type { ActiveSession } from '../../api/sessions'
+import { getTargets, type ActiveSession, type ExerciseTarget } from '../../api/sessions'
 import type { Workout } from '../../api/workouts'
 import { ElapsedTime } from '../../components/ActiveWorkout/ElapsedTime'
+import { suggestedSets } from '../../components/Execution/sets'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { spring } from '../../lib/motion'
 import { workoutPath } from '../../lib/workoutPath'
@@ -15,11 +17,22 @@ interface WorkoutInProgressProps {
 }
 
 export function WorkoutInProgress({ sessionId, workout, startedAt, saved }: WorkoutInProgressProps) {
+  const [targets, setTargets] = useState<ExerciseTarget[]>([])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    getTargets(workout.id, controller.signal)
+      .then(setTargets)
+      .catch(() => undefined)
+    return () => controller.abort()
+  }, [workout.id])
+
   const rows = [...workout.exercises]
     .sort((a, b) => a.order - b.order)
-    .map((entry) => {
+    .map((entry, position) => {
       const logged = saved.find((item) => item.exerciseId === entry.exercise.id)?.sets.length ?? 0
-      return { entry, logged, planned: Math.max(entry.targetSets, logged) }
+      const target = targets.find((item) => item.order === position + 1)
+      return { entry, logged, planned: Math.max(suggestedSets(entry.targetSets, target), logged) }
     })
   const logged = rows.reduce((sum, row) => sum + row.logged, 0)
   const planned = rows.reduce((sum, row) => sum + row.planned, 0)

@@ -53,16 +53,107 @@ Integration: save with and without effort and read it back; effort -1 and 4 retu
 
 ### Rules (double progression), in `ProgressionCalculator`
 
-Inputs: today's settings (`TargetSets`, `RepsMin`, `RepsMax`, `WeightStepKg`) and the sets of the last two finished sessions for that exercise.
+Replaced by ENG-04. Inputs: today's settings (`TargetSets`, `RepsMin`, `RepsMax`, `WeightStepKg`, `RirMin`, `RirMax`) and the rolling strength state of the exercise over its last 8 finished sessions. Thresholds are in `ProgressionRules` and `StrengthStateSettings`.
 
 1. No history: `NoHistory`, no weight, reps = `RepsMin`, so the UI says "Pick a weight, aim for 8 to 12".
-2. Working weight = the weight with the most sets in the last session; ties go to the heavier weight. Working sets = the sets at that weight. This ignores one-off typos and single heavier sets. Top-set-plus-backoff programs are a known limit.
-3. Hold: any working set is at RIR 0 or below `RepsMin`. Same weight, reps = lowest working reps clamped to the range. A miss outranks an "Easy" label.
-4. Stalled: Hold, and the session before it was also Hold at the same working weight. Same numbers as Hold; the UI shows "Stalled, ask your coach" and the coach sees it in `get_targets`. No automatic deload.
-5. IncreaseWeight: every working set reached `RepsMax` and none is at RIR 0. Weight = working weight + step, rounded to the step; reps = `RepsMin`.
-6. AddRep: otherwise. Same weight, reps = lowest working reps + 1, capped at `RepsMax`.
-7. Bodyweight (working weight 0): never IncreaseWeight. Reps = lowest working reps + 1 with no cap, or Hold on RIR 0.
-8. Sets = `TargetSets`.
+2. Working weight = the heaviest load of the last session done for at least 3 reps (any load if none). If the typical reps at that load are below `RepsMin`, the heaviest lighter load whose typical reps reach it is used instead, when it has more sets than the heavy load and is at least 70 percent of it, or has as many sets, is within 10 percent of the top and was done after it. With more sets, a load also qualifies when its typical reps miss the range but are higher than those of the heavy load. Working sets = all sets at the working weight. Typical reps and effort = the lower median of the working sets. A single set more than 8 times heavier than every other load, next to at least two other loaded sets, is ignored as a typing mistake.
+3. Hold when any of these is true: typical reps below `RepsMin`; typical RIR below `RirMin`; at least two limit sets (RIR 0 or reps below `RepsMin`); or a limit set in this session and in the one before at the same weight. A lighter set done after the working weight also counts as a limit set when it was at RIR 0 below `RepsMax`, or below `RepsMin` without a logged RIR above `RirMin`. Same weight, reps = typical reps clamped to the range, or `RepsMin` when such a lighter set exists. These lighter sets count only when there are at least as many of them as sets at the working weight, and then block any weight increase, so one drop set after several working sets is ignored. Known limits: a failed attempt above the working weight is ignored; with as many heavy sets as working sets the heavy load stays when the heavy sets come last, or in either order when the other load is more than 10 percent lighter; and repeated warm-ups of at least 70 percent can become the working load before fewer sets that miss the range with fewer reps.
+4. Stalled (ENG-07): the reason of a Hold or AddRep target is Stalled when `StallDetector` finds a stalled trend; an IncreaseWeight target never is. See "Stall detection" below. Two holds in a row at one working weight no longer set the reason, but they still allow the lighter load in rule 5.
+5. Lighter load: on a second Hold in a row at one working weight, or Hold with typical reps below `RepsMin`, when the estimate is RIR-adjusted, not a lower bound and not low confidence, and the load fitted for `RepsMin` at the target RIR is lower. At most two steps and about 10 percent down (always at least one step, and no reduction when one step is more than 25 percent of the load); reps = `RepsMin`. The reason stays Hold or Stalled and `reasonDetails` has `LoadReduced`.
+6. IncreaseWeight: every working set reached `RepsMax`; or typical effort was easier than `RirMax` and a reliable estimate supports the next load. One step, or two for some beginners (see "Personalised rates"); the new load is on the step grid unless that would add less than half a step. Reps = `RepsMin`.
+7. AddRep: otherwise. Same weight, reps = typical reps + 1 inside the range.
+8. Bodyweight (working weight 0): never IncreaseWeight. Reps = typical reps + 1 with no cap, or Hold.
+9. Sets = `TargetSets`, unless a stall response applies. See "Stall responses" below.
+
+The target RIR is the middle of the zone, rounded up.
+
+### Stall detection (ENG-07)
+
+`StallDetector` is pure and works on one exposure per session of the strength state: the working weight, typical reps and effort from rule 2, the set count and total reps. The effort of a session counts only when at least half of its working sets logged it. Thresholds are in `StallDetectionSettings`.
+
+- Comparable to the latest exposure: both bodyweight or both loaded; typical RIR at most 2 apart when both logged it; and the same load, or typical reps at most 2 apart.
+- Better or worse: a heavier load is always better. At the same load, by reps plus RIR (reps alone when either has no RIR); one rep counts. With equal typical reps and effort and the same number of sets, one more total rep is also better. A lighter load is better only when its RIR-adjusted Epley value rises by 1 percent.
+- A decline is an exposure worse than both comparable exposures before the decline (or the only one there is).
+- New best: an exposure better than each of the 3 comparable exposures before it. Repeating a session is never a new best, and returning to the usual level after a lighter day or a bad session is not one either (up to 2 such sessions in a row).
+- States, in this order: `NotEnoughData` (fewer than 3 comparable exposures); `Stalled` after two declines in a row, both at typical RIR 1 or lower, the second not better than the first; `Stalled` when there are at least 4 comparable exposures, none of the last 3 is a new best, at least 3 exposures have passed since a heavier load, the latest is not a first decline and the lifter is not climbing (better than the session before, twice in a row), and the latest and at least 3 of the last 4 have typical RIR 0 to 2; `Declining` when the latest is a decline; `Progressing` when one of the last 3 is a new best or the latest is better than the one before; otherwise `Flat`.
+- No stall is called from low-confidence data: without logged effort, or with Easy (3 or more, so the real reserve is unknown), a flat run stays `Flat` with the evidence `NotEnoughEffortData`.
+- Only the `Stalled` state reaches the API, as the `Stalled` reason. The other states and the evidence are for ENG-08.
+- While the same session repeats and the older history stays within the 8-session window, `Stalled` does not switch off again. Known limits: when older sessions leave that window while the same session repeats, a rare history can lose `Stalled` for a session or two; a climb back after a drop or lighter sessions can read `Stalled` while it is below or at the earlier best, already on its first rise (`100x11` three times, `100x8`, then `100x9`, all at RIR 2) or when it pauses; three or more lighter sessions followed by the old level read as a new best; dates are ignored, so a flat run can span a long break; sessions that alternate a heavier and a lighter load can hide a flat trend; failed sets at a lighter load than the working weight are not part of the trend.
+- For ENG-08: one `Stalled` reading is not steady enough to change a prescription. It needs its own guard before it changes load or sets, for example never while a climb is still below the earlier best, and never on a single reading. A noisy plateau switches the label on and off: in a review simulation at 100 kg and RIR 2 with 9 or 10 reps at random, sessions 8 to 16 were `Stalled` 70 percent of the time and switched about 2.6 times per history.
+
+### Stall responses (ENG-08)
+
+Mockup `docs/mockups/GR-ENG-08-stall-responses.png`. `StallResponseCalculator` is pure and changes the target after `ProgressionCalculator`. Thresholds are in `StallResponseSettings`. The saved workout is never edited, and nothing new is stored: the state comes from the session history and the served target reason saved with each set.
+
+- Fewer sets: `TargetSets` minus a third, rounded (3 to 2, 4 to 3, 5 to 3, 6 to 4, 8 to 5), never below 1. Two planned sets become one, which is more than the 25 to 40 percent of the backlog.
+- Lighter day (`ReducedLoadAndVolume`): the last two sessions were at the same working weight and each had at least two limit sets (RIR 0, or reps below `RepsMin`; with `RirMin` 0 only missed reps count). Fewer sets, and one weight step less at `RepsMin`, or the lighter load of rule 5 when that is lower. Off the step grid the drop is at least half a step. No load cut for bodyweight, or when one step is more than 25 percent of the load. It applies to the next session of the exercise, however late, and ends when a session served with it is finished.
+- Lighter week (`ReducedVolume`): the trend is `Stalled` both with and without the latest session, so one reading is never enough, the latest session is not better than either of the two comparable sessions before it, and the target is neither a weight increase nor a lighter load of rule 5. Two readings on identical sessions need 5 flat sessions, one more than the 3 to 4 of the backlog.
+- Until a session is served with it, the lighter week waits for the next session of the exercise, with no end date, for 28 days after the latest session. The week is 7 days from the start of the first session served with it (`reliefEndsAt`), so weekly training gets one lighter session when the next one starts 7 days later or more. A served session 7 days or more after the first, or after three other sessions, starts a new week.
+- Weight and typical reps are those of the latest session before the week starts, and of the session before the week while it runs, with fewer sets. When the target of rule 3 is a hold, or a lighter day was served during the week, neither weight nor reps go above the normal target. Two struggling sessions in a row give a lighter day inside the week.
+- Outside a running week the lighter day is checked first. After a session served with either reason, three sessions must pass before a new response starts.
+- Sessions served with `ReducedVolume` or `ReducedLoadAndVolume` (`ReliefReasons`) are left out of the stall trend. They still count for the strength estimate and the working load. ENG-09 should add the deload reason to `ReliefReasons` and also leave those sessions out of the estimate.
+- The user can ignore the suggestion: "Do all sets" adds the planned sets back. The served reason is saved all the same, so the session still counts as a lighter one.
+- The dashboard counts the suggested sets of a session in progress, so after "Do all sets" an exercise shows as complete at the suggested count until more sets are saved.
+- Known limits: a session whose targets did not load saves no reason, so the screen's suggestion is not recorded; a climb below the earlier best that pauses for two sessions reads as a lasting stall; the week is rebuilt from the last 8 sessions of the exercise, so with more sessions than that inside one week the end date can move later.
+
+### Reactive deload (ENG-09)
+
+Mockup `docs/mockups/GR-ENG-09-reactive-deload.png`. The deload is per exercise and only ever offered: it starts when the user accepts. `DeloadCalculator` is pure; thresholds are in `DeloadSettings`. The saved workout is never edited. Table `Deloads` stores what cannot be derived: the answer, the trigger and the window.
+
+- Offer: the stall trend is `Stalled`, the target is not a weight increase, the latest session was not a lighter one and is at most 28 days old, and either there were two declines in a row at high effort (`RepeatedDeclines`), or the stall lasts (two readings, no climb) although there was a lighter session and no session since the latest one beat all the training before it, where a lighter load with a 1 percent higher RIR-adjusted Epley value also counts, however far apart the reps are (`StallAfterRelief`). So a first stall gets the ENG-08 lighter week, and the deload follows only when that did not help. The offer can appear next to a new lighter week.
+- Deload prescription, from the last session that was not a lighter one: half the sets, rounded up; reps 2 under the typical reps and at most `RepsMin` (bodyweight: three quarters, at least one rep less); about 10 percent less load on the step grid, at most 15 percent or else one step, and no cut when one step is more than 25 percent of the load. Weight and reps never exceed the normal target. The target effort moves to at least RIR 2, one above `RirMin`, up to 3, so no set ever suggests a heavier load.
+- Window: it waits up to 28 days for a session of the exercise and runs 7 days from the start of the first one with saved sets. Weekly training therefore gets one deload session when the next one starts 7 days later or more. A session already open at acceptance is part of it, unless it already has sets of the exercise; then it starts with the next one, even if those sets are removed. Removing all sets of the session that started the window puts the deload back to waiting, or marks it cancelled when it was already ended. It ends by itself.
+- Ending early: before the first session it is cancelled. Later the window is cut at that moment; an open session without sets of the exercise stays outside it.
+- Declining or cancelling hides the offer until 21 days and 3 sessions of the exercise have passed.
+- Sessions inside a window are left out of the strength estimate, the working load and the stall trend, and the 8-session window is filled with other sessions. After a deload the stall trend, the stall responses and the next offer only see sessions from its start on, so nothing fires on the old stall. `Deload` is also in `ReliefReasons`.
+- Training load (ENG-12), progress charts, records and history still include deload sessions.
+- Known limits: a heavier set logged during a deload week does not count for targets; a session that already had sets of the exercise keeps its normal target; an offer rests on the last 8 sessions, so a lighter session no longer supports `StallAfterRelief` once it, or all the training before it, has left that window.
+
+### Readiness and fatigue modifiers (ENG-13)
+
+Mockup `docs/mockups/GR-ENG-13-readiness-modifiers.png`. `TargetModifierCalculator` is pure and runs after the target, the stall response and the deload. Thresholds are in `ReadinessSettings` and `FatigueSettings`. Nothing new is stored; changeset `022-deload-readiness-trigger.xml` only allows the new deload trigger.
+
+- Readiness is read from the open session, only for the targets of that session's workout. Low is 1 or 2. No readiness, or 3 to 5, changes nothing; high readiness never adds a jump.
+- Low readiness can only make a target easier. A weight increase becomes a hold at the last working weight and typical reps (clamped to the range), and an extra rep is dropped. The target effort moves one up (`RirMin` and `RirMax`, at most 3), also for the set-to-set advice. Sets are unchanged.
+- Strong trend (`ReadinessKeptStep`): the increase or extra rep stays and only the effort is raised in two cases. For an increase, the session before reached the top of the range with every working set at the same weight, was not a hold, and neither it nor the latest session was a lighter one; easy effort alone in the session before does not count. For an extra rep (`AddRep` targets only), each of the last two sessions was better than the one before and none of the three was a lighter session. Stalled targets never keep the step. Recent fatigue cancels this.
+- Deload targets and first-time targets are left alone.
+- Recent fatigue: the ENG-12 seven-day load is at least 1.3 times the weekly average of 28 days (only when that comparison is available), or the exercise had 3 or more RIR 0 sets in the last seven days. It is reported on stalled and lighter targets, next to a deload offer and when it cancels a strong trend. On its own it never changes a number.
+- Deload trigger `DeclinesWithLowReadiness`: today's readiness is low and the last two comparable sessions are both declines, at any or no logged effort. The other offer conditions of ENG-09 apply, and the two ENG-09 triggers win when they hold.
+- Stall trend: readiness logged with past sessions changes nothing; every session counts as it did before.
+- `ExerciseTargetDto` gains `modifiers` (`ReadinessHeldWeight | ReadinessHeldReps | ReadinessKeptStep | ReadinessRaisedEffort | RisingLoad | RepeatedFailures`), `adjustedRirMin` and `adjustedRirMax`.
+- Refresh: the workout screen reloads the targets after each saved readiness answer. A failed reload keeps the shown targets and says so. Sets already filled in are not rewritten.
+- Known limits: readiness counts only while its session is open; an increase held for readiness is saved as `Hold`, so exports do not say why; a lifter who always rates low gets a weight increase only when the session before the latest also reached the top of the range at that weight (the latest may earn the increase by easy effort alone); sessions repeated because of a readiness hold count in the stall trend, so they can bring a stall label and a lighter week sooner.
+
+### Personalised rates (ENG-17)
+
+`ProgressionProfileSettings` is one table keyed by the user's level (unset is Intermediate, through `TrainingLevels.Effective`) and the ENG-16 exercise class. `ProgressionRules.PersonalisedFor` turns a row into the rules used by the target, the stall response, the deload offer and plan, the readiness modifiers and the coach trend. The level is read on each request, so a change applies at once and re-reads the same history. The saved workout and its weight step are never changed.
+
+| Level | Exercise class | Largest jump | Flat stall |
+| --- | --- | --- | --- |
+| Beginner | Lower compound | 2 steps, within 10% of the weight | 1 session later |
+| Beginner | Upper compound | 2 steps, within 5% of the weight | standard |
+| Beginner | Other and unknown | 1 step | standard |
+| Intermediate | Lower compound | 1 step | 1 session later |
+| Intermediate | Other and unknown | 1 step | standard |
+| Advanced | All | 1 step | 1 session later |
+
+- The second step is added to an `IncreaseWeight` target only when every working set was rated at the target RIR or easier, there is no limit set, the latest session was not a lighter or deload one, no heavier set in it fell short of `RepsMin` or was harder than the target effort, the estimate is RIR-adjusted and not low confidence, and the load it fits for `RepsMin` at the target RIR reaches the two-step weight. Otherwise the increase is one step, as before. It never turns another target into an increase.
+- Low readiness never keeps a two-step jump: a strong trend (`ReadinessKeptStep`) keeps one step. Recent fatigue alone changes no number, so it does not shrink the jump.
+- A later flat stall means the flat rule of "Stall detection" gives `Stalled` only when the previous reading was also `Stalled` (by either rule), or was a flat run with too little effort data: 5 identical sessions instead of 4. The first lighter week follows one session later as well.
+- The extra session applies only while no lighter or deload session is in the strength window. Once one is there, the stall has already outlasted a cut and the standard rules apply, so the next readings and the `StallAfterRelief` offer stay reachable at several sessions a week, where a lighter week takes much of the window. A repeated history then runs the standard stall, lighter week and offer cycle one session later. At four sessions a week the standard rules reach no offer in that cycle either (an ENG-09 window limit). The two-declines rule and the low-readiness deload trigger are the same for everyone. A longer comparison run was not used, because a repeated history could then switch `Stalled` off again.
+- Deload and lighter-session prescriptions (sets, reps, load cut, effort), set-to-set advice and the strength estimate are the same for every profile. No per-exercise rep to load curves are used.
+- Known limits: on a patient profile a flat run whose earlier sessions logged too little effort is called without the extra session; a failed heavier attempt in an earlier session does not stop a two-step jump; custom exercises have no movement pattern, so they get the Unknown class; sign-up preselects Intermediate, so a stored Intermediate may not be a deliberate choice; secondary muscles and equipment do not affect the class.
+
+### Set-to-set load adjustment (ENG-06)
+
+Mockup `docs/mockups/GR-ENG-06-set-load-advice.png`. After a done set, the next open set suggests a load for the remaining sets. The rules are computed by `SetAdjustmentCalculator` (thresholds in `SetAdjustmentSettings`) and sent with each target as `setAdjustment`, so the workout screen needs no request between sets. The screen only looks them up.
+
+- `triggers` has one row per effort rating (RIR 0 to 3). A set is too hard when its reps are at most `lighterUpToReps`: below `RirMin` and not past `RepsMax`, or reps plus RIR short of `RepsMin` plus `RirMin`. It is too easy when its reps are at least `heavierFromReps`: above `RirMax` with at least `RepsMin` reps. Anything else keeps the load. With `RirMax` 3 nothing is ever too easy.
+- A change is one weight step (`loadChangeKg`) from the weight just lifted; pounds use the step of the weight buttons. A lighter load is only suggested when one step, in the shown unit, is at most `loadChangeKg / lighterFromWeightKg` (25 percent) of the weight just lifted; in kilograms that means from `lighterFromWeightKg`. Bodyweight sets (0 kg) get no load advice.
+- Without effort there is no change, and the screen says the advice has low confidence.
+- Early limit: a too hard set at RIR 0 among the first `earlySetCount` sets (every planned set but the last) flags the exercise for this session. The flag is worked out from the sets each time, including after resume, and is not stored. The step of applying the rules (the first `earlySetCount` sets, a flagging trigger and a too hard set) exists only in TypeScript, so a first server user writes it in C# and tests it against the cases in `setAdvice.test.ts`. Sessions do not store the rep range, effort zone, planned set count or weight step, so ENG-13 and ENG-18 must not work out the flag for a past session from current workout settings: editing a workout would change it.
+- Nothing changes without a tap. A tap fills the open sets only. "Use" and "Keep" are not saved or exported, and the served target sent with the sets stays the one in the banner.
+- The coach's `get_targets` tool leaves `setAdjustment` out to save tokens (see "Coach engine state").
 
 ### Served target
 
@@ -74,7 +165,8 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 ### API
 
-- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps }` per position. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt, deload, deloadOffer, modifiers, adjustedRirMin, adjustedRirMax }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume | Deload`. Missing or foreign workout: `Workouts.NotFound`.
+- `GET /api/deloads`: waiting and running deloads, standard filter and `PagedResult`. `POST /api/deloads` and `POST /api/deloads/decline` take `{ workoutId, exerciseId }` and need a current offer (`Deloads.NotOffered`); accepting returns 201 with the id. `POST /api/deloads/{id}/end` returns 204. Errors: `Deloads.NotFound` (missing or foreign), `Deloads.NotActive`.
 - `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise at the same occurrence index are kept; for a new exercise the defaults (with the equipment step) are used.
 - `WorkoutExerciseDto` gains `repsMin`, `repsMax`, `weightStepKg`.
 - Validator: `RepsMin` and `RepsMax` 1 to 30, `RepsMax >= RepsMin`, `WeightStepKg` one of 1, 1.25, 2, 2.5, 5.
@@ -82,6 +174,8 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 ### UI
 
 Approved mockup frames 1 to 3: target banner with reason chip and "Use target", target placeholders with last time as a secondary line, rep range inputs in the workout editor.
+
+ENG-05 (mockup `docs/mockups/GR-ENG-05-target-banner.png`): the banner shows, in this order, the target with its target effort and last time, why it was chosen, and how reliable it is. The text comes from `reason`, `reasonDetails`, `confidence` and `confidenceReasons` in `targetExplanation.ts`; no estimated one-rep max is shown. First time and bodyweight targets have no confidence level. A target with `LoadReduced` never says to keep the weight. Later tasks add their offers and suggestions below the confidence block.
 
 ### Tests
 
@@ -117,6 +211,78 @@ Approved mockup frame 4. Pending suggestions reload when the widget opens.
 
 Integration with `ScriptedChatClient`: a proposal returns a card and appears in the list while the workout is unchanged; apply changes it (read back with `GET /api/workouts/{id}`); dismiss leaves it unchanged; second apply returns `NotPending`; expired returns `NotPending`; another user gets `NotFound`; stale returns `Stale`; foreign workout, exercise not in workout, empty change, out-of-bound sets, invalid range, wrong-type and missing arguments, and a fourth proposal in one turn all give tool errors and no card; a second proposal for the same exercise dismisses the first; the history tool returns RIR. Unit: validators, filter, service. Frontend: card, apply and dismiss states, reload, error toast.
 
+## Training load and failure counts (ENG-12)
+
+`TrainingLoadService` (through `ITrainingLoadService`) computes this from logged history on each call. Nothing is stored and no endpoint serves it. Targets read it (ENG-13) and so does the coach (see "Coach engine state"). Thresholds are in `TrainingLoadSettings`.
+
+- A session counts when it is finished. It falls in a window by its start time: the last 7 days, or the last 28 days, which include those 7.
+- Load is session RPE times effective minutes (`SessionDuration`: the correction, else logged time up to 4 hours). Without a rating or a usable duration the load is unknown, not zero. Each window reports how many sessions lack a rating, how many lack a duration (a session can lack both), how many have a load, and the sum of the known loads (empty when there are sessions and none has a load).
+- The comparison sets the 7-day load against the 28-day weekly average. It is given only when a finished session started 28 or more days ago, at least 3 of the 4 weeks have a session, and at least 80% of the sessions in each window have a load. A 7-day window without sessions is a load of 0. In the comparison only, a session with unknown load is estimated once: one from the last 7 days counts as the average of the known loads in those 7 days, and an older one as the average of all known loads in the 28 days. So the 28-day estimate contains the 7-day estimate, and the ratio cannot exceed 4. There is no ratio when the weekly average is 0.
+- The ratio describes how dense the last week was. It does not predict injury and must not be presented as if it did.
+- Failure sets are sets logged at RIR 0. They are counted per session, per window, and per exercise for both windows, next to the total sets and the sets without effort, so a low count with little effort data is visible.
+
+## Coach engine state (ENG-18)
+
+The coach's `get_targets` tool returns `{ exercises, trainingLoad }` as compact JSON. No number is computed by the model. Thresholds are in `CoachStateSettings`.
+
+- Each exercise has `target` (the `ExerciseTargetDto` the app shows, without `setAdjustment` and empty lists, so `confidence`, `deload` and `deloadOffer` come with it), `trend` and `failures`, and while a deload is waiting or running `deloadTrigger`, the reason it was offered.
+- `trend` is the ENG-07 reading of the same strength state as the target: `state`, `evidence`, `comparableSessions`, and for `Flat`, `Declining` and `Stalled` the latest 4 compared sessions as text (date in UTC, weight, typical reps, typical RIR when enough sets logged it, working sets). Lighter and deload sessions are left out, and it starts again after a deload; while fewer than 3 sessions that are not lighter or deload ones follow the restart, the trend carries `restartedAtDeload`. A stalled trend under an `IncreaseWeight` target, also one held for low readiness (`ReadinessHeldWeight`), is sent as `Flat`, because a weight increase is never a stall.
+- `failures` counts sets and RIR 0 sets of the exercise in the last 7 and 28 days, across all workouts; `withoutEffort` is sent only when above 0.
+- `trainingLoad` is the ENG-12 state: both windows, the comparison status, and the estimates and ratio only when it is `Available`. Loads are whole numbers. It is per user, not per workout.
+- The system prompt tells the model to explain these findings, to say when advice rests on low confidence or thin effort data, to quote only numbers from tools or the user, never to read the ratio as an injury risk, and to propose no further cut while the engine is already responding (`ReducedVolume`, `ReducedLoadAndVolume`, `Deload` or a present deload). ENG-19 enforces this for proposals the user did not ask for.
+- Tokens, estimated at 4 characters each on the request sent to the provider, for a workout of 6 exercises with 8 sessions: system prompt and tool schemas about 1,720 before and 2,040 after on every model call; one `get_targets` result about 810 before and 1,020 after. A chat turn that reads targets once (two model calls) grows by about 850 tokens, from about 4,260 to 5,110, of the 30,000 per day. ENG-13 adds a sentence on `modifiers` to the tool description and a deload trigger to the prompt, about 50 tokens on every model call by the added text; a result grows only when a modifier fired.
+
+## Coach proposals limited to detected patterns (ENG-19)
+
+The server accepts a coach proposal only when it matches a pattern the engine found and stays inside that pattern's bounds, or when it is marked as a request from the user. The table is `CoachProposalPolicy`, the detection is `CoachPatternDetector`, and the thresholds are in `CoachProposalSettings`.
+
+### Patterns
+
+Read per exercise from the ENG-18 trend (personalised rules), the 28-day failure counts and the target. "Frequent failure" is at least 3 sets at RIR 0 that are also at least 25% of the sets with effort. While the engine is already responding (`ReducedVolume`, `ReducedLoadAndVolume`, `Deload`, or a deload waiting or running) there is no pattern, so the coach proposes structural changes only after the temporary response.
+
+| Pattern | Detected when | May propose, one at a time |
+| --- | --- | --- |
+| `StalledAtLimit` | `Stalled` with frequent failure or repeated high-effort declines | 1 set fewer; wider rep range; higher target RIR; variant swap |
+| `Stalled` | any other `Stalled` | shifted rep range; next smaller weight step; variant swap |
+| `DecliningAtLimit` | `Declining` with frequent failure | 1 set fewer; higher target RIR |
+| `FrequentFailure` | frequent failure with any other trend | higher target RIR |
+| `DeloadOffered` | the target carries a `deloadOffer` | that deload |
+
+Bounds: a rep range end moves at most 4; a wider range keeps both old ends inside it; a shifted range is not narrower; each target RIR end goes up by at most 1 within 0 to 3; the weight step goes to the next smaller allowed one. A rising training load is shown as evidence and never makes a pattern by itself.
+
+One finding backs one change. After a pattern-based card is applied, the exercise (and for a swap, the variant) has no pattern in that workout until a finished session with that exercise starts after the card was applied; each of the two is released by its own training. This holds for `get_targets`, new proposals and applying other pending cards, so the bounds cannot be chained on the same sessions. The engine's own deload offer stays available.
+
+A variant is a catalog exercise (not custom, not archived) with the same main muscle and movement pattern that is not in the workout yet. A swap keeps sets, reps and target effort, and takes the default step of the new equipment when the equipment differs.
+
+### What the user asked for
+
+The server cannot tell a request from the coach's own idea, so it does not trust the model to prove it. The mechanism is:
+
+- The prompt allows `userRequested` only when the user's latest message itself asks for the change; agreeing to the coach's idea does not count. The server cannot check this.
+- The model must set `userRequested` for a change without a matching pattern. Without it the proposal is rejected (`NoDetectedPattern` or `ChangeNotSupportedByPattern`).
+- Such a card is always labelled "Your request", never "From your training", and shows the user's current chat message, copied by the server (up to 300 characters). The model cannot write that text.
+- Today's bounds still apply: sets within 1, reps 1 to 30, the allowed steps, target RIR 0 to 3.
+- Replacing a workout's exercise list always needs `userRequested`. Deletion, creating and renaming are unchanged.
+- A deload is never available on request alone: it needs the engine's offer.
+
+A model that sets the flag wrongly can only produce a card that says it is the user's request, quotes what the user wrote, and changes nothing until they apply it.
+
+### Cards and apply
+
+- Every exercise card stores its basis, pattern and evidence (compared sessions, repeated declines, sets at failure out of sets with effort, rising load, confidence, and the offer for a deload). The app words it; the coach's rationale is shown separately.
+- Apply keeps the stale check, now including the target effort zone. A pattern-based change or swap is also checked against the engine again, and a deload against the same offer; otherwise the card expires with `SuggestionOutdated`.
+- Applying a deload card accepts the offer like the button in the app.
+
+### Coach tools
+
+`get_targets` adds `proposals { pattern, changes, variants }` per exercise when something may be proposed (up to 3 variants, same equipment first). `propose_exercise_change` gains `rirMin`, `rirMax` and `userRequested`; `propose_exercise_swap` and `propose_deload` are new.
+
+Tokens, estimated at 4 characters each for a workout of 6 stalled exercises with 8 sessions: system prompt and tool schemas about 1,800 before and 2,170 after on every model call; one `get_targets` result about 990 before and 1,100 after. A chat turn that reads targets once grows by about 850 tokens of the 30,000 per day.
+
+### Data model
+
+Changeset `023-coach-patterns.xml`: `CoachSuggestions` gains nullable `RirMin`, `RirMax`, `BeforeRirMin`, `BeforeRirMax`, `NewExerciseId` (FK, cascade), `Basis` (0 pattern, 1 user request), `Pattern` (0 to 4, as in the table above), `Evidence` (JSON) and `UserMessage varchar(300)`. `Kind` adds 3 swap and 4 deload. All of it is in the data export and is removed with the account.
+
 ## Delivery
 
 1. Plan and approved mockup.
@@ -128,7 +294,7 @@ Integration with `ScriptedChatClient`: a proposal returns a card and appears in 
 | --- | --- |
 | Split into 3 PRs | One PR as asked; backend and frontend commits, reviewed per feature section |
 | Working weight | Mode of weights, ties to heavier (was heaviest) |
-| Deload | `Stalled` after two holds; coach proposes, no auto deload |
+| Deload | `Stalled` after two holds (replaced by trend detection in ENG-07); coach proposes, no auto deload |
 | Step | Default by equipment; reset to RepsMin kept (standard double progression) |
 | Range precedence | Today's workout settings win |
 | Served target | Stored in nullable session set columns now |

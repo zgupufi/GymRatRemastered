@@ -31,6 +31,7 @@ const PROFILE: UserProfile = {
   email: 'rafael@example.com',
   weightUnit: WeightUnit.Kilograms,
   defaultRestTimeSeconds: 90,
+  trainingLevel: null,
 }
 
 function LoginProbe() {
@@ -130,10 +131,69 @@ describe('SettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
-      expect(updateUserSettings).toHaveBeenCalledWith({ weightUnit: WeightUnit.Pounds, defaultRestTimeSeconds: 105 }),
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Pounds,
+        defaultRestTimeSeconds: 105,
+        trainingLevel: null,
+      }),
     )
     expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
+  })
+
+  it('selects no training level until one is chosen and says so', async () => {
+    await openSettings()
+
+    const group = screen.getByRole('radiogroup', { name: 'Training level' })
+    expect(group).toHaveAccessibleDescription('Your lifting experience. Not chosen yet.')
+    const levels = within(group).getAllByRole('radio')
+    expect(levels).toHaveLength(3)
+    for (const level of levels) {
+      expect(level).not.toBeChecked()
+    }
+  })
+
+  it('describes each training level in plain words', async () => {
+    await openSettings()
+
+    expect(screen.getByRole('radio', { name: 'Beginner' })).toHaveAccessibleDescription(
+      'New to lifting, or less than about a year of regular training.',
+    )
+    expect(screen.getByRole('radio', { name: 'Intermediate' })).toHaveAccessibleDescription(
+      'About one to three years of regular training.',
+    )
+    expect(screen.getByRole('radio', { name: 'Advanced' })).toHaveAccessibleDescription(
+      'More than three years of regular training.',
+    )
+  })
+
+  it('shows the saved training level as selected', async () => {
+    vi.mocked(getUserProfile).mockResolvedValue({ ...PROFILE, trainingLevel: 'Advanced' })
+
+    await openSettings()
+
+    expect(screen.getByRole('radio', { name: 'Advanced' })).toBeChecked()
+    expect(screen.getByRole('radiogroup', { name: 'Training level' })).toHaveAccessibleDescription(
+      'Your lifting experience',
+    )
+  })
+
+  it('stores the chosen training level only when saved', async () => {
+    await openSettings()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Beginner' }))
+    expect(screen.getByRole('radio', { name: 'Beginner' })).toBeChecked()
+    expect(updateUserSettings).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() =>
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Kilograms,
+        defaultRestTimeSeconds: 90,
+        trainingLevel: 'Beginner',
+      }),
+    )
   })
 
   it('has vibration on by default and stores the choice only when saved', async () => {
@@ -177,7 +237,11 @@ describe('SettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
-      expect(updateUserSettings).toHaveBeenCalledWith({ weightUnit: WeightUnit.Kilograms, defaultRestTimeSeconds: 90 }),
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Kilograms,
+        defaultRestTimeSeconds: 90,
+        trainingLevel: null,
+      }),
     )
   })
 

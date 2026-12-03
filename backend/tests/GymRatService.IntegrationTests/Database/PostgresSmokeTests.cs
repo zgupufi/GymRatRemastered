@@ -1,12 +1,18 @@
 using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Deloads;
 using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Sessions;
+using GymRatService.Common.DTOs.Targets;
 using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
+using GymRatService.Service.Interfaces;
+using GymRatService.Service.Progression;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Npgsql;
 
 namespace GymRatService.IntegrationTests.Database;
@@ -39,7 +45,7 @@ public sealed class PostgresSmokeTests : IDisposable
         var profile = await _factory.CreateBearerClient(accessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
 
         // Assert
-        Assert.Equal(new UserProfileDto("Ana", "Pop", email, WeightUnit.Pounds, 90), profile);
+        Assert.Equal(new UserProfileDto("Ana", "Pop", email, WeightUnit.Pounds, 90, null), profile);
     }
 
     [PostgresFact]
@@ -55,6 +61,43 @@ public sealed class PostgresSmokeTests : IDisposable
         Assert.NotNull(page);
         Assert.True(page.TotalCount >= 89);
         Assert.All(page.Items, item => Assert.Equal(7, item.Id.Version));
+    }
+
+    [PostgresFact]
+    public async Task GetExercises_ReturnsACatalogThatMatchesTheClassProfileAudit()
+    {
+        // Arrange
+        var client = await CreateClientAsync();
+
+        // Act
+        var catalog = new List<ExerciseDto>();
+        PagedResult<ExerciseDto> page;
+        var pageNumber = 1;
+
+        do
+        {
+            page = (await client.GetFromJsonAsync<PagedResult<ExerciseDto>>(
+                $"/api/exercises?pagination.pageSize=100&pagination.page={pageNumber++}"))!;
+            catalog.AddRange(page.Items);
+        }
+        while (page.Items.Count > 0 && catalog.Count < page.TotalCount);
+
+        var counts = catalog
+            .Where(exercise => !exercise.IsCustom)
+            .GroupBy(exercise => ExerciseClassifier.Classify(exercise.MainMuscle, exercise.MovementPattern))
+            .ToDictionary(group => group.Key, group => group.Count());
+
+        // Assert
+        Assert.Equal(
+            new Dictionary<ExerciseClassProfile, int>
+            {
+                [new(BodyRegion.Upper, ExerciseMechanic.Compound)] = 45,
+                [new(BodyRegion.Upper, ExerciseMechanic.Isolation)] = 50,
+                [new(BodyRegion.Lower, ExerciseMechanic.Compound)] = 25,
+                [new(BodyRegion.Lower, ExerciseMechanic.Isolation)] = 13,
+                [ExerciseClassProfile.Neutral] = 21,
+            },
+            counts);
     }
 
     [PostgresFact]
@@ -97,6 +140,7 @@ public sealed class PostgresSmokeTests : IDisposable
         var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
         var finished = await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
         var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{exerciseId}/progress");
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
 
         // Assert
         Assert.Equal(HttpStatusCode.Created, started.StatusCode);
@@ -105,6 +149,7 @@ public sealed class PostgresSmokeTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, finished.StatusCode);
         var day = Assert.Single(progress!);
         Assert.Equal(new BestSetDto(8, 62.5m), day.BestSet);
+        Assert.NotNull(Assert.Single(targets!).LastWeightKg);
 
         var from = day.Date.ToString("yyyy-MM-dd");
         var to = day.Date.AddDays(1).ToString("yyyy-MM-dd");
@@ -118,6 +163,72 @@ public sealed class PostgresSmokeTests : IDisposable
         var detail = await client.GetFromJsonAsync<SessionDetailDto>(path);
         Assert.Equal(10, Assert.Single(detail!.Exercises).Sets[0].Reps);
         Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(path)).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task TrainingLoad_ReadsARatedSessionFromPostgres()
+    {
+        // Arrange
+        var email = $"{Guid.NewGuid():N}@example.com";
+        var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+        var exerciseId = await FirstExerciseIdAsync(client);
+        var workoutId = await CreateWorkoutAsync(client, exerciseId);
+        var started = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var sessionId = (await started.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+        (await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{exerciseId}/sets",
+            new SaveExerciseSetsRequest([new SessionSetRequest(8, 62.5m, 0)]))).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/rating", new SaveSessionRatingRequest(6, 45))).EnsureSuccessStatusCode();
+
+        // Act
+        using var scope = _factory.Services.CreateScope();
+        var state = await scope.ServiceProvider.GetRequiredService<ITrainingLoadService>()
+            .GetTrainingLoadAsync(Guid.Parse(new JsonWebToken(accessToken).Subject), CancellationToken.None);
+
+        // Assert
+        Assert.Equal(270m, state.Recent.KnownLoad);
+        Assert.Equal(new FailureCount(1, 1, 0), state.Baseline.Failures);
+        Assert.Equal(TrainingLoadComparisonStatus.ShortHistory, state.Comparison.Status);
+    }
+
+    [PostgresFact]
+    public async Task Deload_IsOfferedAcceptedStartedAndListedOnPostgres()
+    {
+        // Arrange
+        var client = await CreateClientAsync();
+        var exerciseId = await FirstExerciseIdAsync(client);
+        var workoutId = await CreateWorkoutAsync(client, exerciseId);
+        foreach (var (reps, repsInReserve) in new[] { (10, 2), (10, 2), (10, 2), (9, 1), (8, 1) })
+        {
+            await CompleteSessionAsync(client, workoutId, exerciseId, new SessionSetRequest(reps, 100, repsInReserve));
+        }
+
+        // Act
+        var accepted = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, exerciseId));
+        var id = (await accepted.Content.ReadFromJsonAsync<CreateDeloadResponse>())!.Id;
+        await CompleteSessionAsync(client, workoutId, exerciseId, new SessionSetRequest(6, 90, 3));
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+        var listed = await client.GetFromJsonAsync<PagedResult<DeloadDto>>("/api/deloads?search.term=a");
+        var ended = await client.PostAsync($"/api/deloads/{id}/end", null);
+
+        // Assert
+        var target = Assert.Single(targets!);
+        Assert.Equal((ProgressionReason.Deload, 100m), (target.Reason, target.LastWeightKg!.Value));
+        Assert.NotNull(target.ReliefEndsAt);
+        Assert.All(listed!.Items, deload => Assert.Equal(id, deload.Id));
+        Assert.Equal(HttpStatusCode.NoContent, ended.StatusCode);
+    }
+
+    private static async Task CompleteSessionAsync(HttpClient client, Guid workoutId, Guid exerciseId, SessionSetRequest set)
+    {
+        var started = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var sessionId = (await started.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+        (await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{exerciseId}/sets",
+            new SaveExerciseSetsRequest([set]))).EnsureSuccessStatusCode();
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
     }
 
     [PostgresFact]

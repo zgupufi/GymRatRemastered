@@ -453,7 +453,7 @@
 
 .coach__suggestion-changes div {
   display: grid;
-  grid-template-columns: 2.75rem 1fr;
+  grid-template-columns: 5.75rem 1fr;
 }
 
 .coach__suggestion-changes dt {
@@ -470,6 +470,62 @@
 
 .coach__suggestion-changes strong {
   color: var(--emerald);
+}
+
+.coach__suggestion-note {
+  margin-top: 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-3);
+}
+
+.coach__basis {
+  margin-top: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: var(--radius-md);
+  background: var(--fill-subtle);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.coach__basis-tag {
+  display: inline-block;
+  margin-bottom: 0.375rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--cyan) 18%, transparent);
+  color: var(--cyan);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+.coach__basis-tag--request {
+  background: color-mix(in srgb, var(--orange) 16%, transparent);
+  color: var(--orange);
+}
+
+.coach__basis-headline {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.coach__basis blockquote {
+  margin: 0.375rem 0 0;
+  padding-left: 0.625rem;
+  border-left: 2px solid var(--hairline-strong);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.coach__basis-confidence {
+  margin-top: 0.375rem;
+  padding-top: 0.375rem;
+  border-top: 1px solid var(--hairline);
+}
+
+.coach__basis-confidence strong {
+  color: var(--text);
 }
 
 .coach__suggestion-why {

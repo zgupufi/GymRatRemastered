@@ -4,11 +4,13 @@ import { Link, useNavigate } from 'react-router-dom'
 import type { WeightUnit } from '../../api/auth'
 import {
   finishSession,
+  getTargets,
   saveExerciseSets,
   type ActiveSession,
   type ExerciseTarget,
   type LastSession,
 } from '../../api/sessions'
+import { acceptDeload, declineDeload, endDeload } from '../../api/deloads'
 import type { Workout } from '../../api/workouts'
 import { useRestTimer } from '../../hooks/useRestTimer'
 import { useStopwatch } from '../../hooks/useStopwatch'
@@ -18,15 +20,21 @@ import { displayWeight, unitLabel } from '../../lib/weight'
 import { Button } from '../ui/Button'
 import { Modal } from '../ui/Modal'
 import { useToast } from '../ui/ToastContext'
+import { EndDeloadModal } from '../Deload/EndDeloadModal'
+import { ReadinessPrompt } from './ReadinessPrompt'
 import { RestTimerPill } from './RestTimerPill'
 import { forgetPosition, recallPosition, rememberPosition } from './resumePosition'
-import { enqueueSave } from './saveQueue'
+import { enqueueSave, waitForPendingSaves, waitForReadinessSave } from './saveQueue'
 import {
   addDraft,
+  answerAdvice,
   applyTarget,
+  changesPrescription,
   draftsFromSaved,
   emptyDrafts,
   removeLastDraft,
+  restoreSets,
+  suggestedSets,
   summarize,
   toEntries,
   type SetDraft,
@@ -35,6 +43,7 @@ import {
 import type { SetValues } from './setEntry'
 import { SetsCard } from './SetsCard'
 import { TargetBanner } from './TargetBanner'
+import { useReadiness } from './useReadiness'
 
 const ADVANCE_DELAY_MS = 500
 
@@ -51,13 +60,18 @@ interface RunningWorkoutProps {
 
 function initialDrafts(
   workout: Workout,
+  targets: ExerciseTarget[],
   unit: WeightUnit,
   resume: ActiveSession | undefined,
 ): Record<string, SetDraft[]> {
   const drafts: Record<string, SetDraft[]> = {}
-  for (const entry of workout.exercises) {
+  for (const [position, entry] of workout.exercises.entries()) {
     const saved = resume?.exercises.find((item) => item.exerciseId === entry.exercise.id)?.sets
-    drafts[entry.exercise.id] = saved ? draftsFromSaved(entry.targetSets, saved, unit) : emptyDrafts(entry.targetSets)
+    const count = suggestedSets(
+      entry.targetSets,
+      targets.find((item) => item.order === position + 1),
+    )
+    drafts[entry.exercise.id] = saved ? draftsFromSaved(count, saved, unit) : emptyDrafts(count)
   }
   return drafts
 }
@@ -77,14 +91,17 @@ export function RunningWorkout({
   workout,
   sessionId,
   last,
-  targets,
+  targets: initialTargets,
   unit,
   restSeconds,
   resume,
   onFinished,
 }: RunningWorkoutProps) {
   const { showToast } = useToast()
-  const [drafts, setDrafts] = useState(() => initialDrafts(workout, unit, resume))
+  const [targets, setTargets] = useState(initialTargets)
+  const [drafts, setDrafts] = useState(() => initialDrafts(workout, targets, unit, resume))
+  const [deloadBusy, setDeloadBusy] = useState(false)
+  const [endingDeload, setEndingDeload] = useState<{ id: string; position: number } | null>(null)
   const [index, setIndex] = useState(() => (resume ? resumeIndex(workout, drafts, sessionId) : 0))
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
@@ -96,6 +113,27 @@ export function RunningWorkout({
     new Set(resume?.exercises.filter((item) => item.sets.length > 0).map((item) => item.exerciseId)),
   )
   const rest = useRestTimer()
+  const targetsVersion = useRef(0)
+  const refreshTargets = async () => {
+    const version = ++targetsVersion.current
+    try {
+      await waitForPendingSaves()
+      const fresh = await getTargets(workout.id)
+      if (version === targetsVersion.current) {
+        setTargets(fresh)
+      }
+    } catch {
+      if (version === targetsVersion.current) {
+        showToast('error', 'Readiness saved, but your targets could not be refreshed.')
+      }
+    }
+  }
+  const readiness = useReadiness(
+    sessionId,
+    resume?.readiness ?? null,
+    resume?.exercises.some((item) => item.sets.length > 0) ?? false,
+    () => void refreshTargets(),
+  )
   const elapsed = useStopwatch(true, resume?.startedAt ? Date.parse(resume.startedAt) : undefined)
 
   useEffect(() => () => window.clearTimeout(advanceTimer.current), [])
@@ -152,6 +190,48 @@ export function RunningWorkout({
   const saveExercise = (position: number, current: Record<string, SetDraft[]>) =>
     enqueueSave(() => sendSets(position, current))
 
+  const changeDeload = async (position: number, change: () => Promise<unknown>, failure: string) => {
+    window.clearTimeout(advanceTimer.current)
+    setBusy(true)
+    setDeloadBusy(true)
+    const entry = workout.exercises[position]
+    const targetIn = (list: ExerciseTarget[]) => list.find((item) => item.order === position + 1)
+    const previous = targetIn(targets)
+    let changed = false
+    try {
+      let fresh: ExerciseTarget[] = []
+      await enqueueSave(async () => {
+        await sendSets(position, latestDrafts.current)
+        await change()
+        changed = true
+        await waitForReadinessSave()
+        targetsVersion.current += 1
+        fresh = await getTargets(workout.id)
+      })
+      setTargets(fresh)
+      const next = targetIn(fresh)
+      if (changesPrescription(previous, next)) {
+        const count = suggestedSets(entry.targetSets, next)
+        setDrafts((current) =>
+          current[entry.exercise.id].some((draft) => draft.done)
+            ? current
+            : { ...current, [entry.exercise.id]: emptyDrafts(count) },
+        )
+      }
+    } catch {
+      showToast('error', changed ? 'Saved, but your targets could not be refreshed. Reopen the workout.' : failure)
+      if (!changed) {
+        getTargets(workout.id)
+          .then(setTargets)
+          .catch(() => undefined)
+      }
+    } finally {
+      setBusy(false)
+      setDeloadBusy(false)
+      setEndingDeload(null)
+    }
+  }
+
   const move = async (target: number) => {
     window.clearTimeout(advanceTimer.current)
     setBusy(true)
@@ -172,6 +252,7 @@ export function RunningWorkout({
     try {
       await enqueueSave(async () => {
         await sendSets(index, drafts)
+        await waitForReadinessSave()
         await finishSession(sessionId)
       })
       forgetPosition()
@@ -216,7 +297,7 @@ export function RunningWorkout({
     if (finishing.current) {
       return
     }
-    patchSet(row, patch)
+    patchSet(row, patch.effort === undefined ? patch : { ...patch, adviceAnswered: false })
     const current = drafts[exercise.id]
     if (patch.effort !== undefined && current[row].done) {
       persistSets(index, {
@@ -233,7 +314,7 @@ export function RunningWorkout({
     const current = drafts[exercise.id]
     const completing = !current[row].done
     window.clearTimeout(advanceTimer.current)
-    patchSet(row, { ...values, done: completing })
+    patchSet(row, { ...values, done: completing, adviceAnswered: false })
     if (!completing) {
       persistSets(index, {
         ...drafts,
@@ -241,6 +322,7 @@ export function RunningWorkout({
       })
       return true
     }
+    readiness.dismiss()
     setCompletedHaptic()
     rest.start(restSeconds)
     const updated = current.map((draft, position) => (position === row ? { ...draft, ...values, done: true } : draft))
@@ -295,6 +377,9 @@ export function RunningWorkout({
           </span>
         </div>
       </header>
+      {readiness.hidden ? null : (
+        <ReadinessPrompt value={readiness.value} onSelect={readiness.select} onSkip={readiness.dismiss} />
+      )}
       <p className="execution__eyebrow">
         Exercise {index + 1} of {total}
       </p>
@@ -311,8 +396,31 @@ export function RunningWorkout({
       {target ? (
         <TargetBanner
           target={target}
+          effort={workout.exercises[index]}
           unit={unit}
+          setCount={drafts[exercise.id].length}
           onUse={() => updateDrafts((current) => applyTarget(current, target, unit))}
+          onRestoreSets={(count) => updateDrafts((current) => restoreSets(current, count))}
+          deloadBusy={deloadBusy || busy}
+          onAcceptDeload={() =>
+            void changeDeload(
+              index,
+              () => acceptDeload(workout.id, exercise.id),
+              'Could not start the deload. Try again.',
+            )
+          }
+          onDeclineDeload={() =>
+            void changeDeload(
+              index,
+              () => declineDeload(workout.id, exercise.id),
+              'Could not save your answer. Try again.',
+            )
+          }
+          onEndDeload={() => {
+            if (target.deload) {
+              setEndingDeload({ id: target.deload.id, position: index })
+            }
+          }}
         />
       ) : null}
       <SetsCard
@@ -325,6 +433,7 @@ export function RunningWorkout({
         onToggle={toggleSet}
         onAdd={() => updateDrafts(addDraft)}
         onRemove={() => updateDrafts(removeLastDraft)}
+        onAnswerAdvice={(source, weight) => updateDrafts((current) => answerAdvice(current, source, weight))}
       />
       <RestTimerPill
         remaining={rest.remaining}
@@ -354,6 +463,17 @@ export function RunningWorkout({
           </Button>
         )}
       </div>
+      <EndDeloadModal
+        exerciseName={endingDeload ? workout.exercises[endingDeload.position].exercise.name : null}
+        busy={deloadBusy}
+        onClose={() => setEndingDeload(null)}
+        onConfirm={() => {
+          if (endingDeload) {
+            const { id, position } = endingDeload
+            void changeDeload(position, () => endDeload(id), 'Could not end the deload. Try again.')
+          }
+        }}
+      />
       <Modal open={confirmingEnd} title="End this workout?" onClose={() => setConfirmingEnd(false)}>
         <p className="execution__muted">
           {startedCount} of {total} {total === 1 ? 'exercise' : 'exercises'} started. Sets you logged will be saved.

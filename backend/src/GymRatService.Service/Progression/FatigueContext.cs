@@ -1,0 +1,16 @@
+namespace GymRatService.Service.Progression;
+
+public sealed record FatigueContext(bool HasRisingLoad, bool HasRepeatedFailures)
+{
+    public static FatigueContext None { get; } = new(false, false);
+
+    public bool IsPresent => HasRisingLoad || HasRepeatedFailures;
+
+    public static FatigueContext From(TrainingLoadState load, Guid exerciseId) =>
+        From(load, exerciseId, FatigueSettings.Default);
+
+    public static FatigueContext From(TrainingLoadState load, Guid exerciseId, FatigueSettings settings) => new(
+        load.Comparison.RecentToBaselineRatio >= settings.RisingLoadRatio,
+        load.ExerciseFailures.Any(failures =>
+            failures.ExerciseId == exerciseId && failures.Recent.FailureSetCount >= settings.RepeatedFailureSets));
+}

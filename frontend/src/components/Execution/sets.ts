@@ -1,12 +1,14 @@
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget, SessionSet, SessionSetEntry } from '../../api/sessions'
 import { displayWeight, restoredWeight, toKilograms } from '../../lib/weight'
+import { hasFewerSets } from './targetExplanation'
 
 export interface SetDraft {
   weight: string
   reps: string
   done: boolean
   effort: number | null
+  adviceAnswered?: boolean
 }
 
 const DEFAULT_SETS = 3
@@ -32,6 +34,27 @@ export function emptyDraft(): SetDraft {
 export function emptyDrafts(targetSets: number): SetDraft[] {
   const count = targetSets > 0 ? targetSets : DEFAULT_SETS
   return Array.from({ length: count }, emptyDraft)
+}
+
+export function suggestedSets(targetSets: number, target: ExerciseTarget | undefined): number {
+  return target && hasFewerSets(target) ? target.sets : targetSets
+}
+
+export function changesPrescription(previous: ExerciseTarget | undefined, next: ExerciseTarget | undefined): boolean {
+  return (
+    previous?.reason !== next?.reason ||
+    previous?.sets !== next?.sets ||
+    previous?.weightKg !== next?.weightKg ||
+    previous?.reps !== next?.reps
+  )
+}
+
+export function restoreSets(drafts: SetDraft[], count: number): SetDraft[] {
+  let restored = drafts
+  while (restored.length < Math.min(count, MAX_SETS)) {
+    restored = addDraft(restored)
+  }
+  return restored
 }
 
 export function draftsFromSaved(targetSets: number, saved: SessionSet[] | undefined, unit: WeightUnit): SetDraft[] {
@@ -72,6 +95,15 @@ export function applyTarget(drafts: SetDraft[], target: ExerciseTarget, unit: We
   return drafts.map((draft) =>
     draft.done ? draft : { ...draft, weight: weight ?? draft.weight, reps: String(target.reps) },
   )
+}
+
+export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string): SetDraft[] {
+  return drafts.map((draft, index) => {
+    if (index === sourceIndex) {
+      return { ...draft, adviceAnswered: true }
+    }
+    return draft.done ? draft : { ...draft, weight }
+  })
 }
 
 export function parseWeight(value: string): number {

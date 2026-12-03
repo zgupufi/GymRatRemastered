@@ -30,6 +30,16 @@ public static class ErrorCodes
 
     public const string SessionAlreadyFinished = "BLException_SessionsService_SessionAlreadyFinished";
 
+    public const string SessionNotFinished = "BLException_SessionRatingsService_SessionNotFinished";
+
+    public const string SessionRatingWindowClosed = "BLException_SessionRatingsService_RatingWindowClosed";
+
+    public const string DeloadNotFound = "BLException_DeloadsService_DeloadNotFound";
+
+    public const string DeloadNotActive = "BLException_DeloadsService_DeloadNotActive";
+
+    public const string DeloadNotOffered = "BLException_DeloadsService_DeloadNotOffered";
+
     public const string ChatRateLimited = "BLException_ChatService_RateLimited";
 
     public const string ChatTokenBudgetExceeded = "BLException_ChatService_TokenBudgetExceeded";
@@ -49,6 +59,16 @@ public static class ErrorCodes
     public const string CoachSuggestionStale = "BLException_CoachService_SuggestionStale";
 
     public const string CoachSuggestionInvalidChange = "BLException_CoachService_InvalidChange";
+
+    public const string CoachSuggestionOutdated = "BLException_CoachService_SuggestionOutdated";
+
+    public const string CoachNoDetectedPattern = "BLException_CoachService_NoDetectedPattern";
+
+    public const string CoachChangeNotSupported = "BLException_CoachService_ChangeNotSupportedByPattern";
+
+    public const string CoachUserRequestRequired = "BLException_CoachService_UserRequestRequired";
+
+    public const string CoachInvalidVariant = "BLException_CoachService_InvalidVariant";
 
     public const string CoachTooManyProposals = "BLException_CoachService_TooManyProposals";
 

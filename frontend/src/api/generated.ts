@@ -313,6 +313,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Deloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    "Search.Term"?: string;
+                    "Sort.By"?: components["schemas"]["DeloadSortField"];
+                    "Sort.Direction"?: components["schemas"]["SortDirection"];
+                    "Pagination.Page"?: number;
+                    "Pagination.PageSize"?: number;
+                    "Pagination.Skip"?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PagedResultOfDeloadDto"];
+                        "application/json": components["schemas"]["PagedResultOfDeloadDto"];
+                        "text/json": components["schemas"]["PagedResultOfDeloadDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DeloadOfferRequest"];
+                    "text/json": components["schemas"]["DeloadOfferRequest"];
+                    "application/*+json": components["schemas"]["DeloadOfferRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["CreateDeloadResponse"];
+                        "application/json": components["schemas"]["CreateDeloadResponse"];
+                        "text/json": components["schemas"]["CreateDeloadResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Deloads/decline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["DeloadOfferRequest"];
+                    "text/json": components["schemas"]["DeloadOfferRequest"];
+                    "application/*+json": components["schemas"]["DeloadOfferRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Deloads/{id}/end": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Exercises": {
         parameters: {
             query?: never;
@@ -701,6 +846,127 @@ export interface paths {
             };
         };
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Sessions/pending-rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    SkippedSessionIds?: string[];
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["PendingRatingDto"];
+                        "application/json": components["schemas"]["PendingRatingDto"];
+                        "text/json": components["schemas"]["PendingRatingDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Sessions/{id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveSessionRatingRequest"];
+                    "text/json": components["schemas"]["SaveSessionRatingRequest"];
+                    "application/*+json": components["schemas"]["SaveSessionRatingRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/Sessions/{id}/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveReadinessRequest"];
+                    "text/json": components["schemas"]["SaveReadinessRequest"];
+                    "application/*+json": components["schemas"]["SaveReadinessRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
         post?: never;
         delete?: never;
         options?: never;
@@ -1355,6 +1621,8 @@ export interface components {
             workoutId: null | string;
             /** Format: date-time */
             startedAt: null | string;
+            /** Format: int32 */
+            readiness: null | number;
             exercises: components["schemas"]["LastSessionExerciseDto"][];
         };
         AssignSplitDayRequest: {
@@ -1386,6 +1654,24 @@ export interface components {
         };
         /** @enum {unknown} */
         ChatRole: "User" | "Assistant";
+        CoachEvidenceDto: {
+            /** Format: int32 */
+            comparableSessions: number;
+            repeatedDeclines: boolean;
+            /** Format: int32 */
+            failureSets: number;
+            /** Format: int32 */
+            setsWithEffort: number;
+            /** Format: int32 */
+            failureWindowDays: number;
+            risingLoad: boolean;
+            confidence: null | components["schemas"]["StrengthConfidence"];
+            deload?: null | components["schemas"]["DeloadOfferDto"];
+        };
+        /** @enum {unknown} */
+        CoachPattern: "StalledAtLimit" | "Stalled" | "DecliningAtLimit" | "FrequentFailure" | "DeloadOffered" | null;
+        /** @enum {unknown} */
+        CoachProposalBasis: "Pattern" | "UserRequest" | null;
         CoachSuggestionDto: {
             /** Format: uuid */
             id: string;
@@ -1418,6 +1704,21 @@ export interface components {
             sessionCount: number;
             rationale: string;
             status: components["schemas"]["SuggestionStatus"];
+            /** Format: int32 */
+            rirMin?: null | number;
+            /** Format: int32 */
+            rirMax?: null | number;
+            /** Format: int32 */
+            currentRirMin?: null | number;
+            /** Format: int32 */
+            currentRirMax?: null | number;
+            /** Format: uuid */
+            newExerciseId?: null | string;
+            newExerciseName?: null | string;
+            basis?: null | components["schemas"]["CoachProposalBasis"];
+            pattern?: null | components["schemas"]["CoachPattern"];
+            evidence?: null | components["schemas"]["CoachEvidenceDto"];
+            userMessage?: null | string;
         };
         CoachSuggestionExerciseDto: {
             /** Format: uuid */
@@ -1450,6 +1751,10 @@ export interface components {
         CorrectSessionRequest: {
             sets: components["schemas"]["SessionSetCorrection"][];
         };
+        CreateDeloadResponse: {
+            /** Format: uuid */
+            id: string;
+        };
         CreateWorkoutRequest: {
             name: string;
         };
@@ -1460,6 +1765,52 @@ export interface components {
         DeleteAccountRequest: {
             password: string;
         };
+        DeloadDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            exerciseId: string;
+            exerciseName: string;
+            trigger: components["schemas"]["DeloadTrigger"];
+            /** Format: date-time */
+            endsAt: null | string;
+        };
+        DeloadOfferDto: {
+            trigger: components["schemas"]["DeloadTrigger"];
+            /** Format: int32 */
+            sets: number;
+            /** Format: double */
+            weightKg: null | number;
+            /** Format: int32 */
+            reps: number;
+            /** Format: int32 */
+            rirMin: number;
+            /** Format: int32 */
+            rirMax: number;
+        };
+        DeloadOfferRequest: {
+            /** Format: uuid */
+            workoutId: string;
+            /** Format: uuid */
+            exerciseId: string;
+        };
+        /** @enum {integer} */
+        DeloadSortField: 0;
+        /** @enum {unknown} */
+        DeloadStatus: "Accepted" | "Declined" | "Cancelled" | "Ended" | "Expired";
+        DeloadTargetDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            endsAt: null | string;
+            startsNextSession: boolean;
+            /** Format: int32 */
+            rirMin?: null | number;
+            /** Format: int32 */
+            rirMax?: null | number;
+        };
+        /** @enum {unknown} */
+        DeloadTrigger: "StallAfterRelief" | "RepeatedDeclines" | "DeclinesWithLowReadiness";
         /** @enum {unknown} */
         Difficulty: "Beginner" | "Intermediate" | "Advanced" | null;
         /** @enum {unknown} */
@@ -1511,6 +1862,22 @@ export interface components {
             /** Format: double */
             lastWeightKg: null | number;
             lastReps: number[];
+            confidence?: null | components["schemas"]["StrengthConfidence"];
+            estimateBasis?: null | components["schemas"]["StrengthEstimateBasis"];
+            confidenceReasons?: null | components["schemas"]["StrengthConfidenceReason"][];
+            reasonDetails?: null | components["schemas"]["TargetReasonDetail"][];
+            setAdjustment?: null | components["schemas"]["SetAdjustmentDto"];
+            /** Format: int32 */
+            plannedSets?: null | number;
+            /** Format: date-time */
+            reliefEndsAt?: null | string;
+            deload?: null | components["schemas"]["DeloadTargetDto"];
+            deloadOffer?: null | components["schemas"]["DeloadOfferDto"];
+            modifiers?: null | components["schemas"]["TargetModifier"][];
+            /** Format: int32 */
+            adjustedRirMin?: null | number;
+            /** Format: int32 */
+            adjustedRirMax?: null | number;
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */
@@ -1544,6 +1911,40 @@ export interface components {
             createdAt: string;
             /** Format: date-time */
             resolvedAt: null | string;
+            /** Format: int32 */
+            rirMin: null | number;
+            /** Format: int32 */
+            rirMax: null | number;
+            /** Format: int32 */
+            beforeRirMin: null | number;
+            /** Format: int32 */
+            beforeRirMax: null | number;
+            /** Format: uuid */
+            newExerciseId: null | string;
+            newExerciseName: null | string;
+            basis: null | components["schemas"]["CoachProposalBasis"];
+            pattern: null | components["schemas"]["CoachPattern"];
+            evidence: null | components["schemas"]["CoachEvidenceDto"];
+            userMessage: null | string;
+        };
+        ExportDeloadDto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            exerciseId: string;
+            exerciseName: string;
+            status: components["schemas"]["DeloadStatus"];
+            trigger: components["schemas"]["DeloadTrigger"];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            availableFrom: string;
+            /** Format: date-time */
+            startsAt: null | string;
+            /** Format: date-time */
+            endsAt: null | string;
+            /** Format: date-time */
+            resolvedAt: null | string;
         };
         ExportSessionDto: {
             /** Format: uuid */
@@ -1557,6 +1958,14 @@ export interface components {
             finishedAt: null | string;
             /** Format: int32 */
             durationSeconds: null | number;
+            /** Format: int32 */
+            readiness: null | number;
+            /** Format: int32 */
+            sessionRpe: null | number;
+            /** Format: date-time */
+            sessionRpeRecordedAt: null | string;
+            /** Format: int32 */
+            durationOverrideSeconds: null | number;
             sets: components["schemas"]["ExportSetDto"][];
         };
         ExportSetDto: {
@@ -1604,6 +2013,10 @@ export interface components {
             repsMin: number;
             /** Format: int32 */
             repsMax: number;
+            /** Format: int32 */
+            rirMin: number;
+            /** Format: int32 */
+            rirMax: number;
             /** Format: double */
             weightStepKg: number;
         };
@@ -1645,6 +2058,15 @@ export interface components {
             /** Format: int32 */
             totalCount: number;
         };
+        PagedResultOfDeloadDto: {
+            items: components["schemas"]["DeloadDto"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int32 */
+            pageSize: number;
+            /** Format: int32 */
+            totalCount: number;
+        };
         PagedResultOfExerciseDto: {
             items: components["schemas"]["ExerciseDto"][];
             /** Format: int32 */
@@ -1663,8 +2085,19 @@ export interface components {
             /** Format: int32 */
             totalCount: number;
         };
+        PendingRatingDto: {
+            /** Format: uuid */
+            sessionId: null | string;
+            workoutName: null | string;
+            /** Format: date-time */
+            finishedAt: null | string;
+            /** Format: int32 */
+            recordedDurationSeconds: null | number;
+            durationNeedsCheck: boolean;
+            isDue: boolean;
+        };
         /** @enum {unknown} */
-        ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled";
+        ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled" | "ReducedVolume" | "ReducedLoadAndVolume" | "Deload";
         /** @enum {integer} */
         ProgressRange: 0 | 1 | 2;
         RegisterRequest: {
@@ -1673,6 +2106,7 @@ export interface components {
             firstName: string;
             lastName: null | string;
             weightUnit: components["schemas"]["WeightUnit"];
+            trainingLevel?: null | components["schemas"]["TrainingLevel"];
         };
         RenameWorkoutRequest: {
             name: string;
@@ -1690,6 +2124,16 @@ export interface components {
         SaveExerciseSetsRequest: {
             sets: components["schemas"]["SessionSetRequest"][];
             target?: null | components["schemas"]["ServedTargetRequest"];
+        };
+        SaveReadinessRequest: {
+            /** Format: int32 */
+            readiness: number;
+        };
+        SaveSessionRatingRequest: {
+            /** Format: int32 */
+            sessionRpe: null | number;
+            /** Format: int32 */
+            durationMinutes?: null | number;
         };
         ServedTargetRequest: {
             /** Format: double */
@@ -1769,6 +2213,24 @@ export interface components {
             /** Format: int32 */
             durationSeconds: null | number;
         };
+        SetAdjustmentDto: {
+            /** Format: double */
+            loadChangeKg: number;
+            /** Format: double */
+            lighterFromWeightKg: number;
+            /** Format: int32 */
+            earlySetCount: number;
+            triggers: components["schemas"]["SetAdjustmentTriggerDto"][];
+        };
+        SetAdjustmentTriggerDto: {
+            /** Format: int32 */
+            repsInReserve: number;
+            /** Format: int32 */
+            lighterUpToReps: null | number;
+            /** Format: int32 */
+            heavierFromReps: null | number;
+            flagsEarlyLimit: boolean;
+        };
         /** @enum {integer} */
         SortDirection: 0 | 1;
         SplitDayDto: {
@@ -1785,15 +2247,28 @@ export interface components {
             id: string;
         };
         /** @enum {unknown} */
+        StrengthConfidence: "Low" | "Medium" | "High" | null;
+        /** @enum {unknown} */
+        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions";
+        /** @enum {unknown} */
+        StrengthEstimateBasis: "RirAdjusted" | "RepsAndLoad" | null;
+        /** @enum {unknown} */
         SuggestionExerciseChange: "Kept" | "Removed" | "Added";
         /** @enum {unknown} */
-        SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout";
+        SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout" | "SwapExercise" | "Deload";
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
+        /** @enum {unknown} */
+        TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
+        /** @enum {unknown} */
+        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced";
+        /** @enum {unknown} */
+        TrainingLevel: "Beginner" | "Intermediate" | "Advanced" | null;
         UpdateUserSettingsRequest: {
             weightUnit: null | components["schemas"]["WeightUnit"];
             /** Format: int32 */
             defaultRestTimeSeconds: null | number;
+            trainingLevel: null | components["schemas"]["TrainingLevel"];
         };
         UserExportDto: {
             /** Format: date-time */
@@ -1803,6 +2278,7 @@ export interface components {
             split: components["schemas"]["ExportSplitDayDto"][];
             sessions: components["schemas"]["ExportSessionDto"][];
             coachSuggestions: components["schemas"]["ExportCoachSuggestionDto"][];
+            deloads: components["schemas"]["ExportDeloadDto"][];
         };
         UserProfileDto: {
             firstName: string;
@@ -1811,6 +2287,7 @@ export interface components {
             weightUnit: components["schemas"]["WeightUnit"];
             /** Format: int32 */
             defaultRestTimeSeconds: number;
+            trainingLevel: null | components["schemas"]["TrainingLevel"];
         };
         /** @enum {integer} */
         WeightUnit: 0 | 1;
@@ -1829,6 +2306,10 @@ export interface components {
             repsMin: number;
             /** Format: int32 */
             repsMax: number;
+            /** Format: int32 */
+            rirMin: number;
+            /** Format: int32 */
+            rirMax: number;
             /** Format: double */
             weightStepKg: number;
             exercise: components["schemas"]["ExerciseDto"];
@@ -1844,6 +2325,10 @@ export interface components {
             repsMax?: null | number;
             /** Format: double */
             weightStepKg?: null | number;
+            /** Format: int32 */
+            rirMin?: null | number;
+            /** Format: int32 */
+            rirMax?: null | number;
         };
         /** @enum {integer} */
         WorkoutSortField: 0 | 1;

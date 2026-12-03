@@ -31,13 +31,24 @@ internal static class CoachMappings
         scheduledDays,
         sessionCount,
         suggestion.Rationale,
-        suggestion.Status);
+        suggestion.Status,
+        suggestion.RirMin,
+        suggestion.RirMax,
+        suggestion.BeforeRirMin,
+        suggestion.BeforeRirMax,
+        suggestion.NewExerciseId,
+        suggestion.NewExerciseId is { } newExerciseId ? NameOf(exerciseCards, newExerciseId) : null,
+        suggestion.Basis,
+        suggestion.Pattern,
+        CoachEvidenceSerializer.Deserialize(suggestion.Evidence),
+        suggestion.UserMessage);
 
     public static IEnumerable<Guid> ReferencedExerciseIds(this CoachSuggestion suggestion) =>
         SuggestionSnapshots.Deserialize(suggestion.BeforeExercises)
             .Concat(SuggestionSnapshots.Deserialize(suggestion.AfterExercises))
             .Select(snapshot => snapshot.ExerciseId)
-            .Concat(suggestion.ExerciseId is { } exerciseId ? [exerciseId] : []);
+            .Concat(suggestion.ExerciseId is { } exerciseId ? [exerciseId] : [])
+            .Concat(suggestion.NewExerciseId is { } newExerciseId ? [newExerciseId] : []);
 
     private static IReadOnlyList<CoachSuggestionExerciseDto> ToExerciseChanges(CoachSuggestion suggestion, IReadOnlyDictionary<Guid, ExerciseCard> exerciseCards)
     {

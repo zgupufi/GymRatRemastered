@@ -39,8 +39,8 @@ const workout: Workout = {
   id: 'w1',
   name: 'Push day',
   exercises: [
-    { order: 1, targetSets: 3, repsMin: 8, repsMax: 12, weightStepKg: 2.5, exercise: bench },
-    { order: 2, targetSets: 3, repsMin: 8, repsMax: 12, weightStepKg: 2.5, exercise: fly },
+    { order: 1, targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3, weightStepKg: 2.5, exercise: bench },
+    { order: 2, targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3, weightStepKg: 2.5, exercise: fly },
   ],
 }
 
@@ -53,7 +53,14 @@ function authValue(weightUnit: WeightUnit): AuthApi {
   return {
     status: 'authenticated',
     sessionExpired: false,
-    user: { firstName: 'Rafael', lastName: null, email: 'r@example.com', weightUnit, defaultRestTimeSeconds: 60 },
+    user: {
+      firstName: 'Rafael',
+      lastName: null,
+      email: 'r@example.com',
+      weightUnit,
+      defaultRestTimeSeconds: 60,
+      trainingLevel: null,
+    },
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),

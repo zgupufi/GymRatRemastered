@@ -62,6 +62,49 @@ public class SmartTrainingValidatorsTests
     }
 
     [Theory]
+    [InlineData(null, null, true)]
+    [InlineData(0, 3, true)]
+    [InlineData(2, 2, true)]
+    [InlineData(0, 0, true)]
+    [InlineData(3, 3, true)]
+    [InlineData(-1, 2, false)]
+    [InlineData(1, 4, false)]
+    [InlineData(3, 1, false)]
+    [InlineData(1, null, false)]
+    [InlineData(null, 3, false)]
+    public async Task WorkoutExerciseRequestValidator_ChecksTheEffortZone(int? rirMin, int? rirMax, bool valid)
+    {
+        // Act
+        var result = await new WorkoutExerciseRequestValidator()
+            .ValidateAsync(new WorkoutExerciseRequest(Guid.CreateVersion7(), 3, RirMin: rirMin, RirMax: rirMax));
+
+        // Assert
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(3, 8, 12, 2.5, null)]
+    [InlineData(0, 8, 12, 2.5, "Exercises[0].TargetSets")]
+    [InlineData(3, 0, 12, 2.5, "Exercises[0].RepsMin")]
+    [InlineData(3, 10, 8, 2.5, "Exercises[0].RepsMax")]
+    [InlineData(3, 8, null, 2.5, "Exercises[0].RepsMax")]
+    [InlineData(3, 8, 12, 3.0, "Exercises[0].WeightStepKg")]
+    public async Task ProposeWorkoutReplacementRequestValidator_ChecksEveryExercise(int sets, int? repsMin, int? repsMax, double step, string? property)
+    {
+        // Arrange
+        var request = new ProposeWorkoutReplacementRequest(
+            Guid.CreateVersion7(),
+            [new ReplacementExerciseRequest(Guid.CreateVersion7(), sets, repsMin, repsMax, (decimal)step)],
+            "Why");
+
+        // Act
+        var result = await new ProposeWorkoutReplacementRequestValidator().ValidateAsync(request);
+
+        // Assert
+        Assert.Equal(property is null ? [] : new[] { property }, result.Errors.Select(error => error.PropertyName).Distinct());
+    }
+
+    [Theory]
     [InlineData(3, null, null, null, "Why", true)]
     [InlineData(null, 6, 10, 2.0, "Why", true)]
     [InlineData(null, null, null, null, "Why", false)]

@@ -21,6 +21,61 @@ public class SessionValidatorsTests
     }
 
     [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    [InlineData(5, true)]
+    [InlineData(6, false)]
+    public async Task SaveReadinessRequestValidator_AcceptsOnlyOneToFive(int readiness, bool expected)
+    {
+        // Arrange
+        var validator = new SaveReadinessRequestValidator();
+
+        // Act
+        var result = await validator.ValidateAsync(new SaveReadinessRequest(readiness));
+
+        // Assert
+        Assert.Equal(expected, result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(null, null, "SessionRpe")]
+    [InlineData(-1, null, "SessionRpe")]
+    [InlineData(11, null, "SessionRpe")]
+    [InlineData(0, null, null)]
+    [InlineData(10, 1, null)]
+    [InlineData(5, 360, null)]
+    [InlineData(5, 0, "DurationMinutes")]
+    [InlineData(5, 361, "DurationMinutes")]
+    public async Task SaveSessionRatingRequestValidator_RequiresZeroToTenAndBoundsTheDuration(int? rpe, int? minutes, string? invalid)
+    {
+        // Arrange
+        var validator = new SaveSessionRatingRequestValidator();
+
+        // Act
+        var result = await validator.ValidateAsync(new SaveSessionRatingRequest(rpe, minutes));
+
+        // Assert
+        Assert.Equal(invalid, result.Errors.SingleOrDefault()?.PropertyName);
+    }
+
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(10, true)]
+    [InlineData(11, false)]
+    public async Task PendingRatingRequestValidator_LimitsTheSkippedSessions(int count, bool expected)
+    {
+        // Arrange
+        var validator = new PendingRatingRequestValidator();
+        var request = new PendingRatingRequest { SkippedSessionIds = [.. Enumerable.Range(0, count).Select(_ => Guid.CreateVersion7())] };
+
+        // Act
+        var result = await validator.ValidateAsync(request);
+
+        // Assert
+        Assert.Equal(expected, result.IsValid);
+    }
+
+    [Theory]
     [InlineData(0, 50)]
     [InlineData(1001, 50)]
     [InlineData(5, -1)]

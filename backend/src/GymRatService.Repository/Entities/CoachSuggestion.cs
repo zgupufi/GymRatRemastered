@@ -30,6 +30,24 @@ public class CoachSuggestion
 
     public decimal? BeforeWeightStepKg { get; set; }
 
+    public int? RirMin { get; set; }
+
+    public int? RirMax { get; set; }
+
+    public int? BeforeRirMin { get; set; }
+
+    public int? BeforeRirMax { get; set; }
+
+    public Guid? NewExerciseId { get; set; }
+
+    public CoachProposalBasis? Basis { get; set; }
+
+    public CoachPattern? Pattern { get; set; }
+
+    public string? Evidence { get; set; }
+
+    public string? UserMessage { get; set; }
+
     public string? BeforeExercises { get; set; }
 
     public string? AfterExercises { get; set; }
@@ -45,4 +63,6 @@ public class CoachSuggestion
     public Workout? Workout { get; set; }
 
     public ExerciseCard? Exercise { get; set; }
+
+    public ExerciseCard? NewExercise { get; set; }
 }

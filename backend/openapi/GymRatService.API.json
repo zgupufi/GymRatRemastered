@@ -298,6 +298,184 @@
         }
       }
     },
+    "/api/Deloads": {
+      "get": {
+        "tags": [
+          "Deloads"
+        ],
+        "parameters": [
+          {
+            "name": "Search.Term",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Sort.By",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/DeloadSortField"
+            }
+          },
+          {
+            "name": "Sort.Direction",
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/SortDirection"
+            }
+          },
+          {
+            "name": "Pagination.Page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Pagination.PageSize",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "Pagination.Skip",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfDeloadDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfDeloadDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PagedResultOfDeloadDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Deloads"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeloadOfferRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeloadOfferRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeloadOfferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateDeloadResponse"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateDeloadResponse"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateDeloadResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Deloads/decline": {
+      "post": {
+        "tags": [
+          "Deloads"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeloadOfferRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeloadOfferRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeloadOfferRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Deloads/{id}/end": {
+      "post": {
+        "tags": [
+          "Deloads"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Exercises": {
       "get": {
         "tags": [
@@ -883,6 +1061,134 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/Sessions/pending-rating": {
+      "get": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "SkippedSessionIds",
+            "in": "query",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "format": "uuid"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingRatingDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingRatingDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PendingRatingDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/Sessions/{id}/rating": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSessionRatingRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSessionRatingRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSessionRatingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/Sessions/{id}/readiness": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReadinessRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReadinessRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveReadinessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
           }
         }
       }
@@ -1572,6 +1878,7 @@
           "sessionId",
           "workoutId",
           "startedAt",
+          "readiness",
           "exercises"
         ],
         "type": "object",
@@ -1596,6 +1903,13 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "readiness": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "exercises": {
             "type": "array",
@@ -1714,6 +2028,79 @@
         "enum": [
           "User",
           "Assistant"
+        ]
+      },
+      "CoachEvidenceDto": {
+        "required": [
+          "comparableSessions",
+          "repeatedDeclines",
+          "failureSets",
+          "setsWithEffort",
+          "failureWindowDays",
+          "risingLoad",
+          "confidence"
+        ],
+        "type": "object",
+        "properties": {
+          "comparableSessions": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repeatedDeclines": {
+            "type": "boolean"
+          },
+          "failureSets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "setsWithEffort": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "failureWindowDays": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "risingLoad": {
+            "type": "boolean"
+          },
+          "confidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StrengthConfidence"
+              }
+            ]
+          },
+          "deload": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeloadOfferDto"
+              }
+            ]
+          }
+        }
+      },
+      "CoachPattern": {
+        "enum": [
+          "StalledAtLimit",
+          "Stalled",
+          "DecliningAtLimit",
+          "FrequentFailure",
+          "DeloadOffered",
+          null
+        ]
+      },
+      "CoachProposalBasis": {
+        "enum": [
+          "Pattern",
+          "UserRequest",
+          null
         ]
       },
       "CoachSuggestionDto": {
@@ -1842,6 +2229,83 @@
           },
           "status": {
             "$ref": "#/components/schemas/SuggestionStatus"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "currentRirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "currentRirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "newExerciseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "newExerciseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "basis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachProposalBasis"
+              }
+            ]
+          },
+          "pattern": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachPattern"
+              }
+            ]
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachEvidenceDto"
+              }
+            ]
+          },
+          "userMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -1950,6 +2414,18 @@
           }
         }
       },
+      "CreateDeloadResponse": {
+        "required": [
+          "id"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
       "CreateWorkoutRequest": {
         "required": [
           "name"
@@ -1983,6 +2459,155 @@
             "type": "string"
           }
         }
+      },
+      "DeloadDto": {
+        "required": [
+          "id",
+          "exerciseId",
+          "exerciseName",
+          "trigger",
+          "endsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "exerciseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "exerciseName": {
+            "type": "string"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/DeloadTrigger"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "DeloadOfferDto": {
+        "required": [
+          "trigger",
+          "sets",
+          "weightKg",
+          "reps",
+          "rirMin",
+          "rirMax"
+        ],
+        "type": "object",
+        "properties": {
+          "trigger": {
+            "$ref": "#/components/schemas/DeloadTrigger"
+          },
+          "sets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "weightKg": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "reps": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMin": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "DeloadOfferRequest": {
+        "required": [
+          "workoutId",
+          "exerciseId"
+        ],
+        "type": "object",
+        "properties": {
+          "workoutId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "exerciseId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "DeloadSortField": {
+        "enum": [
+          0
+        ],
+        "type": "integer"
+      },
+      "DeloadStatus": {
+        "enum": [
+          "Accepted",
+          "Declined",
+          "Cancelled",
+          "Ended",
+          "Expired"
+        ]
+      },
+      "DeloadTargetDto": {
+        "required": [
+          "id",
+          "endsAt",
+          "startsNextSession"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "startsNextSession": {
+            "type": "boolean"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "DeloadTrigger": {
+        "enum": [
+          "StallAfterRelief",
+          "RepeatedDeclines",
+          "DeclinesWithLowReadiness"
+        ]
       },
       "Difficulty": {
         "enum": [
@@ -2188,6 +2813,111 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          "confidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StrengthConfidence"
+              }
+            ]
+          },
+          "estimateBasis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/StrengthEstimateBasis"
+              }
+            ]
+          },
+          "confidenceReasons": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/StrengthConfidenceReason"
+            }
+          },
+          "reasonDetails": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TargetReasonDetail"
+            }
+          },
+          "setAdjustment": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SetAdjustmentDto"
+              }
+            ]
+          },
+          "plannedSets": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "reliefEndsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "deload": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeloadTargetDto"
+              }
+            ]
+          },
+          "deloadOffer": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DeloadOfferDto"
+              }
+            ]
+          },
+          "modifiers": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/TargetModifier"
+            }
+          },
+          "adjustedRirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "adjustedRirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -2210,7 +2940,17 @@
           "rationale",
           "status",
           "createdAt",
-          "resolvedAt"
+          "resolvedAt",
+          "rirMin",
+          "rirMax",
+          "beforeRirMin",
+          "beforeRirMax",
+          "newExerciseId",
+          "newExerciseName",
+          "basis",
+          "pattern",
+          "evidence",
+          "userMessage"
         ],
         "type": "object",
         "properties": {
@@ -2310,6 +3050,146 @@
               "string"
             ],
             "format": "date-time"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "beforeRirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "beforeRirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "newExerciseId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "newExerciseName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "basis": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachProposalBasis"
+              }
+            ]
+          },
+          "pattern": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachPattern"
+              }
+            ]
+          },
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CoachEvidenceDto"
+              }
+            ]
+          },
+          "userMessage": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "ExportDeloadDto": {
+        "required": [
+          "id",
+          "exerciseId",
+          "exerciseName",
+          "status",
+          "trigger",
+          "createdAt",
+          "availableFrom",
+          "startsAt",
+          "endsAt",
+          "resolvedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "exerciseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "exerciseName": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/DeloadStatus"
+          },
+          "trigger": {
+            "$ref": "#/components/schemas/DeloadTrigger"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "availableFrom": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "startsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "resolvedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -2321,6 +3201,10 @@
           "startedAt",
           "finishedAt",
           "durationSeconds",
+          "readiness",
+          "sessionRpe",
+          "sessionRpeRecordedAt",
+          "durationOverrideSeconds",
           "sets"
         ],
         "type": "object",
@@ -2354,6 +3238,34 @@
             "format": "date-time"
           },
           "durationSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "readiness": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sessionRpe": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "sessionRpeRecordedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "durationOverrideSeconds": {
             "type": [
               "null",
               "integer"
@@ -2491,6 +3403,8 @@
           "targetSets",
           "repsMin",
           "repsMax",
+          "rirMin",
+          "rirMax",
           "weightStepKg"
         ],
         "type": "object",
@@ -2515,6 +3429,14 @@
             "format": "int32"
           },
           "repsMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMin": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMax": {
             "type": "integer",
             "format": "int32"
           },
@@ -2701,6 +3623,35 @@
           }
         }
       },
+      "PagedResultOfDeloadDto": {
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DeloadDto"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pageSize": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
       "PagedResultOfExerciseDto": {
         "required": [
           "items",
@@ -2759,13 +3710,62 @@
           }
         }
       },
+      "PendingRatingDto": {
+        "required": [
+          "sessionId",
+          "workoutName",
+          "finishedAt",
+          "recordedDurationSeconds",
+          "durationNeedsCheck",
+          "isDue"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "workoutName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "recordedDurationSeconds": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "durationNeedsCheck": {
+            "type": "boolean"
+          },
+          "isDue": {
+            "type": "boolean"
+          }
+        }
+      },
       "ProgressionReason": {
         "enum": [
           "NoHistory",
           "Hold",
           "IncreaseWeight",
           "AddRep",
-          "Stalled"
+          "Stalled",
+          "ReducedVolume",
+          "ReducedLoadAndVolume",
+          "Deload"
         ]
       },
       "ProgressRange": {
@@ -2803,6 +3803,16 @@
           },
           "weightUnit": {
             "$ref": "#/components/schemas/WeightUnit"
+          },
+          "trainingLevel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrainingLevel"
+              }
+            ]
           }
         }
       },
@@ -2902,6 +3912,40 @@
                 "$ref": "#/components/schemas/ServedTargetRequest"
               }
             ]
+          }
+        }
+      },
+      "SaveReadinessRequest": {
+        "required": [
+          "readiness"
+        ],
+        "type": "object",
+        "properties": {
+          "readiness": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "SaveSessionRatingRequest": {
+        "required": [
+          "sessionRpe"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionRpe": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "durationMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3164,6 +4208,67 @@
           }
         }
       },
+      "SetAdjustmentDto": {
+        "required": [
+          "loadChangeKg",
+          "lighterFromWeightKg",
+          "earlySetCount",
+          "triggers"
+        ],
+        "type": "object",
+        "properties": {
+          "loadChangeKg": {
+            "type": "number",
+            "format": "double"
+          },
+          "lighterFromWeightKg": {
+            "type": "number",
+            "format": "double"
+          },
+          "earlySetCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "triggers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetAdjustmentTriggerDto"
+            }
+          }
+        }
+      },
+      "SetAdjustmentTriggerDto": {
+        "required": [
+          "repsInReserve",
+          "lighterUpToReps",
+          "heavierFromReps",
+          "flagsEarlyLimit"
+        ],
+        "type": "object",
+        "properties": {
+          "repsInReserve": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lighterUpToReps": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "heavierFromReps": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "flagsEarlyLimit": {
+            "type": "boolean"
+          }
+        }
+      },
       "SortDirection": {
         "enum": [
           0,
@@ -3218,6 +4323,33 @@
           }
         }
       },
+      "StrengthConfidence": {
+        "enum": [
+          "Low",
+          "Medium",
+          "High",
+          null
+        ]
+      },
+      "StrengthConfidenceReason": {
+        "enum": [
+          "NoEstimate",
+          "FewSessions",
+          "EffortDataNotUsed",
+          "LimitedSessions",
+          "SparseEffortData",
+          "LowerBoundOnly",
+          "NoHighQualitySets",
+          "InconsistentSessions"
+        ]
+      },
+      "StrengthEstimateBasis": {
+        "enum": [
+          "RirAdjusted",
+          "RepsAndLoad",
+          null
+        ]
+      },
       "SuggestionExerciseChange": {
         "enum": [
           "Kept",
@@ -3229,7 +4361,9 @@
         "enum": [
           "ExerciseChange",
           "ReplaceExercises",
-          "DeleteWorkout"
+          "DeleteWorkout",
+          "SwapExercise",
+          "Deload"
         ]
       },
       "SuggestionStatus": {
@@ -3240,10 +4374,39 @@
           "Expired"
         ]
       },
+      "TargetModifier": {
+        "enum": [
+          "ReadinessHeldWeight",
+          "ReadinessHeldReps",
+          "ReadinessKeptStep",
+          "ReadinessRaisedEffort",
+          "RisingLoad",
+          "RepeatedFailures"
+        ]
+      },
+      "TargetReasonDetail": {
+        "enum": [
+          "TopOfRangeReached",
+          "EasierThanTargetEffort",
+          "HarderThanTargetEffort",
+          "RepsBelowRange",
+          "RepeatedLimitSets",
+          "LoadReduced"
+        ]
+      },
+      "TrainingLevel": {
+        "enum": [
+          "Beginner",
+          "Intermediate",
+          "Advanced",
+          null
+        ]
+      },
       "UpdateUserSettingsRequest": {
         "required": [
           "weightUnit",
-          "defaultRestTimeSeconds"
+          "defaultRestTimeSeconds",
+          "trainingLevel"
         ],
         "type": "object",
         "properties": {
@@ -3263,6 +4426,16 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "trainingLevel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrainingLevel"
+              }
+            ]
           }
         }
       },
@@ -3273,7 +4446,8 @@
           "workouts",
           "split",
           "sessions",
-          "coachSuggestions"
+          "coachSuggestions",
+          "deloads"
         ],
         "type": "object",
         "properties": {
@@ -3307,6 +4481,12 @@
             "items": {
               "$ref": "#/components/schemas/ExportCoachSuggestionDto"
             }
+          },
+          "deloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportDeloadDto"
+            }
           }
         }
       },
@@ -3316,7 +4496,8 @@
           "lastName",
           "email",
           "weightUnit",
-          "defaultRestTimeSeconds"
+          "defaultRestTimeSeconds",
+          "trainingLevel"
         ],
         "type": "object",
         "properties": {
@@ -3338,6 +4519,16 @@
           "defaultRestTimeSeconds": {
             "type": "integer",
             "format": "int32"
+          },
+          "trainingLevel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TrainingLevel"
+              }
+            ]
           }
         }
       },
@@ -3377,6 +4568,8 @@
           "targetSets",
           "repsMin",
           "repsMax",
+          "rirMin",
+          "rirMax",
           "weightStepKg",
           "exercise"
         ],
@@ -3395,6 +4588,14 @@
             "format": "int32"
           },
           "repsMax": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMin": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "rirMax": {
             "type": "integer",
             "format": "int32"
           },
@@ -3442,6 +4643,20 @@
               "number"
             ],
             "format": "double"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3491,6 +4706,9 @@
     },
     {
       "name": "Coach"
+    },
+    {
+      "name": "Deloads"
     },
     {
       "name": "Exercises"

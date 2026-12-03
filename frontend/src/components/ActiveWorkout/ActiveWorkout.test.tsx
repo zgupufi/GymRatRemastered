@@ -3,7 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getActiveSession, type ActiveSession } from '../../api/sessions'
+import { getActiveSession, getPendingRating, type ActiveSession } from '../../api/sessions'
+import { noPendingRating } from '../../test/pendingRating'
 import { getWorkout, type Workout } from '../../api/workouts'
 import { AuthContext, type AuthApi, type AuthStatus } from '../../auth/AuthContext'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
@@ -17,13 +18,14 @@ vi.mock('../Chat/ChatWidget', () => ({ ChatWidget: () => null }))
 
 const workout = { id: 'w1', name: 'Push day', exercises: [{ order: 1 }] } as unknown as Workout
 
-const none: ActiveSession = { sessionId: null, workoutId: null, startedAt: null, exercises: [] }
+const none: ActiveSession = { sessionId: null, workoutId: null, startedAt: null, readiness: null, exercises: [] }
 
 function open(secondsAgo = 761): ActiveSession {
   return {
     sessionId: 's1',
     workoutId: 'w1',
     startedAt: new Date(Date.now() - secondsAgo * 1000).toISOString(),
+    readiness: null,
     exercises: [],
   }
 }
@@ -60,6 +62,7 @@ describe('workout in progress bar', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getActiveSession).mockResolvedValue(open())
     vi.mocked(getWorkout).mockResolvedValue(workout)
   })

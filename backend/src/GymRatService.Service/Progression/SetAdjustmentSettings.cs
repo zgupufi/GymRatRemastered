@@ -1,0 +1,16 @@
+namespace GymRatService.Service.Progression;
+
+public sealed record SetAdjustmentSettings
+{
+    public static SetAdjustmentSettings Default { get; } = new();
+
+    public int MinimumRepsInReserve { get; init; } = SetScoringSettings.Default.MinimumRepsInReserve;
+
+    public int MaximumRepsInReserve { get; init; } = SetScoringSettings.Default.MaximumRepsInReserve;
+
+    public int FailureRepsInReserve { get; init; } = ProgressionRules.Default.FailureRepsInReserve;
+
+    public decimal MaximumSingleStepDropFraction { get; init; } = ProgressionRules.Default.MaximumSingleStepDropFraction;
+
+    public int StepsPerAdjustment { get; init; } = 1;
+}

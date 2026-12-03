@@ -24,6 +24,7 @@ public class ExportService(
         var workouts = await exportRepository.GetWorkoutsAsync(userId, cancellationToken);
         var sessions = await exportRepository.GetSessionsAsync(userId, cancellationToken);
         var coachSuggestions = await exportRepository.GetCoachSuggestionsAsync(userId, cancellationToken);
+        var deloads = await exportRepository.GetDeloadsAsync(userId, cancellationToken);
         var splitDays = await splitRepository.GetByUserAsync(userId, cancellationToken);
 
         var exerciseIds = workouts
@@ -33,6 +34,10 @@ public class ExportService(
             .Concat(coachSuggestions
                 .Where(suggestion => suggestion.ExerciseId.HasValue)
                 .Select(suggestion => suggestion.ExerciseId!.Value))
+            .Concat(coachSuggestions
+                .Where(suggestion => suggestion.NewExerciseId.HasValue)
+                .Select(suggestion => suggestion.NewExerciseId!.Value))
+            .Concat(deloads.Select(deload => deload.ExerciseId))
             .ToHashSet();
         var exerciseNames = await exportRepository.GetExerciseNamesAsync(exerciseIds, cancellationToken);
         var workoutNames = workouts.ToDictionary(workout => workout.Id, workout => workout.Name);
@@ -55,6 +60,8 @@ public class ExportService(
                         entry.TargetSets,
                         entry.RepsMin,
                         entry.RepsMax,
+                        entry.RirMin,
+                        entry.RirMax,
                         entry.WeightStepKg))])),
             ],
             [.. splitDays.Select(splitDay => new ExportSplitDayDto(
@@ -68,6 +75,10 @@ public class ExportService(
                 session.StartedAt,
                 session.FinishedAt,
                 session.DurationSeconds,
+                session.Readiness,
+                session.SessionRpe,
+                session.SessionRpeRecordedAt,
+                session.DurationOverrideSeconds,
                 [.. session.Sets
                     .OrderBy(set => NameOf(set.ExerciseId), StringComparer.Ordinal)
                     .ThenBy(set => set.SetNumber)
@@ -99,7 +110,28 @@ public class ExportService(
                 suggestion.Rationale,
                 suggestion.Status,
                 suggestion.CreatedAt,
-                suggestion.ResolvedAt))]);
+                suggestion.ResolvedAt,
+                suggestion.RirMin,
+                suggestion.RirMax,
+                suggestion.BeforeRirMin,
+                suggestion.BeforeRirMax,
+                suggestion.NewExerciseId,
+                suggestion.NewExerciseId is { } newExerciseId ? NameOf(newExerciseId) : null,
+                suggestion.Basis,
+                suggestion.Pattern,
+                CoachEvidenceSerializer.Deserialize(suggestion.Evidence),
+                suggestion.UserMessage))],
+            [.. deloads.Select(deload => new ExportDeloadDto(
+                deload.Id,
+                deload.ExerciseId,
+                NameOf(deload.ExerciseId),
+                deload.Status,
+                deload.Trigger,
+                deload.CreatedAt,
+                deload.AvailableFrom,
+                deload.StartsAt,
+                deload.EndsAt,
+                deload.ResolvedAt))]);
     }
 
     public async Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, CancellationToken cancellationToken)

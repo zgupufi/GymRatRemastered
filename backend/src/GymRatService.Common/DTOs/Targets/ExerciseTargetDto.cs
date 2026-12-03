@@ -12,4 +12,16 @@ public sealed record ExerciseTargetDto(
     int Reps,
     ProgressionReason Reason,
     decimal? LastWeightKg,
-    IReadOnlyList<int> LastReps);
+    IReadOnlyList<int> LastReps,
+    StrengthConfidence? Confidence = null,
+    StrengthEstimateBasis? EstimateBasis = null,
+    IReadOnlyList<StrengthConfidenceReason>? ConfidenceReasons = null,
+    IReadOnlyList<TargetReasonDetail>? ReasonDetails = null,
+    SetAdjustmentDto? SetAdjustment = null,
+    int? PlannedSets = null,
+    DateTimeOffset? ReliefEndsAt = null,
+    DeloadTargetDto? Deload = null,
+    DeloadOfferDto? DeloadOffer = null,
+    IReadOnlyList<TargetModifier>? Modifiers = null,
+    int? AdjustedRirMin = null,
+    int? AdjustedRirMax = null);

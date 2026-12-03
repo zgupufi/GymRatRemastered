@@ -1,0 +1,10 @@
+using GymRatService.Common.DTOs.Targets;
+
+namespace GymRatService.Common.DTOs.Coach;
+
+public sealed record CoachExerciseStateDto(
+    ExerciseTargetDto Target,
+    string? DeloadTrigger,
+    CoachTrendDto Trend,
+    CoachExerciseFailuresDto Failures,
+    CoachProposalOptionsDto? Proposals = null);

@@ -7,9 +7,15 @@ public interface ICoachService
 {
     Task<PagedResult<CoachSuggestionDto>> GetPendingSuggestionsAsync(Guid userId, CoachSuggestionFilter filter, CancellationToken cancellationToken);
 
-    Task<CoachSuggestionDto> ProposeExerciseChangeAsync(Guid userId, ProposeExerciseChangeRequest request, CancellationToken cancellationToken);
+    Task<CoachWorkoutStateDto> GetWorkoutStateAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
 
-    Task<CoachSuggestionDto> ProposeWorkoutReplacementAsync(Guid userId, ProposeWorkoutReplacementRequest request, CancellationToken cancellationToken);
+    Task<CoachSuggestionDto> ProposeExerciseChangeAsync(Guid userId, ProposeExerciseChangeRequest request, string userMessage, CancellationToken cancellationToken);
+
+    Task<CoachSuggestionDto> ProposeExerciseSwapAsync(Guid userId, ProposeExerciseSwapRequest request, string userMessage, CancellationToken cancellationToken);
+
+    Task<CoachSuggestionDto> ProposeDeloadAsync(Guid userId, ProposeDeloadRequest request, CancellationToken cancellationToken);
+
+    Task<CoachSuggestionDto> ProposeWorkoutReplacementAsync(Guid userId, ProposeWorkoutReplacementRequest request, string userMessage, CancellationToken cancellationToken);
 
     Task<CoachSuggestionDto> ProposeWorkoutDeletionAsync(Guid userId, ProposeWorkoutDeletionRequest request, CancellationToken cancellationToken);
 

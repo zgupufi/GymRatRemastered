@@ -8,9 +8,9 @@ public static class ExerciseSettingsRules
 
     public const int MaximumTargetSets = 20;
 
-    public const int MinimumReps = 1;
+    public const int MinimumReps = RepRanges.Minimum;
 
-    public const int MaximumReps = 30;
+    public const int MaximumReps = RepRanges.Maximum;
 
     public static bool IsAllowedStep(decimal? weightStepKg) => weightStepKg is null || WeightSteps.Allowed.Contains(weightStepKg.Value);
 }

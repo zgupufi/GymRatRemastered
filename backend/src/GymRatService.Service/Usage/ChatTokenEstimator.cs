@@ -23,6 +23,7 @@ public static class ChatTokenEstimator
     {
         TextContent text => text.Text.Length,
         FunctionCallContent call => call.Name.Length + JsonSerializer.Serialize(call.Arguments).Length,
+        FunctionResultContent { Result: string text } => text.Length,
         FunctionResultContent result => JsonSerializer.Serialize(result.Result).Length,
         _ => 0,
     };

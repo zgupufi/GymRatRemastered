@@ -2,9 +2,9 @@ name: CodeQL
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/workout-engine-v2]
   push:
-    branches: [main]
+    branches: [main, feature/workout-engine-v2]
   schedule:
     - cron: '41 3 * * 1'
 

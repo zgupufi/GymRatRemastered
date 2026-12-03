@@ -7,4 +7,6 @@ public sealed record ExportWorkoutExerciseDto(
     int TargetSets,
     int RepsMin,
     int RepsMax,
+    int RirMin,
+    int RirMax,
     decimal WeightStepKg);

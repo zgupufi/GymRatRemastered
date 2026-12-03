@@ -5,8 +5,10 @@ import { MemoryRouter, Outlet, Route, Routes } from 'react-router-dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Exercise } from '../../api/exercises'
 import { WeightUnit } from '../../api/auth'
+import { endDeload, getDeloads } from '../../api/deloads'
 import { ApiError, setAccessToken } from '../../api/client'
-import { getLastSession } from '../../api/sessions'
+import { getLastSession, getTargets, getPendingRating } from '../../api/sessions'
+import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
 import { getUserProfile, type UserProfile } from '../../api/users'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
@@ -18,6 +20,7 @@ import { ToastProvider } from '../../components/ui/Toast'
 import { HomePage } from '../HomePage'
 import { expectNoA11yViolations } from '../../test/a11y'
 
+vi.mock('../../api/deloads')
 vi.mock('../../api/users')
 vi.mock('../../api/split')
 vi.mock('../../api/sessions')
@@ -49,8 +52,26 @@ const pushDetails: Workout = {
   id: 'w1',
   name: 'Push day',
   exercises: [
-    { order: 2, targetSets: 1, repsMin: 8, repsMax: 12, weightStepKg: 2.5, exercise: exercise('e2', 'Cable Fly') },
-    { order: 1, targetSets: 3, repsMin: 8, repsMax: 12, weightStepKg: 2.5, exercise: exercise('e1', 'Bench Press') },
+    {
+      order: 2,
+      targetSets: 1,
+      repsMin: 8,
+      repsMax: 12,
+      rirMin: 1,
+      rirMax: 3,
+      weightStepKg: 2.5,
+      exercise: exercise('e2', 'Cable Fly'),
+    },
+    {
+      order: 1,
+      targetSets: 3,
+      repsMin: 8,
+      repsMax: 12,
+      rirMin: 1,
+      rirMax: 3,
+      weightStepKg: 2.5,
+      exercise: exercise('e1', 'Bench Press'),
+    },
   ],
 }
 
@@ -82,6 +103,7 @@ const PROFILE: UserProfile = {
   email: 'rafael@example.com',
   weightUnit: WeightUnit.Kilograms,
   defaultRestTimeSeconds: 90,
+  trainingLevel: null,
 }
 
 function renderHome(activeWorkout: ActiveWorkoutState = { status: 'none' }) {
@@ -122,10 +144,13 @@ describe('DashboardPage', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getDeloads).mockResolvedValue({ items: [], page: 1, pageSize: 100, totalCount: 0 })
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getUserProfile).mockResolvedValue(PROFILE)
     mockWorkouts(0)
     vi.mocked(getSplit).mockResolvedValue(splitWith({}))
     vi.mocked(getWorkout).mockResolvedValue(pushDetails)
+    vi.mocked(getTargets).mockResolvedValue([])
     vi.mocked(getLastSession).mockResolvedValue({
       sessionId: null,
       startedAt: null,
@@ -139,6 +164,31 @@ describe('DashboardPage', () => {
     localStorage.clear()
     setAccessToken(null)
     vi.resetAllMocks()
+  })
+
+  it('lists a deload and recounts the running workout when it is ended', async () => {
+    vi.mocked(getDeloads).mockResolvedValue({
+      items: [{ id: 'd1', exerciseId: 'e1', exerciseName: 'Bench Press', trigger: 'RepeatedDeclines', endsAt: null }],
+      page: 1,
+      pageSize: 100,
+      totalCount: 1,
+    })
+    vi.mocked(endDeload).mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    renderHome({
+      status: 'active',
+      sessionId: 's1',
+      workout: pushDetails,
+      startedAt: Date.now(),
+      exercises: [],
+    } as unknown as ActiveWorkoutState)
+
+    await user.click(await screen.findByRole('button', { name: 'End deload for Bench Press' }, { timeout: 5000 }))
+    const before = vi.mocked(getTargets).mock.calls.length
+    await user.click(screen.getByRole('button', { name: 'End deload' }))
+
+    expect(endDeload).toHaveBeenCalledWith('d1')
+    await waitFor(() => expect(vi.mocked(getTargets).mock.calls.length).toBeGreaterThan(before))
   })
 
   it('has no accessibility violations', async () => {
@@ -176,6 +226,43 @@ describe('DashboardPage', () => {
     expect(screen.getByRole('link', { name: 'Resume workout' })).toHaveAttribute('href', '/workout/s1')
     expect(screen.queryByRole('link', { name: /Start workout/ })).not.toBeInTheDocument()
     await expectNoA11yViolations()
+  })
+
+  it('counts the suggested sets of a lighter session in the workout in progress', async () => {
+    vi.mocked(getTargets).mockResolvedValue([
+      {
+        order: 1,
+        exerciseId: 'e1',
+        sets: 2,
+        plannedSets: 3,
+        repsMin: 8,
+        repsMax: 12,
+        weightKg: 100,
+        reps: 9,
+        reason: 'ReducedVolume',
+        lastWeightKg: 100,
+        lastReps: [9, 9, 9],
+      },
+    ])
+    renderHome({
+      status: 'active',
+      sessionId: 's1',
+      startedAt: Date.now(),
+      workout: pushDetails,
+      exercises: [
+        {
+          exerciseId: 'e1',
+          sets: [
+            { setNumber: 1, reps: 9, weightKg: 100 },
+            { setNumber: 2, reps: 9, weightKg: 100 },
+          ],
+        },
+      ],
+    })
+
+    expect(await screen.findByText(/2 of 3 sets logged/)).toBeInTheDocument()
+    const items = within(screen.getByRole('list', { name: 'Exercises in this workout' })).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('Bench Press2 of 2 sets')
   })
 
   it('waits to know about an open workout before offering to start one', async () => {
@@ -364,6 +451,7 @@ describe('Settings entry point', () => {
       durationSeconds: null,
       exercises: [],
     })
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     renderHome()
 
     expect(await screen.findByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings')

@@ -1,4 +1,5 @@
 using GymRatService.Common.DTOs.Sessions;
+using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
@@ -149,6 +150,54 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .ExecuteDeleteAsync(cancellationToken);
     }
 
+    public async Task SetReadinessAsync(Guid id, int readiness, CancellationToken cancellationToken)
+    {
+        await context.WorkoutSessions
+            .Where(session => session.Id == id && session.FinishedAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters.SetProperty(session => session.Readiness, readiness),
+                cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<WorkoutSession>> GetFinishedStartedBetweenAsync(Guid userId, DateTimeOffset startedAfter, DateTimeOffset startedUntil, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .AsNoTracking()
+            .Include(session => session.Sets)
+            .Where(session => session.UserId == userId && session.FinishedAt != null && session.DurationSeconds != null
+                && session.StartedAt > startedAfter && session.StartedAt <= startedUntil)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> HasFinishedStartedByAsync(Guid userId, DateTimeOffset startedUntil, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .AnyAsync(session => session.UserId == userId && session.FinishedAt != null && session.DurationSeconds != null
+                && session.StartedAt <= startedUntil, cancellationToken);
+    }
+
+    public async Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, IReadOnlyCollection<Guid> excludedIds, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .AsNoTracking()
+            .Where(session => session.UserId == userId && session.FinishedAt >= finishedSince
+                && session.DurationSeconds != null && session.SessionRpe == null && !excludedIds.Contains(session.Id))
+            .OrderByDescending(session => session.FinishedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task SetRatingAsync(Guid id, int sessionRpe, DateTimeOffset recordedAt, int? durationOverrideSeconds, CancellationToken cancellationToken)
+    {
+        await context.WorkoutSessions
+            .Where(session => session.Id == id && session.FinishedAt != null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(session => session.SessionRpe, sessionRpe)
+                    .SetProperty(session => session.SessionRpeRecordedAt, session => session.SessionRpe == sessionRpe ? session.SessionRpeRecordedAt : recordedAt)
+                    .SetProperty(session => session.DurationOverrideSeconds, session => durationOverrideSeconds ?? session.DurationOverrideSeconds),
+                cancellationToken);
+    }
+
     public async Task ReplaceSetsAsync(Guid sessionId, Guid exerciseId, IReadOnlyList<SessionSet> sets, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
@@ -223,19 +272,31 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 
     public async Task<IReadOnlyList<SessionSet>> GetRecentSetsAsync(Guid userId, IReadOnlyCollection<Guid> exerciseIds, int sessionCount, CancellationToken cancellationToken)
     {
-        var pairs = await context.SessionSets
+        var recent = await context.SessionSets
             .AsNoTracking()
-            .Where(set => exerciseIds.Contains(set.ExerciseId) && set.Session!.UserId == userId && set.Session.DurationSeconds != null)
+            .Where(set => exerciseIds.Contains(set.ExerciseId) && set.Session!.UserId == userId
+                && set.Session.FinishedAt != null && set.Session.DurationSeconds != null
+                && !context.Deloads.Any(deload => deload.UserId == userId && deload.ExerciseId == set.ExerciseId
+                    && (deload.Status == DeloadStatus.Accepted || deload.Status == DeloadStatus.Ended)
+                    && set.Session.StartedAt >= deload.StartsAt && set.Session.StartedAt < deload.EndsAt))
             .Select(set => new { set.ExerciseId, set.SessionId })
             .Distinct()
+            .GroupBy(pair => pair.ExerciseId)
+            .Select(group => new
+            {
+                ExerciseId = group.Key,
+                SessionIds = group.OrderByDescending(pair => pair.SessionId)
+                    .Take(sessionCount)
+                    .Select(pair => pair.SessionId)
+                    .ToList(),
+            })
             .ToListAsync(cancellationToken);
 
-        var recent = pairs
-            .GroupBy(pair => pair.ExerciseId)
-            .SelectMany(group => group.OrderByDescending(pair => pair.SessionId).Take(sessionCount))
-            .ToList();
-
-        var sessionIds = recent.Select(pair => pair.SessionId).Distinct().ToList();
+        var sessionIds = recent.SelectMany(group => group.SessionIds).Distinct().ToList();
+        if (sessionIds.Count == 0)
+        {
+            return [];
+        }
 
         var sets = await context.SessionSets
             .AsNoTracking()
@@ -243,7 +304,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .Where(set => exerciseIds.Contains(set.ExerciseId) && sessionIds.Contains(set.SessionId))
             .ToListAsync(cancellationToken);
 
-        var keys = recent.Select(pair => (pair.ExerciseId, pair.SessionId)).ToHashSet();
+        var keys = recent.SelectMany(group => group.SessionIds.Select(id => (group.ExerciseId, SessionId: id))).ToHashSet();
 
         return sets.Where(set => keys.Contains((set.ExerciseId, set.SessionId))).ToList();
     }

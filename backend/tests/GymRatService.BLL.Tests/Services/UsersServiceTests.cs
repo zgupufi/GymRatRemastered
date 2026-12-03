@@ -38,6 +38,7 @@ public class UsersServiceTests
             LastName = "Pop",
             WeightUnit = WeightUnit.Pounds,
             DefaultRestTimeSeconds = 120,
+            TrainingLevel = TrainingLevel.Advanced,
         };
         _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
 
@@ -45,7 +46,7 @@ public class UsersServiceTests
         var profile = await _service.GetProfileAsync(user.Id, CancellationToken.None);
 
         // Assert
-        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120), profile);
+        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120, TrainingLevel.Advanced), profile);
     }
 
     [Fact]
@@ -72,6 +73,7 @@ public class UsersServiceTests
         // Assert
         Assert.Equal(WeightUnit.Kilograms, user.WeightUnit);
         Assert.Equal(90, user.DefaultRestTimeSeconds);
+        Assert.Null(user.TrainingLevel);
     }
 
     [Theory]
@@ -92,7 +94,7 @@ public class UsersServiceTests
         // Act
         await _service.UpdateSettingsAsync(
             user.Id,
-            new UpdateUserSettingsRequest(weightUnit, defaultRestTimeSeconds),
+            new UpdateUserSettingsRequest(weightUnit, defaultRestTimeSeconds, null),
             CancellationToken.None);
 
         // Assert
@@ -100,6 +102,33 @@ public class UsersServiceTests
             user.Id,
             expectedWeightUnit,
             expectedDefaultRestTimeSeconds,
+            null,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(null, TrainingLevel.Advanced, TrainingLevel.Advanced)]
+    [InlineData(TrainingLevel.Beginner, null, TrainingLevel.Beginner)]
+    [InlineData(TrainingLevel.Beginner, TrainingLevel.Intermediate, TrainingLevel.Intermediate)]
+    public async Task UpdateSettingsAsync_StoresTheGivenTrainingLevelOrKeepsTheCurrentOne(
+        TrainingLevel? current,
+        TrainingLevel? requested,
+        TrainingLevel? expected)
+    {
+        // Arrange
+        var user = new User { Id = Guid.CreateVersion7(), TrainingLevel = current };
+        _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+
+        // Act
+        await _service.UpdateSettingsAsync(user.Id, new UpdateUserSettingsRequest(null, null, requested), CancellationToken.None);
+
+        // Assert
+        await _repository.Received(1).UpdateSettingsAsync(
+            user.Id,
+            WeightUnit.Kilograms,
+            90,
+            expected,
             Arg.Any<CancellationToken>());
     }
 
@@ -113,7 +142,7 @@ public class UsersServiceTests
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(() => _service.UpdateSettingsAsync(
             id,
-            new UpdateUserSettingsRequest(WeightUnit.Pounds, 120),
+            new UpdateUserSettingsRequest(WeightUnit.Pounds, 120, null),
             CancellationToken.None));
 
         // Assert
@@ -122,6 +151,7 @@ public class UsersServiceTests
             Arg.Any<Guid>(),
             Arg.Any<WeightUnit>(),
             Arg.Any<int>(),
+            Arg.Any<TrainingLevel?>(),
             Arg.Any<CancellationToken>());
     }
 

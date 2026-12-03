@@ -7,4 +7,8 @@ public sealed record ExportSessionDto(
     DateTimeOffset StartedAt,
     DateTimeOffset? FinishedAt,
     int? DurationSeconds,
+    int? Readiness,
+    int? SessionRpe,
+    DateTimeOffset? SessionRpeRecordedAt,
+    int? DurationOverrideSeconds,
     IReadOnlyList<ExportSetDto> Sets);

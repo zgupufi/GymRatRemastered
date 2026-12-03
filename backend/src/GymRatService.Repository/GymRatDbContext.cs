@@ -21,6 +21,8 @@ public class GymRatDbContext(DbContextOptions<GymRatDbContext> options) : DbCont
 
     public DbSet<CoachSuggestion> CoachSuggestions => Set<CoachSuggestion>();
 
+    public DbSet<Deload> Deloads => Set<Deload>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
     public DbSet<CoachUsage> CoachUsages => Set<CoachUsage>();

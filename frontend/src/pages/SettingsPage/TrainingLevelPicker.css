@@ -1,0 +1,13 @@
+.training-level {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4) 1.25rem;
+  border-top: 1px solid var(--hairline);
+}
+
+@media (max-width: 40rem) {
+  .training-level {
+    padding: var(--space-3) var(--space-4);
+  }
+}

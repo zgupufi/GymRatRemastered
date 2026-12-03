@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Export;
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Enums;
@@ -26,6 +28,9 @@ public sealed class SessionsEndpointsTests : IDisposable
     [InlineData("DELETE", $"/api/sessions/{AnyId}")]
     [InlineData("GET", "/api/sessions/active")]
     [InlineData("PUT", $"/api/sessions/{AnyId}/exercises/{AnyId}/sets")]
+    [InlineData("PUT", $"/api/sessions/{AnyId}/readiness")]
+    [InlineData("PUT", $"/api/sessions/{AnyId}/rating")]
+    [InlineData("GET", "/api/sessions/pending-rating")]
     [InlineData("POST", $"/api/sessions/{AnyId}/finish")]
     [InlineData("GET", $"/api/workouts/{AnyId}/last-session")]
     [InlineData("GET", $"/api/exercises/{AnyId}/progress")]
@@ -836,6 +841,372 @@ public sealed class SessionsEndpointsTests : IDisposable
         // Assert
         await AssertBadRequestAsync(response, ErrorCodes.ExerciseNotFound);
     }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(5)]
+    public async Task SaveReadiness_StoresTheValueOnTheOpenSession(int readiness)
+    {
+        // Arrange
+        await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+
+        // Act
+        var response = await SaveReadinessAsync(client, sessionId, readiness);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
+        Assert.Equal(readiness, active?.Readiness);
+    }
+
+    [Fact]
+    public async Task SaveReadiness_ReplacesTheEarlierValue()
+    {
+        // Arrange
+        await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+        await SaveReadinessAsync(client, sessionId, 2);
+
+        // Act
+        await SaveReadinessAsync(client, sessionId, 4);
+
+        // Assert
+        var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
+        Assert.Equal(4, active?.Readiness);
+    }
+
+    [Fact]
+    public async Task GetActiveSession_ReturnsNoReadiness_WhenItWasNeverAnswered()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+        await SaveSetsAsync(client, sessionId, bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
+
+        // Assert
+        Assert.Equal(sessionId, active?.SessionId);
+        Assert.Null(active?.Readiness);
+    }
+
+    [Theory]
+    [InlineData("{\"readiness\":0}")]
+    [InlineData("{\"readiness\":6}")]
+    [InlineData("{}")]
+    public async Task SaveReadiness_ReturnsBadRequestWithValidationErrors_WhenTheValueIsOutOfRange(string body)
+    {
+        // Arrange
+        await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+
+        // Act
+        var response = await client.PutAsync(
+            $"/api/sessions/{sessionId}/readiness",
+            new StringContent(body, Encoding.UTF8, "application/json"));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal(ErrorCodes.InvalidRequest, error?.Code);
+        Assert.Equal("Readiness", Assert.Single(error!.Errors!).Property);
+    }
+
+    [Fact]
+    public async Task SaveReadiness_ReturnsSessionNotFound_WhenTheSessionBelongsToAnotherUser()
+    {
+        // Arrange
+        await SeedExercisesAsync();
+        var owner = await CreateClientAsync("owner@example.com");
+        var intruder = await CreateClientAsync("intruder@example.com");
+        var sessionId = await StartSessionAsync(owner, await CreateWorkoutAsync(owner, "Push"));
+
+        // Act
+        var response = await SaveReadinessAsync(intruder, sessionId, 3);
+
+        // Assert
+        await AssertBadRequestAsync(response, ErrorCodes.SessionNotFound);
+        var active = await owner.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
+        Assert.Null(active?.Readiness);
+    }
+
+    [Fact]
+    public async Task SaveReadiness_ReturnsSessionAlreadyFinished_WhenTheSessionIsClosed()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await FinishSessionAsync(client, await CreateWorkoutAsync(client, "Push"), bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var response = await SaveReadinessAsync(client, sessionId, 3);
+
+        // Assert
+        await AssertBadRequestAsync(response, ErrorCodes.SessionAlreadyFinished);
+    }
+
+    [Fact]
+    public async Task GetPendingRating_ReturnsTheFinishedSessionAndBecomesDueAfterThirtyMinutes()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await FinishSessionAsync(client, await CreateWorkoutAsync(client, "Push"), bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var early = await GetPendingRatingAsync(client);
+        _factory.Time.Advance(TimeSpan.FromMinutes(30));
+        var later = await GetPendingRatingAsync(client);
+
+        // Assert
+        Assert.Equal(sessionId, early.SessionId);
+        Assert.Equal("Push", early.WorkoutName);
+        Assert.NotNull(early.FinishedAt);
+        Assert.InRange(early.RecordedDurationSeconds!.Value, 0, 60);
+        Assert.False(early.DurationNeedsCheck);
+        Assert.False(early.IsDue);
+        Assert.Equal(early with { IsDue = true }, later);
+    }
+
+    [Fact]
+    public async Task GetPendingRating_FlagsATimerThatRanOverFourHours()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+        await SaveSetsAsync(client, sessionId, bench.Id, new SessionSetRequest(8, 60));
+        _factory.Time.Advance(TimeSpan.FromHours(9));
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+
+        // Act
+        var pending = await GetPendingRatingAsync(client);
+
+        // Assert
+        Assert.Equal(sessionId, pending.SessionId);
+        Assert.True(pending.DurationNeedsCheck);
+        Assert.InRange(pending.RecordedDurationSeconds!.Value, 32400, 32460);
+    }
+
+    [Fact]
+    public async Task GetPendingRating_ReturnsNothing_WhenOnlyAnOpenOrAnotherUsersSessionExists()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var other = await CreateClientAsync("other@example.com");
+        await FinishSessionAsync(other, await CreateWorkoutAsync(other, "Push"), bench.Id, new SessionSetRequest(8, 60));
+        var client = await CreateClientAsync("ana@example.com");
+        var open = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+        await SaveSetsAsync(client, open, bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var pending = await GetPendingRatingAsync(client);
+
+        // Assert
+        Assert.Equal(new PendingRatingDto(null, null, null, null, false, false), pending);
+    }
+
+    [Theory]
+    [InlineData(0, null)]
+    [InlineData(10, 65)]
+    public async Task SaveRating_StoresTheRatingAndMovesOnToTheEarlierUnratedSession(int rpe, int? minutes)
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push");
+        var first = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+        var second = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var response = await SaveRatingAsync(client, second, rpe, minutes);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(first, (await GetPendingRatingAsync(client)).SessionId);
+        var rated = await ExportedSessionAsync(client, second);
+        Assert.Equal(rpe, rated.SessionRpe);
+        Assert.Equal(minutes * 60, rated.DurationOverrideSeconds);
+        Assert.InRange(rated.SessionRpeRecordedAt!.Value, rated.FinishedAt!.Value, _factory.Time.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task SaveRating_ReplacesTheRatingAndKeepsTheCorrectedDuration_WhenTheDurationIsOmitted()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await FinishSessionAsync(client, await CreateWorkoutAsync(client, "Push"), bench.Id, new SessionSetRequest(8, 60));
+        await SaveRatingAsync(client, sessionId, 4, 70);
+        var firstRecordedAt = (await ExportedSessionAsync(client, sessionId)).SessionRpeRecordedAt;
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+
+        // Act
+        var response = await SaveRatingAsync(client, sessionId, 7, null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var rated = await ExportedSessionAsync(client, sessionId);
+        Assert.Equal(7, rated.SessionRpe);
+        Assert.Equal(4200, rated.DurationOverrideSeconds);
+        Assert.True(rated.SessionRpeRecordedAt > firstRecordedAt);
+    }
+
+    [Fact]
+    public async Task SaveRating_ReturnsRatingWindowClosed_AndNothingWaits_AfterFortyEightHours()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await FinishSessionAsync(client, await CreateWorkoutAsync(client, "Push"), bench.Id, new SessionSetRequest(8, 60));
+        _factory.Time.Advance(TimeSpan.FromHours(48) + TimeSpan.FromMinutes(1));
+
+        // Act
+        var response = await SaveRatingAsync(client, sessionId, 5, null);
+
+        // Assert
+        await AssertBadRequestAsync(response, ErrorCodes.SessionRatingWindowClosed);
+        Assert.Null((await GetPendingRatingAsync(client)).SessionId);
+    }
+
+    [Fact]
+    public async Task SaveRating_ReturnsSessionNotFinished_WhenTheSessionIsOpen()
+    {
+        // Arrange
+        await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, await CreateWorkoutAsync(client, "Push"));
+
+        // Act
+        var response = await SaveRatingAsync(client, sessionId, 5, null);
+
+        // Assert
+        await AssertBadRequestAsync(response, ErrorCodes.SessionNotFinished);
+    }
+
+    [Fact]
+    public async Task SaveRating_ReturnsSessionNotFound_WhenTheSessionBelongsToAnotherUser()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var owner = await CreateClientAsync("owner@example.com");
+        var intruder = await CreateClientAsync("intruder@example.com");
+        var sessionId = await FinishSessionAsync(owner, await CreateWorkoutAsync(owner, "Push"), bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var response = await SaveRatingAsync(intruder, sessionId, 5, null);
+
+        // Assert
+        await AssertBadRequestAsync(response, ErrorCodes.SessionNotFound);
+        Assert.Equal(sessionId, (await GetPendingRatingAsync(owner)).SessionId);
+    }
+
+    [Theory]
+    [InlineData("{}", "SessionRpe")]
+    [InlineData("{\"sessionRpe\":-1}", "SessionRpe")]
+    [InlineData("{\"sessionRpe\":11}", "SessionRpe")]
+    [InlineData("{\"sessionRpe\":5,\"durationMinutes\":0}", "DurationMinutes")]
+    [InlineData("{\"sessionRpe\":5,\"durationMinutes\":361}", "DurationMinutes")]
+    public async Task SaveRating_ReturnsBadRequestWithValidationErrors_WhenAValueIsOutOfRange(string body, string property)
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await FinishSessionAsync(client, await CreateWorkoutAsync(client, "Push"), bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var response = await client.PutAsync(
+            $"/api/sessions/{sessionId}/rating",
+            new StringContent(body, Encoding.UTF8, "application/json"));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal(ErrorCodes.InvalidRequest, error?.Code);
+        Assert.Equal(property, Assert.Single(error!.Errors!).Property);
+    }
+
+    [Fact]
+    public async Task SaveRating_KeepsTheTimeTheRatingWasGiven_WhenOnlyTheDurationChanges()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var sessionId = await FinishSessionAsync(client, await CreateWorkoutAsync(client, "Push"), bench.Id, new SessionSetRequest(8, 60));
+        await SaveRatingAsync(client, sessionId, 4, null);
+        var givenAt = (await ExportedSessionAsync(client, sessionId)).SessionRpeRecordedAt;
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+
+        // Act
+        var response = await SaveRatingAsync(client, sessionId, 4, 50);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var rated = await ExportedSessionAsync(client, sessionId);
+        Assert.Equal(3000, rated.DurationOverrideSeconds);
+        Assert.NotNull(givenAt);
+        Assert.Equal(givenAt, rated.SessionRpeRecordedAt);
+    }
+
+    [Fact]
+    public async Task GetPendingRating_ReturnsTheNextSessionThatWasNotSkipped()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push");
+        var first = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+        var second = await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var older = await client.GetFromJsonAsync<PendingRatingDto>($"/api/sessions/pending-rating?skippedSessionIds={second}");
+        var none = await client.GetFromJsonAsync<PendingRatingDto>($"/api/sessions/pending-rating?skippedSessionIds={second}&skippedSessionIds={first}");
+
+        // Assert
+        Assert.Equal(first, older?.SessionId);
+        Assert.Null(none?.SessionId);
+    }
+
+    [Fact]
+    public async Task GetPendingRating_ReturnsBadRequestWithValidationErrors_WhenTooManySessionsAreSkipped()
+    {
+        // Arrange
+        await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var query = string.Join('&', Enumerable.Range(0, 11).Select(_ => $"skippedSessionIds={Guid.CreateVersion7()}"));
+
+        // Act
+        var response = await client.GetAsync($"/api/sessions/pending-rating?{query}");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.Equal(ErrorCodes.InvalidRequest, error?.Code);
+        Assert.Equal("SkippedSessionIds", Assert.Single(error!.Errors!).Property);
+    }
+
+    private static Task<HttpResponseMessage> SaveRatingAsync(HttpClient client, Guid sessionId, int rpe, int? minutes) =>
+        client.PutAsJsonAsync($"/api/sessions/{sessionId}/rating", new SaveSessionRatingRequest(rpe, minutes));
+
+    private static async Task<PendingRatingDto> GetPendingRatingAsync(HttpClient client) =>
+        await client.GetFromJsonAsync<PendingRatingDto>("/api/sessions/pending-rating")
+            ?? throw new InvalidOperationException("Pending rating returned nothing.");
+
+    private static async Task<ExportSessionDto> ExportedSessionAsync(HttpClient client, Guid sessionId)
+    {
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        return export!.Sessions.Single(session => session.Id == sessionId);
+    }
+
+    private static Task<HttpResponseMessage> SaveReadinessAsync(HttpClient client, Guid sessionId, int readiness) =>
+        client.PutAsJsonAsync($"/api/sessions/{sessionId}/readiness", new SaveReadinessRequest(readiness));
 
     private static async Task AssertBadRequestAsync(HttpResponseMessage response, string code)
     {

@@ -92,8 +92,8 @@ describe('WorkoutsPage', () => {
       id: 'w1',
       name: 'Push day',
       exercises: [
-        { order: 2, targetSets: 3, repsMin: 8, repsMax: 12, weightStepKg: 2.5, exercise: row },
-        { order: 1, targetSets: 4, repsMin: 8, repsMax: 12, weightStepKg: 2.5, exercise: bench },
+        { order: 2, targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3, weightStepKg: 2.5, exercise: row },
+        { order: 1, targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2, weightStepKg: 2.5, exercise: bench },
       ],
     })
     vi.mocked(searchExercises).mockResolvedValue({ items: [bench, row, squat], page: 1, pageSize: 20, totalCount: 3 })
@@ -353,8 +353,48 @@ describe('WorkoutsPage', () => {
     await waitFor(
       () =>
         expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 6, repsMax: 10 },
-          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12 },
+          { exerciseId: 'e1', targetSets: 4, repsMin: 6, repsMax: 10, rirMin: 2, rirMax: 2 },
+          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+        ]),
+      { timeout: 3000 },
+    )
+  })
+
+  it('shows each target effort in the effort words and autosaves a change', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    renderPage()
+    await expand()
+    const bench = await screen.findByRole('combobox', { name: 'Target effort for Bench Press' })
+
+    expect(bench).toHaveDisplayValue('Good · 2 left')
+    expect(screen.getByRole('combobox', { name: 'Target effort for Barbell Row' })).toHaveDisplayValue(
+      'Hard–Easy · 1–3+ left',
+    )
+    expect(
+      within(bench)
+        .getAllByRole('option')
+        .map((option) => option.textContent),
+    ).toEqual([
+      'Easy · 3+ left',
+      'Good · 2 left',
+      'Hard · 1 left',
+      'Max · 0 left',
+      'Good–Easy · 2–3+ left',
+      'Hard–Easy · 1–3+ left',
+      'Hard–Good · 1–2 left',
+      'Max–Easy · 0–3+ left',
+      'Max–Good · 0–2 left',
+      'Max–Hard · 0–1 left',
+    ])
+
+    await userEvent.selectOptions(bench, 'Max–Hard · 0–1 left')
+
+    expect(bench).toHaveDisplayValue('Max–Hard · 0–1 left')
+    await waitFor(
+      () =>
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
+          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 0, rirMax: 1 },
+          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
         ]),
       { timeout: 3000 },
     )
@@ -380,8 +420,8 @@ describe('WorkoutsPage', () => {
     await waitFor(
       () =>
         expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12 },
-          { exerciseId: 'e3', targetSets: 5, repsMin: 8, repsMax: 12 },
+          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+          { exerciseId: 'e3', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
         ]),
       { timeout: 3000 },
     )
@@ -427,7 +467,7 @@ describe('WorkoutsPage', () => {
 
     await waitFor(() =>
       expect(replaceWorkoutExercises).toHaveBeenCalledWith('w1', [
-        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12 },
+        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
       ]),
     )
   })
@@ -450,8 +490,8 @@ describe('WorkoutsPage', () => {
     await waitFor(
       () =>
         expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12 },
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12 },
+          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
         ]),
       { timeout: 3000 },
     )
@@ -511,7 +551,7 @@ describe('WorkoutsPage', () => {
     expect(await screen.findByRole('spinbutton', { name: `Sets for ${custom.name}` })).toHaveValue(3)
     await waitFor(() =>
       expect(replaceWorkoutExercises).toHaveBeenCalledWith('w1', [
-        { exerciseId: custom.id, targetSets: 3, repsMin: 8, repsMax: 12 },
+        { exerciseId: custom.id, targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
       ]),
     )
   })

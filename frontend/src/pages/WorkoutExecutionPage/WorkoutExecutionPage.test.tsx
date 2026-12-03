@@ -12,7 +12,9 @@ import {
   getTargets,
   saveExerciseSets,
   startSession,
+  getPendingRating,
 } from '../../api/sessions'
+import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { AuthContext, type AuthApi } from '../../auth/AuthContext'
@@ -51,8 +53,26 @@ const workout: Workout = {
   id: 'w1',
   name: 'Push day',
   exercises: [
-    { order: 1, targetSets: 2, repsMin: 8, repsMax: 12, weightStepKg: 2.5, exercise: exercise('e1', 'Bench Press') },
-    { order: 2, targetSets: 0, repsMin: 8, repsMax: 12, weightStepKg: 2.5, exercise: exercise('e2', 'Cable Fly') },
+    {
+      order: 1,
+      targetSets: 2,
+      repsMin: 8,
+      repsMax: 12,
+      rirMin: 1,
+      rirMax: 3,
+      weightStepKg: 2.5,
+      exercise: exercise('e1', 'Bench Press'),
+    },
+    {
+      order: 2,
+      targetSets: 0,
+      repsMin: 8,
+      repsMax: 12,
+      rirMin: 1,
+      rirMax: 3,
+      weightStepKg: 2.5,
+      exercise: exercise('e2', 'Cable Fly'),
+    },
   ],
 }
 
@@ -60,7 +80,14 @@ function authValue(weightUnit: WeightUnit): AuthApi {
   return {
     status: 'authenticated',
     sessionExpired: false,
-    user: { firstName: 'Rafael', lastName: null, email: 'r@example.com', weightUnit, defaultRestTimeSeconds: 60 },
+    user: {
+      firstName: 'Rafael',
+      lastName: null,
+      email: 'r@example.com',
+      weightUnit,
+      defaultRestTimeSeconds: 60,
+      trainingLevel: null,
+    },
     login: vi.fn(),
     register: vi.fn(),
     logout: vi.fn(),
@@ -119,8 +146,15 @@ describe('WorkoutExecutionPage', () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
     vi.mocked(getSplit).mockResolvedValue(todayDays(push))
-    vi.mocked(getActiveSession).mockResolvedValue({ sessionId: null, workoutId: null, startedAt: null, exercises: [] })
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: null,
+      workoutId: null,
+      startedAt: null,
+      readiness: null,
+      exercises: [],
+    })
     vi.mocked(getTargets).mockResolvedValue([])
     vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [push, legs], page: 1, pageSize: 100, totalCount: 2 })
     vi.mocked(getWorkout).mockResolvedValue(workout)
@@ -223,6 +257,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's9',
       workoutId: 'w1',
       startedAt: new Date(Date.now() - 125_000).toISOString(),
+      readiness: null,
       exercises: [{ exerciseId: 'e1', sets: [{ setNumber: 1, reps: 8, weightKg: 60, repsInReserve: 2 }] }],
     })
     const user = userEvent.setup()
@@ -249,6 +284,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's9',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [],
     })
     vi.mocked(getWorkout).mockRejectedValue(new Error('network'))
@@ -270,6 +306,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's9',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [],
     })
     vi.mocked(getWorkout).mockResolvedValue({ ...workout, exercises: [] })
@@ -559,6 +596,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's1',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [{ exerciseId: 'e1', sets: [{ setNumber: 1, reps: 8, weightKg: 60 }] }],
     })
 
@@ -611,6 +649,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's1',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [{ exerciseId: 'e1', sets: [{ setNumber: 1, reps: 8, weightKg: 60 }] }],
     })
     vi.useFakeTimers()
@@ -913,6 +952,27 @@ describe('WorkoutExecutionPage', () => {
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
   })
 
+  it('offers to rate the session that was just finished', async () => {
+    vi.mocked(getPendingRating).mockResolvedValue({
+      sessionId: 's1',
+      workoutName: 'Push day',
+      finishedAt: new Date().toISOString(),
+      recordedDurationSeconds: 3600,
+      durationNeedsCheck: false,
+      isDue: false,
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await endWorkout(user)
+
+    expect(await screen.findByRole('heading', { name: 'How hard was the whole session?' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Done' })).toBeInTheDocument()
+    await expectNoA11yViolations()
+  })
+
   it('stops the workout early', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -1041,6 +1101,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's1',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [],
     })
     vi.mocked(getWorkout).mockResolvedValue({
@@ -1068,6 +1129,7 @@ describe('WorkoutExecutionPage', () => {
       sessionId: 's1',
       workoutId: 'w1',
       startedAt: new Date().toISOString(),
+      readiness: null,
       exercises: [],
     })
 
@@ -1108,7 +1170,14 @@ describe('WorkoutExecutionPage picker', () => {
   })
 
   beforeEach(() => {
-    vi.mocked(getActiveSession).mockResolvedValue({ sessionId: null, workoutId: null, startedAt: null, exercises: [] })
+    vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
+    vi.mocked(getActiveSession).mockResolvedValue({
+      sessionId: null,
+      workoutId: null,
+      startedAt: null,
+      readiness: null,
+      exercises: [],
+    })
     vi.mocked(getSplit).mockResolvedValue(todayDays(push))
     vi.mocked(getTargets).mockResolvedValue([])
     vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [push, legs], page: 1, pageSize: 100, totalCount: 2 })

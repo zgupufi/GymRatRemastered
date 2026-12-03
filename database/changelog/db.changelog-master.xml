@@ -20,5 +20,12 @@
     <include file="changes/014-coach-usage.xml" relativeToChangelogFile="true" />
     <include file="changes/015-custom-exercises.xml" relativeToChangelogFile="true" />
     <include file="changes/016-session-workout-name.xml" relativeToChangelogFile="true" />
+    <include file="changes/017-session-readiness.xml" relativeToChangelogFile="true" />
+    <include file="changes/018-training-level.xml" relativeToChangelogFile="true" />
+    <include file="changes/019-target-effort-zone.xml" relativeToChangelogFile="true" />
+    <include file="changes/020-session-rating.xml" relativeToChangelogFile="true" />
+    <include file="changes/021-deloads.xml" relativeToChangelogFile="true" />
+    <include file="changes/022-deload-readiness-trigger.xml" relativeToChangelogFile="true" />
+    <include file="changes/023-coach-patterns.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

@@ -51,6 +51,12 @@
   <data name="BLException_SessionsService_SessionAlreadyFinished" xml:space="preserve">
     <value>Sesiunea {0} a fost deja încheiată.</value>
   </data>
+  <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
+    <value>Sesiunea {0} este încă în desfășurare.</value>
+  </data>
+  <data name="BLException_SessionRatingsService_RatingWindowClosed" xml:space="preserve">
+    <value>Timpul pentru evaluarea sesiunii {0} a expirat.</value>
+  </data>
   <data name="BLException_ChatService_RateLimited" xml:space="preserve">
     <value>Ai trimis prea multe mesaje. Te rugăm să aștepți puțin și să încerci din nou.</value>
   </data>
@@ -78,6 +84,21 @@
   <data name="BLException_CoachService_SuggestionStale" xml:space="preserve">
     <value>Antrenamentul s-a schimbat după sugestia {0}. Întreabă din nou antrenorul.</value>
   </data>
+  <data name="BLException_CoachService_SuggestionOutdated" xml:space="preserve">
+    <value>Antrenamentele tale s-au schimbat după sugestia {0}. Întreabă din nou antrenorul.</value>
+  </data>
+  <data name="BLException_CoachService_NoDetectedPattern" xml:space="preserve">
+    <value>Niciun tipar detectat în antrenamente nu susține o modificare la exercițiul {0}.</value>
+  </data>
+  <data name="BLException_CoachService_ChangeNotSupportedByPattern" xml:space="preserve">
+    <value>Tiparul detectat nu susține această modificare la exercițiul {0}.</value>
+  </data>
+  <data name="BLException_CoachService_UserRequestRequired" xml:space="preserve">
+    <value>Înlocuirea exercițiilor unui antrenament are nevoie de o cerere de la tine.</value>
+  </data>
+  <data name="BLException_CoachService_InvalidVariant" xml:space="preserve">
+    <value>Exercițiul {0} nu este o variantă care îl poate înlocui pe acesta.</value>
+  </data>
   <data name="BLException_CoachService_InvalidChange" xml:space="preserve">
     <value>Modificarea propusă nu este permisă.</value>
   </data>
@@ -92,5 +113,14 @@
   </data>
   <data name="InternalServerError" xml:space="preserve">
     <value>A apărut o eroare neașteptată. Încearcă din nou.</value>
+  </data>
+  <data name="BLException_DeloadsService_DeloadNotFound" xml:space="preserve">
+    <value>Săptămâna de descărcare {0} nu există.</value>
+  </data>
+  <data name="BLException_DeloadsService_DeloadNotActive" xml:space="preserve">
+    <value>Această săptămână de descărcare nu mai este activă.</value>
+  </data>
+  <data name="BLException_DeloadsService_DeloadNotOffered" xml:space="preserve">
+    <value>Momentan nu este propusă o descărcare pentru acest exercițiu.</value>
   </data>
 </root>

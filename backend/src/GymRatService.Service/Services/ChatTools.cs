@@ -1,3 +1,4 @@
+using System.Text.Json;
 using FluentValidation;
 using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.DTOs.Workouts;
@@ -17,11 +18,14 @@ public sealed class ChatTools(
     ISessionsService sessionsService,
     ICoachService coachService,
     IInputValidator inputValidator,
+    string userMessage,
     CancellationToken cancellationToken)
 {
     private const int SearchResultLimit = 20;
 
     private const int MaximumProposalsPerTurn = 3;
+
+    private static readonly JsonSerializerOptions CompactJson = new(AIJsonUtilities.DefaultOptions) { WriteIndented = false };
 
     private readonly List<CoachSuggestionDto> _suggestions = [];
 
@@ -40,15 +44,30 @@ public sealed class ChatTools(
         AIFunctionFactory.Create(ReadSplitAsync, "read_split", "Reads the weekly training split of the user, days 1 to 7."),
         AIFunctionFactory.Create(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or muscle."),
         AIFunctionFactory.Create(GetExerciseHistoryAsync, "get_exercise_history", "Gets the last sessions of one exercise with reps, weight in kg and reps in reserve (0 = max effort)."),
-        AIFunctionFactory.Create(GetTargetsAsync, "get_targets", "Gets today's target per exercise of a workout: weight, reps, rep range and reason (Hold, Stalled, IncreaseWeight, AddRep, NoHistory)."),
+        AIFunctionFactory.Create(
+            GetTargetsAsync,
+            new AIFunctionFactoryOptions
+            {
+                Name = "get_targets",
+                Description = "Gets the engine findings for a workout: per exercise today's target (weight in kg, reps, sets, rep range, reason, confidence, deload, and deloadOffer, which only the user can accept in the app), the trend and sets at failure; plus the training load. Reasons: Hold, AddRep, IncreaseWeight, NoHistory, Stalled (no progress over comparable sessions), ReducedVolume (fewer sets for one week after a lasting stall; ends at reliefEndsAt, and when that is absent it has not started and begins with the next session), ReducedLoadAndVolume (fewer sets, any lighter weight next time after repeated limit sets), Deload (a recovery week the user accepted). reasonDetails says why and LoadReduced means a lighter weight; sets is the suggested count and plannedSets the saved one. modifiers: Readiness* is what low readiness today changed (adjustedRirMin/Max: raised effort), others flag recent fatigue. proposals: the pattern found and what you may propose for the exercise, with swap variants.",
+                MarshalResult = (result, _, _) => ValueTask.FromResult<object?>(JsonSerializer.Serialize(result, CompactJson)),
+            }),
         AIFunctionFactory.Create(
             ProposeExerciseChangeAsync,
             "propose_exercise_change",
-            "Proposes new target sets (at most 1 more or fewer), rep range (1 to 30) and/or weight step in kg (1, 1.25, 2, 2.5 or 5) for one exercise in a workout of the user, with a short rationale. The user confirms it before anything changes."),
+            "Proposes new target sets (at most 1 more or fewer), rep range (1 to 30), weight step in kg (1, 1.25, 2, 2.5 or 5) and/or target effort in reps in reserve (0 to 3) for one exercise in a workout of the user, with a short rationale. Unless userRequested, only one change from proposals: FewerSets (1 fewer), WiderReps or ShiftReps (each end moves at most 4), RaiseEffortTarget (each end at most 1 up) or SmallerStep (next smaller step). The user confirms it."),
+        AIFunctionFactory.Create(
+            ProposeExerciseSwapAsync,
+            "propose_exercise_swap",
+            "Proposes swapping an exercise of a workout for a catalog variant with the same muscle and movement. Needs SwapVariant in proposals unless userRequested. The user confirms it."),
+        AIFunctionFactory.Create(
+            ProposeDeloadAsync,
+            "propose_deload",
+            "Proposes starting the deload offered for an exercise (Deload in proposals). The user confirms it."),
         AIFunctionFactory.Create(
             ProposeWorkoutReplacementAsync,
             "propose_workout_replacement",
-            "Proposes replacing the whole exercise list of an existing workout of the user with the given exercises, in order, each with target sets, and a short rationale. The workout keeps its name and nothing changes until the user confirms it."),
+            "Proposes replacing the whole exercise list of an existing workout of the user with the given exercises, in order, each with target sets, and a short rationale. A kept exercise keeps its target effort. Only when the user asked for it (userRequested). The workout keeps its name and nothing changes until the user confirms it."),
         AIFunctionFactory.Create(
             ProposeWorkoutDeletionAsync,
             "propose_workout_deletion",
@@ -59,7 +78,7 @@ public sealed class ChatTools(
         await sessionsService.GetExerciseHistoryAsync(userId, exerciseId, cancellationToken));
 
     private Task<object> GetTargetsAsync(Guid workoutId) => RunAsync(async () =>
-        await sessionsService.GetTargetsAsync(userId, workoutId, cancellationToken));
+        await coachService.GetWorkoutStateAsync(userId, workoutId, cancellationToken));
 
     private Task<object> ProposeExerciseChangeAsync(
         Guid workoutId,
@@ -68,27 +87,56 @@ public sealed class ChatTools(
         int? targetSets = null,
         int? repsMin = null,
         int? repsMax = null,
-        decimal? weightStepKg = null) => RunAsync(async () =>
+        decimal? weightStepKg = null,
+        int? rirMin = null,
+        int? rirMax = null,
+        bool userRequested = false) => RunAsync(async () =>
     {
         ReserveProposal();
 
-        var request = new ProposeExerciseChangeRequest(workoutId, exerciseId, targetSets, repsMin, repsMax, weightStepKg, rationale);
+        var request = new ProposeExerciseChangeRequest(workoutId, exerciseId, targetSets, repsMin, repsMax, weightStepKg, rationale, rirMin, rirMax, userRequested);
         await inputValidator.ValidateAsync(request, cancellationToken);
 
-        var suggestion = await coachService.ProposeExerciseChangeAsync(userId, request, cancellationToken);
-        AddSuggestion(suggestion, existing => existing.Kind == suggestion.Kind && existing.WorkoutId == suggestion.WorkoutId && existing.ExerciseId == suggestion.ExerciseId);
-
-        return new { proposed = true, suggestion.Id };
+        return AddExerciseSuggestion(await coachService.ProposeExerciseChangeAsync(userId, request, userMessage, cancellationToken));
     });
 
-    private Task<object> ProposeWorkoutReplacementAsync(Guid workoutId, IReadOnlyList<WorkoutExerciseRequest> exercises, string rationale) => RunAsync(async () =>
+    private Task<object> ProposeExerciseSwapAsync(
+        Guid workoutId,
+        Guid exerciseId,
+        Guid variantExerciseId,
+        string rationale,
+        bool userRequested = false) => RunAsync(async () =>
     {
         ReserveProposal();
 
-        var request = new ProposeWorkoutReplacementRequest(workoutId, exercises, rationale);
+        var request = new ProposeExerciseSwapRequest(workoutId, exerciseId, variantExerciseId, rationale, userRequested);
         await inputValidator.ValidateAsync(request, cancellationToken);
 
-        var suggestion = await coachService.ProposeWorkoutReplacementAsync(userId, request, cancellationToken);
+        return AddExerciseSuggestion(await coachService.ProposeExerciseSwapAsync(userId, request, userMessage, cancellationToken));
+    });
+
+    private Task<object> ProposeDeloadAsync(Guid workoutId, Guid exerciseId, string rationale) => RunAsync(async () =>
+    {
+        ReserveProposal();
+
+        var request = new ProposeDeloadRequest(workoutId, exerciseId, rationale);
+        await inputValidator.ValidateAsync(request, cancellationToken);
+
+        return AddExerciseSuggestion(await coachService.ProposeDeloadAsync(userId, request, cancellationToken));
+    });
+
+    private Task<object> ProposeWorkoutReplacementAsync(
+        Guid workoutId,
+        IReadOnlyList<ReplacementExerciseRequest> exercises,
+        string rationale,
+        bool userRequested = false) => RunAsync(async () =>
+    {
+        ReserveProposal();
+
+        var request = new ProposeWorkoutReplacementRequest(workoutId, exercises, rationale, userRequested);
+        await inputValidator.ValidateAsync(request, cancellationToken);
+
+        var suggestion = await coachService.ProposeWorkoutReplacementAsync(userId, request, userMessage, cancellationToken);
         AddSuggestion(suggestion, existing => existing.Kind == suggestion.Kind && existing.WorkoutId == suggestion.WorkoutId);
 
         return new { proposed = true, suggestion.Id };
@@ -115,6 +163,13 @@ public sealed class ChatTools(
         }
 
         _proposalCount++;
+    }
+
+    private object AddExerciseSuggestion(CoachSuggestionDto suggestion)
+    {
+        AddSuggestion(suggestion, existing => existing.Kind == suggestion.Kind && existing.WorkoutId == suggestion.WorkoutId && existing.ExerciseId == suggestion.ExerciseId);
+
+        return new { proposed = true, suggestion.Id, suggestion.Basis };
     }
 
     private void AddSuggestion(CoachSuggestionDto suggestion, Predicate<CoachSuggestionDto> replaces)
