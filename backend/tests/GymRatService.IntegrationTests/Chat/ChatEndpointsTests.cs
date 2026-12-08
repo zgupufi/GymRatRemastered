@@ -86,7 +86,7 @@ public sealed class ChatEndpointsTests : IDisposable
         var body = await response.Content.ReadFromJsonAsync<ChatMessageResponse>();
         Assert.Equal("Hello", body?.Reply);
         Assert.Equal(2, chat.Calls[0].Count);
-        Assert.Equal("baidu/ernie-5.5-flash-preview:free", chat.Options[0]?.ModelId);
+        Assert.Equal("google/gemma-4-31b-it:free", chat.Options[0]?.ModelId);
     }
 
     [Fact]
