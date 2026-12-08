@@ -6,9 +6,9 @@ public sealed class AiCoachSettings
 
     public const string DefaultEndpoint = "https://openrouter.ai/api/v1";
 
-    public string Model { get; set; } = "google/gemma-4-31b-it:free";
+    public string Model { get; set; } = "nvidia/nemotron-3.5-super-vl:free";
 
-    public string FallbackModel { get; set; } = "google/gemma-4-26b-a4b-it:free";
+    public string FallbackModel { get; set; } = "nvidia/nemotron-3-ultra-550b-a55b:free";
 
     public string ApiKey { get; set; } = string.Empty;
 
