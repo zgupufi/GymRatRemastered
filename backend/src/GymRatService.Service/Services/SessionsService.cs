@@ -291,7 +291,7 @@ public class SessionsService(
                 .Select(loaded => new TargetInsight(
                     loaded.Target,
                     TrendSummarizer.Summarize(
-                        ToProgressionSettings(loaded.Entry),
+                        ToProgressionSettings(loaded.Entry, loaded.Target.WeightStepKg ?? loaded.Entry.WeightStepKg),
                         loaded.State,
                         ReasonBeforeReadiness(loaded.Target),
                         CoachStateSettings.Default,
@@ -308,11 +308,13 @@ public class SessionsService(
         var now = timeProvider.GetUtcNow();
         var open = ActiveSessions.Current(await sessionsRepository.GetOpenAsync(userId, cancellationToken), now);
         var deloads = await LoadDeloadTimelinesAsync(userId, workout, open?.StartedAt ?? now, cancellationToken);
-        var states = await LoadStrengthStatesAsync(userId, workout, deloads, cancellationToken);
+        var histories = await LoadExerciseSessionsAsync(userId, workout, cancellationToken);
+        var states = ToStrengthStates(histories, deloads);
         var load = await trainingLoadService.GetTrainingLoadAsync(userId, cancellationToken);
         var readiness = open?.WorkoutId == workoutId ? open.Readiness : null;
         var user = await usersRepository.GetByIdAsync(userId, cancellationToken);
         var level = (user?.TrainingLevel).Effective();
+        var unit = user?.WeightUnit ?? WeightUnit.Kilograms;
 
         var targets = workout.Exercises
             .OrderBy(entry => entry.Position)
@@ -322,8 +324,9 @@ public class SessionsService(
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
                 var fatigue = FatigueContext.From(load, entry.ExerciseId);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
+                var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
 
-                return (entry, state, timeline, rules, ToTargetDto(entry, index + 1, state, timeline, open, readiness, fatigue, rules, now));
+                return (entry, state, timeline, rules, ToTargetDto(entry, stepKg, index + 1, state, timeline, open, readiness, fatigue, rules, now));
             })
             .ToList();
 
@@ -337,7 +340,7 @@ public class SessionsService(
 
         var deloads = await LoadDeloadTimelinesAsync(userId, workout, timeProvider.GetUtcNow(), cancellationToken);
 
-        return await LoadStrengthStatesAsync(userId, workout, deloads, cancellationToken);
+        return ToStrengthStates(await LoadExerciseSessionsAsync(userId, workout, cancellationToken), deloads);
     }
 
     private async Task<IReadOnlyDictionary<Guid, DeloadTimeline>> LoadDeloadTimelinesAsync(
@@ -356,32 +359,49 @@ public class SessionsService(
             .ToDictionary(group => group.Key, group => DeloadTimeline.From(group.Select(deload => deload.ToRecord()).ToList(), reference));
     }
 
-    private async Task<IReadOnlyDictionary<Guid, StrengthState>> LoadStrengthStatesAsync(
-        Guid userId, Workout workout, IReadOnlyDictionary<Guid, DeloadTimeline> deloads, CancellationToken cancellationToken)
+    private async Task<IReadOnlyDictionary<Guid, IReadOnlyList<ExerciseSession>>> LoadExerciseSessionsAsync(
+        Guid userId, Workout workout, CancellationToken cancellationToken)
     {
         var exerciseIds = workout.Exercises.Select(entry => entry.ExerciseId).Distinct().ToArray();
         if (exerciseIds.Length == 0)
         {
-            return new Dictionary<Guid, StrengthState>();
+            return new Dictionary<Guid, IReadOnlyList<ExerciseSession>>();
         }
 
-        var settings = StrengthStateSettings.Default;
-        var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, settings.SessionWindow, cancellationToken);
+        var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, StrengthStateSettings.Default.SessionWindow, cancellationToken);
         var byExercise = sets.ToLookup(set => set.ExerciseId);
 
         return exerciseIds.ToDictionary(
             id => id,
-            id => StrengthStateCalculator.Calculate(byExercise[id]
+            id => (IReadOnlyList<ExerciseSession>)byExercise[id]
                 .GroupBy(set => set.SessionId)
                 .Select(group => new ExerciseSession(
                     group.First().Session!.StartedAt,
                     group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray(),
                     group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null)))
-                .ToArray(), settings, deloads.GetValueOrDefault(id, DeloadTimeline.Empty).TrendRestartsAt));
+                .ToArray());
     }
+
+    private static IReadOnlyDictionary<Guid, StrengthState> ToStrengthStates(
+        IReadOnlyDictionary<Guid, IReadOnlyList<ExerciseSession>> histories, IReadOnlyDictionary<Guid, DeloadTimeline> deloads) =>
+        histories.ToDictionary(
+            history => history.Key,
+            history => StrengthStateCalculator.Calculate(
+                history.Value, StrengthStateSettings.Default, deloads.GetValueOrDefault(history.Key, DeloadTimeline.Empty).TrendRestartsAt));
+
+    private static decimal EffectiveWeightStep(WorkoutExercise entry, IReadOnlyList<ExerciseSession> history, WeightUnit unit) =>
+        entry.Exercise is { } exercise
+            ? WeightStepLearner.Learn(
+                exercise.Equipment,
+                unit,
+                history,
+                entry.WeightStepChosenAt is { } chosenAt ? new ChosenWeightStep(entry.WeightStepKg, chosenAt) : null,
+                WeightStepSettings.Default)
+            : entry.WeightStepKg;
 
     private static ExerciseTargetDto ToTargetDto(
         WorkoutExercise entry,
+        decimal weightStepKg,
         int order,
         StrengthState state,
         DeloadTimeline deloads,
@@ -391,7 +411,7 @@ public class SessionsService(
         ProgressionRules rules,
         DateTimeOffset now)
     {
-        var settings = ToProgressionSettings(entry);
+        var settings = ToProgressionSettings(entry, weightStepKg);
         var normal = ProgressionCalculator.Calculate(settings, state, rules);
         var current = deloads.Current;
         var startsNextSession = current is not null && open is not null && open.StartedAt < current.AvailableFrom;
@@ -434,7 +454,8 @@ public class SessionsService(
             offer,
             modified.Modifiers,
             isEffortRaised ? modified.Settings.RirMin : null,
-            isEffortRaised ? modified.Settings.RirMax : null);
+            isEffortRaised ? modified.Settings.RirMax : null,
+            weightStepKg);
     }
 
     private static ProgressionReason ReasonBeforeReadiness(ExerciseTargetDto target) =>
@@ -445,8 +466,8 @@ public class SessionsService(
             ? ExerciseClassifier.Classify(exercise.MainMuscle, exercise.MovementPattern)
             : ExerciseClassProfile.Neutral;
 
-    private static ProgressionSettings ToProgressionSettings(WorkoutExercise entry) =>
-        new(entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax);
+    private static ProgressionSettings ToProgressionSettings(WorkoutExercise entry, decimal weightStepKg) =>
+        new(entry.RepsMin, entry.RepsMax, weightStepKg, entry.RirMin, entry.RirMax);
 
     private static DeloadOfferDto? ToDeloadOffer(
         ProgressionSettings settings,

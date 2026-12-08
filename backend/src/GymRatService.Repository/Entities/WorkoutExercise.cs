@@ -24,5 +24,7 @@ public class WorkoutExercise
 
     public decimal WeightStepKg { get; set; } = 2.5m;
 
+    public DateTimeOffset? WeightStepChosenAt { get; set; }
+
     public ExerciseCard? Exercise { get; set; }
 }

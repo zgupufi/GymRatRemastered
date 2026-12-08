@@ -111,7 +111,7 @@ public class SmartTrainingValidatorsTests
     [InlineData(0, null, null, null, "Why", false)]
     [InlineData(null, 0, null, null, "Why", false)]
     [InlineData(null, null, 31, null, "Why", false)]
-    [InlineData(null, null, null, 0.5, "Why", false)]
+    [InlineData(null, null, null, 0.75, "Why", false)]
     [InlineData(3, null, null, null, "", false)]
     public async Task ProposeExerciseChangeRequestValidator_RequiresAValidChangeAndARationale(int? sets, int? repsMin, int? repsMax, double? step, string rationale, bool valid)
     {

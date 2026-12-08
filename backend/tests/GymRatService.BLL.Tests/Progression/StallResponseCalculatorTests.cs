@@ -263,7 +263,7 @@ public class StallResponseCalculatorTests
     [Theory]
     [InlineData(105.23, 102.73)]
     [InlineData(100.24, 97.74)]
-    [InlineData(101.5, 100)]
+    [InlineData(101.5, 99)]
     [InlineData(100, 97.5)]
     public void Apply_DropsAtLeastHalfAStep_OffTheWeightGrid(double lastKg, double expectedKg)
     {

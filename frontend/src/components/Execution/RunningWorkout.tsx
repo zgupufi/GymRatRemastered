@@ -450,7 +450,7 @@ export function RunningWorkout({
         drafts={drafts[exercise.id]}
         previous={previous}
         target={target}
-        weightStepKg={workout.exercises[index].weightStepKg}
+        weightStepKg={target?.weightStepKg ?? workout.exercises[index].weightStepKg}
         unit={unit}
         bodyweight={bodyweight}
         onChange={changeSet}

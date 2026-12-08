@@ -118,7 +118,7 @@ public static class DeloadCalculator
             return weightKg;
         }
 
-        var onGridKg = Math.Round(weightKg * (1 - rules.Deload.LoadReductionFraction) / stepKg, MidpointRounding.AwayFromZero) * stepKg;
+        var onGridKg = WeightGrid.Round(weightKg * (1 - rules.Deload.LoadReductionFraction), weightKg, stepKg);
         var dropKg = weightKg - onGridKg;
 
         return dropKg >= stepKg * rules.StallResponse.MinimumLoadDropStepFraction

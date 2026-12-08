@@ -64,6 +64,8 @@ public class CoachServiceTests
         Assert.NotNull(stored);
         Assert.Equal((4, 8, 12, 2.5m), (stored.BeforeTargetSets, stored.BeforeRepsMin, stored.BeforeRepsMax, stored.BeforeWeightStepKg));
         Assert.Equal((3, 6, 10, (decimal?)null), (stored.TargetSets, stored.RepsMin, stored.RepsMax, stored.WeightStepKg));
+        Assert.Equal(2.5m, stored.BeforeEffectiveWeightStepKg);
+        Assert.Equal(2.5m, result.CurrentWeightStepKg);
         Assert.Equal(SuggestionStatus.Pending, stored.Status);
         Assert.Equal("Stalled three times.", result.Rationale);
         Assert.Equal(("Push", "Bench Press"), (result.WorkoutName, result.ExerciseName));
@@ -164,6 +166,26 @@ public class CoachServiceTests
         // Assert
         Assert.NotNull(applied);
         Assert.Equal((3, 8, 12, 2.5m), (applied.TargetSets, applied.RepsMin, applied.RepsMax, applied.WeightStepKg));
+        Assert.Null(applied.WeightStepChosenAt);
+    }
+
+    [Fact]
+    public async Task ApplySuggestionAsync_MarksAnAcceptedSmallerStepAsChosen()
+    {
+        // Arrange
+        var suggestion = CreateSuggestion(Entry(4, 8, 12, 2.5m));
+        suggestion.TargetSets = null;
+        suggestion.WeightStepKg = 1.25m;
+        WorkoutExercise? applied = null;
+        await _suggestions.ApplyAsync(suggestion, Arg.Do<WorkoutExercise>(settings => applied = settings), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
+
+        // Act
+        await _service.ApplySuggestionAsync(_userId, suggestion.Id, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(applied);
+        Assert.Equal(1.25m, applied.WeightStepKg);
+        Assert.NotNull(applied.WeightStepChosenAt);
     }
 
     [Theory]

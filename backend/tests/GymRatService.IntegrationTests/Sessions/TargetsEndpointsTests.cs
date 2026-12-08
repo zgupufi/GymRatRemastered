@@ -48,8 +48,8 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equivalent(
             new[]
             {
-                new ExerciseTargetDto(1, bench.Id, 4, 8, 12, null, 8, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 4, Modifiers: []),
-                new ExerciseTargetDto(2, curl.Id, 3, 10, 15, null, 10, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 3, Modifiers: []),
+                new ExerciseTargetDto(1, bench.Id, 4, 8, 12, null, 8, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 4, Modifiers: [], WeightStepKg: 2.5m),
+                new ExerciseTargetDto(2, curl.Id, 3, 10, 15, null, 10, ProgressionReason.NoHistory, null, [], null, null, [], [], null, 3, Modifiers: [], WeightStepKg: 2m),
             },
             targets.Select(target => target with { SetAdjustment = null }),
             strict: true);
@@ -682,7 +682,7 @@ public sealed class TargetsEndpointsTests : IDisposable
 
         // Assert
         var target = Assert.Single(targets!);
-        Assert.Equal((62.5m, 61.23m), (target.WeightKg, target.LastWeightKg));
+        Assert.Equal((63.498m, 61.23m), (target.WeightKg, target.LastWeightKg));
     }
 
     private static async Task AssertBadRequestAsync(HttpResponseMessage response, string code)

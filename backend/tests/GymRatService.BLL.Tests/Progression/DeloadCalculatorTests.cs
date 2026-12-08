@@ -34,7 +34,7 @@ public class DeloadCalculatorTests
     [InlineData(10, 2, 8)]
     [InlineData(30, 5, 25)]
     [InlineData(5, 2, 5)]
-    [InlineData(101.2, 2.5, 90)]
+    [InlineData(101.2, 2.5, 91.2)]
     public void Plan_CutsTheLoadModestly_OnTheStepGrid(double lastKg, double stepKg, double expectedKg)
     {
         // Arrange

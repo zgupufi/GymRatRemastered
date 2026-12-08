@@ -8,14 +8,17 @@ public static class WeightSteps
 
     public const decimal Dumbbell = 2m;
 
+    public const decimal Stack = 5m;
+
     public const decimal Other = 1.25m;
 
-    public static IReadOnlyList<decimal> Allowed { get; } = [1m, 1.25m, 2m, 2.5m, 5m];
+    public static IReadOnlyList<decimal> Allowed { get; } = [0.5m, 1m, 1.25m, 2m, 2.5m, 5m];
 
     public static decimal ForEquipment(Equipment equipment) => equipment switch
     {
         Equipment.Barbell => Barbell,
         Equipment.Dumbbells => Dumbbell,
+        Equipment.Machine or Equipment.Cable => Stack,
         _ => Other,
     };
 }

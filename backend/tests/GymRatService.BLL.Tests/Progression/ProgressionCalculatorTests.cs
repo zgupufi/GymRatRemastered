@@ -302,7 +302,7 @@ public class ProgressionCalculatorTests
     [InlineData(10, 5, 10)]
     [InlineData(8, 5, 8)]
     [InlineData(2.5, 2.5, 2.5)]
-    [InlineData(61.23, 2.5, 57.5)]
+    [InlineData(61.23, 2.5, 56.23)]
     public void Calculate_LimitsTheLoadDropOnTheGrid(double lastKg, double stepKg, double expectedKg)
     {
         // Arrange
@@ -317,13 +317,13 @@ public class ProgressionCalculatorTests
 
     [Theory]
     [InlineData(60, 2.5, 62.5)]
-    [InlineData(31, 2, 32)]
+    [InlineData(31, 2, 33)]
     [InlineData(32, 2, 34)]
-    [InlineData(20.1, 1.25, 21.25)]
-    [InlineData(61.23, 2.5, 62.5)]
+    [InlineData(20.1, 1.25, 21.35)]
+    [InlineData(61.23, 2.5, 63.73)]
     [InlineData(62.49, 2.5, 64.99)]
     [InlineData(100, 5, 105)]
-    public void IncreaseWeight_NeverGoesUpByMoreThanOneStep(double weightKg, double stepKg, double expected)
+    public void IncreaseWeight_AddsOneStepToTheLastWeight(double weightKg, double stepKg, double expected)
     {
         // Act
         var result = ProgressionCalculator.IncreaseWeight((decimal)weightKg, (decimal)stepKg);

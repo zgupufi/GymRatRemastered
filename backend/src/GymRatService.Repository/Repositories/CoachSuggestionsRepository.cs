@@ -130,6 +130,7 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
                     .SetProperty(entry => entry.RepsMin, settings.RepsMin)
                     .SetProperty(entry => entry.RepsMax, settings.RepsMax)
                     .SetProperty(entry => entry.WeightStepKg, settings.WeightStepKg)
+                    .SetProperty(entry => entry.WeightStepChosenAt, settings.WeightStepChosenAt)
                     .SetProperty(entry => entry.RirMin, settings.RirMin)
                     .SetProperty(entry => entry.RirMax, settings.RirMax),
                 cancellationToken);

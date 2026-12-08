@@ -70,8 +70,9 @@ public class CoachService(
     {
         var workout = await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
         var current = GetSingleSettings(workout, request.ExerciseId);
+        var (insight, finding) = await GetFindingAsync(userId, workout.Id, request.ExerciseId, cancellationToken);
 
-        var before = ToCoachSettings(current);
+        var before = ToCoachSettings(current, insight);
         var proposed = new CoachExerciseSettings(
             request.TargetSets ?? before.Sets,
             request.RepsMin ?? before.RepsMin,
@@ -85,7 +86,6 @@ public class CoachService(
             throw new BusinessLogicException(ErrorCodes.CoachSuggestionInvalidChange);
         }
 
-        var (_, finding) = await GetFindingAsync(userId, workout.Id, request.ExerciseId, cancellationToken);
         var isBacked = CoachProposalPolicy.Allows(finding.Pattern, before, proposed, CoachProposalSettings.Default);
         var basis = GetBasis(isBacked, request.UserRequested, finding.Pattern, request.ExerciseId);
 
@@ -94,6 +94,7 @@ public class CoachService(
         suggestion.RepsMin = request.RepsMin;
         suggestion.RepsMax = request.RepsMax;
         suggestion.WeightStepKg = request.WeightStepKg;
+        suggestion.BeforeEffectiveWeightStepKg = before.WeightStepKg;
         suggestion.RirMin = request.RirMin;
         suggestion.RirMax = request.RirMax;
         SetBasis(suggestion, basis, finding, userMessage);
@@ -279,6 +280,9 @@ public class CoachService(
             RepsMin = suggestion.RepsMin ?? current.RepsMin,
             RepsMax = suggestion.RepsMax ?? current.RepsMax,
             WeightStepKg = suggestion.WeightStepKg ?? current.WeightStepKg,
+            WeightStepChosenAt = suggestion.NewExerciseId is not null ? null
+                : suggestion.WeightStepKg is null ? current.WeightStepChosenAt
+                : timeProvider.GetUtcNow(),
             RirMin = suggestion.RirMin ?? current.RirMin,
             RirMax = suggestion.RirMax ?? current.RirMax,
         };
@@ -290,11 +294,12 @@ public class CoachService(
 
         if (suggestion.Basis == CoachProposalBasis.Pattern)
         {
-            var (_, finding) = await GetFindingAsync(userId, suggestion.WorkoutId, current.ExerciseId, cancellationToken);
-            var before = ToCoachSettings(current);
+            var (insight, finding) = await GetFindingAsync(userId, suggestion.WorkoutId, current.ExerciseId, cancellationToken);
+            var before = ToCoachSettings(current, insight);
+            var after = ToCoachSettings(settings) with { WeightStepKg = suggestion.WeightStepKg ?? before.WeightStepKg };
             var isBacked = suggestion.Kind == SuggestionKind.SwapExercise
                 ? AllowsSwap(finding, before)
-                : CoachProposalPolicy.Allows(finding.Pattern, before, ToCoachSettings(settings), CoachProposalSettings.Default);
+                : CoachProposalPolicy.Allows(finding.Pattern, before, after, CoachProposalSettings.Default);
 
             if (!isBacked)
             {
@@ -360,7 +365,7 @@ public class CoachService(
         var occurrences = GetOccurrences(workout, insight.Target.ExerciseId);
         var current = occurrences[0];
         List<CoachChangeType> changes = occurrences.All(entry => HasSameSettings(entry, current))
-            ? [.. CoachProposalPolicy.AllowedChanges(finding.Pattern, ToCoachSettings(current), settings)]
+            ? [.. CoachProposalPolicy.AllowedChanges(finding.Pattern, ToCoachSettings(current, insight), settings)]
             : [];
         IReadOnlyList<CoachVariantDto>? variants = null;
 
@@ -511,6 +516,9 @@ public class CoachService(
 
     private static CoachExerciseSettings ToCoachSettings(WorkoutExercise entry) =>
         new(entry.TargetSets, entry.RepsMin, entry.RepsMax, entry.WeightStepKg, entry.RirMin, entry.RirMax);
+
+    private static CoachExerciseSettings ToCoachSettings(WorkoutExercise entry, TargetInsight insight) =>
+        ToCoachSettings(entry) with { WeightStepKg = insight.Target.WeightStepKg ?? entry.WeightStepKg };
 
     private async Task ApplyReplacementAsync(Guid userId, CoachSuggestion suggestion, CancellationToken cancellationToken)
     {
