@@ -865,7 +865,7 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(await screen.findAllByText('Could not save your sets. Try again.')).not.toHaveLength(0)
+    expect(await screen.findAllByText('Could not save your sets. They will be sent again.')).not.toHaveLength(0)
 
     vi.mocked(saveExerciseSets).mockReset()
     vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
@@ -901,7 +901,47 @@ describe('WorkoutExecutionPage', () => {
     await fillSet(user, 2, '60', '7')
 
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(await screen.findAllByText('Could not save your sets. Try again.')).not.toHaveLength(0)
+    expect(await screen.findAllByText('Could not save your sets. They will be sent again.')).not.toHaveLength(0)
+  })
+
+  it('sends unsaved sets again when moving to another exercise', async () => {
+    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByText('Could not save your sets. They will be sent again.')
+
+    vi.mocked(saveExerciseSets).mockReset()
+    vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+
+    expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
+  })
+
+  it('stays on the workout when unsaved sets still cannot be sent on minimize', async () => {
+    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByText('Could not save your sets. They will be sent again.')
+
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+
+    expect(await screen.findByText('Could not save your sets. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument()
+
+    vi.mocked(saveExerciseSets).mockReset()
+    vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
   })
 
   it('does not auto advance past the last exercise', async () => {

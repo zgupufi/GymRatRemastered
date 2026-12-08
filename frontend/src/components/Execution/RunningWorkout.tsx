@@ -190,17 +190,17 @@ export function RunningWorkout({
   const persistSets = (position: number, current: Record<string, SetDraft[]>) => {
     saveExercise(position, current).catch(() => {
       unsaved.current.add(position)
-      showToast('error', 'Could not save your sets. Try again.')
+      showToast('error', 'Could not save your sets. They will be sent again.')
     })
   }
 
-  const persistUnsaved = (except: number) => {
-    for (const position of unsaved.current) {
-      if (position !== except) {
-        persistSets(position, latestDrafts.current)
-      }
+  const sendUnsaved = async (except: number, current: Record<string, SetDraft[]>) => {
+    for (const position of [...unsaved.current].filter((item) => item !== except)) {
+      await sendSets(position, current)
     }
   }
+
+  const resendUnsaved = (except: number) => enqueueSave(() => sendUnsaved(except, latestDrafts.current))
 
   const changeDeload = async (position: number, change: () => Promise<unknown>, failure: string) => {
     setBusy(true)
@@ -244,7 +244,7 @@ export function RunningWorkout({
   }
 
   const move = (target: number) => {
-    persistUnsaved(index)
+    resendUnsaved(index).catch(() => undefined)
     persistSets(index, drafts)
     setIndex(target)
   }
@@ -254,9 +254,7 @@ export function RunningWorkout({
     setBusy(true)
     try {
       await enqueueSave(async () => {
-        for (const position of [...unsaved.current].filter((item) => item !== index)) {
-          await sendSets(position, drafts)
-        }
+        await sendUnsaved(index, drafts)
         await sendSets(index, drafts)
         await waitForReadinessSave()
         await finishSession(sessionId)
@@ -279,9 +277,24 @@ export function RunningWorkout({
     }
   }
 
-  const minimize = () => {
-    persistUnsaved(index)
-    persistSets(index, drafts)
+  const minimize = async () => {
+    if ([...unsaved.current].every((position) => position === index)) {
+      persistSets(index, drafts)
+      void navigate('/')
+      return
+    }
+    setBusy(true)
+    try {
+      await enqueueSave(async () => {
+        await sendUnsaved(index, drafts)
+        await sendSets(index, drafts)
+      })
+    } catch {
+      unsaved.current.add(index)
+      showToast('error', 'Could not save your sets. Try again.')
+      setBusy(false)
+      return
+    }
     void navigate('/')
   }
 
@@ -330,7 +343,7 @@ export function RunningWorkout({
     const updated = current.map((draft, position) => (position === row ? { ...draft, ...values, done: true } : draft))
     persistSets(index, { ...drafts, [exercise.id]: updated })
     if (updated.every((draft) => draft.done) && !isLast) {
-      persistUnsaved(index)
+      resendUnsaved(index).catch(() => undefined)
       setIndex(index + 1)
     }
     return true
