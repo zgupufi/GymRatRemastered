@@ -81,6 +81,10 @@ function getAudio(): HTMLAudioElement {
   return audio
 }
 
+function token(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
+
 function getArtwork(): MediaImage[] {
   if (artworkUrl === null) {
     const canvas = document.createElement('canvas')
@@ -90,9 +94,9 @@ function getArtwork(): MediaImage[] {
     if (!context) {
       return []
     }
-    context.fillStyle = '#0d1626'
+    context.fillStyle = token('--bg-elevated')
     context.fillRect(0, 0, ARTWORK_SIZE, ARTWORK_SIZE)
-    context.fillStyle = '#22c58b'
+    context.fillStyle = token('--emerald')
     context.beginPath()
     context.arc(ARTWORK_SIZE / 2, ARTWORK_SIZE / 2, ARTWORK_SIZE / 5, 0, Math.PI * 2)
     context.fill()

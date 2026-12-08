@@ -162,6 +162,33 @@ describe('restNowPlaying', () => {
     expect(FakeAudio.instances).toHaveLength(0)
   })
 
+  it('draws the artwork with the design tokens', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    document.documentElement.style.setProperty('--bg-elevated', 'rgb(1, 2, 3)')
+    document.documentElement.style.setProperty('--emerald', 'rgb(4, 5, 6)')
+    const fills: string[] = []
+    const context = {
+      set fillStyle(value: string) {
+        fills.push(value)
+      },
+      fillRect: vi.fn(),
+      beginPath: vi.fn(),
+      arc: vi.fn(),
+      fill: vi.fn(),
+    }
+    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,art')
+    const lib = await load()
+
+    lib.showRestNowPlaying(rest())
+
+    expect(fills).toEqual(['rgb(1, 2, 3)', 'rgb(4, 5, 6)'])
+    expect(session.metadata?.init.artwork).toEqual([
+      { src: 'data:image/png;base64,art', sizes: '512x512', type: 'image/png' },
+    ])
+    document.documentElement.removeAttribute('style')
+  })
+
   it('writes a silent wave file', async () => {
     const lib = await load()
     const bytes = new Uint8Array(await lib.silentWav(1).arrayBuffer())
