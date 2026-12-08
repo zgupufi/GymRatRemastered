@@ -154,7 +154,13 @@ function isHeldForReadiness(target: ExerciseTarget): boolean {
   )
 }
 
-export function targetWhy(target: ExerciseTarget): string | null {
+const BODYWEIGHT_FIRST_TIME =
+  'No logged sets yet. Do reps in this range at the target effort. Extra weight is optional.'
+
+export function targetWhy(target: ExerciseTarget, bodyweight = false): string | null {
+  if (bodyweight && target.reason === 'NoHistory') {
+    return BODYWEIGHT_FIRST_TIME
+  }
   if (target.reason === 'Hold' && isHeldForReadiness(target)) {
     return null
   }

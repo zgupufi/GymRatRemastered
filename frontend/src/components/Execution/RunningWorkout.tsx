@@ -162,6 +162,7 @@ export function RunningWorkout({
   const previous = last.exercises.find((item) => item.exerciseId === exercise.id)?.sets
   const startedCount = workout.exercises.filter((entry) => drafts[entry.exercise.id].some((draft) => draft.done)).length
   const lastTime = previous && previous.length > 0 ? [...previous].sort((a, b) => a.setNumber - b.setNumber) : null
+  const bodyweight = exercise.equipment === 'Bodyweight'
   const detail = [exercise.mainMuscle, exercise.equipment].filter(Boolean).join(' · ')
   const target = targets.find((item) => item.order === index + 1)
 
@@ -398,6 +399,7 @@ export function RunningWorkout({
           target={target}
           effort={workout.exercises[index]}
           unit={unit}
+          bodyweight={bodyweight}
           setCount={drafts[exercise.id].length}
           onUse={() => updateDrafts((current) => applyTarget(current, target, unit))}
           onRestoreSets={(count) => updateDrafts((current) => restoreSets(current, count))}
@@ -429,6 +431,7 @@ export function RunningWorkout({
         target={target}
         weightStepKg={workout.exercises[index].weightStepKg}
         unit={unit}
+        bodyweight={bodyweight}
         onChange={changeSet}
         onToggle={toggleSet}
         onAdd={() => updateDrafts(addDraft)}

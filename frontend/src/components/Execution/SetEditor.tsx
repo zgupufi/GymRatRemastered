@@ -15,12 +15,23 @@ interface SetEditorProps {
   suggestion: SetSuggestion
   step: number
   unit: WeightUnit
+  bodyweight: boolean
   advice?: ReactNode
   onChange: (patch: Partial<SetDraft>) => void
   onLog: (values: SetValues) => void
 }
 
-export function SetEditor({ number, draft, suggestion, step, unit, advice, onChange, onLog }: SetEditorProps) {
+export function SetEditor({
+  number,
+  draft,
+  suggestion,
+  step,
+  unit,
+  bodyweight,
+  advice,
+  onChange,
+  onLog,
+}: SetEditorProps) {
   const values = resolveValues(draft, suggestion)
   const valid = isValidDraft({ ...draft, ...values }, unit)
   const unitName = unitLabel(unit).toLowerCase()
@@ -38,7 +49,7 @@ export function SetEditor({ number, draft, suggestion, step, unit, advice, onCha
       {advice}
       <ValueStepper
         label={`Set ${number} weight`}
-        suffix={unitName}
+        suffix={bodyweight ? `${unitName} added` : unitName}
         decimal
         value={draft.weight}
         placeholder={suggestion.weight || '-'}
@@ -75,7 +86,7 @@ export function SetEditor({ number, draft, suggestion, step, unit, advice, onCha
         onClick={() => onLog(values)}
       >
         <Check size={20} aria-hidden="true" />
-        {logLabel(values, valid, unit)}
+        {logLabel(values, valid, unit, bodyweight)}
       </motion.button>
     </div>
   )

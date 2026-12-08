@@ -19,6 +19,7 @@ interface TargetBannerProps {
   target: ExerciseTarget
   effort: EffortZone
   unit: WeightUnit
+  bodyweight: boolean
   setCount: number
   onUse: () => void
   onRestoreSets: (count: number) => void
@@ -119,6 +120,7 @@ export function TargetBanner({
   target,
   effort,
   unit,
+  bodyweight,
   setCount,
   onUse,
   onRestoreSets,
@@ -129,7 +131,7 @@ export function TargetBanner({
 }: TargetBannerProps) {
   const reason: ProgressionReason = target.reason in REASON_LABELS ? target.reason : 'AddRep'
   const hasWeight = typeof target.weightKg === 'number'
-  const why = targetWhy(target)
+  const why = targetWhy(target, bodyweight)
   const footer = targetFooter(target)
   const adjustment = targetAdjustment(target)
   const sets = hasFewerSets(target) ? ` · ${setCountLabel(target.sets)}` : ''
@@ -147,7 +149,7 @@ export function TargetBanner({
           <strong>
             {typeof target.weightKg === 'number'
               ? `${formatWeight(target.weightKg, unit)} × ${target.reps}${sets}`
-              : `Pick a weight, aim for ${target.repsMin}–${target.repsMax}`}
+              : `${bodyweight ? 'Bodyweight' : 'Pick a weight'}, aim for ${target.repsMin}–${target.repsMax}`}
           </strong>
         </div>
         {hasWeight ? (

@@ -26,6 +26,7 @@ function banner(
     onUse = vi.fn(),
     setCount = 2,
     onRestoreSets = vi.fn(),
+    bodyweight = false,
   } = {},
 ) {
   return (
@@ -33,6 +34,7 @@ function banner(
       target={{ ...base, ...target }}
       effort={effort}
       unit={unit}
+      bodyweight={bodyweight}
       setCount={setCount}
       onUse={onUse}
       onRestoreSets={onRestoreSets}
@@ -96,6 +98,21 @@ describe('TargetBanner', () => {
     expect(screen.getByText('Rate each set after you log it. Later targets use your effort.')).toBeInTheDocument()
     expect(screen.queryByText(/confidence/i)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Use target' })).not.toBeInTheDocument()
+  })
+
+  it('does not ask for a weight the first time on a bodyweight exercise', () => {
+    render(
+      banner(
+        { weightKg: null, reason: 'NoHistory', lastWeightKg: null, lastReps: [], confidence: null },
+        { bodyweight: true },
+      ),
+    )
+
+    expect(screen.getByText('Bodyweight, aim for 8–12')).toBeInTheDocument()
+    expect(
+      screen.getByText('No logged sets yet. Do reps in this range at the target effort. Extra weight is optional.'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/Pick a weight/)).not.toBeInTheDocument()
   })
 
   it('shows the target effort and why the weight goes up', () => {
