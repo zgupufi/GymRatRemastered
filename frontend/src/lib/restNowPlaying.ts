@@ -3,10 +3,20 @@ const SAMPLE_RATE = 8000
 const CLIP_SECONDS = 10
 const ARTWORK_SIZE = 512
 const SILENCE = 128
+const TICK_MS = 200
+const DIGIT_FONT_PX = 180
+const DIGIT_BASELINE = 270
+const COLON_BASELINE = 256
+const DIGIT_CELLS: Record<number, number[]> = {
+  4: [96, 196, 300, 410],
+  5: [70, 160, 236, 326, 436],
+}
 
 let audio: HTMLAudioElement | null = null
-let artworkUrl: string | null = null
 let current: RestNowPlaying | null = null
+let ticker: number | undefined
+let shown = ''
+const artworks = new Map<string, MediaImage[]>()
 
 export interface RestNowPlaying {
   endAt: number
@@ -86,28 +96,40 @@ function token(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
 }
 
-function getArtwork(): MediaImage[] {
-  if (artworkUrl === null) {
-    const canvas = document.createElement('canvas')
-    canvas.width = ARTWORK_SIZE
-    canvas.height = ARTWORK_SIZE
-    const context = canvas.getContext('2d')
-    if (!context) {
-      return []
-    }
-    context.fillStyle = token('--bg-elevated')
-    context.fillRect(0, 0, ARTWORK_SIZE, ARTWORK_SIZE)
-    context.fillStyle = token('--emerald')
-    context.beginPath()
-    context.arc(ARTWORK_SIZE / 2, ARTWORK_SIZE / 2, ARTWORK_SIZE / 5, 0, Math.PI * 2)
-    context.fill()
-    artworkUrl = canvas.toDataURL('image/png')
-  }
-  return artworkUrl ? [{ src: artworkUrl, sizes: `${ARTWORK_SIZE}x${ARTWORK_SIZE}`, type: 'image/png' }] : []
+export function remainingLabel(endAt: number, now: number): string {
+  const seconds = Math.max(0, Math.ceil((endAt - now) / 1000))
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
-function clockTime(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+function drawArtwork(label: string): MediaImage[] {
+  const cached = artworks.get(label)
+  if (cached) {
+    return cached
+  }
+  const canvas = document.createElement('canvas')
+  canvas.width = ARTWORK_SIZE
+  canvas.height = ARTWORK_SIZE
+  const context = canvas.getContext('2d')
+  if (!context) {
+    return []
+  }
+  context.fillStyle = token('--bg')
+  context.fillRect(0, 0, ARTWORK_SIZE, ARTWORK_SIZE)
+  context.fillStyle = token('--emerald')
+  context.font = `700 ${DIGIT_FONT_PX}px ${getComputedStyle(document.body).fontFamily}`
+  context.textAlign = 'center'
+  context.textBaseline = 'middle'
+  const cells = DIGIT_CELLS[label.length]
+  if (cells) {
+    Array.from(label).forEach((character, index) => {
+      context.fillText(character, cells[index], character === ':' ? COLON_BASELINE : DIGIT_BASELINE)
+    })
+  } else {
+    context.fillText(label, ARTWORK_SIZE / 2, DIGIT_BASELINE)
+  }
+  const artwork = [{ src: canvas.toDataURL('image/png'), sizes: `${ARTWORK_SIZE}x${ARTWORK_SIZE}`, type: 'image/png' }]
+  artworks.set(label, artwork)
+  return artwork
 }
 
 function setHandler(action: MediaSessionAction, handler: MediaSessionActionHandler | null): void {
@@ -120,11 +142,12 @@ function setHandler(action: MediaSessionAction, handler: MediaSessionActionHandl
 
 function describe(rest: RestNowPlaying): void {
   const session = navigator.mediaSession
+  shown = remainingLabel(rest.endAt, Date.now())
   session.metadata = new MediaMetadata({
-    title: `Rest · ends ${clockTime(rest.endAt)}`,
+    title: `${shown} rest left`,
     artist: rest.subtitle ? `GymRat · ${rest.subtitle}` : 'GymRat',
     album: 'GymRat',
-    artwork: getArtwork(),
+    artwork: drawArtwork(shown),
   })
   session.playbackState = 'playing'
   const elapsed = rest.totalSeconds - Math.max(0, (rest.endAt - Date.now()) / 1000)
@@ -136,6 +159,12 @@ function describe(rest: RestNowPlaying): void {
     })
   } catch {
     return
+  }
+}
+
+function tick(): void {
+  if (current && remainingLabel(current.endAt, Date.now()) !== shown) {
+    describe(current)
   }
 }
 
@@ -157,6 +186,8 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
       }
     })
   describe(rest)
+  window.clearInterval(ticker)
+  ticker = window.setInterval(tick, TICK_MS)
   setHandler('pause', () => hideRestNowPlaying())
   setHandler('play', () => undefined)
   setHandler('nexttrack', () => {
@@ -178,6 +209,8 @@ export function hideRestNowPlaying(): void {
     return
   }
   current = null
+  window.clearInterval(ticker)
+  artworks.clear()
   audio.pause()
   audio.currentTime = 0
   const session = navigator.mediaSession
