@@ -15,6 +15,7 @@ import { Switch } from '../../components/ui/Switch'
 import { useToast } from '../../components/ui/ToastContext'
 import { saveBlob } from '../../lib/download'
 import { readHapticsEnabled, writeHapticsEnabled } from '../../lib/haptics'
+import { readNowPlayingEnabled, writeNowPlayingEnabled } from '../../lib/restNowPlaying'
 import { TrainingLevelPicker } from './TrainingLevelPicker'
 import './SettingsPage.css'
 
@@ -65,6 +66,7 @@ function PreferencesSection({ user }: { user: UserProfile }) {
   const [unit, setUnit] = useState<UnitKey>(user.weightUnit === WeightUnit.Pounds ? 'lbs' : 'kg')
   const [restSeconds, setRestSeconds] = useState(user.defaultRestTimeSeconds)
   const [haptics, setHaptics] = useState(readHapticsEnabled)
+  const [lockScreen, setLockScreen] = useState(readNowPlayingEnabled)
   const [trainingLevel, setTrainingLevel] = useState(user.trainingLevel)
   const [saving, setSaving] = useState(false)
 
@@ -81,6 +83,7 @@ function PreferencesSection({ user }: { user: UserProfile }) {
         trainingLevel,
       })
       writeHapticsEnabled(haptics)
+      writeNowPlayingEnabled(lockScreen)
       showToast('success', 'Settings saved.')
     } catch (error) {
       showToast('error', friendlyErrorMessage(error))
@@ -139,6 +142,18 @@ function PreferencesSection({ user }: { user: UserProfile }) {
             </span>
           </div>
           <Switch label="Vibration" checked={haptics} onChange={setHaptics} />
+        </div>
+        <div className="settings-page__row">
+          <div className="settings-page__text">
+            <span className="settings-page__key">Rest on lock screen</span>
+            <span className="settings-page__hint">
+              <span className="settings-page__long">
+                Shows the rest timer on the lock screen and Dynamic Island. Pauses music from other apps while it runs.
+              </span>
+              <span className="settings-page__short">Lock screen and Dynamic Island, pauses other music</span>
+            </span>
+          </div>
+          <Switch label="Rest on lock screen" checked={lockScreen} onChange={setLockScreen} />
         </div>
         <TrainingLevelPicker value={trainingLevel} onChange={setTrainingLevel} />
       </div>

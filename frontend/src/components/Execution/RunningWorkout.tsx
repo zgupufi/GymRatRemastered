@@ -352,7 +352,7 @@ export function RunningWorkout({
     }
     readiness.dismiss()
     setCompletedHaptic()
-    rest.start(restSeconds)
+    rest.start(restSeconds, exercise.name)
     const updated = current.map((draft, position) => (position === row ? { ...draft, ...values, done: true } : draft))
     persistSets(index, { ...drafts, [exercise.id]: updated })
     if (updated.every((draft) => draft.done) && !isLast) {

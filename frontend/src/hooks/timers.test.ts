@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useRestTimer } from './useRestTimer'
 import { useStopwatch } from './useStopwatch'
 import * as restSignal from '../lib/restSignal'
+import * as restNowPlaying from '../lib/restNowPlaying'
 
 describe('timers', () => {
   beforeEach(() => {
@@ -98,6 +99,56 @@ describe('timers', () => {
     expect(result.current.remaining).toBe(80)
     act(() => result.current.skip())
     expect(result.current.remaining).toBeNull()
+  })
+
+  it('mirrors the rest on the lock screen and hides it when the rest ends', () => {
+    vi.spyOn(restSignal, 'signalRestOver').mockImplementation(() => undefined)
+    const show = vi.spyOn(restNowPlaying, 'showRestNowPlaying').mockImplementation(() => undefined)
+    const update = vi.spyOn(restNowPlaying, 'updateRestNowPlaying').mockImplementation(() => undefined)
+    const hide = vi.spyOn(restNowPlaying, 'hideRestNowPlaying').mockImplementation(() => undefined)
+    const { result } = renderHook(() => useRestTimer())
+
+    act(() => result.current.start(60, 'Bench press'))
+    const startedAt = Date.now()
+    expect(show).toHaveBeenCalledWith(
+      expect.objectContaining({ endAt: startedAt + 60_000, totalSeconds: 60, subtitle: 'Bench press' }),
+    )
+
+    act(() => result.current.extend())
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ endAt: startedAt + 90_000, totalSeconds: 90 }))
+    act(() => result.current.reduce())
+    expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ endAt: startedAt + 80_000, totalSeconds: 80 }))
+
+    act(() => {
+      vi.advanceTimersByTime(80_000)
+    })
+    expect(result.current.finished).toBe(true)
+    expect(hide).toHaveBeenCalled()
+  })
+
+  it('ends the rest from the lock screen next button', () => {
+    const show = vi.spyOn(restNowPlaying, 'showRestNowPlaying').mockImplementation(() => undefined)
+    vi.spyOn(restNowPlaying, 'hideRestNowPlaying').mockImplementation(() => undefined)
+    const { result } = renderHook(() => useRestTimer())
+    act(() => result.current.start(60))
+
+    act(() => show.mock.calls[0][0].onSkip())
+
+    expect(result.current.remaining).toBeNull()
+    expect(result.current.finished).toBe(false)
+  })
+
+  it('hides the lock screen timer when skipped or unmounted', () => {
+    vi.spyOn(restNowPlaying, 'showRestNowPlaying').mockImplementation(() => undefined)
+    const hide = vi.spyOn(restNowPlaying, 'hideRestNowPlaying').mockImplementation(() => undefined)
+    const { result, unmount } = renderHook(() => useRestTimer())
+    act(() => result.current.start(60))
+
+    act(() => result.current.skip())
+    expect(hide).toHaveBeenCalledTimes(1)
+
+    unmount()
+    expect(hide).toHaveBeenCalledTimes(2)
   })
 
   it('ends the rest with the signal when reduced to zero', () => {
