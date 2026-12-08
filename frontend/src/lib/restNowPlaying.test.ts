@@ -136,6 +136,7 @@ describe('restNowPlaying', () => {
     expect(session.metadata).toBeNull()
     expect(session.playbackState).toBe('none')
     expect(session.handlers.get('nexttrack')).toBeNull()
+    expect(session.handlers.get('play')).toBeTypeOf('function')
   })
 
   it('stops playing when hidden and ignores updates afterwards', async () => {
@@ -161,17 +162,18 @@ describe('restNowPlaying', () => {
     expect(session.metadata?.init.artist).toBe('GymRat')
   })
 
-  it('hides instead of restarting silence when play is pressed after a pause', async () => {
+  it('keeps the silence stopped when play is pressed after a pause', async () => {
     localStorage.setItem('gymrat.restNowPlaying', 'on')
     const lib = await load()
     lib.showRestNowPlaying(rest())
     await Promise.resolve()
     session.handlers.get('pause')?.()
-    lib.showRestNowPlaying(rest())
-    await Promise.resolve()
 
-    session.handlers.get('play')?.()
+    const play = session.handlers.get('play')
+    expect(play).toBeTypeOf('function')
+    play?.()
 
+    expect(FakeAudio.instances[0].play).toHaveBeenCalledTimes(1)
     expect(FakeAudio.instances[0].paused).toBe(true)
     expect(session.metadata).toBeNull()
   })

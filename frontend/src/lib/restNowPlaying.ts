@@ -151,10 +151,14 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
         describe(current)
       }
     })
-    .catch(() => hideRestNowPlaying())
+    .catch(() => {
+      if (current === rest) {
+        hideRestNowPlaying()
+      }
+    })
   describe(rest)
   setHandler('pause', () => hideRestNowPlaying())
-  setHandler('play', () => hideRestNowPlaying())
+  setHandler('play', () => undefined)
   setHandler('nexttrack', () => {
     hideRestNowPlaying()
     rest.onSkip()
@@ -180,7 +184,7 @@ export function hideRestNowPlaying(): void {
   session.metadata = null
   session.playbackState = 'none'
   setHandler('pause', null)
-  setHandler('play', null)
+  setHandler('play', () => undefined)
   setHandler('nexttrack', null)
   try {
     session.setPositionState()
