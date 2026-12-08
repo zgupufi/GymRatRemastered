@@ -8,6 +8,9 @@
         <addColumn tableName="WorkoutExercises">
             <column name="WeightStepChosenAt" type="timestamp with time zone" />
         </addColumn>
+        <addColumn tableName="CoachSuggestions">
+            <column name="BeforeEffectiveWeightStepKg" type="numeric(7, 4)" />
+        </addColumn>
         <sql>
             UPDATE "WorkoutExercises" AS entry
             SET "WeightStepChosenAt" = now()
@@ -34,6 +37,7 @@
                     AND card."Equipment" IN ('Machine', 'Cable')
                     AND entry."WeightStepChosenAt" IS NULL;
             </sql>
+            <dropColumn tableName="CoachSuggestions" columnName="BeforeEffectiveWeightStepKg" />
             <dropColumn tableName="WorkoutExercises" columnName="WeightStepChosenAt" />
         </rollback>
     </changeSet>

@@ -94,6 +94,7 @@ public class CoachService(
         suggestion.RepsMin = request.RepsMin;
         suggestion.RepsMax = request.RepsMax;
         suggestion.WeightStepKg = request.WeightStepKg;
+        suggestion.BeforeEffectiveWeightStepKg = before.WeightStepKg;
         suggestion.RirMin = request.RirMin;
         suggestion.RirMax = request.RirMax;
         SetBasis(suggestion, basis, finding, userMessage);
@@ -279,9 +280,9 @@ public class CoachService(
             RepsMin = suggestion.RepsMin ?? current.RepsMin,
             RepsMax = suggestion.RepsMax ?? current.RepsMax,
             WeightStepKg = suggestion.WeightStepKg ?? current.WeightStepKg,
-            WeightStepChosenAt = suggestion.WeightStepKg is null ? current.WeightStepChosenAt
-                : suggestion.NewExerciseId is null ? timeProvider.GetUtcNow()
-                : null,
+            WeightStepChosenAt = suggestion.NewExerciseId is not null ? null
+                : suggestion.WeightStepKg is null ? current.WeightStepChosenAt
+                : timeProvider.GetUtcNow(),
             RirMin = suggestion.RirMin ?? current.RirMin,
             RirMax = suggestion.RirMax ?? current.RirMax,
         };

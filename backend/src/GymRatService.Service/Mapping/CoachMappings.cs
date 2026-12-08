@@ -26,7 +26,7 @@ internal static class CoachMappings
         suggestion.BeforeTargetSets,
         suggestion.BeforeRepsMin,
         suggestion.BeforeRepsMax,
-        suggestion.BeforeWeightStepKg,
+        suggestion.BeforeEffectiveWeightStepKg ?? suggestion.BeforeWeightStepKg,
         ToExerciseChanges(suggestion, exerciseCards),
         scheduledDays,
         sessionCount,

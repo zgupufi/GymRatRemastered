@@ -64,6 +64,8 @@ public class CoachServiceTests
         Assert.NotNull(stored);
         Assert.Equal((4, 8, 12, 2.5m), (stored.BeforeTargetSets, stored.BeforeRepsMin, stored.BeforeRepsMax, stored.BeforeWeightStepKg));
         Assert.Equal((3, 6, 10, (decimal?)null), (stored.TargetSets, stored.RepsMin, stored.RepsMax, stored.WeightStepKg));
+        Assert.Equal(2.5m, stored.BeforeEffectiveWeightStepKg);
+        Assert.Equal(2.5m, result.CurrentWeightStepKg);
         Assert.Equal(SuggestionStatus.Pending, stored.Status);
         Assert.Equal("Stalled three times.", result.Rationale);
         Assert.Equal(("Push", "Bench Press"), (result.WorkoutName, result.ExerciseName));

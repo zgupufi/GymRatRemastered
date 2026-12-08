@@ -28,7 +28,7 @@ public static class WeightStepLearner
         var reference = LatestWorkingWeight(sessions, unit, settings);
         var seed = chosen is null
             ? settings.DefaultStep(equipment, reference, unit)
-            : Snap(ToUnit(chosen.StepKg, unit, settings), settings.CandidatesFor(unit));
+            : RoundDown(ToUnit(chosen.StepKg, unit, settings), settings.CandidatesFor(unit));
         var learned = Pick(Changes(counted), seed, chosen is not null, unit, settings);
 
         return ToKilograms(learned, unit, settings);
@@ -61,12 +61,15 @@ public static class WeightStepLearner
         foreach (var candidate in settings.CandidatesFor(unit))
         {
             var covered = changes.Count(change => IsMultiple(change, candidate, settings.Tolerance));
+            var votes = candidate < seed
+                ? changes.Count(change => IsMultiple(change, candidate, settings.Tolerance) && !IsMultiple(change, seed, settings.Tolerance))
+                : covered;
             var neededVotes = candidate == seed ? 0
                 : isChosen ? settings.VotesAgainstChosenStep
                 : candidate < seed ? settings.VotesForSmallerStep
                 : settings.VotesForLargerStep;
 
-            if (covered >= neededVotes && covered >= changes.Count * settings.Coverage)
+            if (votes >= neededVotes && covered >= changes.Count * settings.Coverage)
             {
                 return candidate;
             }
@@ -82,8 +85,8 @@ public static class WeightStepLearner
         return remainder <= tolerance || candidate - remainder <= tolerance;
     }
 
-    private static decimal Snap(decimal step, IReadOnlyList<decimal> candidates) =>
-        candidates.OrderBy(candidate => Math.Abs(candidate - step)).First();
+    private static decimal RoundDown(decimal step, IReadOnlyList<decimal> candidates) =>
+        candidates.Where(candidate => candidate <= step).DefaultIfEmpty(candidates.Min()).Max();
 
     private static decimal ToUnit(decimal weightKg, WeightUnit unit, WeightStepSettings settings) =>
         unit == WeightUnit.Pounds

@@ -24,7 +24,8 @@ public class WorkoutsServiceTests
     {
         _service = new WorkoutsService(
             _workouts,
-            _exercises);
+            _exercises,
+            new AdjustableTimeProvider(Now));
     }
 
     [Fact]
@@ -210,7 +211,7 @@ public class WorkoutsServiceTests
         Assert.NotNull(stored);
         Assert.Equal([2.5m, 2.5m, 5m], stored.Select(entry => entry.WeightStepKg));
         Assert.Equal(chosenAt, stored[0].WeightStepChosenAt);
-        Assert.NotNull(stored[1].WeightStepChosenAt);
+        Assert.Equal(Now, stored[1].WeightStepChosenAt);
         Assert.Null(stored[2].WeightStepChosenAt);
     }
 

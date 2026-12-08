@@ -219,6 +219,54 @@ public class WeightStepLearnerTests
     }
 
     [Fact]
+    public void Learn_KeepsTheDefault_WhenATypoSitsBetweenRegularJumps()
+    {
+        // Arrange
+        var sessions = new[]
+        {
+            Session(FirstDay, 105),
+            Session(FirstDay.AddDays(2), 110, 108, 110),
+            Session(FirstDay.AddDays(4), 115),
+            Session(FirstDay.AddDays(6), 120),
+            Session(FirstDay.AddDays(8), 125),
+        };
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Machine, WeightUnit.Kilograms, sessions, null, Settings);
+
+        // Assert
+        Assert.Equal(5m, step);
+    }
+
+    [Fact]
+    public void Learn_KeepsTheDefault_WhenOneOddJumpFollowsRegularOnes()
+    {
+        // Arrange
+        var sessions = Sessions(100, 102.5m, 105, 107.5m, 109.5m);
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Barbell, WeightUnit.Kilograms, sessions, null, Settings);
+
+        // Assert
+        Assert.Equal(2.5m, step);
+    }
+
+    [Theory]
+    [InlineData(2, 1.1340)]
+    [InlineData(1, 0.4536)]
+    public void Learn_RoundsAChosenSmallerStep_DownToAPoundStep(double chosenKg, double expectedKg)
+    {
+        // Arrange
+        var chosen = new ChosenWeightStep((decimal)chosenKg, FirstDay);
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Barbell, WeightUnit.Pounds, [], chosen, Settings);
+
+        // Assert
+        Assert.Equal((decimal)expectedKg, step);
+    }
+
+    [Fact]
     public void Learn_SnapsAChosenKilogramStep_ToAPoundCandidate()
     {
         // Arrange

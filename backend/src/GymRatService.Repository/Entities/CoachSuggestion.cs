@@ -30,6 +30,8 @@ public class CoachSuggestion
 
     public decimal? BeforeWeightStepKg { get; set; }
 
+    public decimal? BeforeEffectiveWeightStepKg { get; set; }
+
     public int? RirMin { get; set; }
 
     public int? RirMax { get; set; }

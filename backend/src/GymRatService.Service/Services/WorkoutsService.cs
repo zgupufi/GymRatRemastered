@@ -12,7 +12,8 @@ namespace GymRatService.Service.Services;
 
 public class WorkoutsService(
     IWorkoutsRepository workoutsRepository,
-    IExerciseCardsRepository exerciseCardsRepository) : IWorkoutsService
+    IExerciseCardsRepository exerciseCardsRepository,
+    TimeProvider timeProvider) : IWorkoutsService
 {
     public async Task<PagedResult<WorkoutSummaryDto>> GetWorkoutSummariesAsync(Guid userId, WorkoutFilter filter, CancellationToken cancellationToken)
     {
@@ -34,7 +35,7 @@ public class WorkoutsService(
         {
             UserId = userId,
             Name = request.Name.Trim(),
-            CreatedAt = TimeProvider.System.GetUtcNow(),
+            CreatedAt = timeProvider.GetUtcNow(),
         };
 
         await workoutsRepository.AddAsync(workout, cancellationToken);
@@ -69,7 +70,7 @@ public class WorkoutsService(
             .GroupBy(entry => entry.ExerciseId)
             .ToDictionary(group => group.Key, group => group.ToList());
         var occurrences = new Dictionary<Guid, int>();
-        var now = TimeProvider.System.GetUtcNow();
+        var now = timeProvider.GetUtcNow();
 
         var entries = request.Exercises
             .Select((entry, index) =>
