@@ -27,5 +27,6 @@
     <include file="changes/021-deloads.xml" relativeToChangelogFile="true" />
     <include file="changes/022-deload-readiness-trigger.xml" relativeToChangelogFile="true" />
     <include file="changes/023-coach-patterns.xml" relativeToChangelogFile="true" />
+    <include file="changes/024-learned-weight-steps.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

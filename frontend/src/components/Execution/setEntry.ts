@@ -20,6 +20,7 @@ export function suggestionFor(
   target: ExerciseTarget | undefined,
   last: SessionSet | undefined,
   unit: WeightUnit,
+  carriedWeight = '',
 ): SetSuggestion {
   if (target && target.weightKg !== null) {
     return {
@@ -32,7 +33,7 @@ export function suggestionFor(
     return { weight: String(restoredWeight(last.weightKg, unit)), reps: String(last.reps), source: 'Last time' }
   }
   return {
-    weight: '',
+    weight: carriedWeight,
     reps: target ? String(target.reps) : '',
     source: target?.reason === 'NoHistory' ? 'First time' : null,
   }

@@ -42,15 +42,7 @@ public static class ProgressionCalculator
             : target;
     }
 
-    public static decimal IncreaseWeight(decimal weightKg, decimal stepKg) =>
-        IncreaseWeight(weightKg, stepKg, ProgressionRules.Default);
-
-    private static decimal IncreaseWeight(decimal weightKg, decimal stepKg, ProgressionRules rules)
-    {
-        var onGrid = Math.Floor((weightKg + stepKg) / stepKg) * stepKg;
-
-        return onGrid - weightKg >= stepKg * rules.MinimumGridIncreaseFraction ? onGrid : weightKg + stepKg;
-    }
+    public static decimal IncreaseWeight(decimal weightKg, decimal stepKg) => weightKg + stepKg;
 
     internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>
         state.TrendPointsOldestFirst
@@ -276,7 +268,7 @@ public static class ProgressionCalculator
             return Target(0, last.TypicalReps + 1, ProgressionReason.AddRep, last, []);
         }
 
-        var increasedKg = IncreaseWeight(last.WeightKg, settings.WeightStepKg, rules);
+        var increasedKg = IncreaseWeight(last.WeightKg, settings.WeightStepKg);
         var mayIncrease = LighterStruggleCount(settings, last, rules) == 0;
 
         if (mayIncrease && last.Sets.All(set => set.Reps >= settings.RepsMax))
@@ -292,7 +284,7 @@ public static class ProgressionCalculator
         if (mayIncrease
             && last.TypicalRepsInReserve > settings.RirMax
             && ReliableEstimate(state) is { } estimate
-            && FittedWeight(settings, estimate) >= increasedKg)
+            && FittedWeight(settings, estimate, last.WeightKg) >= increasedKg)
         {
             return Target(
                 EarnedWeight(settings, state, last, increasedKg, rules),
@@ -324,7 +316,7 @@ public static class ProgressionCalculator
             return singleStepKg;
         }
 
-        var supportedKg = Math.Min(FittedWeight(settings, estimate), last.WeightKg * (1 + rules.MaximumMultiStepIncreaseFraction));
+        var supportedKg = Math.Min(FittedWeight(settings, estimate, last.WeightKg), last.WeightKg * (1 + rules.MaximumMultiStepIncreaseFraction));
 
         return Enumerable.Range(1, rules.MaximumStepsUp - 1)
             .Select(extraSteps => singleStepKg + extraSteps * settings.WeightStepKg)
@@ -345,11 +337,11 @@ public static class ProgressionCalculator
             ? state.Estimate
             : null;
 
-    private static decimal FittedWeight(ProgressionSettings settings, RollingEstimate estimate)
+    private static decimal FittedWeight(ProgressionSettings settings, RollingEstimate estimate, decimal anchorKg)
     {
         var loadKg = OneRepMaxFormula.LoadFor(estimate.ValueKg, settings.RepsMin, settings.TargetRepsInReserve);
 
-        return Math.Round(loadKg / settings.WeightStepKg, MidpointRounding.AwayFromZero) * settings.WeightStepKg;
+        return WeightGrid.Round(loadKg, anchorKg, settings.WeightStepKg);
     }
 
     private static decimal? ReducedWeight(
@@ -367,8 +359,8 @@ public static class ProgressionCalculator
         var limitKg = Math.Min(
             lastWeightKg - stepKg,
             Math.Max(lastWeightKg - stepKg * rules.MaximumStepsDown, lastWeightKg * (1 - rules.MaximumLoadDropFraction)));
-        var lowestKg = Math.Ceiling(limitKg / stepKg) * stepKg;
-        var reducedKg = Math.Max(FittedWeight(settings, estimate), lowestKg);
+        var lowestKg = WeightGrid.Ceiling(limitKg, lastWeightKg, stepKg);
+        var reducedKg = Math.Max(FittedWeight(settings, estimate, lastWeightKg), lowestKg);
 
         return reducedKg > 0 && reducedKg < lastWeightKg ? reducedKg : null;
     }

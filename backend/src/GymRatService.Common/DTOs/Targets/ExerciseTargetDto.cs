@@ -24,4 +24,5 @@ public sealed record ExerciseTargetDto(
     DeloadOfferDto? DeloadOffer = null,
     IReadOnlyList<TargetModifier>? Modifiers = null,
     int? AdjustedRirMin = null,
-    int? AdjustedRirMax = null);
+    int? AdjustedRirMax = null,
+    decimal? WeightStepKg = null);

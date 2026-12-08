@@ -287,6 +287,32 @@ describe('WorkoutExecutionPage targets and effort', () => {
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }], expect.anything())
   })
 
+  it('moves the weight by the step learned for the exercise', async () => {
+    vi.mocked(getTargets).mockResolvedValue([{ ...benchTarget, weightKg: 110, weightStepKg: 5 }])
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await user.click(screen.getByRole('button', { name: 'Decrease set 1 weight by 5 kg' }))
+
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('105')
+  })
+
+  it('carries the weight of the first set to the next one the first time', async () => {
+    vi.mocked(getTargets).mockResolvedValue([
+      { ...benchTarget, weightKg: null, reason: 'NoHistory', lastWeightKg: null, lastReps: [] },
+    ])
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await user.type(screen.getByLabelText('Set 1 weight'), '110')
+    await user.click(screen.getByRole('button', { name: 'Log 110 kg × 8' }))
+
+    expect(screen.getByLabelText('Set 2 weight')).toHaveAttribute('placeholder', '110')
+    expect(screen.getByRole('button', { name: 'Log 110 kg × 8' })).toBeInTheDocument()
+  })
+
   it('toggles an effort off again and disables remove once the last set is done', async () => {
     const user = userEvent.setup()
     renderPage()

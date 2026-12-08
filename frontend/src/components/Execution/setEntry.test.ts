@@ -44,6 +44,16 @@ describe('suggestionFor', () => {
     })
   })
 
+  it('carries the weight of the last logged set the first time', () => {
+    expect(
+      suggestionFor({ ...target, weightKg: null, reason: 'NoHistory' }, undefined, WeightUnit.Kilograms, '110'),
+    ).toEqual({
+      weight: '110',
+      reps: '8',
+      source: 'First time',
+    })
+  })
+
   it('suggests nothing without a target or history', () => {
     expect(suggestionFor(undefined, undefined, WeightUnit.Kilograms)).toEqual({ weight: '', reps: '', source: null })
   })

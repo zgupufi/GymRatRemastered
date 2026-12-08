@@ -174,6 +174,47 @@ public class WorkoutsServiceTests
     }
 
     [Fact]
+    public async Task ReplaceWorkoutExercisesAsync_MarksOnlyAChangedStepAsChosen()
+    {
+        // Arrange
+        var chosenAt = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        var kept = Guid.CreateVersion7();
+        var changed = Guid.CreateVersion7();
+        var added = Guid.CreateVersion7();
+        var workout = new Workout { Name = "Push", UserId = _userId };
+        workout.Exercises.Add(new WorkoutExercise { ExerciseId = kept, Position = 1, WeightStepKg = 2.5m, WeightStepChosenAt = chosenAt });
+        workout.Exercises.Add(new WorkoutExercise { ExerciseId = changed, Position = 2, WeightStepKg = 5m });
+        _workouts.GetByIdAsync(workout.Id, Arg.Any<CancellationToken>()).Returns(workout);
+        _exercises.GetByIdsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns([
+                new ExerciseCard { Id = kept, Equipment = Equipment.Machine },
+                new ExerciseCard { Id = changed, Equipment = Equipment.Cable },
+                new ExerciseCard { Id = added, Equipment = Equipment.Machine },
+            ]);
+        IReadOnlyList<WorkoutExercise>? stored = null;
+        await _workouts.ReplaceExercisesAsync(
+            workout.Id,
+            Arg.Do<IReadOnlyList<WorkoutExercise>>(entries => stored = entries),
+            Arg.Any<CancellationToken>());
+        var request = new ReplaceWorkoutExercisesRequest(
+        [
+            new WorkoutExerciseRequest(kept, 3, WeightStepKg: 2.5m),
+            new WorkoutExerciseRequest(changed, 3, WeightStepKg: 2.5m),
+            new WorkoutExerciseRequest(added, 3),
+        ]);
+
+        // Act
+        await _service.ReplaceWorkoutExercisesAsync(_userId, workout.Id, request, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(stored);
+        Assert.Equal([2.5m, 2.5m, 5m], stored.Select(entry => entry.WeightStepKg));
+        Assert.Equal(chosenAt, stored[0].WeightStepChosenAt);
+        Assert.NotNull(stored[1].WeightStepChosenAt);
+        Assert.Null(stored[2].WeightStepChosenAt);
+    }
+
+    [Fact]
     public async Task ReplaceWorkoutExercisesAsync_StoresTheEntriesInRequestOrder()
     {
         // Arrange

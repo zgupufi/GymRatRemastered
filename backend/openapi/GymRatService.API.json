@@ -2918,6 +2918,13 @@
               "integer"
             ],
             "format": "int32"
+          },
+          "weightStepKg": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
           }
         }
       },

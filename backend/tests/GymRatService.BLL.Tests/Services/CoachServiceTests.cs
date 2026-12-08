@@ -164,6 +164,26 @@ public class CoachServiceTests
         // Assert
         Assert.NotNull(applied);
         Assert.Equal((3, 8, 12, 2.5m), (applied.TargetSets, applied.RepsMin, applied.RepsMax, applied.WeightStepKg));
+        Assert.Null(applied.WeightStepChosenAt);
+    }
+
+    [Fact]
+    public async Task ApplySuggestionAsync_MarksAnAcceptedSmallerStepAsChosen()
+    {
+        // Arrange
+        var suggestion = CreateSuggestion(Entry(4, 8, 12, 2.5m));
+        suggestion.TargetSets = null;
+        suggestion.WeightStepKg = 1.25m;
+        WorkoutExercise? applied = null;
+        await _suggestions.ApplyAsync(suggestion, Arg.Do<WorkoutExercise>(settings => applied = settings), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
+
+        // Act
+        await _service.ApplySuggestionAsync(_userId, suggestion.Id, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(applied);
+        Assert.Equal(1.25m, applied.WeightStepKg);
+        Assert.NotNull(applied.WeightStepChosenAt);
     }
 
     [Theory]

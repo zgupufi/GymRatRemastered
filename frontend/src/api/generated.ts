@@ -1878,6 +1878,8 @@ export interface components {
             adjustedRirMin?: null | number;
             /** Format: int32 */
             adjustedRirMax?: null | number;
+            /** Format: double */
+            weightStepKg?: null | number;
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */

@@ -28,7 +28,7 @@ public class ProgressionScenarioTests
         { "easier than a 0 to 2 zone", "100 x 11 AddRep", "102.5 x 8 IncreaseWeight" },
         { "bodyweight", "0 x 15 AddRep", "0 x 15 AddRep" },
         { "warm-up before the working sets", "60 x 11 AddRep", "60 x 11 AddRep" },
-        { "weight logged in pounds", "62.5 x 8 IncreaseWeight", "62.5 x 8 IncreaseWeight" },
+        { "weight logged in pounds", "62.5 x 8 IncreaseWeight", "63.73 x 8 IncreaseWeight" },
         { "one top set then two failures at a lighter load, once", "97.5 x 8 Hold", "100 x 8 Hold" },
         { "one top set then two failures at a lighter load, twice", "97.5 x 8 Stalled", "100 x 8 Hold" },
         { "one top set then two failures at a lighter load, three times", "97.5 x 8 Stalled", "95 x 8 Hold LoadReduced" },

@@ -264,7 +264,7 @@ public static class StallResponseCalculator
         }
 
         var dropKg = stepKg * rules.StallResponse.LoadStepsDown;
-        var onGridKg = Math.Ceiling((weightKg - dropKg) / stepKg) * stepKg;
+        var onGridKg = WeightGrid.Ceiling(weightKg - dropKg, weightKg, stepKg);
         var loweredKg = weightKg - onGridKg >= stepKg * rules.StallResponse.MinimumLoadDropStepFraction
             ? onGridKg
             : weightKg - dropKg;

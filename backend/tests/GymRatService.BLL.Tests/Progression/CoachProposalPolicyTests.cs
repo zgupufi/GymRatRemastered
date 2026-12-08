@@ -25,7 +25,7 @@ public class CoachProposalPolicyTests
 
     [Theory]
     [InlineData(CoachPattern.StalledAtLimit, 1, 1, 30, 1.0, 3, 3, new[] { CoachChangeType.SwapVariant })]
-    [InlineData(CoachPattern.Stalled, 1, 1, 30, 1.0, 3, 3, new[] { CoachChangeType.ShiftReps, CoachChangeType.SwapVariant })]
+    [InlineData(CoachPattern.Stalled, 1, 1, 30, 0.5, 3, 3, new[] { CoachChangeType.ShiftReps, CoachChangeType.SwapVariant })]
     [InlineData(CoachPattern.StalledAtLimit, 2, 1, 12, 2.5, 3, 3, new[] { CoachChangeType.FewerSets, CoachChangeType.WiderReps, CoachChangeType.SwapVariant })]
     [InlineData(CoachPattern.StalledAtLimit, 1, 8, 30, 2.5, 2, 3, new[] { CoachChangeType.WiderReps, CoachChangeType.RaiseEffortTarget, CoachChangeType.SwapVariant })]
     public void AllowedChanges_LeavesOutWhatCannotChange(
