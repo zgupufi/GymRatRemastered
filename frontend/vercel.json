@@ -6,7 +6,7 @@
       "destination": "https://backend-production-f61e0326.up.railway.app/api/:path*"
     },
     {
-      "source": "/(.*)",
+      "source": "/((?!api/|assets/).*)",
       "destination": "/index.html"
     }
   ]
