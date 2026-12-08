@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="ro"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test Now Playing</title>
+<style>body{font-family:-apple-system,system-ui,sans-serif;background:#05070d;color:#f5f7fb;padding:16px}button{display:block;width:100%;margin:8px 0;padding:14px;border-radius:12px;border:0;font-size:16px;background:#22c58b;color:#03140d;font-weight:600}button.stop{background:#ff453a;color:#fff}#log{white-space:pre-wrap;font:12px ui-monospace,monospace;background:#111725;padding:10px;border-radius:10px;margin-top:12px}</style>
+</head><body>
+<h2>Test timer pe lock screen</h2>
+<p>Apasă o variantă, blochează telefonul, uită-te la ecranul de blocare și la Dynamic Island, apoi revino și apasă Stop. Repetă pentru fiecare variantă și spune-mi care a apărut.</p>
+<button data-v="A">A: sunet generat 8 kHz (ca acum în app)</button>
+<button data-v="B">B: sunet generat 44 kHz</button>
+<button data-v="C">C: fișier silence.wav</button>
+<button data-v="D">D: fișier cu zgomot inaudibil</button>
+<button data-v="E">E: ca D, dar element în pagină</button>
+<button class="stop" id="stop">Stop</button>
+<div id="log"></div>
+<script src="test.js"></script>
+</body></html>
