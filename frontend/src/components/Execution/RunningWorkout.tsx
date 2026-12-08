@@ -105,6 +105,7 @@ export function RunningWorkout({
   const [busy, setBusy] = useState(false)
   const [confirmingEnd, setConfirmingEnd] = useState(false)
   const unsaved = useRef(new Set<number>())
+  const inFlight = useRef(new Map<number, number>())
   const latestDrafts = useRef(drafts)
   const finishing = useRef(false)
   const savedExercises = useRef(
@@ -188,10 +189,20 @@ export function RunningWorkout({
     enqueueSave(() => sendSets(position, current))
 
   const persistSets = (position: number, current: Record<string, SetDraft[]>) => {
-    saveExercise(position, current).catch(() => {
-      unsaved.current.add(position)
-      showToast('error', 'Could not save your sets. They will be sent again.')
-    })
+    inFlight.current.set(position, (inFlight.current.get(position) ?? 0) + 1)
+    saveExercise(position, current)
+      .catch(() => {
+        unsaved.current.add(position)
+        showToast('error', 'Could not save your sets. They will be sent again.')
+      })
+      .finally(() => {
+        const left = (inFlight.current.get(position) ?? 1) - 1
+        if (left > 0) {
+          inFlight.current.set(position, left)
+        } else {
+          inFlight.current.delete(position)
+        }
+      })
   }
 
   const sendUnsaved = async (except: number, current: Record<string, SetDraft[]>) => {
@@ -278,7 +289,8 @@ export function RunningWorkout({
   }
 
   const minimize = async () => {
-    if ([...unsaved.current].every((position) => position === index)) {
+    const others = [...unsaved.current, ...inFlight.current.keys()].filter((position) => position !== index)
+    if (others.length === 0) {
       persistSets(index, drafts)
       void navigate('/')
       return

@@ -921,6 +921,28 @@ describe('WorkoutExecutionPage', () => {
     await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
   })
 
+  it('waits on minimize for a save of an earlier exercise that is still in progress', async () => {
+    let failSave!: () => void
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    vi.mocked(saveExerciseSets).mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        failSave = () => reject(new Error('boom'))
+      }),
+    )
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
+
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+    await act(async () => failSave())
+
+    expect(await screen.findByText('Could not save your sets. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument()
+  })
+
   it('stays on the workout when unsaved sets still cannot be sent on minimize', async () => {
     vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
