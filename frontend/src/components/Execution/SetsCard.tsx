@@ -20,6 +20,7 @@ interface SetsCardProps {
   target?: ExerciseTarget
   weightStepKg: number
   unit: WeightUnit
+  bodyweight: boolean
   onChange: (index: number, patch: Partial<SetDraft>) => void
   onToggle: (index: number, values?: SetValues) => boolean
   onAdd: () => void
@@ -33,6 +34,7 @@ export function SetsCard({
   target,
   weightStepKg,
   unit,
+  bodyweight,
   onChange,
   onToggle,
   onAdd,
@@ -45,8 +47,13 @@ export function SetsCard({
   const step = weightStep(weightStepKg, unit)
   const flaggedSet = earlyLimitSet(drafts, target)
   const openDraft = drafts[firstOpen]
-  const carriedWeight = (index: number) => drafts.slice(0, index).findLast((draft) => draft.done)?.weight
-  const openSuggestion = suggestionFor(target, previousFor(previous, firstOpen + 1), unit, carriedWeight(firstOpen))
+  const openSuggestion = suggestionFor(
+    target,
+    previousFor(previous, firstOpen + 1),
+    unit,
+    bodyweight,
+    drafts[firstOpen - 1]?.weight,
+  )
   const advice = openDraft ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit) : null
   const message = advice && target ? adviceMessage(advice, target.repsMin, unit) : ''
 
@@ -80,7 +87,13 @@ export function SetsCard({
       </div>
       {drafts.map((draft, index) => {
         const number = index + 1
-        const suggestion = suggestionFor(target, previousFor(previous, number), unit, carriedWeight(index))
+        const suggestion = suggestionFor(
+          target,
+          previousFor(previous, number),
+          unit,
+          bodyweight,
+          drafts[index - 1]?.weight,
+        )
         if (index === firstOpen) {
           return (
             <SetEditor
@@ -90,6 +103,7 @@ export function SetsCard({
               suggestion={suggestion}
               step={step}
               unit={unit}
+              bodyweight={bodyweight}
               advice={advice ? <LoadAdvice advice={advice} message={message} unit={unit} onAnswer={answer} /> : null}
               onChange={(patch) => onChange(index, patch)}
               onLog={(values) => toggle(index, values)}

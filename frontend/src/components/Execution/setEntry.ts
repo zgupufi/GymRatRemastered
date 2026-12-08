@@ -20,7 +20,8 @@ export function suggestionFor(
   target: ExerciseTarget | undefined,
   last: SessionSet | undefined,
   unit: WeightUnit,
-  carriedWeight = '',
+  bodyweight = false,
+  earlierWeight = '',
 ): SetSuggestion {
   if (target && target.weightKg !== null) {
     return {
@@ -33,7 +34,7 @@ export function suggestionFor(
     return { weight: String(restoredWeight(last.weightKg, unit)), reps: String(last.reps), source: 'Last time' }
   }
   return {
-    weight: carriedWeight,
+    weight: earlierWeight || (bodyweight ? '0' : ''),
     reps: target ? String(target.reps) : '',
     source: target?.reason === 'NoHistory' ? 'First time' : null,
   }
@@ -62,7 +63,7 @@ export function stepReps(value: string, direction: 1 | -1): string | null {
   return next >= 1 && next <= MAX_REPS ? String(next) : null
 }
 
-export function logLabel(values: SetValues, valid: boolean, unit: WeightUnit): string {
+export function logLabel(values: SetValues, valid: boolean, unit: WeightUnit, bodyweight = false): string {
   if (values.weight === '' && values.reps === '') {
     return 'Enter weight and reps to log'
   }
@@ -76,6 +77,7 @@ export function logLabel(values: SetValues, valid: boolean, unit: WeightUnit): s
     return 'Check the weight and reps'
   }
   const weight = parseWeight(values.weight)
-  const shown = weight === 0 ? 'bodyweight' : `${weight} ${unitLabel(unit).toLowerCase()}`
+  const load = `${weight} ${unitLabel(unit).toLowerCase()}`
+  const shown = weight === 0 ? 'bodyweight' : bodyweight ? `bodyweight + ${load}` : load
   return `Log ${shown} × ${Number(values.reps)}`
 }

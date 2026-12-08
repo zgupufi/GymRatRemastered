@@ -59,6 +59,26 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal([2.5m, 2m], workout!.Exercises.Select(entry => entry.WeightStepKg));
     }
 
+    [Fact]
+    public async Task GetTargets_AddsARepAtBodyweight_WhenABodyweightExerciseIsLoggedWithoutWeight()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var client = await CreateClientAsync("ana@example.com");
+        var created = await client.PostAsJsonAsync("/api/exercises", new SaveCustomExerciseRequest("My pull-up", MuscleGroup.Back, Equipment.Bodyweight, null, null));
+        var pullUp = await created.Content.ReadFromJsonAsync<ExerciseDto>() ?? throw new InvalidOperationException("No exercise id.");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(pullUp.Id, 3));
+        await CompleteSessionAsync(client, workoutId, new() { [pullUp.Id] = [new(8, 0, 2), new(8, 0, 2), new(8, 0, 2)] });
+
+        // Act
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+
+        // Assert
+        var target = Assert.Single(targets!);
+        Assert.Equal((0m, 9, ProgressionReason.AddRep), (target.WeightKg, target.Reps, target.Reason));
+        Assert.Equal(0m, target.LastWeightKg);
+    }
+
     [Theory]
     [InlineData(TrainingLevel.Beginner, 105, 105, 102.5)]
     [InlineData(TrainingLevel.Intermediate, 102.5, 102.5, 102.5)]

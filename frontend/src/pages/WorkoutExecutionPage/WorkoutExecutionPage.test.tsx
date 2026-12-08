@@ -140,6 +140,24 @@ async function startToday(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByText('Exercise 1 of 2')
 }
 
+async function startFirstPullUps() {
+  vi.mocked(getLastSession).mockResolvedValue({
+    sessionId: null,
+    startedAt: null,
+    durationSeconds: null,
+    exercises: [],
+  })
+  const pullUp = {
+    ...workout.exercises[0],
+    exercise: { ...exercise('e1', 'Pull-up'), equipment: 'Bodyweight' as const },
+  }
+  vi.mocked(getWorkout).mockResolvedValue({ ...workout, exercises: [pullUp, workout.exercises[1]] })
+  const user = userEvent.setup()
+  renderPage()
+  await startToday(user)
+  return user
+}
+
 describe('WorkoutExecutionPage', () => {
   beforeAll(() => {
     MotionGlobalConfig.skipAnimations = true
@@ -270,8 +288,7 @@ describe('WorkoutExecutionPage', () => {
     expect(startSession).not.toHaveBeenCalled()
 
     await fillSet(user, 2, '65', '6')
-    await user.click(screen.getByRole('button', { name: 'Next' }))
-    await screen.findByText('Exercise 2 of 2')
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
 
     expect(saveExerciseSets).toHaveBeenLastCalledWith('s9', 'e1', [
       { reps: 8, weightKg: 60, repsInReserve: 2 },
@@ -360,8 +377,7 @@ describe('WorkoutExecutionPage', () => {
     await user.clear(screen.getByLabelText('Set 1 reps'))
     await fillSet(user, 1, '62.5', '5')
     await fillSet(user, 2, '62,5', '5')
-    await user.click(screen.getByRole('button', { name: 'Next' }))
-    await screen.findByText('Exercise 2 of 2')
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
 
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [
       { reps: 5, weightKg: 62.5 },
@@ -423,6 +439,28 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 2.5 kg' }))
 
     await user.click(screen.getByRole('button', { name: 'Log 2.5 kg × 1' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 2.5 }])
+    expect(screen.getByLabelText('Set 2 weight')).toHaveAttribute('placeholder', '2.5')
+  })
+
+  it('logs a bodyweight set without a weight', async () => {
+    const user = await startFirstPullUps()
+
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('')
+    expect(screen.getByText('kg added')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 reps' }))
+    await user.click(screen.getByRole('button', { name: 'Log bodyweight × 1' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 0 }])
+  })
+
+  it('logs added weight on a bodyweight exercise', async () => {
+    const user = await startFirstPullUps()
+
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 reps' }))
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 2.5 kg' }))
+    await user.click(screen.getByRole('button', { name: 'Log bodyweight + 2.5 kg × 1' }))
 
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 2.5 }])
   })
@@ -777,29 +815,29 @@ describe('WorkoutExecutionPage', () => {
     )
   })
 
-  it('keeps an effort rating tapped just before the automatic advance', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  it('saves an effort rating given to the last set after going back', async () => {
+    const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
     await fillSet(user, 2, '60', '7')
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
     await user.click(
       within(screen.getByRole('group', { name: 'Effort for set 2' })).getByRole('button', { name: 'Good' }),
     )
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600)
-    })
-
-    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [
-      { reps: 8, weightKg: 60 },
-      { reps: 7, weightKg: 60, repsInReserve: 2 },
-    ])
+    expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [
+        { reps: 8, weightKg: 60 },
+        { reps: 7, weightKg: 60, repsInReserve: 2 },
+      ]),
+    )
   })
 
-  it('sends the save made when changing exercise after the save still in progress', async () => {
+  it('changes exercise at once and sends its save after the save still in progress', async () => {
     let completeSave!: () => void
     vi.mocked(saveExerciseSets).mockReturnValueOnce(
       new Promise<void>((resolve) => {
@@ -812,11 +850,11 @@ describe('WorkoutExecutionPage', () => {
     await fillSet(user, 1, '60', '8')
 
     await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
     expect(saveExerciseSets).toHaveBeenCalledTimes(1)
     await act(async () => completeSave())
 
-    expect(await screen.findByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(saveExerciseSets).toHaveBeenCalledTimes(2)
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
   })
 
   it('leaves the workout active when opening exercise details after saving a set', async () => {
@@ -857,7 +895,7 @@ describe('WorkoutExecutionPage', () => {
     expect(event.defaultPrevented).toBe(true)
   })
 
-  it('stays on the exercise when saving fails', async () => {
+  it('moves on when saving fails and sends the unsaved sets again when finishing', async () => {
     vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
     renderPage()
@@ -866,21 +904,26 @@ describe('WorkoutExecutionPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
-    expect(await screen.findAllByText('Could not save your sets. Try again.')).not.toHaveLength(0)
-    expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+    expect(await screen.findAllByText('Could not save your sets. They will be sent again.')).not.toHaveLength(0)
+
+    vi.mocked(saveExerciseSets).mockReset()
+    vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
+    await fillSet(user, 1, '20', '12')
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
+    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e2', [{ reps: 12, weightKg: 20 }])
+    expect(finishSession).toHaveBeenCalledWith('s1')
   })
 
-  it('advances automatically after the last set of an exercise', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  it('advances at once after the last set of an exercise', async () => {
+    const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
     await fillSet(user, 2, '60', '7')
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600)
-    })
 
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [
@@ -889,26 +932,82 @@ describe('WorkoutExecutionPage', () => {
     ])
   })
 
-  it('reports a failure to save during auto advance', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
+  it('advances at once and reports a failure to save in the background', async () => {
     vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
     await fillSet(user, 2, '60', '7')
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600)
-    })
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+    expect(await screen.findAllByText('Could not save your sets. They will be sent again.')).not.toHaveLength(0)
+  })
 
-    expect(screen.getByText('Could not save your sets. Try again.')).toBeInTheDocument()
+  it('sends unsaved sets again when moving to another exercise', async () => {
+    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByText('Could not save your sets. They will be sent again.')
+
+    vi.mocked(saveExerciseSets).mockReset()
+    vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
+  })
+
+  it('waits on minimize for a save of an earlier exercise that is still in progress', async () => {
+    let failSave!: () => void
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    vi.mocked(saveExerciseSets).mockReturnValueOnce(
+      new Promise<void>((_, reject) => {
+        failSave = () => reject(new Error('boom'))
+      }),
+    )
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
+
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+    await act(async () => failSave())
+
+    expect(await screen.findByText('Could not save your sets. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument()
+  })
+
+  it('stays on the workout when unsaved sets still cannot be sent on minimize', async () => {
+    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findAllByText('Could not save your sets. They will be sent again.')
+
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+
+    expect(await screen.findByText('Could not save your sets. Try again.')).toBeInTheDocument()
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument()
+
+    vi.mocked(saveExerciseSets).mockReset()
+    vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
   })
 
   it('does not auto advance past the last exercise', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await user.click(screen.getByRole('button', { name: 'Next' }))
@@ -916,10 +1015,6 @@ describe('WorkoutExecutionPage', () => {
     for (const set of [1, 2, 3]) {
       await fillSet(user, set, '20', '12')
     }
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600)
-    })
 
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Finish/ })).toBeInTheDocument()
@@ -1009,27 +1104,25 @@ describe('WorkoutExecutionPage', () => {
     await fillSet(user, 1, '60', '8')
     expect(setButton(2)).toBeEnabled()
     await user.click(setButton(2))
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
 
     expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Undo set 2' })).toBeEnabled()
   })
 
-  it('cancels the pending auto advance when the last set is undone', async () => {
-    vi.useFakeTimers({ shouldAdvanceTime: true })
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+  it('lets the last set be undone after going back', async () => {
+    const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
     await fillSet(user, 2, '60', '7')
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
 
     await user.click(screen.getByRole('button', { name: 'Undo set 2' }))
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(600)
-    })
 
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
     expect(setButton(2)).toBeEnabled()
-    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
   })
 
   it('asks before ending and keeps going when asked to', async () => {

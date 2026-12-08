@@ -44,14 +44,45 @@ describe('suggestionFor', () => {
     })
   })
 
-  it('carries the weight of the last logged set the first time', () => {
+  it('suggests bodyweight the first time on a bodyweight exercise', () => {
     expect(
-      suggestionFor({ ...target, weightKg: null, reason: 'NoHistory' }, undefined, WeightUnit.Kilograms, '110'),
-    ).toEqual({
-      weight: '110',
-      reps: '8',
-      source: 'First time',
+      suggestionFor({ ...target, weightKg: null, reason: 'NoHistory' }, undefined, WeightUnit.Kilograms, true),
+    ).toEqual({ weight: '0', reps: '8', source: 'First time' })
+  })
+
+  it('suggests bodyweight without a target or history on a bodyweight exercise', () => {
+    expect(suggestionFor(undefined, undefined, WeightUnit.Kilograms, true)).toEqual({
+      weight: '0',
+      reps: '',
+      source: null,
     })
+  })
+
+  it('keeps the added weight from last time on a bodyweight exercise', () => {
+    expect(suggestionFor(undefined, { ...last, weightKg: 10 }, WeightUnit.Kilograms, true).weight).toBe('10')
+  })
+
+  it('logs an empty bodyweight set at zero kilograms', () => {
+    const values = resolveValues(emptyDraft(), suggestionFor(undefined, undefined, WeightUnit.Kilograms, true))
+
+    expect(toEntries([{ ...emptyDraft(), ...values, reps: '8', done: true }], WeightUnit.Kilograms)).toEqual([
+      { reps: 8, weightKg: 0 },
+    ])
+  })
+
+  it('carries the earlier set weight the first time', () => {
+    expect(
+      suggestionFor({ ...target, weightKg: null, reason: 'NoHistory' }, undefined, WeightUnit.Kilograms, false, '110'),
+    ).toEqual({ weight: '110', reps: '8', source: 'First time' })
+  })
+
+  it('prefers the target and last time over the earlier set weight', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '110').weight).toBe('62.5')
+    expect(suggestionFor(undefined, last, WeightUnit.Kilograms, false, '110').weight).toBe('60')
+  })
+
+  it('carries added weight from the earlier set on a bodyweight exercise', () => {
+    expect(suggestionFor(undefined, undefined, WeightUnit.Kilograms, true, '10').weight).toBe('10')
   })
 
   it('suggests nothing without a target or history', () => {
@@ -133,5 +164,12 @@ describe('logLabel', () => {
     [{ weight: '62.50', reps: '08' }, true, 'Log 62.5 kg × 8'],
   ])('describes %o', (values, valid, expected) => {
     expect(logLabel(values, valid, WeightUnit.Kilograms)).toBe(expected)
+  })
+
+  it.each([
+    [{ weight: '0', reps: '8' }, 'Log bodyweight × 8'],
+    [{ weight: '10', reps: '9' }, 'Log bodyweight + 10 kg × 9'],
+  ])('describes %o on a bodyweight exercise', (values, expected) => {
+    expect(logLabel(values, true, WeightUnit.Kilograms, true)).toBe(expected)
   })
 })

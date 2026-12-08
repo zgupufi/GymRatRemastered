@@ -11,7 +11,6 @@
 5. Keep the 25 % max single-step drop guard and its "step down is too big" message.
 6. No UI field. WeightSteps.Allowed aligned with the candidate list. Changeset 024 adds WorkoutExercises.WeightStepChosenAt (set for steps that differ from the old equipment default) and moves the other Machine/Cable rows from 1.25 to 5.
 7. Frontend +/- stepper and set advice use the effective step from the target DTO.
-8. A first-time exercise carries the weight of the last logged set to the next set.
 
 ## Tests
 Mixed +5/+10 cable learns 5; steady +2 dumbbell learns 2; one odd change among many keeps the step; typo 110→108→110 does not shrink; single weight → default; lbs round trip 100→110→120 lb; deload at 30 kg with 5 kg step; SmallerStep accepted then overridden.
