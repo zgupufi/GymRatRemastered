@@ -140,6 +140,24 @@ async function startToday(user: ReturnType<typeof userEvent.setup>) {
   await screen.findByText('Exercise 1 of 2')
 }
 
+async function startFirstPullUps() {
+  vi.mocked(getLastSession).mockResolvedValue({
+    sessionId: null,
+    startedAt: null,
+    durationSeconds: null,
+    exercises: [],
+  })
+  const pullUp = {
+    ...workout.exercises[0],
+    exercise: { ...exercise('e1', 'Pull-up'), equipment: 'Bodyweight' as const },
+  }
+  vi.mocked(getWorkout).mockResolvedValue({ ...workout, exercises: [pullUp, workout.exercises[1]] })
+  const user = userEvent.setup()
+  renderPage()
+  await startToday(user)
+  return user
+}
+
 describe('WorkoutExecutionPage', () => {
   beforeAll(() => {
     MotionGlobalConfig.skipAnimations = true
@@ -421,6 +439,28 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 2.5 kg' }))
 
     await user.click(screen.getByRole('button', { name: 'Log 2.5 kg × 1' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 2.5 }])
+    expect(screen.getByLabelText('Set 2 weight')).toHaveAttribute('placeholder', '2.5')
+  })
+
+  it('logs a bodyweight set without a weight', async () => {
+    const user = await startFirstPullUps()
+
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('')
+    expect(screen.getByText('kg added')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 reps' }))
+    await user.click(screen.getByRole('button', { name: 'Log bodyweight × 1' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 0 }])
+  })
+
+  it('logs added weight on a bodyweight exercise', async () => {
+    const user = await startFirstPullUps()
+
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 reps' }))
+    await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 2.5 kg' }))
+    await user.click(screen.getByRole('button', { name: 'Log bodyweight + 2.5 kg × 1' }))
 
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 2.5 }])
   })
