@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { prepareRestSignal, readSoundEnabled, signalRestOver, writeSoundEnabled } from '../lib/restSignal'
+import { hideRestNowPlaying, showRestNowPlaying, updateRestNowPlaying } from '../lib/restNowPlaying'
 
 const EXTEND_SECONDS = 30
 const REDUCE_SECONDS = 10
@@ -17,7 +18,20 @@ export function useRestTimer() {
   const [soundEnabled, setSoundEnabled] = useState(readSoundEnabled)
   const endAtRef = useRef<number | null>(null)
   const soundRef = useRef(soundEnabled)
+  const totalRef = useRef(0)
+  const subtitleRef = useRef('')
+  const skipRef = useRef<() => void>(() => undefined)
   const active = endAt !== null
+
+  const nowPlaying = useCallback(
+    (end: number) => ({
+      endAt: end,
+      totalSeconds: totalRef.current,
+      subtitle: subtitleRef.current,
+      onSkip: () => skipRef.current(),
+    }),
+    [],
+  )
 
   const setEnd = useCallback((value: number | null) => {
     endAtRef.current = value
@@ -26,6 +40,7 @@ export function useRestTimer() {
   }, [])
 
   const finish = useCallback(() => {
+    hideRestNowPlaying()
     setEnd(null)
     setFinished(true)
     signalRestOver(soundRef.current)
@@ -56,6 +71,8 @@ export function useRestTimer() {
     }
   }, [active, check])
 
+  useEffect(() => hideRestNowPlaying, [])
+
   useEffect(() => {
     if (!finished) {
       return
@@ -65,23 +82,31 @@ export function useRestTimer() {
   }, [finished])
 
   const start = useCallback(
-    (seconds: number) => {
+    (seconds: number, subtitle = 'GymRat') => {
       setFinished(false)
       if (seconds > 0) {
         prepareRestSignal()
-        setEnd(Date.now() + seconds * 1000)
+        const end = Date.now() + seconds * 1000
+        totalRef.current = seconds
+        subtitleRef.current = subtitle
+        setEnd(end)
+        showRestNowPlaying(nowPlaying(end))
       } else {
+        hideRestNowPlaying()
         setEnd(null)
       }
     },
-    [setEnd],
+    [nowPlaying, setEnd],
   )
 
   const extend = useCallback(() => {
     if (endAtRef.current !== null) {
-      setEnd(endAtRef.current + EXTEND_SECONDS * 1000)
+      const end = endAtRef.current + EXTEND_SECONDS * 1000
+      totalRef.current += EXTEND_SECONDS
+      setEnd(end)
+      updateRestNowPlaying(nowPlaying(end))
     }
-  }, [setEnd])
+  }, [nowPlaying, setEnd])
 
   const reduce = useCallback(() => {
     if (endAtRef.current !== null) {
@@ -89,15 +114,22 @@ export function useRestTimer() {
       if (next - Date.now() <= 0) {
         finish()
       } else {
+        totalRef.current = Math.max(1, totalRef.current - REDUCE_SECONDS)
         setEnd(next)
+        updateRestNowPlaying(nowPlaying(next))
       }
     }
-  }, [finish, setEnd])
+  }, [finish, nowPlaying, setEnd])
 
   const skip = useCallback(() => {
+    hideRestNowPlaying()
     setFinished(false)
     setEnd(null)
   }, [setEnd])
+
+  useEffect(() => {
+    skipRef.current = skip
+  }, [skip])
 
   const toggleSound = useCallback(() => {
     const next = !soundRef.current

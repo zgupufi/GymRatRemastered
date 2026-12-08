@@ -1,0 +1,173 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+type Handler = (() => void) | null
+
+class FakeAudio {
+  static instances: FakeAudio[] = []
+  loop = false
+  paused = true
+  currentTime = 0
+  play = vi.fn(() => {
+    this.paused = false
+    return Promise.resolve()
+  })
+  pause = vi.fn(() => {
+    this.paused = true
+  })
+  setAttribute = vi.fn()
+
+  src: string
+
+  constructor(src: string) {
+    this.src = src
+    FakeAudio.instances.push(this)
+  }
+}
+
+class FakeMetadata {
+  init: MediaMetadataInit
+
+  constructor(init: MediaMetadataInit) {
+    this.init = init
+  }
+}
+
+function fakeSession() {
+  const handlers = new Map<string, Handler>()
+  return {
+    metadata: null as FakeMetadata | null,
+    playbackState: 'none',
+    handlers,
+    setActionHandler: vi.fn((action: string, handler: Handler) => handlers.set(action, handler)),
+    setPositionState: vi.fn(),
+  }
+}
+
+async function load() {
+  return import('./restNowPlaying')
+}
+
+describe('restNowPlaying', () => {
+  let session: ReturnType<typeof fakeSession>
+
+  beforeEach(() => {
+    vi.resetModules()
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T10:00:00Z'))
+    localStorage.clear()
+    FakeAudio.instances = []
+    session = fakeSession()
+    Object.defineProperty(navigator, 'mediaSession', { value: session, configurable: true })
+    vi.stubGlobal('Audio', FakeAudio)
+    vi.stubGlobal('MediaMetadata', FakeMetadata)
+    vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:silence')
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+    Reflect.deleteProperty(navigator, 'mediaSession')
+  })
+
+  const rest = (onSkip = vi.fn()) => ({ endAt: Date.now() + 90_000, totalSeconds: 90, subtitle: 'Bench press', onSkip })
+
+  it('is off by default and stores the choice', async () => {
+    const lib = await load()
+    expect(lib.readNowPlayingEnabled()).toBe(false)
+
+    lib.writeNowPlayingEnabled(true)
+    expect(lib.readNowPlayingEnabled()).toBe(true)
+
+    lib.writeNowPlayingEnabled(false)
+    expect(localStorage.getItem('gymrat.restNowPlaying')).toBeNull()
+  })
+
+  it('does nothing while the setting is off', async () => {
+    const lib = await load()
+
+    lib.showRestNowPlaying(rest())
+
+    expect(FakeAudio.instances).toHaveLength(0)
+    expect(session.metadata).toBeNull()
+  })
+
+  it('plays silence and describes the rest when the setting is on', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+
+    lib.showRestNowPlaying(rest())
+
+    const audio = FakeAudio.instances[0]
+    expect(audio.src).toBe('blob:silence')
+    expect(audio.loop).toBe(true)
+    expect(audio.play).toHaveBeenCalledTimes(1)
+    expect(session.metadata?.init.title).toMatch(/^Rest · ends /)
+    expect(session.metadata?.init.artist).toBe('Bench press')
+    expect(session.playbackState).toBe('playing')
+    expect(session.setPositionState).toHaveBeenCalledWith({ duration: 90, position: 0, playbackRate: 1 })
+  })
+
+  it('updates the position after time passed and the rest was extended', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    const started = rest()
+    lib.showRestNowPlaying(started)
+    await Promise.resolve()
+
+    vi.setSystemTime(Date.now() + 30_000)
+    lib.updateRestNowPlaying({ ...started, endAt: started.endAt + 30_000, totalSeconds: 120 })
+
+    expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: 120, position: 30, playbackRate: 1 })
+  })
+
+  it('skips the rest from the next button and hides on pause', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    const onSkip = vi.fn()
+    lib.showRestNowPlaying(rest(onSkip))
+
+    session.handlers.get('nexttrack')?.()
+
+    expect(onSkip).toHaveBeenCalledTimes(1)
+    expect(FakeAudio.instances[0].pause).toHaveBeenCalled()
+    expect(session.metadata).toBeNull()
+    expect(session.playbackState).toBe('none')
+    expect(session.handlers.get('nexttrack')).toBeNull()
+  })
+
+  it('stops playing when hidden and ignores updates afterwards', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    lib.showRestNowPlaying(rest())
+    await Promise.resolve()
+
+    session.handlers.get('pause')?.()
+    const calls = session.setPositionState.mock.calls.length
+    lib.updateRestNowPlaying(rest())
+
+    expect(FakeAudio.instances[0].paused).toBe(true)
+    expect(session.setPositionState.mock.calls.length).toBe(calls)
+  })
+
+  it('does nothing where media session is missing', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    Reflect.deleteProperty(navigator, 'mediaSession')
+    const lib = await load()
+
+    lib.showRestNowPlaying(rest())
+    lib.hideRestNowPlaying()
+
+    expect(FakeAudio.instances).toHaveLength(0)
+  })
+
+  it('writes a silent wave file', async () => {
+    const lib = await load()
+    const bytes = new Uint8Array(await lib.silentWav(1).arrayBuffer())
+
+    expect(bytes).toHaveLength(44 + 8000)
+    expect(String.fromCharCode(...bytes.slice(0, 4))).toBe('RIFF')
+    expect(bytes.slice(44).every((value) => value === 128)).toBe(true)
+  })
+})

@@ -229,6 +229,27 @@ describe('SettingsPage', () => {
     expect(localStorage.getItem('gymrat.haptics')).toBeNull()
   })
 
+  it('has the lock screen rest timer off by default and stores it only when saved', async () => {
+    await openSettings()
+    const lockScreen = screen.getByRole('switch', { name: 'Rest on lock screen' })
+    expect(lockScreen).not.toBeChecked()
+
+    await userEvent.click(lockScreen)
+    expect(localStorage.getItem('gymrat.restNowPlaying')).toBeNull()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await waitFor(() => expect(localStorage.getItem('gymrat.restNowPlaying')).toBe('on'))
+  })
+
+  it('shows the lock screen rest timer as on when it was turned on on this device', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+
+    await openSettings()
+
+    expect(screen.getByRole('switch', { name: 'Rest on lock screen' })).toBeChecked()
+  })
+
   it('saves kilograms when kilograms is selected', async () => {
     vi.mocked(getUserProfile).mockResolvedValue({ ...PROFILE, weightUnit: WeightUnit.Pounds })
     await openSettings()

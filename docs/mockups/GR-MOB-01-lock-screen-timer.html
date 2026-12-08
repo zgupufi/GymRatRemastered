@@ -1,0 +1,43 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+:root{--hair:rgba(255,255,255,.08);--text:#f5f7fb;--t2:#b4bccc;--t3:#8b95a9;--green:#22c58b}
+*{box-sizing:border-box}body{margin:0;background:#000;color:var(--text);font-family:-apple-system,'Segoe UI Variable Text','Segoe UI',system-ui,sans-serif;padding:28px;display:flex;gap:28px;align-items:flex-start}
+.lab{font-size:12px;letter-spacing:.08em;color:var(--t3);text-transform:uppercase;margin-bottom:10px}
+.frame{background:#05070d;border:1px solid var(--hair);border-radius:20px;padding:22px 16px;width:390px}
+h2{margin:0 0 8px 4px;font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);font-weight:600}
+.group{background:rgba(17,23,37,.72);border:1px solid var(--hair);border-radius:20px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:12px 16px;min-height:60px}
+.row+.row{border-top:1px solid var(--hair)}
+.k{font-size:16px}.s{font-size:14px;color:var(--t3);margin-top:3px;line-height:1.4}
+.sw{position:relative;flex:none;width:52px;height:32px;border-radius:999px;border:1px solid var(--hair);background:#222b40}.sw i{position:absolute;top:2px;left:2px;width:26px;height:26px;border-radius:50%;background:#fff}.sw.on{background:var(--green)}.sw.on i{left:22px}
+.btn{background:var(--green);color:#03140d;font-weight:600;border-radius:999px;padding:14px;font-size:15px;display:block;text-align:center;margin-top:16px}
+.phone{width:390px;height:620px;border-radius:44px;background:linear-gradient(160deg,#1b2a44,#0b1020 60%);border:1px solid var(--hair);position:relative;overflow:hidden;padding:14px}
+.island{margin:0 auto;width:126px;height:37px;border-radius:20px;background:#000;display:flex;align-items:center;justify-content:space-between;padding:0 8px}
+.art{width:24px;height:24px;border-radius:6px;background:#0d1626;display:flex;align-items:center;justify-content:center}.art i{width:10px;height:10px;border-radius:50%;background:var(--green)}
+.wave{display:flex;gap:2px;align-items:center}.wave b{width:2px;background:var(--green);border-radius:2px}
+.big{margin:20px auto 0;width:362px;border-radius:44px;background:#000;padding:18px 20px}
+.top{display:flex;gap:12px;align-items:center}.top .art{width:52px;height:52px;border-radius:12px}.top .art i{width:20px;height:20px}
+.ti{font-weight:600;font-size:16px}.su{color:var(--t3);font-size:14px}
+.bar{display:flex;align-items:center;gap:10px;margin-top:16px;font-size:12px;color:var(--t3)}.bar .tr{flex:1;height:5px;border-radius:3px;background:rgba(255,255,255,.2);overflow:hidden}.bar .tr i{display:block;height:100%;width:20%;background:#fff}
+.ctl{display:flex;justify-content:center;gap:48px;margin-top:14px;font-size:24px}
+.clock{text-align:center;font-size:72px;font-weight:700;margin-top:24px;letter-spacing:-.02em}.date{text-align:center;color:var(--t2)}
+.lock{margin-top:28px;border-radius:24px;background:rgba(40,50,70,.55);backdrop-filter:blur(20px);padding:16px}
+</style></head><body>
+<div><div class="lab">Settings · Preferences (mobile)</div><div class="frame"><h2>Preferences</h2><div class="group">
+<div class="row"><div><div class="k">Vibration</div><div class="s">Sets, finish and rest end</div></div><div class="sw on"><i></i></div></div>
+<div class="row"><div><div class="k">Rest on lock screen</div><div class="s">Shows the rest timer on the lock screen and Dynamic Island. Pauses music from other apps while it runs.</div></div><div class="sw"><i></i></div></div>
+</div><span class="btn">Save changes</span></div>
+<div class="lab" style="margin-top:20px">Off by default · desktop uses the long hint, mobile the short one: "Lock screen and Dynamic Island, pauses other music"</div></div>
+<div><div class="lab">Dynamic Island · compact and long-press (system UI)</div><div class="phone">
+<div class="island"><div class="art"><i></i></div><div class="wave"><b style="height:8px"></b><b style="height:14px"></b><b style="height:10px"></b><b style="height:16px"></b><b style="height:7px"></b></div></div>
+<div class="big"><div class="top"><div class="art"><i></i></div><div><div class="ti">Rest · ends 20:07</div><div class="su">GymRat · Bench press</div></div></div>
+<div class="bar"><span>0:35</span><div class="tr"><i></i></div><span>-2:25</span></div>
+<div class="ctl"><span>&#10074;&#10074;</span><span>&#9197;</span></div></div>
+<div class="su" style="text-align:center;margin-top:18px">Pause hides it · Next skips the rest</div>
+</div></div>
+<div><div class="lab">Lock screen (system UI)</div><div class="phone">
+<div class="clock">20:05</div><div class="date">Tuesday 8 December</div>
+<div class="lock"><div class="top"><div class="art"><i></i></div><div><div class="ti">Rest · ends 20:07</div><div class="su">GymRat · Bench press</div></div></div>
+<div class="bar"><span>0:35</span><div class="tr"><i></i></div><span>-2:25</span></div>
+<div class="ctl"><span>&#10074;&#10074;</span><span>&#9197;</span></div></div>
+</div></div>
+</body></html>
