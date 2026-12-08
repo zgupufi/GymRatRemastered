@@ -100,6 +100,15 @@ describe('TargetBanner', () => {
     expect(screen.queryByRole('button', { name: 'Use target' })).not.toBeInTheDocument()
   })
 
+  it('shows added weight on a bodyweight exercise', () => {
+    render(
+      banner({ reason: 'AddRep', weightKg: 10, lastWeightKg: 10, reps: 9, lastReps: [8, 8, 8] }, { bodyweight: true }),
+    )
+
+    expect(screen.getByText('Bodyweight + 10 kg × 9')).toBeInTheDocument()
+    expect(screen.getByText('Last time Bodyweight + 10 kg × 8, 8, 8')).toBeInTheDocument()
+  })
+
   it('does not ask for a weight the first time on a bodyweight exercise', () => {
     render(
       banner(

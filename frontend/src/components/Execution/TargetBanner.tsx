@@ -40,8 +40,12 @@ const REASON_LABELS: Record<ProgressionReason, string> = {
   Deload: 'Deload',
 }
 
-function formatWeight(weightKg: number, unit: WeightUnit): string {
-  return weightKg === 0 ? 'Bodyweight' : `${displayWeight(weightKg, unit)} ${unitLabel(unit).toLowerCase()}`
+function formatWeight(weightKg: number, unit: WeightUnit, bodyweight: boolean): string {
+  const load = `${displayWeight(weightKg, unit)} ${unitLabel(unit).toLowerCase()}`
+  if (weightKg === 0) {
+    return 'Bodyweight'
+  }
+  return bodyweight ? `Bodyweight + ${load}` : load
 }
 
 function Footer({ footer }: { footer: TargetFooter }) {
@@ -148,7 +152,7 @@ export function TargetBanner({
           </small>
           <strong>
             {typeof target.weightKg === 'number'
-              ? `${formatWeight(target.weightKg, unit)} × ${target.reps}${sets}`
+              ? `${formatWeight(target.weightKg, unit, bodyweight)} × ${target.reps}${sets}`
               : `${bodyweight ? 'Bodyweight' : 'Pick a weight'}, aim for ${target.repsMin}–${target.repsMax}`}
           </strong>
         </div>
@@ -162,7 +166,7 @@ export function TargetBanner({
         <p>Target effort: {effortZoneLabel(zone)}</p>
         {typeof target.lastWeightKg === 'number' ? (
           <p>
-            Last time {formatWeight(target.lastWeightKg, unit)} × {(target.lastReps ?? []).join(', ')}
+            Last time {formatWeight(target.lastWeightKg, unit, bodyweight)} × {(target.lastReps ?? []).join(', ')}
           </p>
         ) : null}
       </div>

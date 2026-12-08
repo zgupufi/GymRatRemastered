@@ -76,6 +76,11 @@ describe('suggestionFor', () => {
     ).toEqual({ weight: '110', reps: '8', source: 'First time' })
   })
 
+  it('prefers the target and last time over the earlier set weight', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '110').weight).toBe('62.5')
+    expect(suggestionFor(undefined, last, WeightUnit.Kilograms, false, '110').weight).toBe('60')
+  })
+
   it('carries added weight from the earlier set on a bodyweight exercise', () => {
     expect(suggestionFor(undefined, undefined, WeightUnit.Kilograms, true, '10').weight).toBe('10')
   })
