@@ -104,7 +104,7 @@ describe('restNowPlaying', () => {
     expect(audio.src).toBe('blob:silence')
     expect(audio.loop).toBe(true)
     expect(audio.play).toHaveBeenCalledTimes(1)
-    expect(session.metadata?.init.title).toMatch(/^Rest · ends /)
+    expect(session.metadata?.init.title).toBe('1:30 rest left')
     expect(session.metadata?.init.artist).toBe('GymRat · Bench press')
     expect(session.playbackState).toBe('playing')
     expect(session.setPositionState).toHaveBeenCalledWith({ duration: 90, position: 0, playbackRate: 1 })
@@ -216,31 +216,153 @@ describe('restNowPlaying', () => {
     expect(FakeAudio.instances).toHaveLength(0)
   })
 
-  it('draws the artwork with the design tokens', async () => {
-    localStorage.setItem('gymrat.restNowPlaying', 'on')
-    document.documentElement.style.setProperty('--bg-elevated', 'rgb(1, 2, 3)')
-    document.documentElement.style.setProperty('--emerald', 'rgb(4, 5, 6)')
+  function fakeCanvas() {
     const fills: string[] = []
+    const texts: [string, number, number][] = []
+    const fonts: string[] = []
     const context = {
       set fillStyle(value: string) {
         fills.push(value)
       },
+      set font(value: string) {
+        fonts.push(value)
+      },
+      textAlign: '',
+      textBaseline: '',
       fillRect: vi.fn(),
-      beginPath: vi.fn(),
-      arc: vi.fn(),
-      fill: vi.fn(),
+      fillText: vi.fn((text: string, x: number, y: number) => texts.push([text, x, y])),
     }
     getContext.mockReturnValue(context)
-    vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,art')
+    let image = 0
+    const toDataURL = vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => {
+      image += 1
+      return `data:image/png;base64,${image}`
+    })
+    return { fills, texts, fonts, toDataURL }
+  }
+
+  it('draws the remaining time with the design tokens on fixed digit positions', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    document.documentElement.style.setProperty('--bg', 'rgb(1, 2, 3)')
+    document.documentElement.style.setProperty('--emerald', 'rgb(4, 5, 6)')
+    const canvas = fakeCanvas()
     const lib = await load()
 
     lib.showRestNowPlaying(rest())
 
-    expect(fills).toEqual(['rgb(1, 2, 3)', 'rgb(4, 5, 6)'])
+    expect(canvas.fills).toEqual(['rgb(1, 2, 3)', 'rgb(4, 5, 6)'])
+    expect(canvas.texts).toEqual([
+      ['1', 96, 270],
+      [':', 196, 256],
+      ['3', 300, 270],
+      ['0', 410, 270],
+    ])
     expect(session.metadata?.init.artwork).toEqual([
-      { src: 'data:image/png;base64,art', sizes: '512x512', type: 'image/png' },
+      { src: 'data:image/png;base64,1', sizes: '512x512', type: 'image/png' },
     ])
     document.documentElement.removeAttribute('style')
+  })
+
+  it('counts down once per second and reuses drawn seconds', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const canvas = fakeCanvas()
+    const lib = await load()
+    lib.showRestNowPlaying(rest())
+
+    vi.advanceTimersByTime(600)
+    expect(session.metadata?.init.title).toBe('1:30 rest left')
+    vi.advanceTimersByTime(400)
+    expect(session.metadata?.init.title).toBe('1:29 rest left')
+    vi.advanceTimersByTime(1000)
+    expect(session.metadata?.init.title).toBe('1:28 rest left')
+    expect(canvas.toDataURL).toHaveBeenCalledTimes(3)
+
+    lib.updateRestNowPlaying({ ...rest(), endAt: Date.now() + 90_000 })
+    expect(session.metadata?.init.title).toBe('1:30 rest left')
+    expect(canvas.toDataURL).toHaveBeenCalledTimes(3)
+  })
+
+  it('stops counting once hidden', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    lib.showRestNowPlaying(rest())
+
+    lib.hideRestNowPlaying()
+    vi.advanceTimersByTime(5000)
+
+    expect(session.metadata).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps one countdown when a new rest starts during a running one', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const canvas = fakeCanvas()
+    const lib = await load()
+
+    lib.showRestNowPlaying(rest())
+    const timers = vi.getTimerCount()
+    lib.showRestNowPlaying(rest())
+
+    expect(vi.getTimerCount()).toBe(timers)
+    expect(canvas.toDataURL).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops counting when playback is refused', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    lib.showRestNowPlaying(rest())
+    await Promise.resolve()
+    lib.hideRestNowPlaying()
+    FakeAudio.instances[0].play.mockReturnValueOnce(Promise.reject(new Error('NotAllowedError')))
+
+    lib.showRestNowPlaying(rest())
+    await vi.waitFor(() => expect(session.metadata).toBeNull())
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps at most one minute of drawn seconds', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const canvas = fakeCanvas()
+    const lib = await load()
+    const started = rest()
+    lib.showRestNowPlaying(started)
+
+    vi.advanceTimersByTime(61_000)
+    lib.updateRestNowPlaying({ ...started, endAt: Date.now() + 90_000 })
+
+    expect(canvas.toDataURL).toHaveBeenCalledTimes(63)
+  })
+
+  it('draws rests of ten minutes or more with smaller digits', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const canvas = fakeCanvas()
+    const lib = await load()
+
+    lib.showRestNowPlaying({ ...rest(), endAt: Date.now() + 605_000 })
+
+    expect(canvas.fonts).toEqual([expect.stringMatching(/^700 150px /)])
+    expect(canvas.texts.map(([, x]) => x)).toEqual([60, 152, 236, 320, 420])
+  })
+
+  it('draws labels of other lengths centred', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const canvas = fakeCanvas()
+    const lib = await load()
+
+    lib.showRestNowPlaying({ ...rest(), endAt: Date.now() + 6_000_000 })
+
+    expect(canvas.texts).toEqual([['100:00', 256, 270]])
+    expect(canvas.fonts).toEqual([expect.stringMatching(/^700 130px /)])
+  })
+
+  it('labels the remaining time in minutes and seconds', async () => {
+    const lib = await load()
+
+    expect(lib.remainingLabel(10_000, 0)).toBe('0:10')
+    expect(lib.remainingLabel(9_001, 0)).toBe('0:10')
+    expect(lib.remainingLabel(605_000, 0)).toBe('10:05')
+    expect(lib.remainingLabel(0, 5_000)).toBe('0:00')
   })
 
   it('writes a silent wave file', async () => {
