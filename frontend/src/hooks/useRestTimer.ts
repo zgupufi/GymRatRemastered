@@ -40,10 +40,10 @@ export function useRestTimer() {
   }, [])
 
   const finish = useCallback(() => {
-    hideRestNowPlaying()
     setEnd(null)
     setFinished(true)
     signalRestOver(soundRef.current)
+    hideRestNowPlaying()
   }, [setEnd])
 
   const check = useCallback(() => {
@@ -82,7 +82,7 @@ export function useRestTimer() {
   }, [finished])
 
   const start = useCallback(
-    (seconds: number, subtitle = 'GymRat') => {
+    (seconds: number, subtitle = '') => {
       setFinished(false)
       if (seconds > 0) {
         prepareRestSignal()

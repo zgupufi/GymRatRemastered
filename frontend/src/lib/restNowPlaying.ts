@@ -6,6 +6,7 @@ const SILENCE = 128
 
 let audio: HTMLAudioElement | null = null
 let artworkUrl: string | null = null
+let current: RestNowPlaying | null = null
 
 export interface RestNowPlaying {
   endAt: number
@@ -121,7 +122,7 @@ function describe(rest: RestNowPlaying): void {
   const session = navigator.mediaSession
   session.metadata = new MediaMetadata({
     title: `Rest · ends ${clockTime(rest.endAt)}`,
-    artist: rest.subtitle,
+    artist: rest.subtitle ? `GymRat · ${rest.subtitle}` : 'GymRat',
     album: 'GymRat',
     artwork: getArtwork(),
   })
@@ -142,14 +143,18 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
   if (!supported() || !readNowPlayingEnabled()) {
     return
   }
-  const element = getAudio()
-  void element
+  current = rest
+  void getAudio()
     .play()
-    .then(() => describe(rest))
-    .catch(() => undefined)
+    .then(() => {
+      if (current) {
+        describe(current)
+      }
+    })
+    .catch(() => hideRestNowPlaying())
   describe(rest)
   setHandler('pause', () => hideRestNowPlaying())
-  setHandler('play', null)
+  setHandler('play', () => hideRestNowPlaying())
   setHandler('nexttrack', () => {
     hideRestNowPlaying()
     rest.onSkip()
@@ -157,9 +162,10 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
 }
 
 export function updateRestNowPlaying(rest: RestNowPlaying): void {
-  if (!supported() || !audio || audio.paused) {
+  if (!supported() || !audio || current === null) {
     return
   }
+  current = rest
   describe(rest)
 }
 
@@ -167,12 +173,14 @@ export function hideRestNowPlaying(): void {
   if (!supported() || !audio) {
     return
   }
+  current = null
   audio.pause()
   audio.currentTime = 0
   const session = navigator.mediaSession
   session.metadata = null
   session.playbackState = 'none'
   setHandler('pause', null)
+  setHandler('play', null)
   setHandler('nexttrack', null)
   try {
     session.setPositionState()

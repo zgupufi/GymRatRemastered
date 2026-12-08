@@ -49,6 +49,7 @@ async function load() {
 
 describe('restNowPlaying', () => {
   let session: ReturnType<typeof fakeSession>
+  let getContext: ReturnType<typeof vi.spyOn>
 
   beforeEach(() => {
     vi.resetModules()
@@ -61,7 +62,7 @@ describe('restNowPlaying', () => {
     vi.stubGlobal('Audio', FakeAudio)
     vi.stubGlobal('MediaMetadata', FakeMetadata)
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:silence')
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
   })
 
   afterEach(() => {
@@ -104,7 +105,7 @@ describe('restNowPlaying', () => {
     expect(audio.loop).toBe(true)
     expect(audio.play).toHaveBeenCalledTimes(1)
     expect(session.metadata?.init.title).toMatch(/^Rest · ends /)
-    expect(session.metadata?.init.artist).toBe('Bench press')
+    expect(session.metadata?.init.artist).toBe('GymRat · Bench press')
     expect(session.playbackState).toBe('playing')
     expect(session.setPositionState).toHaveBeenCalledWith({ duration: 90, position: 0, playbackRate: 1 })
   })
@@ -151,6 +152,57 @@ describe('restNowPlaying', () => {
     expect(session.setPositionState.mock.calls.length).toBe(calls)
   })
 
+  it('names only the app when there is no exercise', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+
+    lib.showRestNowPlaying({ ...rest(), subtitle: '' })
+
+    expect(session.metadata?.init.artist).toBe('GymRat')
+  })
+
+  it('hides instead of restarting silence when play is pressed after a pause', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    lib.showRestNowPlaying(rest())
+    await Promise.resolve()
+    session.handlers.get('pause')?.()
+    lib.showRestNowPlaying(rest())
+    await Promise.resolve()
+
+    session.handlers.get('play')?.()
+
+    expect(FakeAudio.instances[0].paused).toBe(true)
+    expect(session.metadata).toBeNull()
+  })
+
+  it('clears the lock screen when playback is refused', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    lib.showRestNowPlaying(rest())
+    await Promise.resolve()
+    lib.hideRestNowPlaying()
+    FakeAudio.instances[0].play.mockReturnValueOnce(Promise.reject(new Error('NotAllowedError')))
+
+    lib.showRestNowPlaying(rest())
+    await vi.waitFor(() => expect(session.metadata).toBeNull())
+
+    expect(session.playbackState).toBe('none')
+  })
+
+  it('describes the latest rest once playback starts', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    const started = rest()
+
+    lib.showRestNowPlaying(started)
+    lib.updateRestNowPlaying({ ...started, endAt: started.endAt + 30_000, totalSeconds: 120 })
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(session.setPositionState).toHaveBeenLastCalledWith({ duration: 120, position: 0, playbackRate: 1 })
+  })
+
   it('does nothing where media session is missing', async () => {
     localStorage.setItem('gymrat.restNowPlaying', 'on')
     Reflect.deleteProperty(navigator, 'mediaSession')
@@ -176,7 +228,7 @@ describe('restNowPlaying', () => {
       arc: vi.fn(),
       fill: vi.fn(),
     }
-    vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(context as unknown as CanvasRenderingContext2D)
+    getContext.mockReturnValue(context)
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,art')
     const lib = await load()
 
