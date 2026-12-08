@@ -4,13 +4,14 @@ const CLIP_SECONDS = 10
 const ARTWORK_SIZE = 512
 const SILENCE = 128
 const TICK_MS = 200
-const DIGIT_FONT_PX = 180
+const ARTWORK_CACHE_LIMIT = 60
 const DIGIT_BASELINE = 270
 const COLON_BASELINE = 256
-const DIGIT_CELLS: Record<number, number[]> = {
-  4: [96, 196, 300, 410],
-  5: [70, 160, 236, 326, 436],
+const DIGIT_LAYOUTS: Record<number, { fontPx: number; cells: number[] }> = {
+  4: { fontPx: 180, cells: [96, 196, 300, 410] },
+  5: { fontPx: 150, cells: [60, 152, 236, 320, 420] },
 }
+const FALLBACK_FONT_PX = 130
 
 let audio: HTMLAudioElement | null = null
 let current: RestNowPlaying | null = null
@@ -116,19 +117,25 @@ function drawArtwork(label: string): MediaImage[] {
   context.fillStyle = token('--bg')
   context.fillRect(0, 0, ARTWORK_SIZE, ARTWORK_SIZE)
   context.fillStyle = token('--emerald')
-  context.font = `700 ${DIGIT_FONT_PX}px ${getComputedStyle(document.body).fontFamily}`
+  const layout = DIGIT_LAYOUTS[label.length]
+  context.font = `700 ${layout ? layout.fontPx : FALLBACK_FONT_PX}px ${getComputedStyle(document.body).fontFamily}`
   context.textAlign = 'center'
   context.textBaseline = 'middle'
-  const cells = DIGIT_CELLS[label.length]
-  if (cells) {
+  if (layout) {
     Array.from(label).forEach((character, index) => {
-      context.fillText(character, cells[index], character === ':' ? COLON_BASELINE : DIGIT_BASELINE)
+      context.fillText(character, layout.cells[index], character === ':' ? COLON_BASELINE : DIGIT_BASELINE)
     })
   } else {
     context.fillText(label, ARTWORK_SIZE / 2, DIGIT_BASELINE)
   }
   const artwork = [{ src: canvas.toDataURL('image/png'), sizes: `${ARTWORK_SIZE}x${ARTWORK_SIZE}`, type: 'image/png' }]
   artworks.set(label, artwork)
+  if (artworks.size > ARTWORK_CACHE_LIMIT) {
+    const oldest = artworks.keys().next().value
+    if (oldest !== undefined) {
+      artworks.delete(oldest)
+    }
+  }
   return artwork
 }
 
@@ -173,6 +180,7 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
     return
   }
   current = rest
+  artworks.clear()
   void getAudio()
     .play()
     .then(() => {

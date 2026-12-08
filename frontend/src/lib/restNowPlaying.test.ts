@@ -219,11 +219,14 @@ describe('restNowPlaying', () => {
   function fakeCanvas() {
     const fills: string[] = []
     const texts: [string, number, number][] = []
+    const fonts: string[] = []
     const context = {
       set fillStyle(value: string) {
         fills.push(value)
       },
-      font: '',
+      set font(value: string) {
+        fonts.push(value)
+      },
       textAlign: '',
       textBaseline: '',
       fillRect: vi.fn(),
@@ -235,7 +238,7 @@ describe('restNowPlaying', () => {
       image += 1
       return `data:image/png;base64,${image}`
     })
-    return { fills, texts, toDataURL }
+    return { fills, texts, fonts, toDataURL }
   }
 
   it('draws the remaining time with the design tokens on fixed digit positions', async () => {
@@ -288,6 +291,58 @@ describe('restNowPlaying', () => {
     vi.advanceTimersByTime(5000)
 
     expect(session.metadata).toBeNull()
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps one countdown when a new rest starts during a running one', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const canvas = fakeCanvas()
+    const lib = await load()
+
+    lib.showRestNowPlaying(rest())
+    const timers = vi.getTimerCount()
+    lib.showRestNowPlaying(rest())
+
+    expect(vi.getTimerCount()).toBe(timers)
+    expect(canvas.toDataURL).toHaveBeenCalledTimes(2)
+  })
+
+  it('stops counting when playback is refused', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const lib = await load()
+    lib.showRestNowPlaying(rest())
+    await Promise.resolve()
+    lib.hideRestNowPlaying()
+    FakeAudio.instances[0].play.mockReturnValueOnce(Promise.reject(new Error('NotAllowedError')))
+
+    lib.showRestNowPlaying(rest())
+    await vi.waitFor(() => expect(session.metadata).toBeNull())
+
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('keeps at most one minute of drawn seconds', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const canvas = fakeCanvas()
+    const lib = await load()
+    const started = rest()
+    lib.showRestNowPlaying(started)
+
+    vi.advanceTimersByTime(61_000)
+    lib.updateRestNowPlaying({ ...started, endAt: Date.now() + 90_000 })
+
+    expect(canvas.toDataURL).toHaveBeenCalledTimes(63)
+  })
+
+  it('draws rests of ten minutes or more with smaller digits', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const canvas = fakeCanvas()
+    const lib = await load()
+
+    lib.showRestNowPlaying({ ...rest(), endAt: Date.now() + 605_000 })
+
+    expect(canvas.fonts).toEqual([expect.stringMatching(/^700 150px /)])
+    expect(canvas.texts.map(([, x]) => x)).toEqual([60, 152, 236, 320, 420])
   })
 
   it('draws labels of other lengths centred', async () => {
@@ -298,6 +353,7 @@ describe('restNowPlaying', () => {
     lib.showRestNowPlaying({ ...rest(), endAt: Date.now() + 6_000_000 })
 
     expect(canvas.texts).toEqual([['100:00', 256, 270]])
+    expect(canvas.fonts).toEqual([expect.stringMatching(/^700 130px /)])
   })
 
   it('labels the remaining time in minutes and seconds', async () => {
