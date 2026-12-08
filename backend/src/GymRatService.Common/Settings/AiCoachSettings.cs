@@ -22,7 +22,7 @@ public sealed class AiCoachSettings
 
     public int MaximumHistoryCharacters { get; set; } = 12000;
 
-    public int MaximumToolIterations { get; set; } = 3;
+    public int MaximumToolIterations { get; set; } = 5;
 
     public int RateLimitRequests { get; set; } = 5;
 
