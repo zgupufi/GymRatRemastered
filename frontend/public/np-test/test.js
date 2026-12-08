@@ -27,6 +27,25 @@ function wav(rate, bits, seconds) {
   if (bits === 8) for (let i = 0; i < n; i++) v.setUint8(44 + i, 128)
   return URL.createObjectURL(new Blob([v.buffer], { type: 'audio/wav' }))
 }
+const artCache = new Map()
+function fixedArt(text) {
+  if (artCache.has(text)) return artCache.get(text)
+  const c = canvas.getContext('2d')
+  c.fillStyle = '#000'
+  c.fillRect(0, 0, 512, 512)
+  c.fillStyle = '#22c58b'
+  c.textAlign = 'center'
+  c.textBaseline = 'middle'
+  c.font = '700 180px -apple-system, system-ui, sans-serif'
+  const cells = text.length === 4 ? [96, 196, 300, 410] : [70, 160, 236, 326, 436]
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+    c.fillText(ch, cells[i], ch === ':' ? 256 : 270)
+  }
+  const value = [{ src: canvas.toDataURL('image/png'), sizes: '512x512', type: 'image/png' }]
+  artCache.set(text, value)
+  return value
+}
 function stop() {
   clearInterval(ticker)
   if (audio) { audio.pause(); audio.remove(); audio = null }
@@ -36,7 +55,7 @@ function stop() {
 }
 function start(variant) {
   stop()
-  const src = { A: () => wav(8000, 8, 10), B: () => wav(44100, 16, 10), C: () => 'silence.wav', D: () => 'dither.wav', E: () => 'dither.wav', F: () => wav(8000, 8, 10), G: () => wav(8000, 8, 10) }[variant]()
+  const src = { A: () => wav(8000, 8, 10), B: () => wav(44100, 16, 10), H: () => wav(8000, 8, 10), C: () => 'silence.wav', D: () => 'dither.wav', E: () => 'dither.wav', F: () => wav(8000, 8, 10), G: () => wav(8000, 8, 10) }[variant]()
   audio = new Audio(src)
   audio.loop = true
   audio.setAttribute('playsinline', '')
@@ -45,15 +64,27 @@ function start(variant) {
   const end = Date.now() + 120000
   const describe = () => {
     const left = clock(Math.max(0, Math.ceil((end - Date.now()) / 1000)))
-    const title = variant === 'F' || variant === 'G' ? left + ' rest left' : 'Rest · test ' + variant
+    const live = variant === 'F' || variant === 'G' || variant === 'H'
+    const title = live ? left + ' rest left' : 'Rest · test ' + variant
     const meta = { title, artist: 'GymRat · test', album: 'GymRat' }
     if (variant === 'F') meta.artwork = art(left)
+    if (variant === 'H') meta.artwork = fixedArt(left)
     navigator.mediaSession.metadata = new MediaMetadata(meta)
     navigator.mediaSession.playbackState = 'playing'
     try { navigator.mediaSession.setPositionState({ duration: 120, position: Math.max(0, 120 - (end - Date.now()) / 1000), playbackRate: 1 }) } catch (e) { log('position ' + e) }
   }
   describe()
   if (variant === 'F' || variant === 'G') ticker = setInterval(describe, 1000)
+  if (variant === 'H') {
+    let shown = ''
+    ticker = setInterval(() => {
+      const left = clock(Math.max(0, Math.ceil((end - Date.now()) / 1000)))
+      if (left !== shown) {
+        shown = left
+        describe()
+      }
+    }, 200)
+  }
   audio.play().then(() => { log(variant + ' play() ok'); describe() }, (e) => log(variant + ' play() refuzat: ' + e.name + ' ' + e.message))
   navigator.mediaSession.setActionHandler('pause', stop)
   navigator.mediaSession.setActionHandler('play', () => undefined)
