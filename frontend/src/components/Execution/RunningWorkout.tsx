@@ -45,8 +45,6 @@ import { SetsCard } from './SetsCard'
 import { TargetBanner } from './TargetBanner'
 import { useReadiness } from './useReadiness'
 
-const ADVANCE_DELAY_MS = 500
-
 interface RunningWorkoutProps {
   workout: Workout
   sessionId: string
@@ -106,7 +104,7 @@ export function RunningWorkout({
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [confirmingEnd, setConfirmingEnd] = useState(false)
-  const advanceTimer = useRef<number | undefined>(undefined)
+  const unsaved = useRef(new Set<number>())
   const latestDrafts = useRef(drafts)
   const finishing = useRef(false)
   const savedExercises = useRef(
@@ -135,8 +133,6 @@ export function RunningWorkout({
     () => void refreshTargets(),
   )
   const elapsed = useStopwatch(true, resume?.startedAt ? Date.parse(resume.startedAt) : undefined)
-
-  useEffect(() => () => window.clearTimeout(advanceTimer.current), [])
 
   const currentExerciseId = workout.exercises[index].exercise.id
 
@@ -185,13 +181,28 @@ export function RunningWorkout({
         savedExercises.current.delete(exerciseId)
       }
     }
+    unsaved.current.delete(position)
   }
 
   const saveExercise = (position: number, current: Record<string, SetDraft[]>) =>
     enqueueSave(() => sendSets(position, current))
 
+  const persistSets = (position: number, current: Record<string, SetDraft[]>) => {
+    saveExercise(position, current).catch(() => {
+      unsaved.current.add(position)
+      showToast('error', 'Could not save your sets. Try again.')
+    })
+  }
+
+  const persistUnsaved = (except: number) => {
+    for (const position of unsaved.current) {
+      if (position !== except) {
+        persistSets(position, latestDrafts.current)
+      }
+    }
+  }
+
   const changeDeload = async (position: number, change: () => Promise<unknown>, failure: string) => {
-    window.clearTimeout(advanceTimer.current)
     setBusy(true)
     setDeloadBusy(true)
     const entry = workout.exercises[position]
@@ -232,25 +243,20 @@ export function RunningWorkout({
     }
   }
 
-  const move = async (target: number) => {
-    window.clearTimeout(advanceTimer.current)
-    setBusy(true)
-    try {
-      await saveExercise(index, drafts)
-      setIndex(target)
-    } catch {
-      showToast('error', 'Could not save your sets. Try again.')
-    } finally {
-      setBusy(false)
-    }
+  const move = (target: number) => {
+    persistUnsaved(index)
+    persistSets(index, drafts)
+    setIndex(target)
   }
 
   const finish = async () => {
-    window.clearTimeout(advanceTimer.current)
     finishing.current = true
     setBusy(true)
     try {
       await enqueueSave(async () => {
+        for (const position of [...unsaved.current].filter((item) => item !== index)) {
+          await sendSets(position, drafts)
+        }
         await sendSets(index, drafts)
         await waitForReadinessSave()
         await finishSession(sessionId)
@@ -273,11 +279,8 @@ export function RunningWorkout({
     }
   }
 
-  const persistSets = (position: number, current: Record<string, SetDraft[]>) => {
-    saveExercise(position, current).catch(() => showToast('error', 'Could not save your sets. Try again.'))
-  }
-
   const minimize = () => {
+    persistUnsaved(index)
     persistSets(index, drafts)
     void navigate('/')
   }
@@ -313,7 +316,6 @@ export function RunningWorkout({
     }
     const current = drafts[exercise.id]
     const completing = !current[row].done
-    window.clearTimeout(advanceTimer.current)
     patchSet(row, { ...values, done: completing, adviceAnswered: false })
     if (!completing) {
       persistSets(index, {
@@ -328,14 +330,8 @@ export function RunningWorkout({
     const updated = current.map((draft, position) => (position === row ? { ...draft, ...values, done: true } : draft))
     persistSets(index, { ...drafts, [exercise.id]: updated })
     if (updated.every((draft) => draft.done) && !isLast) {
-      advanceTimer.current = window.setTimeout(async () => {
-        try {
-          await saveExercise(index, latestDrafts.current)
-          setIndex(index + 1)
-        } catch {
-          showToast('error', 'Could not save your sets. Try again.')
-        }
-      }, ADVANCE_DELAY_MS)
+      persistUnsaved(index)
+      setIndex(index + 1)
     }
     return true
   }
