@@ -443,6 +443,7 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Log 2.5 kg × 1' }))
 
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 2.5 }])
+    expect(screen.getByLabelText('Set 2 weight')).toHaveAttribute('placeholder', '2.5')
   })
 
   it('logs a bodyweight set without a weight', async () => {

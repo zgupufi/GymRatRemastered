@@ -47,7 +47,13 @@ export function SetsCard({
   const step = weightStep(weightStepKg, unit)
   const flaggedSet = earlyLimitSet(drafts, target)
   const openDraft = drafts[firstOpen]
-  const openSuggestion = suggestionFor(target, previousFor(previous, firstOpen + 1), unit, bodyweight)
+  const openSuggestion = suggestionFor(
+    target,
+    previousFor(previous, firstOpen + 1),
+    unit,
+    bodyweight,
+    drafts[firstOpen - 1]?.weight,
+  )
   const advice = openDraft ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit) : null
   const message = advice && target ? adviceMessage(advice, target.repsMin, unit) : ''
 
@@ -81,7 +87,13 @@ export function SetsCard({
       </div>
       {drafts.map((draft, index) => {
         const number = index + 1
-        const suggestion = suggestionFor(target, previousFor(previous, number), unit, bodyweight)
+        const suggestion = suggestionFor(
+          target,
+          previousFor(previous, number),
+          unit,
+          bodyweight,
+          drafts[index - 1]?.weight,
+        )
         if (index === firstOpen) {
           return (
             <SetEditor

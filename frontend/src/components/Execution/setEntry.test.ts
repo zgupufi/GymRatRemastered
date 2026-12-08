@@ -70,6 +70,16 @@ describe('suggestionFor', () => {
     ])
   })
 
+  it('carries the earlier set weight the first time', () => {
+    expect(
+      suggestionFor({ ...target, weightKg: null, reason: 'NoHistory' }, undefined, WeightUnit.Kilograms, false, '110'),
+    ).toEqual({ weight: '110', reps: '8', source: 'First time' })
+  })
+
+  it('carries added weight from the earlier set on a bodyweight exercise', () => {
+    expect(suggestionFor(undefined, undefined, WeightUnit.Kilograms, true, '10').weight).toBe('10')
+  })
+
   it('suggests nothing without a target or history', () => {
     expect(suggestionFor(undefined, undefined, WeightUnit.Kilograms)).toEqual({ weight: '', reps: '', source: null })
   })
