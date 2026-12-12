@@ -17,6 +17,10 @@ public interface IDeloadsRepository
 
     Task ClearStartAsync(Guid userId, Guid exerciseId, DateTimeOffset startsAt, CancellationToken cancellationToken);
 
+    Task MoveStartAsync(Guid id, DateTimeOffset startsAt, DateTimeOffset endsAt, CancellationToken cancellationToken);
+
+    Task ExpireStartedAsync(Guid id, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
+
     Task ExpirePendingAsync(Guid userId, Guid exerciseId, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
 
     Task<bool> CancelPendingAsync(Guid id, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
