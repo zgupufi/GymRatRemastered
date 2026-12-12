@@ -65,7 +65,8 @@ public class ExportRepository(GymRatDbContext context) : IExportRepository
             .Select(entry => new ExportSetRowDto(
                 entry.Set.SessionId,
                 entry.Set.Session!.StartedAt,
-                context.Workouts.Where(workout => workout.Id == entry.Set.Session.WorkoutId).Select(workout => workout.Name).FirstOrDefault(),
+                entry.Set.Session.WorkoutName
+                    ?? context.Workouts.Where(workout => workout.Id == entry.Set.Session.WorkoutId).Select(workout => workout.Name).FirstOrDefault(),
                 entry.ExerciseName,
                 entry.Set.SetNumber,
                 entry.Set.Reps,

@@ -168,7 +168,7 @@ public sealed class UserExportEndpointsTests : IDisposable
             finished.Sets.Select(set => (set.ExerciseName, set.SetNumber, set.Reps, set.WeightKg, set.RepsInReserve, set.TargetWeightKg, set.TargetReps, set.TargetReason)));
         var orphaned = export.Sessions.Single(session => session.Id == pullSession);
         Assert.Null(orphaned.WorkoutId);
-        Assert.Null(orphaned.WorkoutName);
+        Assert.Equal("Pull", orphaned.WorkoutName);
         Assert.Null(orphaned.Readiness);
         Assert.Null(orphaned.SessionRpe);
         Assert.Null(orphaned.SessionRpeRecordedAt);
@@ -226,6 +226,24 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Equal(["8", "8", ""], rows.Select(row => row[8]));
         Assert.Equal(["AddRep", "AddRep", ""], rows.Select(row => row[9]));
         Assert.All(rows, row => Assert.Equal(session.ToString(), row[10]));
+    }
+
+    [Fact]
+    public async Task GetSetsCsv_KeepsTheNameTheWorkoutHadWhenTheSessionStarted()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
+        var session = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, session, bench.Id, new SessionSetRequest(8, 60));
+        (await client.DeleteAsync($"/api/workouts/{workoutId}")).EnsureSuccessStatusCode();
+
+        // Act
+        var csv = await client.GetStringAsync("/api/users/me/export/sets");
+
+        // Assert
+        Assert.Contains(",Push,Bench Press,1,8,60,", csv);
     }
 
     [Theory]
