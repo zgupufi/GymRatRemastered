@@ -327,6 +327,80 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.All(export.Deloads, deload => Assert.Null(deload.StartsAt));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeletingAnOldDeloadSession_DoesNotReviveItOverANewerDeload(bool endsTheNewerOne)
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var first = await AcceptAsync(client, workoutId, bench);
+        var sessionId = await CompleteSessionAsync(client, workoutId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+        foreach (var (reps, repsInReserve) in new[] { (10, 2), (10, 2), (10, 2), (9, 1), (8, 1) })
+        {
+            await CompleteSessionAsync(client, workoutId, bench, Sets(reps, repsInReserve, 3));
+        }
+
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+        var second = await AcceptAsync(client, workoutId, bench);
+        await CompleteSessionAsync(client, workoutId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        if (endsTheNewerOne)
+        {
+            (await client.PostAsync($"/api/deloads/{second}/end", null)).EnsureSuccessStatusCode();
+        }
+
+        // Act
+        (await client.DeleteAsync($"/api/sessions/{sessionId}")).EnsureSuccessStatusCode();
+        var export = await GetExportAsync(client);
+
+        // Assert
+        Assert.Equal(
+            (DeloadStatus.Expired, (DateTimeOffset?)null),
+            export.Deloads.Where(deload => deload.Id == first).Select(deload => (deload.Status, deload.StartsAt)).Single());
+        Assert.NotNull(export.Deloads.Single(deload => deload.Id == second).StartsAt);
+    }
+
+    [Fact]
+    public async Task DeletingTheSessionOfADeloadThatIsOver_ExpiresIt_WhenTrainingWentOnSince()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        await AcceptAsync(client, workoutId, bench);
+        var sessionId = await CompleteSessionAsync(client, workoutId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 3));
+
+        // Act
+        (await client.DeleteAsync($"/api/sessions/{sessionId}")).EnsureSuccessStatusCode();
+
+        // Assert
+        var deload = Assert.Single((await GetExportAsync(client)).Deloads);
+        Assert.Equal((DeloadStatus.Expired, (DateTimeOffset?)null), (deload.Status, deload.StartsAt));
+    }
+
+    [Fact]
+    public async Task DeletingTheFirstSessionOfADeload_KeepsItsEnd_WhenTrainingWentOnAfterIt()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        await AcceptAsync(client, workoutId, bench);
+        var first = await CompleteSessionAsync(client, workoutId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        _factory.Time.Advance(TimeSpan.FromDays(6));
+        await CompleteSessionAsync(client, workoutId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        _factory.Time.Advance(TimeSpan.FromDays(2));
+        await CompleteSessionAsync(client, workoutId, bench, Sets(10, 2, 3));
+        var before = Assert.Single((await GetExportAsync(client)).Deloads);
+
+        // Act
+        (await client.DeleteAsync($"/api/sessions/{first}")).EnsureSuccessStatusCode();
+
+        // Assert
+        var deload = Assert.Single((await GetExportAsync(client)).Deloads);
+        Assert.Equal(before.EndsAt, deload.EndsAt);
+        Assert.True(deload.StartsAt > before.StartsAt);
+    }
+
     [Fact]
     public async Task EndDeload_BeforeItStarts_CancelsItAndKeepsTheOfferQuiet()
     {

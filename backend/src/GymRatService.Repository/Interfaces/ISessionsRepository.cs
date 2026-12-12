@@ -14,7 +14,7 @@ public interface ISessionsRepository
     Task<SessionCorrectionResult> CorrectFinishedAsync(
         Guid userId, Guid id, IReadOnlyList<SessionSetCorrection> changes, CancellationToken cancellationToken);
 
-    Task<bool> DeleteFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+    Task<bool> DeleteFinishedAsync(Guid userId, Guid id, Func<CancellationToken, Task> afterDelete, CancellationToken cancellationToken);
 
     Task<WorkoutSession?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 

@@ -85,11 +85,23 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
         return SessionCorrectionResult.Applied;
     }
 
-    public async Task<bool> DeleteFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    public async Task<bool> DeleteFinishedAsync(Guid userId, Guid id, Func<CancellationToken, Task> afterDelete, CancellationToken cancellationToken)
     {
-        return await FinishedSessions(userId)
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        var deleted = await FinishedSessions(userId)
             .Where(session => session.Id == id)
-            .ExecuteDeleteAsync(cancellationToken) != 0;
+            .ExecuteDeleteAsync(cancellationToken);
+
+        if (deleted == 0)
+        {
+            return false;
+        }
+
+        await afterDelete(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return true;
     }
 
     private IQueryable<WorkoutSession> FinishedSessions(Guid userId) =>

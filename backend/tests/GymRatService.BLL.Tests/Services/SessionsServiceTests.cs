@@ -21,6 +21,7 @@ public class SessionsServiceTests
     private readonly ISessionsRepository _sessions = Substitute.For<ISessionsRepository>();
     private readonly IWorkoutsRepository _workouts = Substitute.For<IWorkoutsRepository>();
     private readonly IExerciseCardsRepository _exercises = Substitute.For<IExerciseCardsRepository>();
+    private readonly IDeloadsRepository _deloads = Substitute.For<IDeloadsRepository>();
     private readonly SessionsService _service;
 
     public SessionsServiceTests()
@@ -29,7 +30,7 @@ public class SessionsServiceTests
             _sessions,
             _workouts,
             _exercises,
-            Substitute.For<IDeloadsRepository>(),
+            _deloads,
             Substitute.For<IUsersRepository>(),
             Substitute.For<ITrainingLoadService>(),
             TimeProvider.System);
@@ -354,6 +355,79 @@ public class SessionsServiceTests
 
         // Assert
         await _sessions.Received(1).FinishAsync(session.Id, Arg.Is<DateTimeOffset>(at => at >= Now), 0, Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(DeloadStatus.Accepted, false, 9)]
+    [InlineData(DeloadStatus.Accepted, true, 7)]
+    [InlineData(DeloadStatus.Ended, false, 7)]
+    public async Task DeleteFinishedSessionAsync_MovesTheDeloadStart_ToTheNextSessionOfTheWindow(DeloadStatus status, bool trainedSince, int endsAfterDays)
+    {
+        // Arrange
+        var (session, deload) = ArrangeDeloadSession(status);
+        var next = session.StartedAt.AddDays(2);
+        _sessions.GetFirstStartAsync(_userId, _exerciseId, deload.AvailableFrom, deload.EndsAt!.Value, Arg.Any<CancellationToken>()).Returns(next);
+        _sessions.GetFirstStartAsync(_userId, _exerciseId, deload.EndsAt!.Value, DateTimeOffset.MaxValue, Arg.Any<CancellationToken>())
+            .Returns(trainedSince ? Now : null);
+
+        // Act
+        await _service.DeleteFinishedSessionAsync(_userId, session.Id, CancellationToken.None);
+
+        // Assert
+        await _deloads.Received(1).MoveStartAsync(deload.Id, next, session.StartedAt.AddDays(endsAfterDays), Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task DeleteFinishedSessionAsync_ExpiresTheDeload_OnlyWhenItWasOvertaken(bool trainedSince, bool hasNewerDeload)
+    {
+        // Arrange
+        var (session, deload) = ArrangeDeloadSession(DeloadStatus.Accepted);
+        var newer = new Deload { Id = Guid.CreateVersion7(), Status = DeloadStatus.Ended, CreatedAt = deload.CreatedAt.AddDays(1) };
+        _deloads.GetByExercisesAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns(hasNewerDeload ? [deload, newer] : [deload]);
+        _sessions.GetFirstStartAsync(_userId, _exerciseId, deload.EndsAt!.Value, DateTimeOffset.MaxValue, Arg.Any<CancellationToken>())
+            .Returns(trainedSince ? Now : null);
+        var isOvertaken = trainedSince || hasNewerDeload;
+
+        // Act
+        await _service.DeleteFinishedSessionAsync(_userId, session.Id, CancellationToken.None);
+
+        // Assert
+        await _deloads.Received(isOvertaken ? 1 : 0).ExpireStartedAsync(deload.Id, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
+        await _deloads.Received(isOvertaken ? 0 : 1).ClearStartAsync(_userId, _exerciseId, session.StartedAt, Arg.Any<CancellationToken>());
+    }
+
+    private (WorkoutSession Session, Deload Deload) ArrangeDeloadSession(DeloadStatus status)
+    {
+        var session = new WorkoutSession
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = _userId,
+            StartedAt = Now.AddDays(-10),
+            Sets = [new SessionSet { ExerciseId = _exerciseId }],
+        };
+        var deload = new Deload
+        {
+            Id = Guid.CreateVersion7(),
+            Status = status,
+            CreatedAt = Now.AddDays(-11),
+            AvailableFrom = Now.AddDays(-11),
+            StartsAt = session.StartedAt,
+            EndsAt = session.StartedAt.AddDays(7),
+        };
+        _sessions.GetFinishedAsync(_userId, session.Id, Arg.Any<CancellationToken>()).Returns(session);
+        _sessions.DeleteFinishedAsync(_userId, session.Id, Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                await call.Arg<Func<CancellationToken, Task>>()(CancellationToken.None);
+                return true;
+            });
+        _deloads.GetByExercisesAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([deload]);
+
+        return (session, deload);
     }
 
     [Fact]

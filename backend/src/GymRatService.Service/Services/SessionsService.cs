@@ -79,14 +79,17 @@ public class SessionsService(
         var session = await sessionsRepository.GetFinishedAsync(userId, id, cancellationToken)
             ?? throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
 
-        if (!await sessionsRepository.DeleteFinishedAsync(userId, id, cancellationToken))
+        async Task ReleaseDeloadStartsAsync(CancellationToken token)
         {
-            throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
+            foreach (var exerciseId in session.Sets.Select(set => set.ExerciseId).Distinct())
+            {
+                await ReleaseDeloadStartAsync(userId, exerciseId, session.StartedAt, token);
+            }
         }
 
-        foreach (var exerciseId in session.Sets.Select(set => set.ExerciseId).Distinct())
+        if (!await sessionsRepository.DeleteFinishedAsync(userId, id, ReleaseDeloadStartsAsync, cancellationToken))
         {
-            await ReleaseDeloadStartAsync(userId, exerciseId, session.StartedAt, cancellationToken);
+            throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
         }
     }
 
@@ -100,16 +103,17 @@ public class SessionsService(
             return;
         }
 
-        var duration = DeloadSettings.Default.Duration;
         var isEnded = started.Status == DeloadStatus.Ended;
-        var until = isEnded ? started.EndsAt.GetValueOrDefault() : removedStart + duration;
-        var nextStart = await sessionsRepository.GetFirstStartAsync(userId, exerciseId, started.AvailableFrom, until, cancellationToken);
+        var endsAt = started.EndsAt.GetValueOrDefault();
+        var nextStart = await sessionsRepository.GetFirstStartAsync(userId, exerciseId, started.AvailableFrom, endsAt, cancellationToken);
+        var trainedSince = await sessionsRepository.GetFirstStartAsync(userId, exerciseId, endsAt, DateTimeOffset.MaxValue, cancellationToken) is not null;
 
         if (nextStart is { } startsAt)
         {
-            await deloadsRepository.MoveStartAsync(started.Id, startsAt, isEnded ? until : startsAt + duration, cancellationToken);
+            var movedEnd = isEnded || trainedSince ? endsAt : startsAt + DeloadSettings.Default.Duration;
+            await deloadsRepository.MoveStartAsync(started.Id, startsAt, movedEnd, cancellationToken);
         }
-        else if (!isEnded && deloads.Any(deload => deload.Status == DeloadStatus.Accepted && deload.StartsAt is null))
+        else if (!isEnded && (trainedSince || deloads.Any(deload => deload.CreatedAt > started.CreatedAt)))
         {
             await deloadsRepository.ExpireStartedAsync(started.Id, timeProvider.GetUtcNow(), cancellationToken);
         }
