@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronDown, Volume2, VolumeX } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { WeightUnit } from '../../api/auth'
+import { ApiError } from '../../api/client'
 import {
   finishSession,
   getTargets,
@@ -44,6 +45,15 @@ import type { SetValues } from './setEntry'
 import { SetsCard } from './SetsCard'
 import { TargetBanner } from './TargetBanner'
 import { useReadiness } from './useReadiness'
+
+const SESSION_OVER_CODES = [
+  'BLException_SessionsService_SessionAlreadyFinished',
+  'BLException_SessionsService_SessionNotFound',
+]
+
+function isSessionOver(error: unknown): boolean {
+  return error instanceof ApiError && SESSION_OVER_CODES.includes(error.code ?? '')
+}
 
 interface RunningWorkoutProps {
   workout: Workout
@@ -261,6 +271,13 @@ export function RunningWorkout({
     setIndex(target)
   }
 
+  const leaveEndedSession = () => {
+    forgetPosition()
+    rest.skip()
+    showToast('error', 'This workout was already finished. Check your history.')
+    void navigate('/')
+  }
+
   const finish = async () => {
     finishing.current = true
     setBusy(true)
@@ -282,7 +299,11 @@ export function RunningWorkout({
           unit,
         ),
       )
-    } catch {
+    } catch (error) {
+      if (isSessionOver(error)) {
+        leaveEndedSession()
+        return
+      }
       finishing.current = false
       showToast('error', 'Could not finish the workout. Try again.')
       setBusy(false)
@@ -302,7 +323,11 @@ export function RunningWorkout({
         await sendUnsaved(index, drafts)
         await sendSets(index, drafts)
       })
-    } catch {
+    } catch (error) {
+      if (isSessionOver(error)) {
+        leaveEndedSession()
+        return
+      }
       unsaved.current.add(index)
       showToast('error', 'Could not save your sets. Try again.')
       setBusy(false)
