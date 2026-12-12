@@ -1,3 +1,4 @@
+import { setAudioSessionType } from './audioSession'
 import { restOverHaptic } from './haptics'
 
 const SOUND_KEY = 'gymrat.restSound'
@@ -16,6 +17,7 @@ function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined' || typeof window.AudioContext !== 'function') {
     return null
   }
+  setAudioSessionType('ambient')
   audioContext = new window.AudioContext()
   return audioContext
 }
@@ -43,6 +45,9 @@ function resumeIfSuspended(context: AudioContext): void {
 }
 
 export function prepareRestSignal(): void {
+  if (!readSoundEnabled()) {
+    return
+  }
   const context = getAudioContext()
   if (context) {
     resumeIfSuspended(context)

@@ -148,7 +148,7 @@ function PreferencesSection({ user }: { user: UserProfile }) {
             <span className="settings-page__key">Rest on lock screen</span>
             <span className="settings-page__hint">
               <span className="settings-page__long">
-                Shows the rest timer on the lock screen and Dynamic Island. Pauses music from other apps while it runs.
+                Shows the rest timer on the lock screen and Dynamic Island. iOS allows only one media source, so music from other apps pauses while it runs. Leave it off to keep your music playing.
               </span>
               <span className="settings-page__short">Lock screen and Dynamic Island, pauses other music</span>
             </span>

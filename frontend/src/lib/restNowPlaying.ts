@@ -1,3 +1,5 @@
+import { setAudioSessionType } from './audioSession'
+
 const NOW_PLAYING_KEY = 'gymrat.restNowPlaying'
 const SAMPLE_RATE = 8000
 const CLIP_SECONDS = 10
@@ -181,6 +183,7 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
   }
   current = rest
   artworks.clear()
+  setAudioSessionType('playback')
   void getAudio()
     .play()
     .then(() => {
@@ -221,6 +224,7 @@ export function hideRestNowPlaying(): void {
   artworks.clear()
   audio.pause()
   audio.currentTime = 0
+  setAudioSessionType('ambient')
   const session = navigator.mediaSession
   session.metadata = null
   session.playbackState = 'none'
