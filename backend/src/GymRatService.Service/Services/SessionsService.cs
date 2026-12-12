@@ -76,9 +76,46 @@ public class SessionsService(
 
     public async Task DeleteFinishedSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
     {
+        var session = await sessionsRepository.GetFinishedAsync(userId, id, cancellationToken)
+            ?? throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
+
         if (!await sessionsRepository.DeleteFinishedAsync(userId, id, cancellationToken))
         {
             throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
+        }
+
+        foreach (var exerciseId in session.Sets.Select(set => set.ExerciseId).Distinct())
+        {
+            await ReleaseDeloadStartAsync(userId, exerciseId, session.StartedAt, cancellationToken);
+        }
+    }
+
+    private async Task ReleaseDeloadStartAsync(
+        Guid userId, Guid exerciseId, DateTimeOffset removedStart, CancellationToken cancellationToken)
+    {
+        var deloads = await deloadsRepository.GetByExercisesAsync(userId, [exerciseId], cancellationToken);
+        var started = deloads.FirstOrDefault(deload => deload.StartsAt == removedStart);
+        if (started is null)
+        {
+            return;
+        }
+
+        var duration = DeloadSettings.Default.Duration;
+        var isEnded = started.Status == DeloadStatus.Ended;
+        var until = isEnded ? started.EndsAt.GetValueOrDefault() : removedStart + duration;
+        var nextStart = await sessionsRepository.GetFirstStartAsync(userId, exerciseId, started.AvailableFrom, until, cancellationToken);
+
+        if (nextStart is { } startsAt)
+        {
+            await deloadsRepository.MoveStartAsync(started.Id, startsAt, isEnded ? until : startsAt + duration, cancellationToken);
+        }
+        else if (!isEnded && deloads.Any(deload => deload.Status == DeloadStatus.Accepted && deload.StartsAt is null))
+        {
+            await deloadsRepository.ExpireStartedAsync(started.Id, timeProvider.GetUtcNow(), cancellationToken);
+        }
+        else
+        {
+            await deloadsRepository.ClearStartAsync(userId, exerciseId, removedStart, cancellationToken);
         }
     }
 
@@ -230,17 +267,7 @@ public class SessionsService(
     {
         var session = await GetOpenSessionAsync(userId, id, cancellationToken);
 
-        if (session.Sets.Count == 0)
-        {
-            await sessionsRepository.DeleteAsync(session.Id, cancellationToken);
-
-            return;
-        }
-
-        var finishedAt = timeProvider.GetUtcNow();
-        var durationSeconds = (int)Math.Max(0, (finishedAt - session.StartedAt).TotalSeconds);
-
-        await sessionsRepository.FinishAsync(session.Id, finishedAt, durationSeconds, cancellationToken);
+        await CloseOpenSessionAsync(session, timeProvider.GetUtcNow(), cancellationToken);
     }
 
     public async Task<LastSessionDto> GetLastSessionAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)

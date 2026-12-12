@@ -357,6 +357,20 @@ public class SessionsServiceTests
     }
 
     [Fact]
+    public async Task FinishSessionAsync_CapsTheDurationAtTwelveHours_WhenTheSessionWasLeftOpen()
+    {
+        // Arrange
+        var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddHours(-30), Sets = [new SessionSet()] };
+        _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+
+        // Act
+        await _service.FinishSessionAsync(_userId, session.Id, CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).FinishAsync(session.Id, session.StartedAt.AddHours(12), 43200, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task FinishSessionAsync_DeletesTheSession_WhenNoSetsWereSaved()
     {
         // Arrange

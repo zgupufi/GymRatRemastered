@@ -309,6 +309,16 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
         return sets.Where(set => keys.Contains((set.ExerciseId, set.SessionId))).ToList();
     }
 
+    public async Task<DateTimeOffset?> GetFirstStartAsync(Guid userId, Guid exerciseId, DateTimeOffset from, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .Where(session => session.UserId == userId && session.StartedAt >= from && session.StartedAt < until
+                && session.Sets.Any(set => set.ExerciseId == exerciseId))
+            .OrderBy(session => session.StartedAt)
+            .Select(session => (DateTimeOffset?)session.StartedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<SessionSet>> GetRecentExerciseSetsAsync(Guid userId, Guid exerciseId, int sessionCount, CancellationToken cancellationToken)
     {
         var sessionIds = await context.SessionSets
