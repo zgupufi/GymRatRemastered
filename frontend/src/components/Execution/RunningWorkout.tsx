@@ -118,6 +118,8 @@ export function RunningWorkout({
   const inFlight = useRef(new Map<number, number>())
   const latestDrafts = useRef(drafts)
   const finishing = useRef(false)
+  const sessionOver = useRef(false)
+  const mounted = useRef(true)
   const savedExercises = useRef(
     new Set(resume?.exercises.filter((item) => item.sets.length > 0).map((item) => item.exerciseId)),
   )
@@ -150,6 +152,13 @@ export function RunningWorkout({
   useEffect(() => {
     rememberPosition(sessionId, currentExerciseId)
   }, [sessionId, currentExerciseId])
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   useEffect(() => {
     latestDrafts.current = drafts
@@ -196,13 +205,30 @@ export function RunningWorkout({
     unsaved.current.delete(position)
   }
 
+  const leaveEndedSession = () => {
+    if (sessionOver.current) {
+      return
+    }
+    sessionOver.current = true
+    forgetPosition()
+    rest.skip()
+    showToast('error', 'This workout was already finished. Check your history.')
+    if (mounted.current) {
+      void navigate('/')
+    }
+  }
+
   const saveExercise = (position: number, current: Record<string, SetDraft[]>) =>
     enqueueSave(() => sendSets(position, current))
 
   const persistSets = (position: number, current: Record<string, SetDraft[]>) => {
     inFlight.current.set(position, (inFlight.current.get(position) ?? 0) + 1)
     saveExercise(position, current)
-      .catch(() => {
+      .catch((error: unknown) => {
+        if (isSessionOver(error)) {
+          leaveEndedSession()
+          return
+        }
         unsaved.current.add(position)
         showToast('error', 'Could not save your sets. They will be sent again.')
       })
@@ -269,13 +295,6 @@ export function RunningWorkout({
     resendUnsaved(index).catch(() => undefined)
     persistSets(index, drafts)
     setIndex(target)
-  }
-
-  const leaveEndedSession = () => {
-    forgetPosition()
-    rest.skip()
-    showToast('error', 'This workout was already finished. Check your history.')
-    void navigate('/')
   }
 
   const finish = async () => {

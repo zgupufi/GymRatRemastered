@@ -16,6 +16,7 @@ import {
   effortZoneLabel,
   type EffortZone,
 } from './effortZones'
+import { enqueueWorkoutSave, waitForWorkoutSaves } from './workoutSaveQueue'
 
 const DEFAULT_SETS = 3
 const MIN_SETS = 1
@@ -198,20 +199,22 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const latest = useRef<EditItem[]>([])
   const saveTimer = useRef<number | undefined>(undefined)
   const saveSequence = useRef(0)
-  const lastSave = useRef<Promise<unknown>>(Promise.resolve())
+  const externalChanges = useRef(0)
   const [revision, setRevision] = useState(0)
 
   useWorkoutsChanged(() => {
     window.clearTimeout(saveTimer.current)
     dirty.current = false
     saveSequence.current += 1
+    externalChanges.current += 1
     setSaveStatus('idle')
+    setState({ status: 'loading' })
     setRevision((value) => value + 1)
   })
 
   useEffect(() => {
     const controller = new AbortController()
-    lastSave.current
+    waitForWorkoutSaves(workoutId)
       .then(() => getWorkout(workoutId, controller.signal))
       .then((workout) => {
         if (controller.signal.aborted) {
@@ -245,9 +248,12 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
 
   const send = useCallback(
     (entries: EditItem[]) => {
-      const save = lastSave.current.then(() => replaceWorkoutExercises(workoutId, toEntries(entries)))
-      lastSave.current = save.catch(() => undefined)
-      return save
+      const changes = externalChanges.current
+      return enqueueWorkoutSave(workoutId, async () => {
+        if (changes === externalChanges.current) {
+          await replaceWorkoutExercises(workoutId, toEntries(entries))
+        }
+      })
     },
     [workoutId],
   )

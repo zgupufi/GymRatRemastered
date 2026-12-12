@@ -491,6 +491,57 @@ describe('WorkoutsPage', () => {
     expect(await screen.findByText('Saved')).toBeInTheDocument()
   })
 
+  it('does not send a queued save after the coach changes workouts', async () => {
+    let finishFirst!: () => void
+    vi.mocked(replaceWorkoutExercises)
+      .mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishFirst = resolve
+        }),
+      )
+      .mockResolvedValue()
+    renderPage()
+    await expand()
+    const sets = await screen.findByRole('spinbutton', { name: 'Sets for Bench Press' })
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '5')
+    await new Promise((resolve) => setTimeout(resolve, 800))
+
+    act(() => announceWorkoutsChanged())
+    await act(async () => finishFirst())
+
+    await waitFor(() => expect(getWorkout).toHaveBeenCalledTimes(2))
+    expect(await screen.findByRole('spinbutton', { name: 'Sets for Bench Press' })).toBeInTheDocument()
+    expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1)
+  })
+
+  it('loads a reopened editor only after the save made on closing it', async () => {
+    let finishFirst!: () => void
+    vi.mocked(replaceWorkoutExercises)
+      .mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishFirst = resolve
+        }),
+      )
+      .mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    await expand()
+    await waitFor(() => expect(screen.queryByRole('spinbutton')).not.toBeInTheDocument())
+
+    await expand()
+
+    expect(await screen.findByText('Loading workout…')).toBeInTheDocument()
+    expect(getWorkout).toHaveBeenCalledTimes(1)
+    await act(async () => finishFirst())
+    await waitFor(() => expect(getWorkout).toHaveBeenCalledTimes(2))
+  })
+
   it('reports a failed save', async () => {
     vi.mocked(replaceWorkoutExercises).mockRejectedValue(new Error('boom'))
     renderPage()
