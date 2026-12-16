@@ -160,7 +160,7 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
         var client = CreateClient(_factory);
         var original = ReadCookie(await LoginAsync(client));
         var rotated = ReadCookie(await RefreshAsync(client, original.Value));
-        _factory.Time.Advance(TimeSpan.FromSeconds(11));
+        _factory.Time.Advance(TimeSpan.FromSeconds(901));
 
         // Act
         var reuse = await RefreshAsync(client, original.Value);
