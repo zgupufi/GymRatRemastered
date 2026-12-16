@@ -119,4 +119,36 @@ describe('restSignal', () => {
     expect(() => prepareRestSignal()).not.toThrow()
     expect(() => signalRestOver(true)).not.toThrow()
   })
+
+  it('does not touch audio when the sound is muted', async () => {
+    const { prepareRestSignal, writeSoundEnabled } = await import('./restSignal')
+    writeSoundEnabled(false)
+
+    prepareRestSignal()
+
+    expect(FakeAudioContext.instances).toHaveLength(0)
+  })
+
+  it('prepares audio once the sound is turned back on', async () => {
+    const { prepareRestSignal, writeSoundEnabled } = await import('./restSignal')
+    writeSoundEnabled(false)
+    prepareRestSignal()
+
+    writeSoundEnabled(true)
+    prepareRestSignal()
+
+    expect(FakeAudioContext.instances).toHaveLength(1)
+    expect(FakeAudioContext.instances[0].resume).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks iOS for an ambient audio session so music keeps playing', async () => {
+    const audioSession = { type: 'auto' }
+    Object.defineProperty(navigator, 'audioSession', { value: audioSession, configurable: true })
+    const { prepareRestSignal } = await import('./restSignal')
+
+    prepareRestSignal()
+
+    expect(audioSession.type).toBe('ambient')
+    Object.defineProperty(navigator, 'audioSession', { value: undefined, configurable: true })
+  })
 })
