@@ -14,7 +14,7 @@ public interface ISessionsRepository
     Task<SessionCorrectionResult> CorrectFinishedAsync(
         Guid userId, Guid id, IReadOnlyList<SessionSetCorrection> changes, CancellationToken cancellationToken);
 
-    Task<bool> DeleteFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+    Task<bool> DeleteFinishedAsync(Guid userId, Guid id, Func<CancellationToken, Task> afterDelete, CancellationToken cancellationToken);
 
     Task<WorkoutSession?> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
@@ -49,6 +49,8 @@ public interface ISessionsRepository
     Task<IReadOnlyList<SessionSet>> GetRecentExerciseSetsAsync(Guid userId, Guid exerciseId, int sessionCount, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SessionSet>> GetRecentSetsAsync(Guid userId, IReadOnlyCollection<Guid> exerciseIds, int sessionCount, CancellationToken cancellationToken);
+
+    Task<DateTimeOffset?> GetFirstStartAsync(Guid userId, Guid exerciseId, DateTimeOffset from, DateTimeOffset until, CancellationToken cancellationToken);
 }
 
 public enum SessionCorrectionResult

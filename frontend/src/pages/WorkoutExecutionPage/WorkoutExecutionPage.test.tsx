@@ -19,6 +19,7 @@ import { getSplit } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { AuthContext, type AuthApi } from '../../auth/AuthContext'
 import { ToastProvider } from '../../components/ui/Toast'
+import { ApiError } from '../../api/client'
 import { WorkoutExecutionPage } from './WorkoutExecutionPage'
 import { expectNoA11yViolations } from '../../test/a11y'
 import { setButton } from '../../test/setButton'
@@ -893,6 +894,38 @@ describe('WorkoutExecutionPage', () => {
     window.dispatchEvent(event)
 
     expect(event.defaultPrevented).toBe(true)
+  })
+
+  it.each(['SessionAlreadyFinished', 'SessionNotFound'])(
+    'leaves the workout when finishing answers %s',
+    async (code) => {
+      vi.mocked(finishSession).mockRejectedValue(new ApiError(409, 'Over', `BLException_SessionsService_${code}`))
+      const user = userEvent.setup()
+      renderPage()
+      await startToday(user)
+      await fillSet(user, 1, '60', '8')
+
+      await endWorkout(user)
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
+      expect(screen.getByText('This workout was already finished. Check your history.')).toBeInTheDocument()
+    },
+  )
+
+  it('says the workout is over when minimizing a finished session', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    vi.mocked(saveExerciseSets).mockRejectedValue(
+      new ApiError(409, 'Over', 'BLException_SessionsService_SessionAlreadyFinished'),
+    )
+
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+
+    expect(await screen.findByText('This workout was already finished. Check your history.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
+    expect(screen.queryByText('Could not save your sets. They will be sent again.')).not.toBeInTheDocument()
   })
 
   it('moves on when saving fails and sends the unsaved sets again when finishing', async () => {

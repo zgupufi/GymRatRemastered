@@ -3,6 +3,7 @@ import { Reorder, useDragControls } from 'motion/react'
 import { GripVertical, Trash2 } from 'lucide-react'
 import { replaceWorkoutExercises, getWorkout } from '../../api/workouts'
 import type { Exercise } from '../../api/exercises'
+import { useWorkoutsChanged } from '../../lib/workoutsChanged'
 import { Button } from '../ui/Button'
 import { NumberInput } from '../ui/NumberInput'
 import { Spinner } from '../ui/Spinner'
@@ -15,6 +16,7 @@ import {
   effortZoneLabel,
   type EffortZone,
 } from './effortZones'
+import { enqueueWorkoutSave, waitForWorkoutSaves } from './workoutSaveQueue'
 
 const DEFAULT_SETS = 3
 const MIN_SETS = 1
@@ -197,11 +199,27 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const latest = useRef<EditItem[]>([])
   const saveTimer = useRef<number | undefined>(undefined)
   const saveSequence = useRef(0)
+  const externalChanges = useRef(0)
+  const [revision, setRevision] = useState(0)
+
+  useWorkoutsChanged(() => {
+    window.clearTimeout(saveTimer.current)
+    dirty.current = false
+    saveSequence.current += 1
+    externalChanges.current += 1
+    setSaveStatus('idle')
+    setState({ status: 'loading' })
+    setRevision((value) => value + 1)
+  })
 
   useEffect(() => {
     const controller = new AbortController()
-    getWorkout(workoutId, controller.signal)
+    waitForWorkoutSaves(workoutId)
+      .then(() => getWorkout(workoutId, controller.signal))
       .then((workout) => {
+        if (controller.signal.aborted) {
+          return
+        }
         const loaded = [...workout.exercises]
           .sort((a, b) => a.order - b.order)
           .map((entry) => ({
@@ -212,6 +230,8 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
             rirMin: entry.rirMin,
             rirMax: entry.rirMax,
           }))
+        window.clearTimeout(saveTimer.current)
+        dirty.current = false
         latest.current = loaded
         setState({ status: 'ready', items: loaded })
       })
@@ -221,10 +241,22 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
         }
       })
     return () => controller.abort()
-  }, [workoutId])
+  }, [workoutId, revision])
 
   const items = useMemo(() => (state.status === 'ready' ? state.items : []), [state])
   const selectedIds = useMemo(() => new Set(items.map((item) => item.exercise.id)), [items])
+
+  const send = useCallback(
+    (entries: EditItem[]) => {
+      const changes = externalChanges.current
+      return enqueueWorkoutSave(workoutId, async () => {
+        if (changes === externalChanges.current) {
+          await replaceWorkoutExercises(workoutId, toEntries(entries))
+        }
+      })
+    },
+    [workoutId],
+  )
 
   const persist = useCallback(
     async (entries: EditItem[]) => {
@@ -233,7 +265,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
       const sequence = saveSequence.current
       setSaveStatus('saving')
       try {
-        await replaceWorkoutExercises(workoutId, toEntries(entries))
+        await send(entries)
         if (sequence === saveSequence.current) {
           setSaveStatus(dirty.current ? 'saving' : 'saved')
         }
@@ -244,7 +276,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
         }
       }
     },
-    [workoutId],
+    [send],
   )
 
   const setItems = (next: EditItem[]) => {
@@ -261,10 +293,10 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     () => () => {
       window.clearTimeout(saveTimer.current)
       if (dirty.current && latest.current.every(isValidItem)) {
-        void replaceWorkoutExercises(workoutId, toEntries(latest.current)).catch(() => undefined)
+        void send(latest.current).catch(() => undefined)
       }
     },
-    [workoutId],
+    [send],
   )
 
   const move = (index: number, direction: -1 | 1) => {
