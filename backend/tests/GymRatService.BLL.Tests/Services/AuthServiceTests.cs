@@ -305,14 +305,14 @@ public class AuthServiceTests
         var stored = StoredToken(Guid.CreateVersion7());
         stored.RotatedAt = Now;
         _refreshTokens.GetByHashAsync("old-hash", Arg.Any<CancellationToken>()).Returns(stored);
-        _time.Advance(TimeSpan.FromSeconds(11));
+        _time.Advance(TimeSpan.FromSeconds(901));
 
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(() => _service.RefreshAsync("old-token", CancellationToken.None));
 
         // Assert
         Assert.Equal(ErrorCodes.InvalidRefreshToken, exception.Code);
-        await _refreshTokens.Received(1).RevokeFamilyAsync(stored.FamilyId, Now.AddSeconds(11), Arg.Any<CancellationToken>());
+        await _refreshTokens.Received(1).RevokeFamilyAsync(stored.FamilyId, Now.AddSeconds(901), Arg.Any<CancellationToken>());
         await _refreshTokens.DidNotReceive().TryRotateAsync(Arg.Any<Guid>(), Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
