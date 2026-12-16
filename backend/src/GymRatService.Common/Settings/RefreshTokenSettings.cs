@@ -10,7 +10,7 @@ public sealed class RefreshTokenSettings
 
     public int AbsoluteLifetimeDays { get; set; } = 90;
 
-    public int ReuseGraceSeconds { get; set; } = 900;
+    public int ReuseGraceSeconds { get; set; } = 120;
 
     public RefreshCookieSameSite SameSite { get; set; } = RefreshCookieSameSite.Strict;
 }
