@@ -71,7 +71,7 @@ public class ExportService(
             [.. sessions.Select(session => new ExportSessionDto(
                 session.Id,
                 session.WorkoutId,
-                session.WorkoutId is { } workoutId ? workoutNames.GetValueOrDefault(workoutId) : null,
+                session.WorkoutName ?? (session.WorkoutId is { } workoutId ? workoutNames.GetValueOrDefault(workoutId) : null),
                 session.StartedAt,
                 session.FinishedAt,
                 session.DurationSeconds,

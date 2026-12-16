@@ -32,7 +32,7 @@ public class SessionRatingsService(
 
         return new PendingRatingDto(
             session.Id,
-            workout?.Name,
+            session.WorkoutName ?? workout?.Name,
             finishedAt,
             durationSeconds,
             SessionDuration.NeedsCheck(durationSeconds, settings),

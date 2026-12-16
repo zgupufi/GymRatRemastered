@@ -85,11 +85,23 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
         return SessionCorrectionResult.Applied;
     }
 
-    public async Task<bool> DeleteFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    public async Task<bool> DeleteFinishedAsync(Guid userId, Guid id, Func<CancellationToken, Task> afterDelete, CancellationToken cancellationToken)
     {
-        return await FinishedSessions(userId)
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        var deleted = await FinishedSessions(userId)
             .Where(session => session.Id == id)
-            .ExecuteDeleteAsync(cancellationToken) != 0;
+            .ExecuteDeleteAsync(cancellationToken);
+
+        if (deleted == 0)
+        {
+            return false;
+        }
+
+        await afterDelete(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return true;
     }
 
     private IQueryable<WorkoutSession> FinishedSessions(Guid userId) =>
@@ -307,6 +319,16 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
         var keys = recent.SelectMany(group => group.SessionIds.Select(id => (group.ExerciseId, SessionId: id))).ToHashSet();
 
         return sets.Where(set => keys.Contains((set.ExerciseId, set.SessionId))).ToList();
+    }
+
+    public async Task<DateTimeOffset?> GetFirstStartAsync(Guid userId, Guid exerciseId, DateTimeOffset from, DateTimeOffset until, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .Where(session => session.UserId == userId && session.StartedAt >= from && session.StartedAt < until
+                && session.Sets.Any(set => set.ExerciseId == exerciseId))
+            .OrderBy(session => session.StartedAt)
+            .Select(session => (DateTimeOffset?)session.StartedAt)
+            .FirstOrDefaultAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<SessionSet>> GetRecentExerciseSetsAsync(Guid userId, Guid exerciseId, int sessionCount, CancellationToken cancellationToken)
