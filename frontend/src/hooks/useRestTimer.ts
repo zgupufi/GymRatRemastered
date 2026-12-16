@@ -136,6 +136,9 @@ export function useRestTimer() {
     soundRef.current = next
     setSoundEnabled(next)
     writeSoundEnabled(next)
+    if (next) {
+      prepareRestSignal()
+    }
   }, [])
 
   const remaining = endAt === null ? null : secondsLeft(endAt, now)

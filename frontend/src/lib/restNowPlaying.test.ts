@@ -153,6 +153,20 @@ describe('restNowPlaying', () => {
     expect(session.setPositionState.mock.calls.length).toBe(calls)
   })
 
+  it('holds the playback audio session only while the rest is shown', async () => {
+    const audioSession = { type: 'auto' }
+    Object.defineProperty(navigator, 'audioSession', { value: audioSession, configurable: true })
+    const { showRestNowPlaying, hideRestNowPlaying, writeNowPlayingEnabled } = await import('./restNowPlaying')
+    writeNowPlayingEnabled(true)
+
+    showRestNowPlaying({ endAt: Date.now() + 60_000, totalSeconds: 60, subtitle: '', onSkip: vi.fn() })
+    expect(audioSession.type).toBe('playback')
+
+    hideRestNowPlaying()
+    expect(audioSession.type).toBe('ambient')
+    Object.defineProperty(navigator, 'audioSession', { value: undefined, configurable: true })
+  })
+
   it('names only the app when there is no exercise', async () => {
     localStorage.setItem('gymrat.restNowPlaying', 'on')
     const lib = await load()
