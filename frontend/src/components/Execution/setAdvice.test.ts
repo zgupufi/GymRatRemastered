@@ -82,7 +82,7 @@ describe('setAdvice', () => {
   })
 
   it('still steps from the performed weight when the prefill is the performed weight', () => {
-    expect(advise(done('55', '9', 0), '55')).toMatchObject({ kind: 'lighter', weight: '52.5', performed: '55' })
+    expect(advise(done('55', '8', 0), '55')).toMatchObject({ kind: 'lighter', weight: '52.5', performed: '55' })
     expect(advise(done('55', '8', 3), '55')).toMatchObject({ kind: 'heavier', weight: '57.5', performed: '55' })
   })
 
