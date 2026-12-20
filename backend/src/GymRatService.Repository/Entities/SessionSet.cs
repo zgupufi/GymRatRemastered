@@ -24,6 +24,14 @@ public class SessionSet
 
     public ProgressionReason? TargetReason { get; set; }
 
+    public int? PlannedSets { get; set; }
+
+    public int? PlannedRepsMin { get; set; }
+
+    public int? PlannedRirMin { get; set; }
+
+    public bool HitLimitEarly { get; set; }
+
     public WorkoutSession? Session { get; set; }
 
     public ExerciseCard Exercise { get; set; } = null!;

@@ -7,7 +7,11 @@ using GymRatService.Common.DTOs.Targets;
 using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
+using GymRatService.Repository;
 using GymRatService.Repository.Entities;
+using GymRatService.Service.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GymRatService.IntegrationTests.Sessions;
 
@@ -698,6 +702,61 @@ public sealed class TargetsEndpointsTests : IDisposable
             new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms, level));
 
         return _factory.CreateBearerClient(accessToken);
+    }
+
+    [Fact]
+    public async Task EarlyLimit_IsStoredPerSet_FollowsCorrections_AndFeedsTheRecentFailureContext()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        var hardStart = new SessionSetRequest[] { new(5, 100, 0), new(8, 95, 1), new(8, 95, 1) };
+        var firstId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, firstId, bench.Id, hardStart);
+        (await client.PostAsync($"/api/sessions/{firstId}/finish", null)).EnsureSuccessStatusCode();
+        _factory.Time.Advance(TimeSpan.FromDays(2));
+        var secondId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, secondId, bench.Id, new SessionSetRequest(6, 100, 0), new(9, 95, 0), new(5, 95, 0));
+        (await client.PostAsync($"/api/sessions/{secondId}/finish", null)).EnsureSuccessStatusCode();
+
+        // Act
+        var stored = await FlagsAsync();
+        var load = await LoadAsync(client);
+        var correction = await client.PutAsJsonAsync(
+            $"/api/sessions/{firstId}",
+            new CorrectSessionRequest([new(bench.Id, 1, 8, 100, 1)]));
+        var corrected = await FlagsAsync();
+        var afterCorrection = await LoadAsync(client);
+
+        // Assert
+        Assert.Equal([firstId, secondId], FlaggedSets(stored).Select(item => item.Session));
+        Assert.All(FlaggedSets(stored), item => Assert.Equal(1, item.Set));
+        Assert.Equal(2, load.Baseline.Failures.EarlyLimitSessionCount);
+        Assert.Equal(2, Assert.Single(load.ExerciseFailures).Recent.EarlyLimitSessionCount);
+        Assert.Equal(HttpStatusCode.NoContent, correction.StatusCode);
+        Assert.Equal([secondId], FlaggedSets(corrected).Select(item => item.Session));
+        Assert.Equal(1, Assert.Single(afterCorrection.ExerciseFailures).Recent.EarlyLimitSessionCount);
+    }
+
+    private static List<(Guid Session, int Set, bool Flagged)> FlaggedSets(List<(Guid Session, int Set, bool Flagged)> sets) =>
+        sets.Where(item => item.Flagged).OrderBy(item => item.Session).ToList();
+
+    private async Task<List<(Guid Session, int Set, bool Flagged)>> FlagsAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<GymRatDbContext>();
+        var sets = await context.SessionSets.AsNoTracking().ToListAsync();
+
+        return sets.Select(set => (set.SessionId, set.SetNumber, set.HitLimitEarly)).ToList();
+    }
+
+    private async Task<GymRatService.Service.Progression.TrainingLoadState> LoadAsync(HttpClient client)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var userId = (await scope.ServiceProvider.GetRequiredService<GymRatDbContext>().Users.AsNoTracking().SingleAsync()).Id;
+
+        return await scope.ServiceProvider.GetRequiredService<ITrainingLoadService>().GetTrainingLoadAsync(userId, CancellationToken.None);
     }
 
     private static SessionSetRequest[] FlatSets() => [new(10, 100, 2), new(10, 100, 2), new(10, 100, 2)];

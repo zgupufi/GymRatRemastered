@@ -12,7 +12,11 @@ public interface ISessionsRepository
     Task<WorkoutSession?> GetFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken);
 
     Task<SessionCorrectionResult> CorrectFinishedAsync(
-        Guid userId, Guid id, IReadOnlyList<SessionSetCorrection> changes, CancellationToken cancellationToken);
+        Guid userId,
+        Guid id,
+        IReadOnlyList<SessionSetCorrection> changes,
+        Func<SessionSet, bool> hitLimitEarly,
+        CancellationToken cancellationToken);
 
     Task<bool> DeleteFinishedAsync(Guid userId, Guid id, Func<CancellationToken, Task> afterDelete, CancellationToken cancellationToken);
 

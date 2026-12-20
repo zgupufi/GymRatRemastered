@@ -14,7 +14,7 @@ public class ExportService(
     ISplitRepository splitRepository,
     IExportRepository exportRepository) : IExportService
 {
-    private const string CsvHeader = "Date,Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id";
+    private const string CsvHeader = "Date,Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
 
     public async Task<UserExportDto> GetExportAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -91,7 +91,8 @@ public class ExportService(
                         set.RepsInReserve,
                         set.TargetWeightKg,
                         set.TargetReps,
-                        set.TargetReason))]))],
+                        set.TargetReason,
+                        set.HitLimitEarly))]))],
             [.. coachSuggestions.Select(suggestion => new ExportCoachSuggestionDto(
                 suggestion.Id,
                 suggestion.Kind,
@@ -161,6 +162,7 @@ public class ExportService(
                 row.TargetReps?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
                 row.TargetReason?.ToString() ?? string.Empty,
                 row.SessionId.ToString(),
+                row.HitLimitEarly ? "true" : "false",
             ];
 
             yield return string.Join(',', fields.Select(EscapeCsv));

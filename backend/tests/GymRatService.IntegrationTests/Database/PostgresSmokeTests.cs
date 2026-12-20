@@ -189,7 +189,7 @@ public sealed class PostgresSmokeTests : IDisposable
 
         // Assert
         Assert.Equal(270m, state.Recent.KnownLoad);
-        Assert.Equal(new FailureCount(1, 1, 0), state.Baseline.Failures);
+        Assert.Equal(new FailureCount(1, 1, 0, 1), state.Baseline.Failures);
         Assert.Equal(TrainingLoadComparisonStatus.ShortHistory, state.Comparison.Status);
     }
 

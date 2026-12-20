@@ -74,7 +74,8 @@ public class ExportRepository(GymRatDbContext context) : IExportRepository
                 entry.Set.RepsInReserve,
                 entry.Set.TargetWeightKg,
                 entry.Set.TargetReps,
-                entry.Set.TargetReason))
+                entry.Set.TargetReason,
+                entry.Set.HitLimitEarly))
             .AsAsyncEnumerable();
     }
 }

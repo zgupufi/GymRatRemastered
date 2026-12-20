@@ -66,7 +66,8 @@ internal static class CoachStateMappings
     private static IReadOnlyList<T>? NullWhenEmpty<T>(IReadOnlyList<T>? items) => items is { Count: > 0 } ? items : null;
 
     private static CoachFailureCountDto ToCoachDto(this FailureCount count) =>
-        new(count.SetCount, count.FailureSetCount, count.SetsWithoutEffortCount > 0 ? count.SetsWithoutEffortCount : null);
+        new(count.SetCount, count.FailureSetCount, count.SetsWithoutEffortCount > 0 ? count.SetsWithoutEffortCount : null,
+            count.EarlyLimitSessionCount > 0 ? count.EarlyLimitSessionCount : null);
 
     private static CoachTrainingLoadDto ToCoachDto(
         this TrainingLoadState load, TrainingLoadSettings loadSettings, CoachStateSettings settings) => new(

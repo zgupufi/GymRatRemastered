@@ -51,7 +51,7 @@ public static class TrainingLoadCalculator
             session.SessionRpe,
             durationSeconds,
             session.SessionRpe * durationSeconds / SecondsPerMinute,
-            Count(session.Sets, settings));
+            Count(session.Sets, settings) with { EarlyLimitSessionCount = EarlyLimitSessions([session], null) });
     }
 
     private static LoadWindow Window(
@@ -67,7 +67,7 @@ public static class TrainingLoadCalculator
             loads.Count(load => load.DurationSeconds is null),
             known.Count,
             loads.Count > 0 && known.Count == 0 ? null : known.Sum(load => load.Load.GetValueOrDefault()),
-            Count(sessions.SelectMany(session => session.Sets), settings));
+            Count(sessions.SelectMany(session => session.Sets), settings) with { EarlyLimitSessionCount = EarlyLimitSessions(sessions, null) });
     }
 
     private static FailureCount Count(IEnumerable<TrainingLoadSet> sets, TrainingLoadSettings settings)
@@ -79,6 +79,13 @@ public static class TrainingLoadCalculator
             all.Count(set => set.RepsInReserve == settings.FailureRepsInReserve),
             all.Count(set => set.RepsInReserve is null));
     }
+
+    private static int EarlyLimitSessions(IEnumerable<TrainingLoadSession> sessions, Guid? exerciseId) =>
+        sessions.Sum(session => session.Sets
+            .Where(set => set.HitLimitEarly && (exerciseId is null || set.ExerciseId == exerciseId))
+            .Select(set => set.ExerciseId)
+            .Distinct()
+            .Count());
 
     private static List<ExerciseFailureCount> ExerciseFailures(
         IReadOnlyList<TrainingLoadSession> baselineSessions,
@@ -93,8 +100,8 @@ public static class TrainingLoadCalculator
             .OrderBy(group => group.Key)
             .Select(group => new ExerciseFailureCount(
                 group.Key,
-                Count(recentByExercise[group.Key], settings),
-                Count(group, settings)))
+                Count(recentByExercise[group.Key], settings) with { EarlyLimitSessionCount = EarlyLimitSessions(recentSessions, group.Key) },
+                Count(group, settings) with { EarlyLimitSessionCount = EarlyLimitSessions(baselineSessions, group.Key) }))
             .ToList();
     }
 

@@ -52,7 +52,11 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
     }
 
     public async Task<SessionCorrectionResult> CorrectFinishedAsync(
-        Guid userId, Guid id, IReadOnlyList<SessionSetCorrection> changes, CancellationToken cancellationToken)
+        Guid userId,
+        Guid id,
+        IReadOnlyList<SessionSetCorrection> changes,
+        Func<SessionSet, bool> hitLimitEarly,
+        CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
@@ -78,6 +82,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             set.Reps = change.Reps;
             set.WeightKg = change.WeightKg;
             set.RepsInReserve = change.RepsInReserve;
+            set.HitLimitEarly = hitLimitEarly(set);
         }
 
         await context.SaveChangesAsync(cancellationToken);
