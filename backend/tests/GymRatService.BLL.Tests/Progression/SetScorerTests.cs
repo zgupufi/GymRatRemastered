@@ -124,6 +124,16 @@ public class SetScorerTests
     }
 
     [Fact]
+    public void Score_KeepsASetAboveTwelveRepsRirAdjusted_WhenTheRepLimitIsRaised()
+    {
+        // Act
+        var estimate = Assert.Single(SetScorer.Score([Set(15, 90, 1)], SetScoringSettings.Default with { MaximumRirEstimateReps = 15 })).Estimate;
+
+        // Assert
+        Assert.Equal(new SetEstimate(90m * (30 + 16) / 30, SetEstimateKind.RirAdjusted), estimate);
+    }
+
+    [Fact]
     public void Score_ReturnsTheWeightItself_WhenRepsPlusRepsInReserveIsOne()
     {
         // Act
