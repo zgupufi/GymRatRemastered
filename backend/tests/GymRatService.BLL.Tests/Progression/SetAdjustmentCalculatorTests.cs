@@ -16,11 +16,12 @@ public class SetAdjustmentCalculatorTests
     [InlineData(2, 2, 8, 3, Heavier)]
     [InlineData(2, 2, 7, 3, Keep)]
     [InlineData(2, 2, 6, 3, Lighter)]
-    [InlineData(2, 2, 10, 1, Lighter)]
-    [InlineData(2, 2, 12, 1, Lighter)]
-    [InlineData(2, 2, 13, 1, Keep)]
-    [InlineData(2, 2, 12, 0, Lighter)]
-    [InlineData(2, 2, 13, 0, Keep)]
+    [InlineData(2, 2, 10, 1, Keep)]
+    [InlineData(2, 2, 8, 1, Lighter)]
+    [InlineData(2, 2, 9, 1, Keep)]
+    [InlineData(2, 2, 12, 0, Keep)]
+    [InlineData(2, 2, 9, 0, Lighter)]
+    [InlineData(2, 2, 10, 0, Keep)]
     [InlineData(2, 2, 7, 2, Lighter)]
     [InlineData(1, 3, 10, 3, Keep)]
     [InlineData(1, 3, 10, 1, Keep)]
@@ -34,7 +35,14 @@ public class SetAdjustmentCalculatorTests
     [InlineData(0, 0, 13, 0, Keep)]
     [InlineData(0, 0, 7, 0, Lighter)]
     [InlineData(0, 0, 8, 1, Heavier)]
-    public void Triggers_ClassifyASetAgainstTheRangeAndEffortZone(int rirMin, int rirMax, int reps, int repsInReserve, int expected)
+    [InlineData(0, 0, 6, 1, Lighter)]
+    [InlineData(0, 0, 7, 1, Keep)]
+    [InlineData(0, 2, 7, 0, Lighter)]
+    [InlineData(0, 2, 8, 0, Keep)]
+    [InlineData(1, 3, 8, 0, Lighter)]
+    [InlineData(1, 3, 9, 0, Keep)]
+    [InlineData(1, 3, 11, 0, Keep)]
+    public void Triggers_ClassifyASetByRepsPlusRepsInReserveAgainstTheTarget(int rirMin, int rirMax, int reps, int repsInReserve, int expected)
     {
         var plan = SetAdjustmentCalculator.Calculate(new ProgressionSettings(8, 12, 2.5m, rirMin, rirMax), 3);
 
@@ -51,7 +59,7 @@ public class SetAdjustmentCalculatorTests
 
         Assert.Equal(
             [
-                new SetAdjustmentTrigger(0, 12, null, true),
+                new SetAdjustmentTrigger(0, 8, null, true),
                 new SetAdjustmentTrigger(1, 7, null, false),
                 new SetAdjustmentTrigger(2, 6, null, false),
                 new SetAdjustmentTrigger(3, 5, 8, false),

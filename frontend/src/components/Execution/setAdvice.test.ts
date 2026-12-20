@@ -29,7 +29,7 @@ function advise(source: SetDraft, nextWeight = source.weight, unit: WeightUnit =
 
 describe('setAdvice', () => {
   it('suggests one step less after a set that was too hard', () => {
-    expect(advise(done('60', '9', 0))).toEqual({
+    expect(advise(done('60', '8', 0))).toEqual({
       kind: 'lighter',
       setNumber: 1,
       weight: '57.5',
@@ -41,6 +41,15 @@ describe('setAdvice', () => {
   it('says when the sets fell short of the rep range', () => {
     expect(advise(done('60', '7', 1))).toMatchObject({ kind: 'lighter', shortOfReps: true })
     expect(advise(done('60', '8', 0))).toMatchObject({ kind: 'lighter', shortOfReps: false })
+    expect(advise(done('60', '7', 0))).toMatchObject({ kind: 'lighter', shortOfReps: true })
+  })
+
+  it.each([
+    [8, 'lighter'],
+    [9, 'keep'],
+    [11, 'keep'],
+  ])('judges a set to failure by its reps, so %i reps at Max gives %s', (reps, kind) => {
+    expect(advise(done('60', String(reps), 0), '')?.kind).toBe(kind)
   })
 
   it('suggests one step more after a set that was too easy', () => {
@@ -55,7 +64,7 @@ describe('setAdvice', () => {
   })
 
   it('uses the last done set before the open one', () => {
-    const drafts = [done('60', '9', 0), done('57.5', '9', 3), emptyDraft()]
+    const drafts = [done('60', '8', 0), done('57.5', '9', 3), emptyDraft()]
 
     expect(setAdvice(drafts, target, '57.5', WeightUnit.Kilograms)).toMatchObject({
       kind: 'heavier',
@@ -120,7 +129,7 @@ describe('setAdvice', () => {
   })
 
   it('reads a weight typed with a comma', () => {
-    expect(advise(done('62,5', '9', 0), '62,5')).toMatchObject({ performed: '62.5', weight: '60' })
+    expect(advise(done('62,5', '8', 0), '62,5')).toMatchObject({ performed: '62.5', weight: '60' })
   })
 
   it('suggests nothing past the heaviest weight allowed', () => {
@@ -128,32 +137,32 @@ describe('setAdvice', () => {
   })
 
   it('goes away once the open set holds the suggested weight', () => {
-    const drafts = [done('60', '9', 0), { ...emptyDraft(), weight: '57.5' }]
+    const drafts = [done('60', '8', 0), { ...emptyDraft(), weight: '57.5' }]
 
     expect(setAdvice(drafts, target, '57.5', WeightUnit.Kilograms)).toBeNull()
   })
 
   it('stays while the open set holds some other weight', () => {
-    const drafts = [done('60', '9', 0), { ...emptyDraft(), weight: '55' }]
+    const drafts = [done('60', '8', 0), { ...emptyDraft(), weight: '55' }]
 
     expect(setAdvice(drafts, target, '55', WeightUnit.Kilograms)?.kind).toBe('lighter')
   })
 
   it('stays when only the placeholder already shows the suggested weight', () => {
-    expect(advise(done('62.5', '9', 0), '60')).toMatchObject({ kind: 'lighter', weight: '60' })
+    expect(advise(done('62.5', '8', 0), '60')).toMatchObject({ kind: 'lighter', weight: '60' })
   })
 
   it('goes away once answered', () => {
-    expect(advise({ ...done('60', '9', 0), adviceAnswered: true })).toBeNull()
+    expect(advise({ ...done('60', '8', 0), adviceAnswered: true })).toBeNull()
   })
 
   it('says nothing without a done set before the open one, or with no open set', () => {
     expect(setAdvice([emptyDraft(), emptyDraft()], target, '60', WeightUnit.Kilograms)).toBeNull()
-    expect(setAdvice([done('60', '9', 0), done('60', '9', 0)], target, '60', WeightUnit.Kilograms)).toBeNull()
+    expect(setAdvice([done('60', '8', 0), done('60', '8', 0)], target, '60', WeightUnit.Kilograms)).toBeNull()
   })
 
   it('says nothing without a target or its rules', () => {
-    const drafts = [done('60', '9', 0), emptyDraft()]
+    const drafts = [done('60', '8', 0), emptyDraft()]
 
     expect(setAdvice(drafts, undefined, '60', WeightUnit.Kilograms)).toBeNull()
     expect(setAdvice(drafts, { ...target, setAdjustment: null }, '60', WeightUnit.Kilograms)).toBeNull()
@@ -164,7 +173,7 @@ describe('setAdvice', () => {
   })
 
   it('says nothing for a rating the server sent no rule for', () => {
-    const drafts = [done('60', '9', 0), emptyDraft()]
+    const drafts = [done('60', '8', 0), emptyDraft()]
     const without = { ...target, setAdjustment: { ...loadAdjustment, triggers: [] } }
 
     expect(setAdvice(drafts, without, '60', WeightUnit.Kilograms)).toBeNull()
@@ -221,11 +230,11 @@ describe('earlyLimitSet', () => {
 
 describe('answerAdvice', () => {
   it('fills every open set, marks the source and leaves done sets alone', () => {
-    const drafts = [done('60', '9', 0), done('60', '9', 0), emptyDraft(), { ...emptyDraft(), reps: '8' }]
+    const drafts = [done('60', '8', 0), done('60', '8', 0), emptyDraft(), { ...emptyDraft(), reps: '8' }]
 
     expect(answerAdvice(drafts, 1, '57.5')).toEqual([
-      done('60', '9', 0),
-      { ...done('60', '9', 0), adviceAnswered: true },
+      done('60', '8', 0),
+      { ...done('60', '8', 0), adviceAnswered: true },
       { ...emptyDraft(), weight: '57.5' },
       { ...emptyDraft(), reps: '8', weight: '57.5' },
     ])
