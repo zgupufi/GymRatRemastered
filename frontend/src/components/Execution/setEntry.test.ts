@@ -83,7 +83,7 @@ describe('suggestionFor', () => {
       reps: '8',
       source: 'Last set',
     })
-    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '110').weight).toBe('110')
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '90').weight).toBe('90')
   })
 
   it('keeps the target label when the earlier set matched the target', () => {
@@ -97,6 +97,19 @@ describe('suggestionFor', () => {
   it('does not carry a warm-up far below the target', () => {
     expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '20').weight).toBe('62.5')
     expect(suggestionFor(target, undefined, WeightUnit.Kilograms, true, '0').weight).toBe('62.5')
+  })
+
+  it('carries a deliberate drop below the warm-up line after the first set', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '20', false).weight).toBe('20')
+  })
+
+  it('ignores a carried weight far above the target', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '625', false).weight).toBe('62.5')
+  })
+
+  it('treats a pound weight within rounding of the target as the target', () => {
+    const rounded = String(displayWeight(62.5, WeightUnit.Pounds) + 0.004)
+    expect(suggestionFor(target, undefined, WeightUnit.Pounds, false, rounded).source).toBe("Today's target")
   })
 
   it('falls back to the target without an earlier set weight', () => {
