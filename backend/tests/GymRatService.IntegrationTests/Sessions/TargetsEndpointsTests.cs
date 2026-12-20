@@ -392,7 +392,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal((5m, 20m, 2), (adjustment.LoadChangeKg, adjustment.LighterFromWeightKg, adjustment.EarlySetCount));
         Assert.Equal(
             [
-                new SetAdjustmentTriggerDto(0, 10, null, true),
+                new SetAdjustmentTriggerDto(0, 6, null, true),
                 new SetAdjustmentTriggerDto(1, 5, null, false),
                 new SetAdjustmentTriggerDto(2, 4, null, false),
                 new SetAdjustmentTriggerDto(3, 3, 6, false),

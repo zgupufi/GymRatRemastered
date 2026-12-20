@@ -22,8 +22,7 @@ public static class SetAdjustmentCalculator
 
     private static SetAdjustmentTrigger Trigger(ProgressionSettings settings, int repsInReserve, SetAdjustmentSettings adjustment)
     {
-        var shortOfRange = settings.RepsMin + settings.RirMin - repsInReserve - 1;
-        var lighterUpToReps = repsInReserve < settings.RirMin ? Math.Max(settings.RepsMax, shortOfRange) : shortOfRange;
+        var lighterUpToReps = settings.RepsMin + settings.RirMin - repsInReserve - 1;
         var hasLighter = lighterUpToReps > 0;
 
         return new SetAdjustmentTrigger(
