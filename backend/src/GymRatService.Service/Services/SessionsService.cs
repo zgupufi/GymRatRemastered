@@ -281,7 +281,7 @@ public class SessionsService(
         return session?.ToLastSessionDto() ?? new LastSessionDto(null, null, null, []);
     }
 
-    public async Task<IReadOnlyList<ExerciseProgressDto>> GetExerciseProgressAsync(Guid userId, Guid exerciseId, ProgressFilter filter, CancellationToken cancellationToken)
+    public async Task<ExerciseProgressResponseDto> GetExerciseProgressAsync(Guid userId, Guid exerciseId, ProgressFilter filter, CancellationToken cancellationToken)
     {
         await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
 
@@ -289,14 +289,18 @@ public class SessionsService(
 
         var timeZone = ResolveTimeZone(filter.TimeZone);
 
-        return sets
+        var days = sets
             .GroupBy(set => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(set.Session!.StartedAt, timeZone).DateTime))
             .OrderBy(day => day.Key)
             .Select(day => (Date: day.Key, Estimate: ProgressEstimator.Estimate(
                 day.GroupBy(set => set.SessionId)
+                    .OrderBy(session => session.First().Session!.StartedAt)
                     .Select(session => (IReadOnlyList<LoggedSet>)session.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToList())
                     .ToList(),
-                SetScoringSettings.Default)))
+                StrengthStateSettings.Default)))
+            .ToList();
+
+        var points = days
             .Where(day => day.Estimate is not null)
             .Select(day => new ExerciseProgressDto(
                 day.Date,
@@ -304,6 +308,8 @@ public class SessionsService(
                 Math.Round(day.Estimate.ValueKg, 2),
                 day.Estimate.IsLowConfidence))
             .ToList();
+
+        return new ExerciseProgressResponseDto(points, days.Count - points.Count);
     }
 
     public async Task<IReadOnlyList<ExerciseTargetDto>> GetTargetsAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken) =>

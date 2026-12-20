@@ -4,7 +4,7 @@ namespace GymRatService.BLL.Tests.Progression;
 
 public class ProgressEstimatorTests
 {
-    private static readonly SetScoringSettings Settings = SetScoringSettings.Default;
+    private static readonly StrengthStateSettings Settings = StrengthStateSettings.Default;
 
     private static ProgressEstimate? Estimate(params LoggedSet[][] sessions) => ProgressEstimator.Estimate(sessions, Settings);
 
@@ -34,7 +34,7 @@ public class ProgressEstimatorTests
     {
         // Arrange
         var sets = new[] { new LoggedSet(8, 70, 0), new LoggedSet(6, 80, 1), new LoggedSet(4, 90, 3) };
-        var scored = SetScorer.Score(sets, Settings);
+        var scored = SetScorer.Score(sets, Settings.SetScoring);
 
         // Act
         var estimate = Estimate(sets);
@@ -116,5 +116,15 @@ public class ProgressEstimatorTests
         // Assert
         Assert.Equal(new LoggedSet(5, 100, 1), estimate!.BestSet);
         Assert.False(estimate.IsLowConfidence);
+    }
+
+    [Fact]
+    public void Estimate_RejectsAnImplausiblyHeavyLoad_TheWayTheEngineDoes()
+    {
+        // Act
+        var estimate = Estimate([new LoggedSet(5, 1000, 0), new LoggedSet(5, 100, 1), new LoggedSet(5, 90, 1)]);
+
+        // Assert
+        Assert.Equal(new LoggedSet(5, 100, 1), estimate!.BestSet);
     }
 }

@@ -70,7 +70,7 @@ public sealed class ExercisesEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/workouts/{newWorkoutId}/exercises", workoutRequest)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SaveSetsAsync(owner, session, exercise.Id)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"/api/sessions/{session}/finish", null)).StatusCode);
-        var point = Assert.Single((await owner.GetFromJsonAsync<IReadOnlyList<ExerciseProgressDto>>($"{url}/progress"))!);
+        var point = Assert.Single((await owner.GetFromJsonAsync<ExerciseProgressResponseDto>($"{url}/progress"))!.Points);
         Assert.Equal(25m, point.BestSet.WeightKg);
         Assert.Equal(exercise.Id, Assert.Single((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?includeArchived=true"))!.Items).Id);
     }

@@ -105,9 +105,9 @@ public sealed class SessionsEndpointsTests : IDisposable
         Assert.Equal(bench.Name, exercise.GetProperty("exerciseName").GetString());
         Assert.Equal(10, exercise.GetProperty("sets")[0].GetProperty("reps").GetInt32());
         var chart = $"/api/exercises/{bench.Id}/progress";
-        Assert.Single((await owner.GetFromJsonAsync<JsonElement>(chart)).EnumerateArray());
+        Assert.Single((await owner.GetFromJsonAsync<JsonElement>(chart)).GetProperty("points").EnumerateArray());
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(path)).StatusCode);
-        Assert.Empty((await owner.GetFromJsonAsync<JsonElement>(chart)).EnumerateArray());
+        Assert.Empty((await owner.GetFromJsonAsync<JsonElement>(chart)).GetProperty("points").EnumerateArray());
     }
 
     [Fact]
@@ -599,7 +599,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         await ana.PostAsync($"/api/sessions/{dayTwo}/finish", null);
 
         // Act
-        var progress = await ana.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(ana, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         Assert.NotNull(progress);
@@ -625,9 +625,9 @@ public sealed class SessionsEndpointsTests : IDisposable
         await _factory.SeedAsync(context => context.WorkoutSessions.Single(session => session.Id == sessionId).StartedAt = lateEvening);
 
         // Act
-        var utc = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
-        var empty = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress?timeZone=");
-        var bucharest = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress?timeZone=Europe%2FBucharest");
+        var utc = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
+        var empty = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress?timeZone=");
+        var bucharest = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress?timeZone=Europe%2FBucharest");
 
         // Assert
         Assert.Equal(DateOnly.FromDateTime(lateEvening.UtcDateTime), Assert.Single(utc!).Date);
@@ -646,7 +646,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         await SaveSetsAsync(client, unfinished, bench.Id, new SessionSetRequest(5, 200));
 
         // Act
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         Assert.Empty(progress!);
@@ -664,7 +664,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
 
         // Act
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         var day = Assert.Single(progress!);
@@ -688,7 +688,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         await client.PostAsync($"/api/sessions/{unscored}/finish", null);
 
         // Act
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         Assert.Equal(2, progress!.Count);
@@ -717,10 +717,10 @@ public sealed class SessionsEndpointsTests : IDisposable
         });
 
         // Act
-        var byDefault = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
-        var threeMonths = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress?range=ThreeMonths");
-        var oneYear = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress?range=OneYear");
-        var all = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress?range=All");
+        var byDefault = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
+        var threeMonths = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress?range=ThreeMonths");
+        var oneYear = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress?range=OneYear");
+        var all = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress?range=All");
 
         // Assert
         Assert.Equal([80m, 90m, 100m], all!.Select(point => point.BestSet.WeightKg).Order());
@@ -746,7 +746,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         });
 
         // Act
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         var point = Assert.Single(progress!);
@@ -765,7 +765,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(5, 100), new SessionSetRequest(5, 100), new SessionSetRequest(5, 100));
 
         // Act
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         var point = Assert.Single(progress!);
@@ -783,7 +783,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         await FinishSessionAsync(client, workoutId, bench.Id, new SessionSetRequest(15, 80), new SessionSetRequest(6, 100));
 
         // Act
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         var point = Assert.Single(progress!);
@@ -832,7 +832,7 @@ public sealed class SessionsEndpointsTests : IDisposable
 
         // Act
         var deleted = await client.DeleteAsync($"/api/workouts/{workoutId}");
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
@@ -849,7 +849,7 @@ public sealed class SessionsEndpointsTests : IDisposable
         var client = await CreateClientAsync("ana@example.com");
 
         // Act
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+        var progress = await GetProgressAsync(client, $"/api/exercises/{bench.Id}/progress");
 
         // Assert
         Assert.Empty(progress!);
@@ -1265,6 +1265,9 @@ public sealed class SessionsEndpointsTests : IDisposable
 
         return created?.Id ?? throw new InvalidOperationException("Create workout did not return an id.");
     }
+
+    private static async Task<List<ExerciseProgressDto>> GetProgressAsync(HttpClient client, string url) =>
+        (await client.GetFromJsonAsync<ExerciseProgressResponseDto>(url))!.Points.ToList();
 
     private static async Task<Guid> FinishSessionAsync(HttpClient client, Guid workoutId, Guid exerciseId, params SessionSetRequest[] sets)
     {

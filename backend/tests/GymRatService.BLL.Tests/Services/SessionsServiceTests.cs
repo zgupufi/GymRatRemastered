@@ -556,7 +556,7 @@ public class SessionsServiceTests
         _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(sets);
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None)).Points;
 
         // Assert
         Assert.Equal(2, progress.Count);
@@ -585,7 +585,7 @@ public class SessionsServiceTests
         _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(sets);
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None)).Points;
 
         // Assert
         var point = Assert.Single(progress);
@@ -604,10 +604,11 @@ public class SessionsServiceTests
             .Returns(new List<SessionSet> { new() { Session = session, SessionId = Guid.NewGuid(), Reps = 20, WeightKg = 50, RepsInReserve = 0 } });
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None);
+        var response = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None);
 
         // Assert
-        Assert.Empty(progress);
+        Assert.Empty(response.Points);
+        Assert.Equal(1, response.OmittedDays);
     }
 
     [Fact]
@@ -620,7 +621,7 @@ public class SessionsServiceTests
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "Europe/Bucharest" }, CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "Europe/Bucharest" }, CancellationToken.None)).Points;
 
         // Assert
         Assert.Equal(new DateOnly(2026, 11, 11), Assert.Single(progress).Date);
@@ -640,7 +641,7 @@ public class SessionsServiceTests
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "Europe/Bucharest" }, CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "Europe/Bucharest" }, CancellationToken.None)).Points;
 
         // Assert
         Assert.Equal(expectedDay, Assert.Single(progress).Date.Day);
@@ -656,7 +657,7 @@ public class SessionsServiceTests
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "" }, CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "" }, CancellationToken.None)).Points;
 
         // Assert
         Assert.Equal(new DateOnly(2026, 11, 10), Assert.Single(progress).Date);
@@ -696,7 +697,7 @@ public class SessionsServiceTests
         _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(new List<SessionSet>());
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None)).Points;
 
         // Assert
         Assert.Empty(progress);

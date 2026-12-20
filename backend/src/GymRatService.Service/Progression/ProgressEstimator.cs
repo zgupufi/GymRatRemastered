@@ -2,11 +2,11 @@ namespace GymRatService.Service.Progression;
 
 public static class ProgressEstimator
 {
-    public static ProgressEstimate? Estimate(IReadOnlyList<IReadOnlyList<LoggedSet>> sessionsInPerformedOrder, SetScoringSettings settings)
+    public static ProgressEstimate? Estimate(IReadOnlyList<IReadOnlyList<LoggedSet>> sessions, StrengthStateSettings settings)
     {
-        var candidates = sessionsInPerformedOrder
-            .SelectMany(sets => SetScorer.Score(sets, settings))
-            .Where(scored => scored.Estimate is not null && scored.Set.Reps <= settings.MaximumMediumQualityReps)
+        var candidates = sessions
+            .SelectMany(sets => SetScorer.Score(StrengthStateCalculator.PlausibleSets(sets, settings), settings.SetScoring))
+            .Where(scored => scored.Estimate is not null && scored.Set.Reps <= settings.SetScoring.MaximumMediumQualityReps)
             .ToList();
 
         var informative = candidates.Where(scored => !scored.Estimate!.IsLowConfidence).ToList();

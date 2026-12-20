@@ -53,7 +53,7 @@ public static class StrengthStateCalculator
             session.ServedReason);
     }
 
-    private static IReadOnlyList<LoggedSet> PlausibleSets(IReadOnlyList<LoggedSet> sets, StrengthStateSettings settings) =>
+    public static IReadOnlyList<LoggedSet> PlausibleSets(IReadOnlyList<LoggedSet> sets, StrengthStateSettings settings) =>
         sets.Where(set =>
         {
             var others = sets.Where(other => other.WeightKg > 0 && other.WeightKg != set.WeightKg).ToList();
