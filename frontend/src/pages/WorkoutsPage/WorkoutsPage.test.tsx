@@ -368,7 +368,7 @@ describe('WorkoutsPage', () => {
 
     expect(bench).toHaveDisplayValue('Good · 2 left')
     expect(screen.getByRole('combobox', { name: 'Target effort for Barbell Row' })).toHaveDisplayValue(
-      'Hard–Easy · 1–3+ left',
+      'Easy–Hard · 3+–1 left',
     )
     expect(
       within(bench)
@@ -379,17 +379,17 @@ describe('WorkoutsPage', () => {
       'Good · 2 left',
       'Hard · 1 left',
       'Max · 0 left',
-      'Good–Easy · 2–3+ left',
-      'Hard–Easy · 1–3+ left',
-      'Hard–Good · 1–2 left',
-      'Max–Easy · 0–3+ left',
-      'Max–Good · 0–2 left',
-      'Max–Hard · 0–1 left',
+      'Easy–Good · 3+–2 left',
+      'Easy–Hard · 3+–1 left',
+      'Good–Hard · 2–1 left',
+      'Easy–Max · 3+–0 left',
+      'Good–Max · 2–0 left',
+      'Hard–Max · 1–0 left',
     ])
 
-    await userEvent.selectOptions(bench, 'Max–Hard · 0–1 left')
+    await userEvent.selectOptions(bench, 'Hard–Max · 1–0 left')
 
-    expect(bench).toHaveDisplayValue('Max–Hard · 0–1 left')
+    expect(bench).toHaveDisplayValue('Hard–Max · 1–0 left')
     await waitFor(
       () =>
         expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [

@@ -91,7 +91,7 @@ describe('TargetBanner', () => {
 
     expect(screen.getByText('First time')).toBeInTheDocument()
     expect(screen.getByText('Pick a weight, aim for 8–12')).toBeInTheDocument()
-    expect(screen.getByText('Target effort: Hard–Easy · 1–3+ left')).toBeInTheDocument()
+    expect(screen.getByText('Target effort: Easy–Hard · 3+–1 left')).toBeInTheDocument()
     expect(
       screen.getByText('No logged sets yet. Pick a weight you can do in this range at the target effort.'),
     ).toBeInTheDocument()
@@ -157,14 +157,20 @@ describe('TargetBanner', () => {
   })
 
   it.each([
-    [['RepsBelowRange', 'HarderThanTargetEffort'], 'Your sets fell short of 8 reps. '],
-    [['HarderThanTargetEffort', 'RepeatedLimitSets'], 'Your sets felt harder than your target effort. '],
-    [['RepeatedLimitSets'], 'More than one recent set was at your limit. '],
-    [[], ''],
-  ] as const)('gives the cause of a hold for %j', (details, cause) => {
+    [
+      ['RepsBelowRange', 'HarderThanTargetEffort'],
+      'Not every set reached 8 reps. Hold this weight until you get 8 reps in every set.',
+    ],
+    [
+      ['HarderThanTargetEffort', 'RepeatedLimitSets'],
+      'Your sets felt harder than your target effort. Keep this weight until it feels easier.',
+    ],
+    [['RepeatedLimitSets'], 'More than one recent set was at your limit. Keep this weight until it feels easier.'],
+    [[], 'Keep this weight until it feels easier.'],
+  ] as const)('gives the cause of a hold for %j', (details, text) => {
     render(banner({ reason: 'Hold', reasonDetails: [...details] }))
 
-    expect(screen.getByText(`${cause}Keep this weight until it feels easier.`)).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
   })
 
   it('never says to keep the weight when a hold or stall lowers it, in pounds', () => {
@@ -180,7 +186,7 @@ describe('TargetBanner', () => {
     expect(screen.getByText('209.5 lbs × 8')).toBeInTheDocument()
     expect(screen.getByText('Last time 220.5 lbs × 7, 7, 6')).toBeInTheDocument()
     expect(
-      screen.getByText('Your sets fell short of 8 reps. Use the lighter weight and build back up.'),
+      screen.getByText('Not every set reached 8 reps. Use the lighter weight and build back up.'),
     ).toBeInTheDocument()
     expect(screen.queryByText(/same weight|keep this weight/i)).not.toBeInTheDocument()
 
@@ -368,7 +374,7 @@ describe('TargetBanner readiness and fatigue', () => {
     expect(screen.getByText('Adjusted for low readiness')).toBeInTheDocument()
     expect(screen.getByText('The weight does not go up today.')).toBeInTheDocument()
     expect(screen.getByText('Stop with more reps left.')).toBeInTheDocument()
-    expect(screen.getByText('Target effort: Good–Easy · 2–3+ left')).toBeInTheDocument()
+    expect(screen.getByText('Target effort: Easy–Good · 3+–2 left')).toBeInTheDocument()
     expect(screen.queryByText(/Keep this weight/)).not.toBeInTheDocument()
   })
 
@@ -409,7 +415,7 @@ describe('TargetBanner readiness and fatigue', () => {
       }),
     )
 
-    expect(screen.getByText(/Your sets fell short of 8 reps/)).toBeInTheDocument()
+    expect(screen.getByText(/Not every set reached 8 reps/)).toBeInTheDocument()
     expect(screen.queryByText(/step up stays/)).not.toBeInTheDocument()
   })
 
@@ -419,7 +425,7 @@ describe('TargetBanner readiness and fatigue', () => {
     expect(screen.getByText('Recent fatigue')).toBeInTheDocument()
     expect(screen.getByText('Your training load this week is well above your usual week.')).toBeInTheDocument()
     expect(screen.getByText('Several sets of this exercise reached your limit this week.')).toBeInTheDocument()
-    expect(screen.getByText('Target effort: Hard–Easy · 1–3+ left')).toBeInTheDocument()
+    expect(screen.getByText('Target effort: Easy–Hard · 3+–1 left')).toBeInTheDocument()
   })
 
   it('shows no adjustment without modifiers', () => {

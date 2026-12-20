@@ -20,7 +20,7 @@ export function effortZoneKey({ rirMin, rirMax }: EffortZone): string {
 export function effortZoneLabel({ rirMin, rirMax }: EffortZone): string {
   return rirMin === rirMax
     ? `${effortLabel(rirMin)} · ${repsLeft(rirMin)} left`
-    : `${effortLabel(rirMin)}–${effortLabel(rirMax)} · ${rirMin}–${repsLeft(rirMax)} left`
+    : `${effortLabel(rirMax)}–${effortLabel(rirMin)} · ${repsLeft(rirMax)}–${rirMin} left`
 }
 
 const SINGLE_ZONES: EffortZone[] = EFFORT_OPTIONS.map(({ value }) => ({ rirMin: value, rirMax: value }))
