@@ -14,6 +14,8 @@ public sealed record ProgressionProfileSettings
 
     public ProgressionProfile BeginnerLowerCompound { get; init; } = new(2, 0.10m, 1);
 
+    public decimal BeginnerMeaningfulStrengthChangeFraction { get; init; } = 0.02m;
+
     public ProgressionProfile For(TrainingLevel level, ExerciseClassProfile exerciseClass) =>
         (level, exerciseClass.Region, exerciseClass.Mechanic) switch
         {
