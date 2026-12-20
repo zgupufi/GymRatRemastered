@@ -57,6 +57,9 @@
   <data name="BLException_SessionRatingsService_RatingWindowClosed" xml:space="preserve">
     <value>Timpul pentru evaluarea sesiunii {0} a expirat.</value>
   </data>
+  <data name="BLException_SessionRatingsService_ExerciseNotInSession" xml:space="preserve">
+    <value>Exercițiul {0} nu a făcut parte din această sesiune.</value>
+  </data>
   <data name="BLException_ChatService_RateLimited" xml:space="preserve">
     <value>Ai trimis prea multe mesaje. Te rugăm să aștepți puțin și să încerci din nou.</value>
   </data>

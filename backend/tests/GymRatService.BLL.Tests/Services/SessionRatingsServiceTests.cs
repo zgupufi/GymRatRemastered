@@ -30,7 +30,8 @@ public class SessionRatingsServiceTests
         var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
 
         // Assert
-        Assert.Equal(new PendingRatingDto(null, null, null, null, false, false), pending);
+        Assert.Equal(new PendingRatingDto(null, null, null, null, false, false, []) with { Exercises = pending.Exercises }, pending);
+        Assert.Empty(pending.Exercises);
         await _sessions.Received(1).GetLatestUnratedAsync(_userId, Now.AddHours(-48), Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 0), CancellationToken.None);
     }
 
@@ -50,7 +51,8 @@ public class SessionRatingsServiceTests
         var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
 
         // Assert
-        Assert.Equal(new PendingRatingDto(_sessionId, "Push", session.FinishedAt, 3600, false, due), pending);
+        Assert.Equal(new PendingRatingDto(_sessionId, "Push", session.FinishedAt, 3600, false, due, []) with { Exercises = pending.Exercises }, pending);
+        Assert.Empty(pending.Exercises);
     }
 
     [Fact]
@@ -65,7 +67,8 @@ public class SessionRatingsServiceTests
         var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
 
         // Assert
-        Assert.Equal(new PendingRatingDto(_sessionId, null, session.FinishedAt, 33120, true, true), pending);
+        Assert.Equal(new PendingRatingDto(_sessionId, null, session.FinishedAt, 33120, true, true, []) with { Exercises = pending.Exercises }, pending);
+        Assert.Empty(pending.Exercises);
     }
 
     [Theory]
@@ -111,6 +114,93 @@ public class SessionRatingsServiceTests
     public async Task SaveRatingAsync_RejectsAMissingSession()
     {
         await AssertRejectedAsync(null, ErrorCodes.SessionNotFound);
+    }
+
+    [Fact]
+    public async Task GetPendingRatingAsync_ListsTheExercisesOfTheSessionWithTheirAcheFlag()
+    {
+        // Arrange
+        var squat = new ExerciseCard { Id = Guid.CreateVersion7(), Name = "Squat" };
+        var press = new ExerciseCard { Id = Guid.CreateVersion7(), Name = "Press" };
+        var session = Session(Now.AddHours(-1));
+        session.Sets =
+        [
+            new SessionSet { Id = Guid.CreateVersion7(), SessionId = _sessionId, ExerciseId = squat.Id, Exercise = squat },
+            new SessionSet { Id = Guid.CreateVersion7(), SessionId = _sessionId, ExerciseId = squat.Id, Exercise = squat },
+            new SessionSet { Id = Guid.CreateVersion7(), SessionId = _sessionId, ExerciseId = press.Id, Exercise = press },
+        ];
+        _sessions.GetLatestUnratedAsync(_userId, Arg.Any<DateTimeOffset>(), Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None).Returns(session);
+        _sessions.GetSessionJointAchesAsync(_sessionId, CancellationToken.None).Returns([new SessionJointAche { SessionId = _sessionId, ExerciseId = squat.Id }]);
+
+        // Act
+        var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
+
+        // Assert
+        Assert.Equal([squat.Id, press.Id], pending.Exercises.Select(exercise => exercise.ExerciseId));
+        Assert.Equal([true, false], pending.Exercises.Select(exercise => exercise.HasJointAche));
+    }
+
+    [Fact]
+    public async Task SaveJointAchesAsync_StoresTheFlaggedExercisesOnce()
+    {
+        // Arrange
+        var squat = Guid.CreateVersion7();
+        var press = Guid.CreateVersion7();
+        var session = Session(Now.AddHours(-47));
+        session.Sets = [new SessionSet { ExerciseId = squat }, new SessionSet { ExerciseId = press }];
+        _sessions.GetByIdAsync(_sessionId, CancellationToken.None).Returns(session);
+
+        // Act
+        await _service.SaveJointAchesAsync(_userId, _sessionId, new SaveJointAchesRequest([squat, squat]), CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).ReplaceJointAchesAsync(
+            _userId, _sessionId, Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.SequenceEqual(new[] { squat })), Now, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task SaveJointAchesAsync_AcceptsAnEmptyListToClearTheFlags()
+    {
+        // Arrange
+        _sessions.GetByIdAsync(_sessionId, CancellationToken.None).Returns(Session(Now));
+
+        // Act
+        await _service.SaveJointAchesAsync(_userId, _sessionId, new SaveJointAchesRequest([]), CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).ReplaceJointAchesAsync(_userId, _sessionId, Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 0), Now, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task SaveJointAchesAsync_RejectsAnExerciseThatWasNotInTheSession()
+    {
+        await AssertAchesRejectedAsync(Session(Now), [Guid.CreateVersion7()], ErrorCodes.SessionExerciseNotFound);
+    }
+
+    [Fact]
+    public async Task SaveJointAchesAsync_RejectsTheWindowOpenAndForeignSessions()
+    {
+        await AssertAchesRejectedAsync(Session(Now.AddHours(-48).AddSeconds(-1)), [], ErrorCodes.SessionRatingWindowClosed);
+
+        var open = Session(Now);
+        open.FinishedAt = null;
+        await AssertAchesRejectedAsync(open, [], ErrorCodes.SessionNotFinished);
+
+        var foreign = Session(Now);
+        foreign.UserId = Guid.CreateVersion7();
+        await AssertAchesRejectedAsync(foreign, [], ErrorCodes.SessionNotFound);
+        await AssertAchesRejectedAsync(null, [], ErrorCodes.SessionNotFound);
+    }
+
+    private async Task AssertAchesRejectedAsync(WorkoutSession? session, Guid[] exerciseIds, string code)
+    {
+        _sessions.GetByIdAsync(_sessionId, CancellationToken.None).Returns(session);
+
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(() =>
+            _service.SaveJointAchesAsync(_userId, _sessionId, new SaveJointAchesRequest(exerciseIds), CancellationToken.None));
+
+        Assert.Equal(code, exception.Code);
+        await _sessions.DidNotReceiveWithAnyArgs().ReplaceJointAchesAsync(default, default, default!, default, default);
     }
 
     private async Task AssertRejectedAsync(WorkoutSession? session, string code)

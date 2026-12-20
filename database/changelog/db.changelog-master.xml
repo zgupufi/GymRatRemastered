@@ -28,5 +28,6 @@
     <include file="changes/022-deload-readiness-trigger.xml" relativeToChangelogFile="true" />
     <include file="changes/023-coach-patterns.xml" relativeToChangelogFile="true" />
     <include file="changes/024-learned-weight-steps.xml" relativeToChangelogFile="true" />
+    <include file="changes/026-joint-ache.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

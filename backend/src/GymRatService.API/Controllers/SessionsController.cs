@@ -79,6 +79,16 @@ public class SessionsController(ISessionsService sessionsService, ISessionRating
         return NoContent();
     }
 
+    [HttpPut("{id}/joint-aches")]
+    public async Task<IActionResult> SaveJointAchesAsync(Guid id, SaveJointAchesRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+
+        await sessionRatingsService.SaveJointAchesAsync(userId, id, request, cancellationToken);
+
+        return NoContent();
+    }
+
     [HttpPut("{id}/readiness")]
     public async Task<IActionResult> SaveReadinessAsync(Guid id, SaveReadinessRequest request, CancellationToken cancellationToken)
     {

@@ -10,4 +10,5 @@ public enum CoachPattern
     DecliningAtLimit = 2,
     FrequentFailure = 3,
     DeloadOffered = 4,
+    RepeatedJointAche = 5,
 }

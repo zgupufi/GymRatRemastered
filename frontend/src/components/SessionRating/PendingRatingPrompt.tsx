@@ -4,6 +4,7 @@ import { getPendingRating, type PendingRating } from '../../api/sessions'
 import { spring } from '../../lib/motion'
 import { dismissedRatings, rememberRatingDismissed } from './ratingDismissal'
 import { formatFinishedAt } from './ratingText'
+import { JointAcheCard } from './JointAcheCard'
 import { SessionRatingCard } from './SessionRatingCard'
 
 interface PendingRatingPromptProps {
@@ -81,6 +82,14 @@ export function PendingRatingPrompt({ finishedSessionId }: PendingRatingPromptPr
             }}
             onExpired={() => setPending(null)}
           />
+          {pending.exercises.length > 0 ? (
+            <JointAcheCard
+              key={pending.sessionId}
+              sessionId={pending.sessionId}
+              exercises={pending.exercises}
+              onExpired={() => setPending(null)}
+            />
+          ) : null}
         </motion.div>
       ) : null}
     </AnimatePresence>

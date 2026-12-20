@@ -933,6 +933,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Sessions/{id}/joint-aches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SaveJointAchesRequest"];
+                    "text/json": components["schemas"]["SaveJointAchesRequest"];
+                    "application/*+json": components["schemas"]["SaveJointAchesRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Sessions/{id}/readiness": {
         parameters: {
             query?: never;
@@ -1667,9 +1708,11 @@ export interface components {
             risingLoad: boolean;
             confidence: null | components["schemas"]["StrengthConfidence"];
             deload?: null | components["schemas"]["DeloadOfferDto"];
+            /** @default false */
+            jointAche: boolean;
         };
         /** @enum {unknown} */
-        CoachPattern: "StalledAtLimit" | "Stalled" | "DecliningAtLimit" | "FrequentFailure" | "DeloadOffered" | null;
+        CoachPattern: "StalledAtLimit" | "Stalled" | "DecliningAtLimit" | "FrequentFailure" | "DeloadOffered" | "RepeatedJointAche" | null;
         /** @enum {unknown} */
         CoachProposalBasis: "Pattern" | "UserRequest" | null;
         CoachSuggestionDto: {
@@ -1810,7 +1853,7 @@ export interface components {
             rirMax?: null | number;
         };
         /** @enum {unknown} */
-        DeloadTrigger: "StallAfterRelief" | "RepeatedDeclines" | "DeclinesWithLowReadiness";
+        DeloadTrigger: "StallAfterRelief" | "RepeatedDeclines" | "DeclinesWithLowReadiness" | "JointAche";
         /** @enum {unknown} */
         Difficulty: "Beginner" | "Intermediate" | "Advanced" | null;
         /** @enum {unknown} */
@@ -1948,6 +1991,13 @@ export interface components {
             /** Format: date-time */
             resolvedAt: null | string;
         };
+        ExportJointAcheDto: {
+            /** Format: uuid */
+            exerciseId: string;
+            exerciseName: string;
+            /** Format: date-time */
+            recordedAt: string;
+        };
         ExportSessionDto: {
             /** Format: uuid */
             id: string;
@@ -1969,6 +2019,7 @@ export interface components {
             /** Format: int32 */
             durationOverrideSeconds: null | number;
             sets: components["schemas"]["ExportSetDto"][];
+            jointAches: components["schemas"]["ExportJointAcheDto"][];
         };
         ExportSetDto: {
             /** Format: uuid */
@@ -2097,6 +2148,13 @@ export interface components {
             recordedDurationSeconds: null | number;
             durationNeedsCheck: boolean;
             isDue: boolean;
+            exercises: components["schemas"]["PendingRatingExerciseDto"][];
+        };
+        PendingRatingExerciseDto: {
+            /** Format: uuid */
+            exerciseId: string;
+            name: string;
+            hasJointAche: boolean;
         };
         /** @enum {unknown} */
         ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled" | "ReducedVolume" | "ReducedLoadAndVolume" | "Deload";
@@ -2126,6 +2184,9 @@ export interface components {
         SaveExerciseSetsRequest: {
             sets: components["schemas"]["SessionSetRequest"][];
             target?: null | components["schemas"]["ServedTargetRequest"];
+        };
+        SaveJointAchesRequest: {
+            exerciseIds: null | string[];
         };
         SaveReadinessRequest: {
             /** Format: int32 */

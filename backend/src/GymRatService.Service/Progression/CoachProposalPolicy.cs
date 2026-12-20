@@ -20,6 +20,7 @@ public static class CoachProposalPolicy
         CoachPattern.Stalled => [CoachChangeType.ShiftReps, CoachChangeType.SmallerStep, CoachChangeType.SwapVariant],
         CoachPattern.DecliningAtLimit => [CoachChangeType.FewerSets, CoachChangeType.RaiseEffortTarget],
         CoachPattern.FrequentFailure => [CoachChangeType.RaiseEffortTarget],
+        CoachPattern.RepeatedJointAche => [CoachChangeType.SwapVariant],
         _ => [],
     };
 

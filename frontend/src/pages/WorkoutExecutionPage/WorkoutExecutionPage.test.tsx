@@ -1088,6 +1088,7 @@ describe('WorkoutExecutionPage', () => {
       recordedDurationSeconds: 3600,
       durationNeedsCheck: false,
       isDue: false,
+      exercises: [],
     })
     const user = userEvent.setup()
     renderPage()

@@ -10,8 +10,9 @@ public static class DeloadCalculator
         ProgressionTarget target,
         DateTimeOffset? declinedAt,
         DateTimeOffset now,
-        int? readiness = null) =>
-        Offer(settings, state, target, declinedAt, now, readiness, ProgressionRules.Default);
+        int? readiness = null,
+        bool hasRepeatedJointAche = false) =>
+        Offer(settings, state, target, declinedAt, now, readiness, ProgressionRules.Default, hasRepeatedJointAche);
 
     public static DeloadTrigger? Offer(
         ProgressionSettings settings,
@@ -20,15 +21,25 @@ public static class DeloadCalculator
         DateTimeOffset? declinedAt,
         DateTimeOffset now,
         int? readiness,
-        ProgressionRules rules)
+        ProgressionRules rules,
+        bool hasRepeatedJointAche = false)
     {
         var points = state.TrendPointsOldestFirst;
 
         if (points.Count == 0
-            || target.Reason == ProgressionReason.IncreaseWeight
             || points[^1].IsRelief
             || now >= points[^1].StartedAt + rules.Deload.OfferLifetime
             || IsCoolingDown(points, declinedAt, now, rules.Deload))
+        {
+            return null;
+        }
+
+        if (hasRepeatedJointAche)
+        {
+            return DeloadTrigger.JointAche;
+        }
+
+        if (target.Reason == ProgressionReason.IncreaseWeight)
         {
             return null;
         }

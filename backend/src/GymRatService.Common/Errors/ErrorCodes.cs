@@ -34,6 +34,8 @@ public static class ErrorCodes
 
     public const string SessionRatingWindowClosed = "BLException_SessionRatingsService_RatingWindowClosed";
 
+    public const string SessionExerciseNotFound = "BLException_SessionRatingsService_ExerciseNotInSession";
+
     public const string DeloadNotFound = "BLException_DeloadsService_DeloadNotFound";
 
     public const string DeloadNotActive = "BLException_DeloadsService_DeloadNotActive";
