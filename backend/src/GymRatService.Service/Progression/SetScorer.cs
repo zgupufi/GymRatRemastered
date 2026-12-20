@@ -63,7 +63,7 @@ public static class SetScorer
             return null;
         }
 
-        if (repsInReserve is not { } reserve)
+        if (repsInReserve is not { } reserve || set.Reps > settings.MaximumRirEstimateReps)
         {
             return new SetEstimate(OneRepMaxFormula.Estimate(set.WeightKg, set.Reps), SetEstimateKind.RepsAndLoad);
         }
