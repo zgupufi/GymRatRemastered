@@ -16,7 +16,7 @@ export function adviceMessage(advice: SetAdvice, repsMin: number, unit: WeightUn
   if (advice.kind === 'keep') {
     return `No change needed after set ${advice.setNumber}. Keep ${weightName(advice.performed, unit)}.`
   }
-  const harder = advice.shortOfReps ? `fell short of ${repsMin} reps` : 'felt harder than your target'
+  const harder = advice.shortOfReps ? `fell short of ${repsMin} reps` : 'left fewer reps in reserve than your target'
   const cause = advice.kind === 'lighter' ? harder : 'felt easier than your target'
   return `Set ${advice.setNumber} ${cause}. Try ${weightName(advice.weight, unit)} for the remaining sets.`
 }
