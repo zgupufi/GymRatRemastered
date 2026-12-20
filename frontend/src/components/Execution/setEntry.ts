@@ -5,6 +5,8 @@ import { MAX_REPS, MAX_WEIGHT_KG, parseWeight, type SetDraft } from './sets'
 
 const POUND_STEPS: Record<number, number> = { 1: 2.5, 1.25: 2.5, 2: 5, 2.5: 5, 5: 10 }
 
+const WORKING_FRACTION = 0.6
+
 export interface SetSuggestion {
   weight: string
   reps: string
@@ -24,10 +26,13 @@ export function suggestionFor(
   earlierWeight = '',
 ): SetSuggestion {
   if (target && target.weightKg !== null) {
+    const targetWeight = displayWeight(target.weightKg, unit)
+    const lifted = earlierWeight === '' ? NaN : parseWeight(earlierWeight)
+    const carried = Number.isFinite(lifted) && lifted !== targetWeight && lifted >= targetWeight * WORKING_FRACTION
     return {
-      weight: String(displayWeight(target.weightKg, unit)),
+      weight: carried ? earlierWeight : String(targetWeight),
       reps: String(target.reps),
-      source: "Today's target",
+      source: carried ? 'Last set' : "Today's target",
     }
   }
   if (last) {
