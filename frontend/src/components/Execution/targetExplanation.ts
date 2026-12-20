@@ -34,7 +34,7 @@ const NEAR_LIMIT_TIP = 'Rate a set Good, Hard or Max when it feels that way.'
 const NEAR_LIMIT_REASONS: ConfidenceReason[] = ['LowerBoundOnly', 'NoHighQualitySets']
 
 const HOLD_CAUSES: [ReasonDetail, (target: ExerciseTarget) => string][] = [
-  ['RepsBelowRange', (target) => `Your sets fell short of ${target.repsMin} reps.`],
+  ['RepsBelowRange', (target) => `Not every set reached ${target.repsMin} reps.`],
   ['HarderThanTargetEffort', () => 'Your sets felt harder than your target effort.'],
   ['RepeatedLimitSets', () => 'More than one recent set was at your limit.'],
 ]
@@ -44,6 +44,11 @@ function holdAction(target: ExerciseTarget): string {
     return 'Use the lighter weight and build back up.'
   }
   return target.weightKg === 0 ? 'Repeat these reps until they feel easier.' : 'Keep this weight until it feels easier.'
+}
+
+function repsBelowRangeAction(target: ExerciseTarget): string {
+  const hold = target.weightKg === 0 ? 'Repeat these reps' : 'Hold this weight'
+  return `${hold} until you get ${target.repsMin} reps in every set.`
 }
 
 function addRepWhy(target: ExerciseTarget): string {
@@ -132,7 +137,10 @@ const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
   AddRep: addRepWhy,
   Hold: (target) => {
     const cause = HOLD_CAUSES.find(([detail]) => target.reasonDetails?.includes(detail))
-    return [cause?.[1](target), holdAction(target)].filter(Boolean).join(' ')
+    const shortOfReps = cause?.[0] === 'RepsBelowRange' && !target.reasonDetails?.includes('LoadReduced')
+    return [cause?.[1](target), shortOfReps ? repsBelowRangeAction(target) : holdAction(target)]
+      .filter(Boolean)
+      .join(' ')
   },
   Stalled: (target) =>
     [
