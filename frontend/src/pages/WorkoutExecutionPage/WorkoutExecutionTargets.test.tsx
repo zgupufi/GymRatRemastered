@@ -172,7 +172,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     const banner = screen.getByRole('region', { name: "Today's target" })
     expect(within(banner).getByText('62.5 kg × 8')).toBeInTheDocument()
-    expect(within(banner).getByText('Target effort: Easy–Hard · 3+–1 left')).toBeInTheDocument()
+    expect(within(banner).getByText('Target effort: Easy–Hard · 3+ to 1 left')).toBeInTheDocument()
     expect(screen.getByLabelText('Set 1 weight')).toHaveAttribute('placeholder', '62.5')
 
     await user.click(within(banner).getByRole('button', { name: 'Use target' }))
