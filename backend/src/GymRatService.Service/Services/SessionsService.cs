@@ -62,7 +62,7 @@ public class SessionsService(
 
     public async Task CorrectSessionAsync(Guid userId, Guid id, CorrectSessionRequest request, CancellationToken cancellationToken)
     {
-        var result = await sessionsRepository.CorrectFinishedAsync(userId, id, request.Sets, cancellationToken);
+        var result = await sessionsRepository.CorrectFinishedAsync(userId, id, request.Sets, SessionMappings.ReachedLimitEarly, cancellationToken);
         if (result == SessionCorrectionResult.SessionNotFound)
         {
             throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
@@ -226,6 +226,7 @@ public class SessionsService(
             throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exerciseId);
         }
 
+        var snapshot = await EarlyLimitSnapshotOfAsync(userId, session, exerciseId, request.Target, cancellationToken);
         var sets = request.Sets
             .Select((set, index) => new SessionSet
             {
@@ -238,12 +239,36 @@ public class SessionsService(
                 TargetWeightKg = request.Target?.WeightKg,
                 TargetReps = request.Target?.Reps,
                 TargetReason = request.Target?.Reason,
+                PlannedSets = snapshot?.PlannedSets,
+                PlannedRepsMin = snapshot?.RepsMin,
+                PlannedRirMin = snapshot?.RirMin,
             })
             .ToList();
+
+        foreach (var set in sets)
+        {
+            set.HitLimitEarly = set.ReachedLimitEarly();
+        }
 
         await sessionsRepository.ReplaceSetsAsync(session.Id, exerciseId, sets, cancellationToken);
 
         await SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, sets.Count > 0, cancellationToken);
+    }
+
+    private async Task<EarlyLimitSnapshot?> EarlyLimitSnapshotOfAsync(
+        Guid userId, WorkoutSession session, Guid exerciseId, ServedTargetRequest? target, CancellationToken cancellationToken)
+    {
+        if (session.WorkoutId is not { } workoutId || ReliefReasons.Contains(target?.Reason))
+        {
+            return null;
+        }
+
+        var workout = await workoutsRepository.GetByIdAsync(workoutId, cancellationToken);
+        var entry = workout is not null && workout.UserId == userId
+            ? workout.Exercises.FirstOrDefault(item => item.ExerciseId == exerciseId)
+            : null;
+
+        return entry is null ? null : new EarlyLimitSnapshot(entry.TargetSets, entry.RepsMin, entry.RirMin);
     }
 
     private async Task SyncDeloadWindowAsync(

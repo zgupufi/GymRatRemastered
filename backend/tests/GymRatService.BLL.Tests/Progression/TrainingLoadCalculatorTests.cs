@@ -259,6 +259,29 @@ public class TrainingLoadCalculatorTests
             state.ExerciseFailures);
     }
 
+    [Fact]
+    public void Calculate_CountsSessionsWithAnEarlyLimitOncePerExercise()
+    {
+        // Arrange
+        var recent = Session(1, null) with { Sets = [EarlyLimit(Bench), EarlyLimit(Bench), Set(Bench, 0), EarlyLimit(Squat)] };
+        var older = Session(10, 5) with { Sets = [EarlyLimit(Bench), Set(Squat, 0)] };
+        var outside = Session(30, 5) with { Sets = [EarlyLimit(Bench)] };
+
+        // Act
+        var state = Calculate([recent, older, outside]);
+
+        // Assert
+        Assert.Equal([1, 2], state.SessionsOldestFirst.Select(session => session.Failures.EarlyLimitSessionCount).Order());
+        Assert.Equal(2, state.Recent.Failures.EarlyLimitSessionCount);
+        Assert.Equal(3, state.Baseline.Failures.EarlyLimitSessionCount);
+        Assert.Equal(
+            [
+                new ExerciseFailureCount(Bench, new FailureCount(3, 3, 0, 1), new FailureCount(4, 4, 0, 2)),
+                new ExerciseFailureCount(Squat, new FailureCount(1, 1, 0, 1), new FailureCount(2, 2, 0, 1)),
+            ],
+            state.ExerciseFailures);
+    }
+
     private static TrainingLoadState Calculate(IReadOnlyList<TrainingLoadSession> sessions) =>
         TrainingLoadCalculator.Calculate(sessions, true, AsOf, TrainingLoadSettings.Default);
 
@@ -269,6 +292,8 @@ public class TrainingLoadCalculatorTests
         new(Guid.CreateVersion7(), AsOf - age, rpe, recordedSeconds, correctedSeconds, []);
 
     private static TrainingLoadSet Set(Guid exerciseId, int? repsInReserve) => new(exerciseId, repsInReserve);
+
+    private static TrainingLoadSet EarlyLimit(Guid exerciseId) => new(exerciseId, 0, true);
 
     private static LoadComparison Unavailable(TrainingLoadComparisonStatus status) => new(status, null, null, null);
 }

@@ -3350,6 +3350,10 @@
                 "$ref": "#/components/schemas/ProgressionReason"
               }
             ]
+          },
+          "hitLimitEarly": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

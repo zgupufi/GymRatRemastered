@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="025-session-early-limit" author="gymrat">
+        <addColumn tableName="SessionSets">
+            <column name="PlannedSets" type="integer" />
+            <column name="PlannedRepsMin" type="integer" />
+            <column name="PlannedRirMin" type="integer" />
+            <column name="HitLimitEarly" type="boolean" defaultValueBoolean="false">
+                <constraints nullable="false" />
+            </column>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="SessionSets" columnName="HitLimitEarly" />
+            <dropColumn tableName="SessionSets" columnName="PlannedRirMin" />
+            <dropColumn tableName="SessionSets" columnName="PlannedRepsMin" />
+            <dropColumn tableName="SessionSets" columnName="PlannedSets" />
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>
