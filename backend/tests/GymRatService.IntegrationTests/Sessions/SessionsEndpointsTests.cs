@@ -673,6 +673,33 @@ public sealed class SessionsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetExerciseProgress_ScoresOnlySetsWithRepsInReserveUpToTwelveReps_AndFlagsTheRest()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push");
+        var scored = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, scored, bench.Id, new SessionSetRequest(20, 80, 0), new SessionSetRequest(6, 80, 1));
+        await client.PostAsync($"/api/sessions/{scored}/finish", null);
+        await _factory.SeedAsync(context => context.WorkoutSessions.Single(session => session.Id == scored).StartedAt = DateTimeOffset.UtcNow.AddDays(-3));
+        var unscored = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, unscored, bench.Id, new SessionSetRequest(5, 100));
+        await client.PostAsync($"/api/sessions/{unscored}/finish", null);
+
+        // Act
+        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{bench.Id}/progress");
+
+        // Assert
+        Assert.Equal(2, progress!.Count);
+        Assert.Equal(new BestSetDto(6, 80), progress[0].BestSet);
+        Assert.Equal(98.67m, progress[0].EstimatedOneRepMax);
+        Assert.False(progress[0].IsLowConfidence);
+        Assert.Equal(new BestSetDto(5, 100), progress[1].BestSet);
+        Assert.True(progress[1].IsLowConfidence);
+    }
+
+    [Fact]
     public async Task GetExerciseProgress_DefaultsToTheLastYear_AndHonoursTheRequestedRange()
     {
         // Arrange

@@ -75,7 +75,9 @@ export function ProgressChart({ exerciseName, points: rawPoints, unit = WeightUn
         <strong>
           {current.estimatedOneRepMax} <small>{label}</small>
         </strong>
-        <span className="progress-chart__tooltip-label">Estimated 1RM</span>
+        <span className="progress-chart__tooltip-label">
+          {current.isLowConfidence ? 'Estimated 1RM, lower confidence' : 'Estimated 1RM'}
+        </span>
         <span className="progress-chart__tooltip-set">
           {current.bestSet.weightKg} {label} × {current.bestSet.reps} reps
         </span>
@@ -124,7 +126,7 @@ export function ProgressChart({ exerciseName, points: rawPoints, unit = WeightUn
             r={10}
             tabIndex={0}
             role="button"
-            aria-label={`${formatFullDate(point.date)}, ${point.estimatedOneRepMax} ${label} estimated one rep max`}
+            aria-label={`${formatFullDate(point.date)}, ${point.estimatedOneRepMax} ${label} estimated one rep max${point.isLowConfidence ? ', lower confidence' : ''}`}
             onFocus={() => setActive(index)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {

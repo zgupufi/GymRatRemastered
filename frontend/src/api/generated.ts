@@ -1840,6 +1840,7 @@ export interface components {
             bestSet: components["schemas"]["BestSetDto"];
             /** Format: double */
             estimatedOneRepMax: number;
+            isLowConfidence: boolean;
         };
         /** @enum {integer} */
         ExerciseSortField: 0 | 1 | 2;

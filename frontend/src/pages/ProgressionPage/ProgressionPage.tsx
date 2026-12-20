@@ -216,7 +216,8 @@ export function ProgressionPage() {
                 {displayWeight(progress.points[0].bestSet.weightKg, unit)} {label} × {progress.points[0].bestSet.reps}
               </strong>
               <p>
-                Estimated 1 rep max {displayWeight(progress.points[0].estimatedOneRepMax, unit)} {label}. Log one more
+                {progress.points[0].isLowConfidence ? 'Lower confidence estimated 1 rep max' : 'Estimated 1 rep max'}{' '}
+                {displayWeight(progress.points[0].estimatedOneRepMax, unit)} {label}. Log one more
                 session with this exercise to see your trend.
               </p>
             </div>

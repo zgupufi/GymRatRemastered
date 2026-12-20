@@ -161,4 +161,35 @@ describe('sets', () => {
       ]),
     ).toEqual({ reps: 1, weightKg: 110 })
   })
+
+  it('scores effort-logged sets of up to 12 reps by reps plus reps in reserve and ignores the rest', () => {
+    expect(
+      bestSetOf([
+        { reps: 20, weightKg: 80, repsInReserve: 0 },
+        { reps: 6, weightKg: 80, repsInReserve: 1 },
+        { reps: 5, weightKg: 100 },
+      ]),
+    ).toEqual({ reps: 6, weightKg: 80, repsInReserve: 1 })
+    expect(
+      bestSetOf([
+        { reps: 5, weightKg: 100, repsInReserve: 3 },
+        { reps: 5, weightKg: 100, repsInReserve: 0 },
+      ]),
+    ).toEqual({ reps: 5, weightKg: 100, repsInReserve: 3 })
+  })
+
+  it('falls back to reps and load, then to the heaviest set, when nothing qualifies', () => {
+    expect(
+      bestSetOf([
+        { reps: 5, weightKg: 100 },
+        { reps: 20, weightKg: 150 },
+      ]),
+    ).toEqual({ reps: 5, weightKg: 100 })
+    expect(
+      bestSetOf([
+        { reps: 20, weightKg: 50 },
+        { reps: 15, weightKg: 60 },
+      ]),
+    ).toEqual({ reps: 15, weightKg: 60 })
+  })
 })

@@ -2726,7 +2726,8 @@
         "required": [
           "date",
           "bestSet",
-          "estimatedOneRepMax"
+          "estimatedOneRepMax",
+          "isLowConfidence"
         ],
         "type": "object",
         "properties": {
@@ -2740,6 +2741,9 @@
           "estimatedOneRepMax": {
             "type": "number",
             "format": "double"
+          },
+          "isLowConfidence": {
+            "type": "boolean"
           }
         }
       },

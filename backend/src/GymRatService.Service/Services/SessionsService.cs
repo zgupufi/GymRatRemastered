@@ -23,8 +23,6 @@ public class SessionsService(
     ITrainingLoadService trainingLoadService,
     TimeProvider timeProvider) : ISessionsService
 {
-    private const decimal EpleyRepsDivisor = 30m;
-
     private const int HistorySessionCount = 5;
 
     private const int StartSessionAttempts = 3;
@@ -287,26 +285,24 @@ public class SessionsService(
     {
         await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
 
-        var sets = await sessionsRepository.GetBestSetPerSessionAsync(userId, exerciseId, GetRangeStart(filter.Range, timeProvider.GetUtcNow()), cancellationToken);
+        var sets = await sessionsRepository.GetFinishedSetsAsync(userId, exerciseId, GetRangeStart(filter.Range, timeProvider.GetUtcNow()), cancellationToken);
 
         var timeZone = ResolveTimeZone(filter.TimeZone);
 
         return sets
             .GroupBy(set => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(set.Session!.StartedAt, timeZone).DateTime))
             .OrderBy(day => day.Key)
-            .Select(day =>
-            {
-                var best = day
-                    .OrderByDescending(set => EstimateOneRepMax(set.WeightKg, set.Reps))
-                    .ThenByDescending(set => set.WeightKg)
-                    .ThenByDescending(set => set.Reps)
-                    .First();
-
-                return new ExerciseProgressDto(
-                    day.Key,
-                    new BestSetDto(best.Reps, best.WeightKg),
-                    Math.Round(day.Max(set => EstimateOneRepMax(set.WeightKg, set.Reps)), 2));
-            })
+            .Select(day => (Date: day.Key, Estimate: ProgressEstimator.Estimate(
+                day.GroupBy(set => set.SessionId)
+                    .Select(session => (IReadOnlyList<LoggedSet>)session.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToList())
+                    .ToList(),
+                SetScoringSettings.Default)))
+            .Where(day => day.Estimate is not null)
+            .Select(day => new ExerciseProgressDto(
+                day.Date,
+                new BestSetDto(day.Estimate!.BestSet.Reps, day.Estimate.BestSet.WeightKg),
+                Math.Round(day.Estimate.ValueKg, 2),
+                day.Estimate.IsLowConfidence))
             .ToList();
     }
 
@@ -542,11 +538,6 @@ public class SessionsService(
             ProgressRange.OneYear => now.AddYears(-1),
             _ => null,
         };
-    }
-
-    private static decimal EstimateOneRepMax(decimal weightKg, int reps)
-    {
-        return reps == 1 ? weightKg : weightKg * (1 + reps / EpleyRepsDivisor);
     }
 
     private async Task<Workout> GetOwnedWorkoutAsync(Guid userId, Guid id, CancellationToken cancellationToken)

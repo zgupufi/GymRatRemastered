@@ -45,8 +45,8 @@ const workout: Workout = {
 }
 
 const twoSessions: ProgressPoint[] = [
-  { date: '2026-10-10', bestSet: { reps: 6, weightKg: 80 }, estimatedOneRepMax: 96 },
-  { date: '2026-11-07', bestSet: { reps: 6, weightKg: 90 }, estimatedOneRepMax: 108 },
+  { date: '2026-10-10', bestSet: { reps: 6, weightKg: 80 }, estimatedOneRepMax: 96, isLowConfidence: false },
+  { date: '2026-11-07', bestSet: { reps: 6, weightKg: 90 }, estimatedOneRepMax: 108, isLowConfidence: false },
 ]
 
 function authValue(weightUnit: WeightUnit): AuthApi {
@@ -192,8 +192,8 @@ describe('ProgressionPage', () => {
 
   it('shows the summary in the chosen unit without rounding to whole numbers', async () => {
     vi.mocked(getExerciseProgress).mockResolvedValue([
-      { date: '2026-10-10', bestSet: { reps: 6, weightKg: 60 }, estimatedOneRepMax: 60 },
-      { date: '2026-11-07', bestSet: { reps: 6, weightKg: 62.5 }, estimatedOneRepMax: 62.5 },
+      { date: '2026-10-10', bestSet: { reps: 6, weightKg: 60 }, estimatedOneRepMax: 60, isLowConfidence: false },
+      { date: '2026-11-07', bestSet: { reps: 6, weightKg: 62.5 }, estimatedOneRepMax: 62.5, isLowConfidence: false },
     ])
     renderPage(WeightUnit.Pounds)
 
@@ -206,8 +206,8 @@ describe('ProgressionPage', () => {
 
   it('keeps half kilograms in the summary', async () => {
     vi.mocked(getExerciseProgress).mockResolvedValue([
-      { date: '2026-10-10', bestSet: { reps: 6, weightKg: 60 }, estimatedOneRepMax: 60 },
-      { date: '2026-11-07', bestSet: { reps: 6, weightKg: 62.5 }, estimatedOneRepMax: 62.5 },
+      { date: '2026-10-10', bestSet: { reps: 6, weightKg: 60 }, estimatedOneRepMax: 60, isLowConfidence: false },
+      { date: '2026-11-07', bestSet: { reps: 6, weightKg: 62.5 }, estimatedOneRepMax: 62.5, isLowConfidence: false },
     ])
     renderPage()
 
