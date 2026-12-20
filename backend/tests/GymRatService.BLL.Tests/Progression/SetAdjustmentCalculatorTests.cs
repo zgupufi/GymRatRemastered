@@ -9,9 +9,9 @@ public class SetAdjustmentCalculatorTests
     private const int Heavier = 1;
 
     [Theory]
-    [InlineData(2, 2, 10, 2, Keep)]
-    [InlineData(2, 2, 8, 2, Keep)]
-    [InlineData(2, 2, 12, 2, Keep)]
+    [InlineData(2, 2, 10, 2, Heavier)]
+    [InlineData(2, 2, 8, 2, Heavier)]
+    [InlineData(2, 2, 12, 2, Heavier)]
     [InlineData(2, 2, 10, 3, Heavier)]
     [InlineData(2, 2, 8, 3, Heavier)]
     [InlineData(2, 2, 7, 3, Keep)]
@@ -33,8 +33,8 @@ public class SetAdjustmentCalculatorTests
     [InlineData(1, 3, 7, 2, Keep)]
     [InlineData(1, 3, 6, 3, Keep)]
     [InlineData(1, 3, 5, 3, Lighter)]
-    [InlineData(0, 0, 8, 0, Keep)]
-    [InlineData(0, 0, 13, 0, Keep)]
+    [InlineData(0, 0, 8, 0, Heavier)]
+    [InlineData(0, 0, 13, 0, Heavier)]
     [InlineData(0, 0, 7, 0, Lighter)]
     [InlineData(0, 0, 8, 1, Heavier)]
     [InlineData(0, 0, 6, 1, Lighter)]
@@ -63,7 +63,7 @@ public class SetAdjustmentCalculatorTests
             [
                 new SetAdjustmentTrigger(0, 8, null, true),
                 new SetAdjustmentTrigger(1, 7, null, false),
-                new SetAdjustmentTrigger(2, 6, null, false),
+                new SetAdjustmentTrigger(2, 6, 8, false),
                 new SetAdjustmentTrigger(3, 5, 8, false),
             ],
             plan.Triggers);
@@ -108,6 +108,14 @@ public class SetAdjustmentCalculatorTests
     }
 
     [Fact]
+    public void Triggers_HaveNoHeavierRule_WhenTheLoadMayNotRise()
+    {
+        var plan = SetAdjustmentCalculator.Calculate(new ProgressionSettings(8, 12, 2.5m, 1, 3), 3, allowsHeavier: false);
+
+        Assert.All(plan.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+    }
+
+    [Fact]
     public void FittedLoad_UsesTheRepsToFailureOfTheTargetAndTheTenPercentDropLimit()
     {
         var settings = new ProgressionSettings(8, 12, 2.5m, 1, 3);
@@ -115,6 +123,7 @@ public class SetAdjustmentCalculatorTests
         var plan = SetAdjustmentCalculator.Calculate(settings, 3);
 
         Assert.Equal((10, 12, 0.10m), (plan.TargetRepsToFailure, plan.MaximumFittedRepsToFailure, plan.MaximumLoadDropFraction));
+        Assert.Equal((0.05m, 0.15m), (plan.MaximumLoadRaiseFraction, plan.MaximumSessionChangeFraction));
     }
 
     [Theory]

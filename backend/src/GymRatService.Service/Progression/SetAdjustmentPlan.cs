@@ -7,4 +7,6 @@ public sealed record SetAdjustmentPlan(
     int TargetRepsToFailure,
     int MaximumFittedRepsToFailure,
     decimal MaximumLoadDropFraction,
+    decimal MaximumLoadRaiseFraction,
+    decimal MaximumSessionChangeFraction,
     IReadOnlyList<SetAdjustmentTrigger> Triggers);

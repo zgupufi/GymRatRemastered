@@ -2228,6 +2228,10 @@ export interface components {
             maximumFittedRepsToFailure: number;
             /** Format: double */
             maximumLoadDropFraction: number;
+            /** Format: double */
+            maximumLoadRaiseFraction: number;
+            /** Format: double */
+            maximumSessionChangeFraction: number;
             triggers: components["schemas"]["SetAdjustmentTriggerDto"][];
         };
         SetAdjustmentTriggerDto: {

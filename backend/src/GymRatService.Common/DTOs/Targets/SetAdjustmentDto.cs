@@ -7,4 +7,6 @@ public sealed record SetAdjustmentDto(
     int TargetRepsToFailure,
     int MaximumFittedRepsToFailure,
     decimal MaximumLoadDropFraction,
+    decimal MaximumLoadRaiseFraction,
+    decimal MaximumSessionChangeFraction,
     IReadOnlyList<SetAdjustmentTriggerDto> Triggers);

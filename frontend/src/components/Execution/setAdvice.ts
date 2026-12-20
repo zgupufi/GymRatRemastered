@@ -1,5 +1,6 @@
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget } from '../../api/sessions'
+import { displayWeight } from '../../lib/weight'
 import { stepWeight, weightStep } from './setEntry'
 import { earlySetLimit } from './targetExplanation'
 import { isValidDraft, parseWeight, type SetDraft } from './sets'
@@ -23,16 +24,40 @@ function loadFactor(repsToFailure: number): number {
   return repsToFailure === 1 ? 1 : EPLEY_REPS_DIVISOR / (EPLEY_REPS_DIVISOR + repsToFailure)
 }
 
-function stepsToTarget(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number, direction: 1 | -1): number {
+function wholeSteps(value: number): number {
+  return Math.floor(value + FLOAT_TOLERANCE)
+}
+
+function fittedSteps(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number): number | null {
   const repsToFailure = Number(draft.reps) + (draft.effort ?? 0)
   if (draft.effort === null || repsToFailure < 1 || repsToFailure > adjustment.maximumFittedRepsToFailure) {
-    return 1
+    return null
   }
   const fitted = weight * oneRepMaxFactor(repsToFailure) * loadFactor(adjustment.targetRepsToFailure)
-  const wanted = (direction * (fitted - weight)) / step
-  const rounded = Math.ceil(Math.round(wanted * 1e6) / 1e6 - 0.5)
-  const allowed = Math.floor((weight * adjustment.maximumLoadDropFraction) / step + FLOAT_TOLERANCE)
-  return Math.max(1, Math.min(rounded, allowed))
+  return (fitted - weight) / step
+}
+
+function stepsToLower(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number): number {
+  const fit = fittedSteps(adjustment, draft, weight, step)
+  const wanted = fit === null ? 1 : Math.ceil(Math.round(-fit * 1e6) / 1e6 - 0.5)
+  return Math.max(1, Math.min(wanted, wholeSteps((weight * adjustment.maximumLoadDropFraction) / step)))
+}
+
+function stepsToRaise(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number): number | null {
+  const fit = fittedSteps(adjustment, draft, weight, step)
+  if (fit === null || fit < 0.5 - FLOAT_TOLERANCE) {
+    return null
+  }
+  const wanted = Math.ceil(Math.round(fit * 1e6) / 1e6 - 0.5)
+  return Math.max(1, Math.min(wanted, wholeSteps((weight * adjustment.maximumLoadRaiseFraction) / step)))
+}
+
+function sessionAnchor(drafts: SetDraft[], target: ExerciseTarget, unit: WeightUnit): number {
+  if (target.weightKg !== null && target.weightKg > 0) {
+    return displayWeight(target.weightKg, unit)
+  }
+  const first = drafts.find((draft) => draft.done)
+  return first ? parseWeight(first.weight) : 0
 }
 
 function verdictFor(adjustment: SetAdjustment, draft: SetDraft): 'lighter' | 'heavier' | 'keep' | null {
@@ -81,8 +106,25 @@ export function setAdvice(
   if (verdict === 'lighter' && step > performedWeight * maximumDropFraction) {
     return { kind: 'blocked', setNumber, performed, differs }
   }
+  const raises = verdict === 'heavier' ? stepsToRaise(adjustment, source, performedWeight, step) : null
+  if (verdict === 'heavier' && raises === null) {
+    return differs ? { kind: 'keep', setNumber, performed } : null
+  }
   const direction = verdict === 'lighter' ? -1 : 1
-  const weight = stepWeight(performed, direction, step * stepsToTarget(adjustment, source, performedWeight, step, direction), unit)
+  const anchor = sessionAnchor(drafts, target, unit)
+  const room =
+    anchor > 0
+      ? wholeSteps(
+          (direction === 1
+            ? anchor * (1 + adjustment.maximumSessionChangeFraction) - performedWeight
+            : performedWeight - anchor * (1 - adjustment.maximumSessionChangeFraction)) / step,
+        )
+      : Number.MAX_SAFE_INTEGER
+  const steps = Math.min(raises ?? stepsToLower(adjustment, source, performedWeight, step), room)
+  if (steps < 1) {
+    return null
+  }
+  const weight = stepWeight(performed, direction, step * steps, unit)
   const entered = drafts[next].weight
   if (weight === null || (entered !== '' && parseWeight(entered) === Number(weight))) {
     return null

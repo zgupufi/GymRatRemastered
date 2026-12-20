@@ -16,5 +16,9 @@ public sealed record SetAdjustmentSettings
 
     public decimal MaximumLoadDropFraction { get; init; } = ProgressionRules.Default.MaximumLoadDropFraction;
 
+    public decimal MaximumLoadRaiseFraction { get; init; } = 0.05m;
+
+    public decimal MaximumSessionChangeFraction { get; init; } = 0.15m;
+
     public int StepsPerAdjustment { get; init; } = 1;
 }

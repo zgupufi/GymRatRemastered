@@ -2,15 +2,19 @@ namespace GymRatService.Service.Progression;
 
 public static class SetAdjustmentCalculator
 {
-    public static SetAdjustmentPlan Calculate(ProgressionSettings settings, int plannedSets) =>
-        Calculate(settings, plannedSets, SetAdjustmentSettings.Default);
+    public static SetAdjustmentPlan Calculate(ProgressionSettings settings, int plannedSets, bool allowsHeavier = true) =>
+        Calculate(settings, plannedSets, SetAdjustmentSettings.Default, allowsHeavier);
 
-    public static SetAdjustmentPlan Calculate(ProgressionSettings settings, int plannedSets, SetAdjustmentSettings adjustment)
+    public static SetAdjustmentPlan Calculate(
+        ProgressionSettings settings,
+        int plannedSets,
+        SetAdjustmentSettings adjustment,
+        bool allowsHeavier = true)
     {
         var changeKg = settings.WeightStepKg * adjustment.StepsPerAdjustment;
         var triggers = Enumerable
             .Range(adjustment.MinimumRepsInReserve, adjustment.MaximumRepsInReserve - adjustment.MinimumRepsInReserve + 1)
-            .Select(repsInReserve => Trigger(settings, repsInReserve, adjustment))
+            .Select(repsInReserve => Trigger(settings, repsInReserve, adjustment, allowsHeavier))
             .ToList();
 
         return new SetAdjustmentPlan(
@@ -20,10 +24,16 @@ public static class SetAdjustmentCalculator
             settings.RepsMin + settings.TargetRepsInReserve,
             adjustment.MaximumFittedRepsToFailure,
             adjustment.MaximumLoadDropFraction,
+            adjustment.MaximumLoadRaiseFraction,
+            adjustment.MaximumSessionChangeFraction,
             triggers);
     }
 
-    private static SetAdjustmentTrigger Trigger(ProgressionSettings settings, int repsInReserve, SetAdjustmentSettings adjustment)
+    private static SetAdjustmentTrigger Trigger(
+        ProgressionSettings settings,
+        int repsInReserve,
+        SetAdjustmentSettings adjustment,
+        bool allowsHeavier)
     {
         var lighterUpToReps = settings.RepsMin + settings.RirMin - repsInReserve - 1;
         var hasLighter = lighterUpToReps > 0;
@@ -31,7 +41,7 @@ public static class SetAdjustmentCalculator
         return new SetAdjustmentTrigger(
             repsInReserve,
             hasLighter ? lighterUpToReps : null,
-            repsInReserve > settings.TargetRepsInReserve ? settings.RepsMin : null,
+            allowsHeavier && repsInReserve >= settings.RirMax ? settings.RepsMin : null,
             hasLighter && repsInReserve <= adjustment.FailureRepsInReserve);
     }
 }

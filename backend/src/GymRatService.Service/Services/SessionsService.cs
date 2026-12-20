@@ -476,7 +476,7 @@ public class SessionsService(
             state.Estimate?.Basis,
             hasHistory ? state.ConfidenceReasons : [],
             target.Details,
-            SetAdjustmentCalculator.Calculate(modified.Settings, deload?.Sets ?? entry.TargetSets).ToDto(),
+            SetAdjustmentCalculator.Calculate(modified.Settings, deload?.Sets ?? entry.TargetSets, deload is null && !isEffortRaised).ToDto(),
             entry.TargetSets,
             relief.EndsAt,
             current is null

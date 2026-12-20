@@ -4223,6 +4223,8 @@
           "targetRepsToFailure",
           "maximumFittedRepsToFailure",
           "maximumLoadDropFraction",
+          "maximumLoadRaiseFraction",
+          "maximumSessionChangeFraction",
           "triggers"
         ],
         "type": "object",
@@ -4248,6 +4250,14 @@
             "format": "int32"
           },
           "maximumLoadDropFraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "maximumLoadRaiseFraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "maximumSessionChangeFraction": {
             "type": "number",
             "format": "double"
           },
