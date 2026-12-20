@@ -23,7 +23,9 @@ public class SetAdjustmentCalculatorTests
     [InlineData(2, 2, 9, 0, Lighter)]
     [InlineData(2, 2, 10, 0, Keep)]
     [InlineData(2, 2, 7, 2, Lighter)]
-    [InlineData(1, 3, 10, 3, Keep)]
+    [InlineData(1, 3, 10, 3, Heavier)]
+    [InlineData(1, 3, 8, 3, Heavier)]
+    [InlineData(1, 3, 7, 3, Keep)]
     [InlineData(1, 3, 10, 1, Keep)]
     [InlineData(1, 3, 8, 1, Keep)]
     [InlineData(1, 3, 7, 1, Lighter)]
@@ -103,6 +105,16 @@ public class SetAdjustmentCalculatorTests
 
         Assert.Equal([1, 2], plan.Triggers.Select(item => item.RepsInReserve));
         Assert.Equal((5m, 10m), (plan.LoadChangeKg, plan.LighterFromWeightKg));
+    }
+
+    [Fact]
+    public void FittedLoad_UsesTheRepsToFailureOfTheTargetAndTheTenPercentDropLimit()
+    {
+        var settings = new ProgressionSettings(8, 12, 2.5m, 1, 3);
+
+        var plan = SetAdjustmentCalculator.Calculate(settings, 3);
+
+        Assert.Equal((10, 12, 0.10m), (plan.TargetRepsToFailure, plan.MaximumFittedRepsToFailure, plan.MaximumLoadDropFraction));
     }
 
     [Theory]

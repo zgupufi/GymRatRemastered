@@ -615,7 +615,7 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.Equal((100m, 12, ProgressionReason.Hold), (low.WeightKg!.Value, low.Reps, low.Reason));
         Assert.Equal([TargetModifier.ReadinessHeldWeight, TargetModifier.ReadinessRaisedEffort], low.Modifiers);
         Assert.Equal((2, 3), (low.AdjustedRirMin!.Value, low.AdjustedRirMax!.Value));
-        Assert.All(low.SetAdjustment!.Triggers, trigger => Assert.Equal(trigger.RepsInReserve > 3, trigger.HeavierFromReps is not null));
+        Assert.All(low.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
     }
 
     [Fact]

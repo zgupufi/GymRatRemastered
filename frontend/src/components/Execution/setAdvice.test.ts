@@ -106,7 +106,42 @@ describe('setAdvice', () => {
   })
 
   it('uses the pound step of the weight buttons', () => {
-    expect(advise(done('220', '6', 1), '220', WeightUnit.Pounds)).toMatchObject({ weight: '215' })
+    expect(advise(done('220', '7', 1), '220', WeightUnit.Pounds)).toMatchObject({ weight: '210' })
+    expect(advise(done('220', '6', 1), '220', WeightUnit.Pounds)).toMatchObject({ weight: '205' })
+  })
+
+  describe('sizing the change from the set that was lifted', () => {
+    const withCeiling = (maximumFittedRepsToFailure: number) => ({
+      ...target,
+      setAdjustment: { ...loadAdjustment, maximumFittedRepsToFailure },
+    })
+
+    function adviseWith(t: ExerciseTarget, weight: string, reps: string, effort: number) {
+      return setAdvice([done(weight, reps, effort), emptyDraft()], t, weight, WeightUnit.Kilograms)
+    }
+
+    it('fits the load for the target reps and effort on the weight grid', () => {
+      expect(advise(done('23', '6', 0))).toMatchObject({ kind: 'lighter', weight: '20.5' })
+    })
+
+    it('takes more than one step off a big shortfall, but never more than ten percent', () => {
+      expect(advise(done('100', '4', 0))).toMatchObject({ kind: 'lighter', weight: '90' })
+      expect(advise(done('60', '5', 0))).toMatchObject({ kind: 'lighter', weight: '55' })
+    })
+
+    it('takes one step when the fit is smaller than a step', () => {
+      expect(advise(done('60', '7', 1))).toMatchObject({ kind: 'lighter', weight: '57.5' })
+    })
+
+    it('falls back to one step when reps plus reps in reserve pass the ceiling', () => {
+      expect(adviseWith(withCeiling(12), '100', '4', 1)).toMatchObject({ weight: '90' })
+      expect(adviseWith(withCeiling(4), '100', '4', 1)).toMatchObject({ weight: '97.5' })
+    })
+
+    it('goes up by the fit, at least one step and at most ten percent', () => {
+      expect(adviseWith(withCeiling(13), '100', '10', 3)).toMatchObject({ kind: 'heavier', weight: '107.5' })
+      expect(adviseWith(withCeiling(12), '100', '10', 3)).toMatchObject({ kind: 'heavier', weight: '102.5' })
+    })
   })
 
   it.each([

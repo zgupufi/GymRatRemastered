@@ -17,6 +17,9 @@ public static class SetAdjustmentCalculator
             changeKg,
             changeKg / adjustment.MaximumSingleStepDropFraction,
             Math.Max(plannedSets - 1, 0),
+            settings.RepsMin + settings.TargetRepsInReserve,
+            adjustment.MaximumFittedRepsToFailure,
+            adjustment.MaximumLoadDropFraction,
             triggers);
     }
 
@@ -28,7 +31,7 @@ public static class SetAdjustmentCalculator
         return new SetAdjustmentTrigger(
             repsInReserve,
             hasLighter ? lighterUpToReps : null,
-            repsInReserve > settings.RirMax ? settings.RepsMin : null,
+            repsInReserve > settings.TargetRepsInReserve ? settings.RepsMin : null,
             hasLighter && repsInReserve <= adjustment.FailureRepsInReserve);
     }
 }

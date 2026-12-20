@@ -4,4 +4,7 @@ public sealed record SetAdjustmentPlan(
     decimal LoadChangeKg,
     decimal LighterFromWeightKg,
     int EarlySetCount,
+    int TargetRepsToFailure,
+    int MaximumFittedRepsToFailure,
+    decimal MaximumLoadDropFraction,
     IReadOnlyList<SetAdjustmentTrigger> Triggers);

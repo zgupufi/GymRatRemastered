@@ -2222,6 +2222,12 @@ export interface components {
             lighterFromWeightKg: number;
             /** Format: int32 */
             earlySetCount: number;
+            /** Format: int32 */
+            targetRepsToFailure: number;
+            /** Format: int32 */
+            maximumFittedRepsToFailure: number;
+            /** Format: double */
+            maximumLoadDropFraction: number;
             triggers: components["schemas"]["SetAdjustmentTriggerDto"][];
         };
         SetAdjustmentTriggerDto: {

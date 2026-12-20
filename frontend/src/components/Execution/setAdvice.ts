@@ -12,6 +12,29 @@ export type SetAdvice =
   | { kind: 'blocked'; setNumber: number; performed: string; differs: boolean }
   | { kind: 'unrated'; setNumber: number }
 
+const EPLEY_REPS_DIVISOR = 30
+const FLOAT_TOLERANCE = 1e-6
+
+function oneRepMaxFactor(repsToFailure: number): number {
+  return repsToFailure === 1 ? 1 : (EPLEY_REPS_DIVISOR + repsToFailure) / EPLEY_REPS_DIVISOR
+}
+
+function loadFactor(repsToFailure: number): number {
+  return repsToFailure === 1 ? 1 : EPLEY_REPS_DIVISOR / (EPLEY_REPS_DIVISOR + repsToFailure)
+}
+
+function stepsToTarget(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number, direction: 1 | -1): number {
+  const repsToFailure = Number(draft.reps) + (draft.effort ?? 0)
+  if (draft.effort === null || repsToFailure < 1 || repsToFailure > adjustment.maximumFittedRepsToFailure) {
+    return 1
+  }
+  const fitted = weight * oneRepMaxFactor(repsToFailure) * loadFactor(adjustment.targetRepsToFailure)
+  const wanted = (direction * (fitted - weight)) / step
+  const rounded = Math.ceil(Math.round(wanted * 1e6) / 1e6 - 0.5)
+  const allowed = Math.floor((weight * adjustment.maximumLoadDropFraction) / step + FLOAT_TOLERANCE)
+  return Math.max(1, Math.min(rounded, allowed))
+}
+
 function verdictFor(adjustment: SetAdjustment, draft: SetDraft): 'lighter' | 'heavier' | 'keep' | null {
   const trigger = adjustment.triggers.find((item) => item.repsInReserve === draft.effort)
   if (!trigger) {
@@ -58,7 +81,8 @@ export function setAdvice(
   if (verdict === 'lighter' && step > performedWeight * maximumDropFraction) {
     return { kind: 'blocked', setNumber, performed, differs }
   }
-  const weight = stepWeight(performed, verdict === 'lighter' ? -1 : 1, step, unit)
+  const direction = verdict === 'lighter' ? -1 : 1
+  const weight = stepWeight(performed, direction, step * stepsToTarget(adjustment, source, performedWeight, step, direction), unit)
   const entered = drafts[next].weight
   if (weight === null || (entered !== '' && parseWeight(entered) === Number(weight))) {
     return null

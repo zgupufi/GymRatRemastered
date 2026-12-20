@@ -390,6 +390,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         // Assert
         var adjustment = Assert.Single(targets!).SetAdjustment!;
         Assert.Equal((5m, 20m, 2), (adjustment.LoadChangeKg, adjustment.LighterFromWeightKg, adjustment.EarlySetCount));
+        Assert.Equal((8, 12, 0.10m), (adjustment.TargetRepsToFailure, adjustment.MaximumFittedRepsToFailure, adjustment.MaximumLoadDropFraction));
         Assert.Equal(
             [
                 new SetAdjustmentTriggerDto(0, 6, null, true),
