@@ -42,7 +42,13 @@ public sealed record ProgressionRules
         {
             MaximumStepsUp = profile.MaximumStepsUp,
             MaximumMultiStepIncreaseFraction = profile.MaximumMultiStepIncreaseFraction,
-            StallDetection = StallDetection with { EarlierStalledReadingsForAFlatRun = profile.ExtraFlatSessions },
+            StallDetection = StallDetection with
+            {
+                EarlierStalledReadingsForAFlatRun = profile.ExtraFlatSessions,
+                MeaningfulStrengthChangeFraction = level == TrainingLevel.Beginner
+                    ? Profiles.BeginnerMeaningfulStrengthChangeFraction
+                    : StallDetection.MeaningfulStrengthChangeFraction,
+            },
         };
     }
 }
