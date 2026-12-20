@@ -392,7 +392,9 @@ describe('WorkoutExecutionPage targets and effort', () => {
     const user = userEvent.setup()
     await logAtLimit(user)
 
-    expect(advice()).toHaveTextContent('Set 1 felt harder than your target. Try 60 kg for the remaining sets.')
+    expect(advice()).toHaveTextContent(
+      'Set 1 left fewer reps in reserve than your target. Try 60 kg for the remaining sets.',
+    )
     expect(screen.getByLabelText('Set 2 weight')).toHaveValue('')
     expect(screen.getByText(/You reached your limit early, on set 1\./)).toBeInTheDocument()
     await expectNoA11yViolations()
@@ -558,9 +560,11 @@ describe('WorkoutExecutionPage targets and effort', () => {
     const user = userEvent.setup()
     await startWithRules(user, WeightUnit.Pounds)
 
-    await logRated(user, { weight: '135', reps: '9', effort: 'Max', unit: 'lbs' })
+    await logRated(user, { weight: '135', reps: '8', effort: 'Max', unit: 'lbs' })
 
-    expect(advice()).toHaveTextContent('Set 1 felt harder than your target. Try 130 lbs for the remaining sets.')
+    expect(advice()).toHaveTextContent(
+      'Set 1 left fewer reps in reserve than your target. Try 130 lbs for the remaining sets.',
+    )
     expect(screen.getByRole('button', { name: 'Keep 135 lbs' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Use 130 lbs' }))
