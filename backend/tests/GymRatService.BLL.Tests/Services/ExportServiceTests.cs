@@ -49,7 +49,7 @@ public class ExportServiceTests
 
         // Assert
         Assert.Equal(2, lines.Count);
-        Assert.Equal($"2026-03-01 07:30:00,Push,{expectedField},1,8,60.5,2,62.5,8,AddRep,false,{sessionId}", lines[1]);
+        Assert.Equal($"2026-03-01 07:30:00,Push,{expectedField},1,8,60.5,2,62.5,8,AddRep,{sessionId},false", lines[1]);
     }
 
     [Fact]
@@ -66,7 +66,7 @@ public class ExportServiceTests
         var lines = await ReadAsync(await _service.GetSetsCsvLinesAsync(userId, CancellationToken.None));
 
         // Assert
-        Assert.Equal($"2026-03-01 09:30:00,,Squat,3,5,100,,,,,false,{sessionId}", lines[1]);
+        Assert.Equal($"2026-03-01 09:30:00,,Squat,3,5,100,,,,,{sessionId},false", lines[1]);
     }
 
     [Fact]

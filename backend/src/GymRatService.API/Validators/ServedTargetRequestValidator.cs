@@ -1,4 +1,5 @@
 using FluentValidation;
+using GymRatService.Common.Constants;
 using GymRatService.Common.DTOs.Sessions;
 
 namespace GymRatService.API.Validators;
@@ -22,6 +23,10 @@ public class ServedTargetRequestValidator : AbstractValidator<ServedTargetReques
             .InclusiveBetween(MinimumWeightKg, MaximumWeightKg)
             .PrecisionScale(7, 2, false)
             .When(request => request.WeightKg is not null);
+
+        RuleFor(request => request.RirMin)
+            .InclusiveBetween(EffortZones.Minimum, EffortZones.Maximum)
+            .When(request => request.RirMin is not null);
 
         RuleFor(request => request.Reason)
             .IsInEnum();

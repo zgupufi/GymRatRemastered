@@ -1,4 +1,5 @@
 using FluentValidation;
+using GymRatService.Common.Constants;
 using FluentValidation.Results;
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Targets;
@@ -268,7 +269,8 @@ public class SessionsService(
             ? workout.Exercises.FirstOrDefault(item => item.ExerciseId == exerciseId)
             : null;
 
-        return entry is null ? null : new EarlyLimitSnapshot(entry.TargetSets, entry.RepsMin, entry.RirMin);
+        return entry is null ? null : new EarlyLimitSnapshot(
+            entry.TargetSets, entry.RepsMin, Math.Clamp(target?.RirMin ?? entry.RirMin, entry.RirMin, EffortZones.Maximum));
     }
 
     private async Task SyncDeloadWindowAsync(

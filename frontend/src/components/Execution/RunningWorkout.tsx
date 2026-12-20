@@ -192,6 +192,7 @@ export function RunningWorkout({
           weightKg: served.weightKg,
           reps: served.reps,
           reason: served.reason,
+          ...(served.adjustedRirMin == null ? {} : { rirMin: served.adjustedRirMin }),
         })
       } else {
         await saveExerciseSets(sessionId, exerciseId, entries)

@@ -21,7 +21,7 @@ namespace GymRatService.IntegrationTests.Users;
 
 public sealed class UserExportEndpointsTests : IDisposable
 {
-    private const string CsvHeader = "Date,Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Hit limit early,Session id";
+    private const string CsvHeader = "Date,Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
 
     private readonly GymRatApiFactory _factory = new();
     private readonly ScriptedChatClient _chat = new();
@@ -225,8 +225,8 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Equal(["60", "60", ""], rows.Select(row => row[7]));
         Assert.Equal(["8", "8", ""], rows.Select(row => row[8]));
         Assert.Equal(["AddRep", "AddRep", ""], rows.Select(row => row[9]));
-        Assert.Equal(["false", "false", "false"], rows.Select(row => row[10]));
-        Assert.All(rows, row => Assert.Equal(session.ToString(), row[11]));
+        Assert.All(rows, row => Assert.Equal(session.ToString(), row[10]));
+        Assert.Equal(["false", "false", "false"], rows.Select(row => row[11]));
     }
 
     [Fact]
