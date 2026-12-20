@@ -217,8 +217,8 @@ export function ProgressionPage() {
               </strong>
               <p>
                 {progress.points[0].isLowConfidence ? 'Lower confidence estimated 1 rep max' : 'Estimated 1 rep max'}{' '}
-                {displayWeight(progress.points[0].estimatedOneRepMax, unit)} {label}. Log one more
-                session with this exercise to see your trend.
+                {displayWeight(progress.points[0].estimatedOneRepMax, unit)} {label}. Log one more session with this
+                exercise to see your trend.
               </p>
             </div>
           ) : null}
