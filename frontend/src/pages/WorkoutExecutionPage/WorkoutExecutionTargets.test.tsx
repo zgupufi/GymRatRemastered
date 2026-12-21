@@ -527,7 +527,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     const user = userEvent.setup()
     await startWithRules(user)
 
-    await logRated(user, { weight: '60', reps: '10', effort: 'Easy' })
+    await logRated(user, { weight: '60', reps: '9', effort: 'Easy' })
 
     expect(advice()).toHaveTextContent('Set 1 felt easier than your target. Try 62.5 kg for the remaining sets.')
     expect(announcement()).toHaveTextContent('Try 62.5 kg')

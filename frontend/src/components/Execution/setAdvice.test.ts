@@ -96,8 +96,8 @@ describe('setAdvice', () => {
     expect(advise(done(weight, '6', 0))?.kind).toBe(kind)
   })
 
-  it('still goes heavier below the smallest reducible load', () => {
-    expect(advise(done('6', '10', 3))).toMatchObject({ kind: 'heavier', weight: '8.5' })
+  it('offers no raise on a load too light for the fit', () => {
+    expect(advise(done('6', '8', 3))).toBeNull()
   })
 
   it('marks whether the next set differs when a step down is too big', () => {
@@ -138,9 +138,24 @@ describe('setAdvice', () => {
       expect(adviseWith(withCeiling(4), '100', '4', 1)).toMatchObject({ weight: '97.5' })
     })
 
-    it('goes up by the fit, at least one step and at most ten percent', () => {
-      expect(adviseWith(withCeiling(13), '100', '10', 3)).toMatchObject({ kind: 'heavier', weight: '107.5' })
-      expect(adviseWith(withCeiling(12), '100', '10', 3)).toMatchObject({ kind: 'heavier', weight: '102.5' })
+    it('goes up by the fit, at most about five percent', () => {
+      expect(adviseWith(withCeiling(13), '100', '10', 3)).toMatchObject({ kind: 'heavier', weight: '105' })
+      expect(adviseWith(withCeiling(12), '100', '9', 3)).toMatchObject({ kind: 'heavier', weight: '105' })
+      expect(adviseWith(withCeiling(12), '40', '9', 3)).toMatchObject({ kind: 'heavier', weight: '42.5' })
+    })
+
+    it('offers no raise above the ceiling or when the fit is under half a step', () => {
+      expect(adviseWith(withCeiling(12), '100', '10', 3)).toBeNull()
+      expect(adviseWith(withCeiling(12), '40', '8', 3)).toBeNull()
+    })
+
+    it('stops advising once the session has moved fifteen percent from its first set', () => {
+      const drafts = [done('100', '10', 2), done('105', '9', 3), done('110', '9', 3), done('115', '9', 3), emptyDraft()]
+
+      expect(setAdvice(drafts, target, '115', WeightUnit.Kilograms)).toBeNull()
+      expect(setAdvice(drafts.slice(0, 3).concat(emptyDraft()), target, '110', WeightUnit.Kilograms)).toMatchObject({
+        weight: '115',
+      })
     })
   })
 

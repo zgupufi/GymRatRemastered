@@ -53,11 +53,12 @@ function stepsToRaise(adjustment: SetAdjustment, draft: SetDraft, weight: number
 }
 
 function sessionAnchor(drafts: SetDraft[], target: ExerciseTarget, unit: WeightUnit): number {
-  if (target.weightKg !== null && target.weightKg > 0) {
-    return displayWeight(target.weightKg, unit)
-  }
   const first = drafts.find((draft) => draft.done)
-  return first ? parseWeight(first.weight) : 0
+  const lifted = first ? parseWeight(first.weight) : 0
+  if (lifted > 0) {
+    return lifted
+  }
+  return target.weightKg !== null && target.weightKg > 0 ? displayWeight(target.weightKg, unit) : 0
 }
 
 function verdictFor(adjustment: SetAdjustment, draft: SetDraft): 'lighter' | 'heavier' | 'keep' | null {
@@ -120,7 +121,11 @@ export function setAdvice(
             : performedWeight - anchor * (1 - adjustment.maximumSessionChangeFraction)) / step,
         )
       : Number.MAX_SAFE_INTEGER
-  const steps = Math.min(raises ?? stepsToLower(adjustment, source, performedWeight, step), room)
+  const bandIsNarrow = anchor * adjustment.maximumSessionChangeFraction < step
+  const steps = Math.min(
+    raises ?? stepsToLower(adjustment, source, performedWeight, step),
+    bandIsNarrow ? Math.max(1, room) : room,
+  )
   if (steps < 1) {
     return null
   }
