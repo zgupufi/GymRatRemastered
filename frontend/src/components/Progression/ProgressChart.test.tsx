@@ -82,9 +82,11 @@ describe('ProgressChart', () => {
     const lowConfidence = [...points.slice(0, 2), { ...points[2], isLowConfidence: true }]
     render(<ProgressChart exerciseName="Bench Press" points={lowConfidence} />)
 
-    expect(screen.getByText('Estimated 1RM, lower confidence')).toBeInTheDocument()
+    expect(screen.getByText('Rough estimate, no effort rating logged')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: '7 Nov 2026, 108 kg estimated one rep max, lower confidence' }),
+      screen.getByRole('button', {
+        name: '7 Nov 2026, 108 kg estimated one rep max, rough estimate, no effort rating logged',
+      }),
     ).toBeInTheDocument()
   })
 })

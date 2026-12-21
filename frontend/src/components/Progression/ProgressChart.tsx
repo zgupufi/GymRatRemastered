@@ -76,7 +76,7 @@ export function ProgressChart({ exerciseName, points: rawPoints, unit = WeightUn
           {current.estimatedOneRepMax} <small>{label}</small>
         </strong>
         <span className="progress-chart__tooltip-label">
-          {current.isLowConfidence ? 'Estimated 1RM, lower confidence' : 'Estimated 1RM'}
+          {current.isLowConfidence ? 'Rough estimate, no effort rating logged' : 'Estimated 1RM'}
         </span>
         <span className="progress-chart__tooltip-set">
           {current.bestSet.weightKg} {label} × {current.bestSet.reps} reps
@@ -116,7 +116,23 @@ export function ProgressChart({ exerciseName, points: rawPoints, unit = WeightUn
         <path className="progress-chart__line" d={line} />
         <line className="progress-chart__cursor" x1={anchor.x} x2={anchor.x} y1={TOP} y2={TOP + plotHeight} />
         <circle className="progress-chart__halo" cx={anchor.x} cy={anchor.y} r={12} />
-        <circle className="progress-chart__dot" cx={anchor.x} cy={anchor.y} r={6} />
+        {points.map((point, index) =>
+          point.isLowConfidence ? (
+            <circle
+              key={point.date}
+              className="progress-chart__rough"
+              cx={coordinates[index].x}
+              cy={coordinates[index].y}
+              r={4}
+            />
+          ) : null,
+        )}
+        <circle
+          className={current.isLowConfidence ? 'progress-chart__dot progress-chart__dot--rough' : 'progress-chart__dot'}
+          cx={anchor.x}
+          cy={anchor.y}
+          r={6}
+        />
         {points.map((point, index) => (
           <circle
             key={point.date}
@@ -126,7 +142,7 @@ export function ProgressChart({ exerciseName, points: rawPoints, unit = WeightUn
             r={10}
             tabIndex={0}
             role="button"
-            aria-label={`${formatFullDate(point.date)}, ${point.estimatedOneRepMax} ${label} estimated one rep max${point.isLowConfidence ? ', lower confidence' : ''}`}
+            aria-label={`${formatFullDate(point.date)}, ${point.estimatedOneRepMax} ${label} estimated one rep max${point.isLowConfidence ? ', rough estimate, no effort rating logged' : ''}`}
             onFocus={() => setActive(index)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' || event.key === ' ') {

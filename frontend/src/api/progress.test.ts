@@ -14,10 +14,10 @@ describe('progress api', () => {
     vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
       resolvedOptions: () => ({ timeZone: 'Europe/Bucharest' }),
     } as Intl.DateTimeFormat)
-    vi.mocked(apiClient.get).mockResolvedValue([])
+    vi.mocked(apiClient.get).mockResolvedValue({ points: [], omittedDays: 0 })
     const signal = new AbortController().signal
 
-    await expect(getExerciseProgress('e1', signal)).resolves.toEqual([])
+    await expect(getExerciseProgress('e1', signal)).resolves.toEqual({ points: [], omittedDays: 0 })
 
     expect(apiClient.get).toHaveBeenCalledWith('/api/exercises/e1/progress?timeZone=Europe%2FBucharest', signal)
   })
@@ -26,7 +26,7 @@ describe('progress api', () => {
     vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
       resolvedOptions: () => ({ timeZone: '' }),
     } as Intl.DateTimeFormat)
-    vi.mocked(apiClient.get).mockResolvedValue([])
+    vi.mocked(apiClient.get).mockResolvedValue({ points: [], omittedDays: 0 })
 
     await getExerciseProgress('e1')
 
@@ -37,7 +37,7 @@ describe('progress api', () => {
     vi.spyOn(Intl, 'DateTimeFormat').mockImplementation(() => {
       throw new Error('unsupported')
     })
-    vi.mocked(apiClient.get).mockResolvedValue([])
+    vi.mocked(apiClient.get).mockResolvedValue({ points: [], omittedDays: 0 })
 
     await getExerciseProgress('e1')
 
@@ -48,7 +48,7 @@ describe('progress api', () => {
     vi.spyOn(Intl, 'DateTimeFormat').mockReturnValue({
       resolvedOptions: () => ({ timeZone: 'Europe/Bucharest' }),
     } as Intl.DateTimeFormat)
-    vi.mocked(apiClient.get).mockResolvedValue([])
+    vi.mocked(apiClient.get).mockResolvedValue({ points: [], omittedDays: 0 })
 
     await getExerciseProgress('e1', undefined, 'ThreeMonths')
 
