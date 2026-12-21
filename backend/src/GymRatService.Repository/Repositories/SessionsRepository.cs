@@ -176,6 +176,44 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
                 cancellationToken);
     }
 
+    public async Task<IReadOnlyList<SessionJointAche>> GetJointAchesAsync(Guid userId, IReadOnlyCollection<Guid> exerciseIds, CancellationToken cancellationToken)
+    {
+        return await context.SessionJointAches
+            .AsNoTracking()
+            .Where(ache => ache.UserId == userId && exerciseIds.Contains(ache.ExerciseId))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<SessionJointAche>> GetSessionJointAchesAsync(Guid sessionId, CancellationToken cancellationToken)
+    {
+        return await context.SessionJointAches
+            .AsNoTracking()
+            .Where(ache => ache.SessionId == sessionId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task ReplaceJointAchesAsync(
+        Guid userId, Guid sessionId, IReadOnlyCollection<Guid> exerciseIds, DateTimeOffset recordedAt, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        await context.SessionJointAches
+            .Where(ache => ache.SessionId == sessionId)
+            .ExecuteDeleteAsync(cancellationToken);
+
+        context.SessionJointAches.AddRange(exerciseIds.Select(exerciseId => new SessionJointAche
+        {
+            UserId = userId,
+            SessionId = sessionId,
+            ExerciseId = exerciseId,
+            RecordedAt = recordedAt,
+        }));
+
+        await context.SaveChangesAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<WorkoutSession>> GetFinishedStartedBetweenAsync(Guid userId, DateTimeOffset startedAfter, DateTimeOffset startedUntil, CancellationToken cancellationToken)
     {
         return await context.WorkoutSessions
@@ -197,6 +235,8 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
     {
         return await context.WorkoutSessions
             .AsNoTracking()
+            .Include(session => session.Sets)
+            .ThenInclude(set => set.Exercise)
             .Where(session => session.UserId == userId && session.FinishedAt >= finishedSince
                 && session.DurationSeconds != null && session.SessionRpe == null && !excludedIds.Contains(session.Id))
             .OrderByDescending(session => session.FinishedAt)

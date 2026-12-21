@@ -1150,6 +1150,49 @@
         }
       }
     },
+    "/api/Sessions/{id}/joint-aches": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveJointAchesRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveJointAchesRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveJointAchesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Sessions/{id}/readiness": {
       "put": {
         "tags": [
@@ -2083,6 +2126,10 @@
                 "$ref": "#/components/schemas/DeloadOfferDto"
               }
             ]
+          },
+          "jointAche": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -2093,6 +2140,7 @@
           "DecliningAtLimit",
           "FrequentFailure",
           "DeloadOffered",
+          "RepeatedJointAche",
           null
         ]
       },
@@ -2606,7 +2654,8 @@
         "enum": [
           "StallAfterRelief",
           "RepeatedDeclines",
-          "DeclinesWithLowReadiness"
+          "DeclinesWithLowReadiness",
+          "JointAche"
         ]
       },
       "Difficulty": {
@@ -3200,6 +3249,27 @@
           }
         }
       },
+      "ExportJointAcheDto": {
+        "required": [
+          "exerciseId",
+          "exerciseName",
+          "recordedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "exerciseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "exerciseName": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "ExportSessionDto": {
         "required": [
           "id",
@@ -3212,7 +3282,8 @@
           "sessionRpe",
           "sessionRpeRecordedAt",
           "durationOverrideSeconds",
-          "sets"
+          "sets",
+          "jointAches"
         ],
         "type": "object",
         "properties": {
@@ -3283,6 +3354,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ExportSetDto"
+            }
+          },
+          "jointAches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExportJointAcheDto"
             }
           }
         }
@@ -3728,7 +3805,8 @@
           "finishedAt",
           "recordedDurationSeconds",
           "durationNeedsCheck",
-          "isDue"
+          "isDue",
+          "exercises"
         ],
         "type": "object",
         "properties": {
@@ -3763,6 +3841,32 @@
             "type": "boolean"
           },
           "isDue": {
+            "type": "boolean"
+          },
+          "exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingRatingExerciseDto"
+            }
+          }
+        }
+      },
+      "PendingRatingExerciseDto": {
+        "required": [
+          "exerciseId",
+          "name",
+          "hasJointAche"
+        ],
+        "type": "object",
+        "properties": {
+          "exerciseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "hasJointAche": {
             "type": "boolean"
           }
         }
@@ -3923,6 +4027,24 @@
                 "$ref": "#/components/schemas/ServedTargetRequest"
               }
             ]
+          }
+        }
+      },
+      "SaveJointAchesRequest": {
+        "required": [
+          "exerciseIds"
+        ],
+        "type": "object",
+        "properties": {
+          "exerciseIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

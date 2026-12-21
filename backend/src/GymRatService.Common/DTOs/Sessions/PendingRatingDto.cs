@@ -6,4 +6,5 @@ public sealed record PendingRatingDto(
     DateTimeOffset? FinishedAt,
     int? RecordedDurationSeconds,
     bool DurationNeedsCheck,
-    bool IsDue);
+    bool IsDue,
+    IReadOnlyList<PendingRatingExerciseDto> Exercises);

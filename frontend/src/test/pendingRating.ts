@@ -7,4 +7,5 @@ export const noPendingRating: PendingRating = {
   recordedDurationSeconds: null,
   durationNeedsCheck: false,
   isDue: false,
+  exercises: [],
 }

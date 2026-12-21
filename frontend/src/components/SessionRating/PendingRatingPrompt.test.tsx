@@ -2,7 +2,7 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getPendingRating, saveSessionRating, type PendingRating } from '../../api/sessions'
+import { getPendingRating, saveJointAches, saveSessionRating, type PendingRating } from '../../api/sessions'
 import { ApiError } from '../../api/client'
 import { expectNoA11yViolations } from '../../test/a11y'
 import { noPendingRating } from '../../test/pendingRating'
@@ -18,6 +18,7 @@ const due: PendingRating = {
   recordedDurationSeconds: 3852,
   durationNeedsCheck: false,
   isDue: true,
+  exercises: [],
 }
 
 const overlong: PendingRating = { ...due, recordedDurationSeconds: 33_120, durationNeedsCheck: true }
@@ -75,6 +76,7 @@ describe('PendingRatingPrompt', () => {
     vi.spyOn(performance, 'now').mockImplementation(() => realNow() + clockOffset)
     vi.mocked(getPendingRating).mockResolvedValue(due)
     vi.mocked(saveSessionRating).mockResolvedValue()
+    vi.mocked(saveJointAches).mockResolvedValue()
   })
 
   afterEach(() => {
@@ -358,5 +360,60 @@ describe('PendingRatingPrompt', () => {
 
     expect(getPendingRating).toHaveBeenCalledTimes(2)
     expect(screen.getByLabelText('Minutes trained')).toHaveValue(6)
+  })
+
+  describe('joint ache note', () => {
+    const withExercises: PendingRating = {
+      ...due,
+      exercises: [
+        { exerciseId: 'e1', name: 'Back Squat', hasJointAche: false },
+        { exerciseId: 'e2', name: 'Leg Press', hasJointAche: true },
+      ],
+    }
+
+    it('lists the exercises of the session with the saved answers, without accessibility violations', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue(withExercises)
+      renderPrompt()
+      await findCard()
+
+      expect(screen.getByRole('button', { name: /Back Squat/ })).toHaveAttribute('aria-pressed', 'false')
+      expect(screen.getByRole('button', { name: /Leg Press/ })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByText(/It is not a diagnosis/)).toBeInTheDocument()
+      await expectNoA11yViolations()
+    })
+
+    it('saves every change with the full list of flagged exercises', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue(withExercises)
+      const user = userEvent.setup()
+      renderPrompt()
+      await findCard()
+
+      await user.click(screen.getByRole('button', { name: /Back Squat/ }))
+      await waitFor(() => expect(saveJointAches).toHaveBeenLastCalledWith('s1', ['e2', 'e1']))
+      await user.click(screen.getByRole('button', { name: /Leg Press/ }))
+      await waitFor(() => expect(saveJointAches).toHaveBeenLastCalledWith('s1', ['e1']))
+    })
+
+    it('goes back to the saved answer when saving fails', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue(withExercises)
+      vi.mocked(saveJointAches).mockRejectedValue(new Error('offline'))
+      const user = userEvent.setup()
+      renderPrompt()
+      await findCard()
+
+      await user.click(screen.getByRole('button', { name: /Back Squat/ }))
+
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: /Back Squat/ })).toHaveAttribute('aria-pressed', 'false'),
+      )
+      expect(await screen.findByText('Could not save your note.')).toBeInTheDocument()
+    })
+
+    it('is not shown for a session without exercises', async () => {
+      renderPrompt()
+      await findCard()
+
+      expect(screen.queryByText(/Joint ache or soreness/)).not.toBeInTheDocument()
+    })
   })
 })

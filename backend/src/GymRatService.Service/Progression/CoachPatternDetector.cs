@@ -18,6 +18,7 @@ public static class CoachPatternDetector
         var hasFrequentFailure = failures.FailureSetCount >= settings.MinimumFailureSets
             && failures.FailureSetCount >= setsWithEffort * settings.MinimumFailureShare;
         var hasRepeatedDeclines = trend.Evidence.Contains(StallEvidence.RepeatedHighEffortDeclines);
+        var hasJointAche = target.DeloadOffer?.Trigger == DeloadTrigger.JointAche;
 
         var evidence = new CoachEvidenceDto(
             trend.ComparableExposureCount,
@@ -26,9 +27,13 @@ public static class CoachPatternDetector
             setsWithEffort,
             failureWindowDays,
             hasRisingLoad,
-            target.Confidence);
+            target.Confidence,
+            null,
+            hasJointAche);
 
-        CoachPattern? pattern = IsResponding(target)
+        CoachPattern? pattern = hasJointAche
+            ? CoachPattern.RepeatedJointAche
+            : IsResponding(target)
             ? null
             : trend.Trend switch
             {

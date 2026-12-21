@@ -57,6 +57,9 @@
   <data name="BLException_SessionRatingsService_RatingWindowClosed" xml:space="preserve">
     <value>The time to rate session {0} has passed.</value>
   </data>
+  <data name="BLException_SessionRatingsService_ExerciseNotInSession" xml:space="preserve">
+    <value>Exercise {0} was not part of this session.</value>
+  </data>
   <data name="BLException_ChatService_RateLimited" xml:space="preserve">
     <value>You have sent too many messages. Please wait a moment and try again.</value>
   </data>

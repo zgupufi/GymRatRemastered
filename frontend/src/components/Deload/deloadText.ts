@@ -9,6 +9,8 @@ const OFFER_REASONS: Record<DeloadOffer['trigger'], string> = {
   StallAfterRelief: 'Progress is still flat after lighter training.',
   RepeatedDeclines: 'Your last two sessions went down while the effort stayed high.',
   DeclinesWithLowReadiness: 'Your last two sessions went down and you rated your readiness low today.',
+  JointAche:
+    'You noted joint ache or soreness on this exercise in 2 of your last 3 sessions. An easier week can help. This is not a diagnosis: if the ache is sharp or does not ease, see a doctor or physiotherapist.',
 }
 
 export function offerReason(offer: DeloadOffer): string {

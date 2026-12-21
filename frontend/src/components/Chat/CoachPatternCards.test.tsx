@@ -22,6 +22,7 @@ const evidence: NonNullable<CoachSuggestion['evidence']> = {
   failureWindowDays: 28,
   risingLoad: true,
   confidence: 'High',
+  jointAche: false,
 }
 
 const base: CoachSuggestion = {
@@ -144,6 +145,19 @@ describe('Coach pattern cards', () => {
     expect(within(card).getByText('Your last two sessions went down while the effort stayed high.')).toBeInTheDocument()
     expect(within(card).getByText('Your saved workout does not change.')).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Start deload' })).toBeEnabled()
+  })
+
+  it('explains a repeated joint ache without naming a cause', async () => {
+    const ache: CoachSuggestion = {
+      ...base,
+      kind: 'SwapExercise',
+      pattern: 'RepeatedJointAche',
+      evidence: { ...evidence, jointAche: true },
+    }
+    const { card } = await showCard(ache, 'Suggested swap for Squat · Legs')
+
+    expect(within(card).getByText('You noted joint ache or soreness again')).toBeInTheDocument()
+    expect(within(card).getByText(/a doctor or physiotherapist can/)).toBeInTheDocument()
   })
 
   it('marks a change without a pattern as the request of the user and quotes their message', async () => {

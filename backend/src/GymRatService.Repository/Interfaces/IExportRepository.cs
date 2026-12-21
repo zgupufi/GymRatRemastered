@@ -15,5 +15,7 @@ public interface IExportRepository
 
     Task<IReadOnlyList<Deload>> GetDeloadsAsync(Guid userId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<SessionJointAche>> GetJointAchesAsync(Guid userId, CancellationToken cancellationToken);
+
     IAsyncEnumerable<ExportSetRowDto> StreamSetRows(Guid userId);
 }

@@ -25,6 +25,7 @@ public class ExportService(
         var sessions = await exportRepository.GetSessionsAsync(userId, cancellationToken);
         var coachSuggestions = await exportRepository.GetCoachSuggestionsAsync(userId, cancellationToken);
         var deloads = await exportRepository.GetDeloadsAsync(userId, cancellationToken);
+        var jointAches = (await exportRepository.GetJointAchesAsync(userId, cancellationToken)).ToLookup(ache => ache.SessionId);
         var splitDays = await splitRepository.GetByUserAsync(userId, cancellationToken);
 
         var exerciseIds = workouts
@@ -38,6 +39,7 @@ public class ExportService(
                 .Where(suggestion => suggestion.NewExerciseId.HasValue)
                 .Select(suggestion => suggestion.NewExerciseId!.Value))
             .Concat(deloads.Select(deload => deload.ExerciseId))
+            .Concat(jointAches.SelectMany(group => group).Select(ache => ache.ExerciseId))
             .ToHashSet();
         var exerciseNames = await exportRepository.GetExerciseNamesAsync(exerciseIds, cancellationToken);
         var workoutNames = workouts.ToDictionary(workout => workout.Id, workout => workout.Name);
@@ -92,7 +94,8 @@ public class ExportService(
                         set.TargetWeightKg,
                         set.TargetReps,
                         set.TargetReason,
-                        set.HitLimitEarly))]))],
+                        set.HitLimitEarly))],
+                [.. jointAches[session.Id].Select(ache => new ExportJointAcheDto(ache.ExerciseId, NameOf(ache.ExerciseId), ache.RecordedAt))]))],
             [.. coachSuggestions.Select(suggestion => new ExportCoachSuggestionDto(
                 suggestion.Id,
                 suggestion.Kind,

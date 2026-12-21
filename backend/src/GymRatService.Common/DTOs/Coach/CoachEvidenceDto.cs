@@ -11,4 +11,5 @@ public sealed record CoachEvidenceDto(
     int FailureWindowDays,
     bool RisingLoad,
     StrengthConfidence? Confidence,
-    DeloadOfferDto? Deload = null);
+    DeloadOfferDto? Deload = null,
+    bool JointAche = false);

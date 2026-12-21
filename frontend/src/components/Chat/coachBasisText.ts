@@ -10,6 +10,7 @@ const HEADLINES: Record<Pattern, string> = {
   DecliningAtLimit: 'Going down while you often reach Max',
   FrequentFailure: 'Often at Max effort',
   DeloadOffered: 'The app offers a deload',
+  RepeatedJointAche: 'You noted joint ache or soreness again',
 }
 
 export function patternHeadline(pattern: Pattern): string {
@@ -17,6 +18,9 @@ export function patternHeadline(pattern: Pattern): string {
 }
 
 function trendLine(pattern: Pattern, evidence: Evidence): string | null {
+  if (pattern === 'RepeatedJointAche') {
+    return 'You flagged joint ache or soreness on this exercise in 2 of your last 3 sessions. A variation may load the joints differently. The app cannot tell what causes it; a doctor or physiotherapist can.'
+  }
   if (pattern === 'DeloadOffered') {
     return evidence.deload ? offerReason(evidence.deload) : null
   }

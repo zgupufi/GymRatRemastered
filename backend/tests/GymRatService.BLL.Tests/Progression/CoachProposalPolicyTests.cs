@@ -13,6 +13,7 @@ public class CoachProposalPolicyTests
     [InlineData(CoachPattern.DecliningAtLimit, new[] { CoachChangeType.FewerSets, CoachChangeType.RaiseEffortTarget })]
     [InlineData(CoachPattern.FrequentFailure, new[] { CoachChangeType.RaiseEffortTarget })]
     [InlineData(CoachPattern.DeloadOffered, new CoachChangeType[0])]
+    [InlineData(CoachPattern.RepeatedJointAche, new[] { CoachChangeType.SwapVariant })]
     [InlineData(null, new CoachChangeType[0])]
     public void AllowedChanges_FollowsThePatternTable(CoachPattern? pattern, CoachChangeType[] expected)
     {

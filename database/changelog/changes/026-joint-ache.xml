@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="026-joint-ache" author="gymrat">
+        <createTable tableName="SessionJointAches">
+            <column name="Id" type="uuid" defaultValueComputed="uuid_generate_v7()">
+                <constraints primaryKey="true" primaryKeyName="PK_SessionJointAches" nullable="false" />
+            </column>
+            <column name="UserId" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="SessionId" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="ExerciseId" type="uuid">
+                <constraints nullable="false" />
+            </column>
+            <column name="RecordedAt" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+        <addForeignKeyConstraint baseTableName="SessionJointAches" baseColumnNames="UserId"
+            referencedTableName="Users" referencedColumnNames="Id"
+            constraintName="FK_SessionJointAches_Users_UserId" onDelete="CASCADE" />
+        <addForeignKeyConstraint baseTableName="SessionJointAches" baseColumnNames="SessionId"
+            referencedTableName="WorkoutSessions" referencedColumnNames="Id"
+            constraintName="FK_SessionJointAches_WorkoutSessions_SessionId" onDelete="CASCADE" />
+        <addForeignKeyConstraint baseTableName="SessionJointAches" baseColumnNames="ExerciseId"
+            referencedTableName="ExerciseCards" referencedColumnNames="Id"
+            constraintName="FK_SessionJointAches_ExerciseCards_ExerciseId" onDelete="CASCADE" />
+        <createIndex tableName="SessionJointAches" indexName="UX_SessionJointAches_SessionId_ExerciseId" unique="true">
+            <column name="SessionId" />
+            <column name="ExerciseId" />
+        </createIndex>
+        <createIndex tableName="SessionJointAches" indexName="IX_SessionJointAches_UserId_ExerciseId">
+            <column name="UserId" />
+            <column name="ExerciseId" />
+        </createIndex>
+        <sql>
+            ALTER TABLE "Deloads" DROP CONSTRAINT "CK_Deloads_Trigger";
+            ALTER TABLE "Deloads"
+                ADD CONSTRAINT "CK_Deloads_Trigger" CHECK ("Trigger" BETWEEN 0 AND 3);
+            ALTER TABLE "CoachSuggestions" DROP CONSTRAINT "CK_CoachSuggestions_Pattern";
+            ALTER TABLE "CoachSuggestions"
+                ADD CONSTRAINT "CK_CoachSuggestions_Pattern" CHECK ("Pattern" IS NULL OR "Pattern" BETWEEN 0 AND 5);
+        </sql>
+        <rollback>
+            <sql>
+                DELETE FROM "CoachSuggestions" WHERE "Pattern" = 5;
+                ALTER TABLE "CoachSuggestions" DROP CONSTRAINT "CK_CoachSuggestions_Pattern";
+                ALTER TABLE "CoachSuggestions"
+                    ADD CONSTRAINT "CK_CoachSuggestions_Pattern" CHECK ("Pattern" IS NULL OR "Pattern" BETWEEN 0 AND 4);
+                DELETE FROM "Deloads" WHERE "Trigger" = 3;
+                ALTER TABLE "Deloads" DROP CONSTRAINT "CK_Deloads_Trigger";
+                ALTER TABLE "Deloads"
+                    ADD CONSTRAINT "CK_Deloads_Trigger" CHECK ("Trigger" BETWEEN 0 AND 2);
+            </sql>
+            <dropTable tableName="SessionJointAches" />
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

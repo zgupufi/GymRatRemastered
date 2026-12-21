@@ -381,10 +381,11 @@ public class SessionsService(
                 var state = states[entry.ExerciseId];
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
                 var fatigue = FatigueContext.From(load, entry.ExerciseId);
+                var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
                 var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
 
-                return (entry, state, timeline, rules, ToTargetDto(entry, stepKg, index + 1, state, timeline, open, readiness, fatigue, rules, now));
+                return (entry, state, timeline, rules, ToTargetDto(entry, stepKg, index + 1, state, timeline, open, readiness, fatigue, hasJointAche, rules, now));
             })
             .ToList();
 
@@ -427,6 +428,9 @@ public class SessionsService(
         }
 
         var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, StrengthStateSettings.Default.SessionWindow, cancellationToken);
+        var aches = (await sessionsRepository.GetJointAchesAsync(userId, exerciseIds, cancellationToken))
+            .Select(ache => (ache.SessionId, ache.ExerciseId))
+            .ToHashSet();
         var byExercise = sets.ToLookup(set => set.ExerciseId);
 
         return exerciseIds.ToDictionary(
@@ -436,7 +440,8 @@ public class SessionsService(
                 .Select(group => new ExerciseSession(
                     group.First().Session!.StartedAt,
                     group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray(),
-                    group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null)))
+                    group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null),
+                    aches.Contains((group.Key, id))))
                 .ToArray());
     }
 
@@ -466,6 +471,7 @@ public class SessionsService(
         WorkoutSession? open,
         int? readiness,
         FatigueContext fatigue,
+        bool hasJointAche,
         ProgressionRules rules,
         DateTimeOffset now)
     {
@@ -480,7 +486,7 @@ public class SessionsService(
             ? StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules)
             : new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt);
         var offer = current is null
-            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, rules)
+            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
             : null;
         var modified = TargetModifierCalculator.Apply(
             deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null, rules);
@@ -535,9 +541,10 @@ public class SessionsService(
         DateTimeOffset? declinedAt,
         DateTimeOffset now,
         int? readiness,
+        bool hasJointAche,
         ProgressionRules rules)
     {
-        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules) is not { } trigger
+        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules, hasJointAche) is not { } trigger
             || DeloadCalculator.Plan(settings, plannedSets, state, target, rules) is not { } plan)
         {
             return null;

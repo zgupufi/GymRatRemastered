@@ -971,7 +971,8 @@ public sealed class SessionsEndpointsTests : IDisposable
         Assert.InRange(early.RecordedDurationSeconds!.Value, 0, 60);
         Assert.False(early.DurationNeedsCheck);
         Assert.False(early.IsDue);
-        Assert.Equal(early with { IsDue = true }, later);
+        Assert.Equal(early with { IsDue = true, Exercises = later.Exercises }, later);
+        Assert.Equal(early.Exercises.Select(exercise => exercise.ExerciseId), later.Exercises.Select(exercise => exercise.ExerciseId));
     }
 
     [Fact]
@@ -1009,7 +1010,8 @@ public sealed class SessionsEndpointsTests : IDisposable
         var pending = await GetPendingRatingAsync(client);
 
         // Assert
-        Assert.Equal(new PendingRatingDto(null, null, null, null, false, false), pending);
+        Assert.Equal(new PendingRatingDto(null, null, null, null, false, false, []) with { Exercises = pending.Exercises }, pending);
+        Assert.Empty(pending.Exercises);
     }
 
     [Theory]

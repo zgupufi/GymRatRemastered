@@ -11,4 +11,5 @@ public sealed record ExportSessionDto(
     int? SessionRpe,
     DateTimeOffset? SessionRpeRecordedAt,
     int? DurationOverrideSeconds,
-    IReadOnlyList<ExportSetDto> Sets);
+    IReadOnlyList<ExportSetDto> Sets,
+    IReadOnlyList<ExportJointAcheDto> JointAches);

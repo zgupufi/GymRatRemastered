@@ -397,6 +397,63 @@ public class DeloadCalculatorTests
         Assert.True(ReliefReasons.Contains(ProgressionReason.Deload));
     }
 
+    [Fact]
+    public void Offer_OffersADeloadForRepeatedJointAche_EvenWhileTheLoadIsStillProgressing()
+    {
+        // Arrange
+        var history = Repeat(3, new SessionSpec(Sets(100, 2, 12, 12, 12)));
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var withoutAche = DeloadCalculator.Offer(Settings, state, target, null, StartOf(history, 3));
+        var withAche = DeloadCalculator.Offer(Settings, state, target, null, StartOf(history, 3), hasRepeatedJointAche: true);
+
+        // Assert
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.Null(withoutAche);
+        Assert.Equal(DeloadTrigger.JointAche, withAche);
+    }
+
+    [Fact]
+    public void Offer_PrefersTheJointAcheTrigger_OverAStall()
+    {
+        var history = StallAfterRelief();
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        Assert.Equal(DeloadTrigger.JointAche, DeloadCalculator.Offer(Settings, state, target, null, StartOf(history, history.Length), hasRepeatedJointAche: true));
+    }
+
+    [Fact]
+    public void Offer_OffersNothingForJointAche_WithoutHistory()
+    {
+        var state = State([]);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        Assert.Null(DeloadCalculator.Offer(Settings, state, target, null, FirstDay, hasRepeatedJointAche: true));
+    }
+
+    [Fact]
+    public void Offer_OffersNothingForJointAche_AfterTheOfferWasDeclinedRecently()
+    {
+        var history = Repeat(3, Flat());
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+        var now = StartOf(history, 3);
+
+        Assert.Null(DeloadCalculator.Offer(Settings, state, target, now.AddDays(-1), now, hasRepeatedJointAche: true));    }
+
+    [Fact]
+    public void Offer_OffersNothingForJointAche_OnceTheOfferHasLapsed()
+    {
+        var history = Repeat(3, Flat());
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        Assert.Null(DeloadCalculator.Offer(Settings, state, target, null, StartOf(history, 3).AddDays(60), hasRepeatedJointAche: true));
+    }
+
     private static SessionSpec Flat() => new(Sets(100, 2, 10, 10, 10));
 
     private static SessionSpec Served() => new(Sets(100, 2, 10, 10), ProgressionReason.ReducedVolume);

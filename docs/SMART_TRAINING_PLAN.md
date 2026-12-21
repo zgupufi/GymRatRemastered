@@ -109,6 +109,13 @@ Mockup `docs/mockups/GR-ENG-09-reactive-deload.png`. The deload is per exercise 
 - Training load (ENG-12), progress charts, records and history still include deload sessions.
 - Known limits: a heavier set logged during a deload week does not count for targets; a session that already had sets of the exercise keeps its normal target; an offer rests on the last 8 sessions, so a lighter session no longer supports `StallAfterRelief` once it, or all the training before it, has left that window.
 
+### Joint ache or soreness (ENG-14)
+
+- After a session, the rating prompt lists the exercises done and lets the user flag any that left a joint achy or sore. It is optional and an unanswered exercise counts as no ache. Flags can be changed for 48 hours after the session.
+- If an exercise was flagged in 2 of its last 3 sessions (sessions before the latest accepted deload do not count), the app offers that exercise's deload with the trigger `JointAche`, even when the load is still rising. Declining uses the normal cooldown. Nothing changes until the user accepts.
+- The coach sees only the trigger and the pattern `RepeatedJointAche`, never a free text. It may propose a variant swap or the offered deload, and must not diagnose or name a cause. Wording points to a doctor or physiotherapist.
+- The flags are health data: they are in the data export (`sessions[].jointAches`) and are deleted with the session or the account.
+
 ### Readiness and fatigue modifiers (ENG-13)
 
 Mockup `docs/mockups/GR-ENG-13-readiness-modifiers.png`. `TargetModifierCalculator` is pure and runs after the target, the stall response and the deload. Thresholds are in `ReadinessSettings` and `FatigueSettings`. Nothing new is stored; changeset `022-deload-readiness-trigger.xml` only allows the new deload trigger.

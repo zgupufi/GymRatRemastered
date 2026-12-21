@@ -55,6 +55,14 @@ export function saveSessionRating(sessionId: string, sessionRpe: number, duratio
   )
 }
 
+export function saveJointAches(sessionId: string, exerciseIds: string[]): Promise<void> {
+  return apiClient.put(
+    `/api/sessions/${sessionId}/joint-aches`,
+    { exerciseIds } satisfies Schema<'SaveJointAchesRequest'>,
+    AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  )
+}
+
 export function saveExerciseSets(
   sessionId: string,
   exerciseId: string,
