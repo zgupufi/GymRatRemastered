@@ -3427,6 +3427,10 @@
                 "$ref": "#/components/schemas/ProgressionReason"
               }
             ]
+          },
+          "hitLimitEarly": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -4099,6 +4103,13 @@
           },
           "reason": {
             "$ref": "#/components/schemas/ProgressionReason"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

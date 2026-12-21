@@ -2038,6 +2038,8 @@ export interface components {
             /** Format: int32 */
             targetReps: null | number;
             targetReason: null | components["schemas"]["ProgressionReason"];
+            /** @default false */
+            hitLimitEarly: boolean;
         };
         ExportSplitDayDto: {
             /** Format: int32 */
@@ -2204,6 +2206,8 @@ export interface components {
             /** Format: int32 */
             reps: number;
             reason: components["schemas"]["ProgressionReason"];
+            /** Format: int32 */
+            rirMin?: null | number;
         };
         SessionDetailDto: {
             /** Format: uuid */

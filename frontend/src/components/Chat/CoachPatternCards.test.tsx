@@ -105,7 +105,7 @@ describe('Coach pattern cards', () => {
     )
 
     expect(within(card).getByText('Target effort')).toBeInTheDocument()
-    expect(card.querySelector('dd')?.textContent).toMatch(/0–1.*→.*1–2/)
+    expect(card.querySelector('dd')?.textContent).toMatch(/1 to 0.*→.*2 to 1/)
   })
 
   it('shows a swap with the new exercise and applies it', async () => {

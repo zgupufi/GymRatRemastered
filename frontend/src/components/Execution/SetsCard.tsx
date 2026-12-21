@@ -52,7 +52,8 @@ export function SetsCard({
     previousFor(previous, firstOpen + 1),
     unit,
     bodyweight,
-    drafts[firstOpen - 1]?.weight,
+    drafts[firstOpen - 1]?.done ? drafts[firstOpen - 1]?.weight : undefined,
+    firstOpen === 1,
   )
   const advice = openDraft ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit) : null
   const message = advice && target ? adviceMessage(advice, target.repsMin, unit) : ''
@@ -92,7 +93,8 @@ export function SetsCard({
           previousFor(previous, number),
           unit,
           bodyweight,
-          drafts[index - 1]?.weight,
+          drafts[index - 1]?.done ? drafts[index - 1]?.weight : undefined,
+          index === 1,
         )
         if (index === firstOpen) {
           return (

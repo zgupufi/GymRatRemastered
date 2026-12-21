@@ -12,5 +12,7 @@ public sealed record FatigueContext(bool HasRisingLoad, bool HasRepeatedFailures
     public static FatigueContext From(TrainingLoadState load, Guid exerciseId, FatigueSettings settings) => new(
         load.Comparison.RecentToBaselineRatio >= settings.RisingLoadRatio,
         load.ExerciseFailures.Any(failures =>
-            failures.ExerciseId == exerciseId && failures.Recent.FailureSetCount >= settings.RepeatedFailureSets));
+            failures.ExerciseId == exerciseId
+            && (failures.Recent.FailureSetCount >= settings.RepeatedFailureSets
+                || failures.Recent.EarlyLimitSessionCount >= settings.RepeatedEarlyLimitSessions)));
 }

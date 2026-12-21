@@ -34,6 +34,16 @@ public class StrengthStateCalculatorTests
     }
 
     [Fact]
+    public void Calculate_LeavesASetAboveTwelveRepsOutOfTheRirAdjustedEstimate()
+    {
+        // Act
+        var state = Calculate(Session(0, Set(15, 100, 1), Set(6, 100, 1)));
+
+        // Assert
+        Assert.Equal(new RollingEstimate(Epley(100, 7), StrengthEstimateBasis.RirAdjusted, false), state.Estimate);
+    }
+
+    [Fact]
     public void Calculate_EstimatesFromASingleSession_WithLowConfidence()
     {
         // Act

@@ -172,7 +172,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     const banner = screen.getByRole('region', { name: "Today's target" })
     expect(within(banner).getByText('62.5 kg × 8')).toBeInTheDocument()
-    expect(within(banner).getByText('Target effort: Hard–Easy · 1–3+ left')).toBeInTheDocument()
+    expect(within(banner).getByText('Target effort: Easy–Hard · 3+ to 1 left')).toBeInTheDocument()
     expect(screen.getByLabelText('Set 1 weight')).toHaveAttribute('placeholder', '62.5')
 
     await user.click(within(banner).getByRole('button', { name: 'Use target' }))
@@ -495,22 +495,14 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
   const announcement = () => screen.getByRole('status', { name: 'Load advice announcement' })
 
-  it('offers to keep the lifted weight when the next set would log the target weight, and fills it', async () => {
+  it('prefills the lifted weight after a set at a different weight, with no keep advice', async () => {
     const user = userEvent.setup()
     await startWithRules(user)
-    expect(announcement()).toBeEmptyDOMElement()
 
     await logRated(user, { weight: '55', reps: '10', effort: 'Good' })
 
-    expect(advice()).toHaveTextContent('No change needed after set 1. Keep 55 kg.')
-    expect(announcement()).toHaveTextContent('No change needed after set 1. Keep 55 kg.')
-    expect(screen.getByRole('textbox', { name: 'Set 2 weight' })).toHaveAttribute('placeholder', '62.5')
-
-    await user.click(screen.getByRole('button', { name: 'Use 55 kg' }))
-
-    expect(screen.getByRole('textbox', { name: 'Set 2 weight' })).toHaveValue('55')
     expect(advice()).not.toBeInTheDocument()
-    expect(announcement()).toBeEmptyDOMElement()
+    expect(screen.getByRole('textbox', { name: 'Set 2 weight' })).toHaveAttribute('placeholder', '55')
   })
 
   it('shows no keep advice when the placeholder already holds the lifted weight', async () => {
