@@ -469,7 +469,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     renderPage()
 
     expect(await screen.findByRole('group', { name: 'Load advice' })).toHaveTextContent(
-      'Set 1 fell short of 8 reps. Try 60 kg for the remaining sets.',
+      'Set 1 fell short of 8 reps. Try 57.5 kg for the remaining sets.',
     )
     expect(screen.getByText(/You reached your limit early, on set 1\./)).toBeInTheDocument()
     expect(saveExerciseSets).not.toHaveBeenCalled()
@@ -519,7 +519,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     const user = userEvent.setup()
     await startWithRules(user)
 
-    await logRated(user, { weight: '60', reps: '10', effort: 'Easy' })
+    await logRated(user, { weight: '60', reps: '9', effort: 'Easy' })
 
     expect(advice()).toHaveTextContent('Set 1 felt easier than your target. Try 62.5 kg for the remaining sets.')
     expect(announcement()).toHaveTextContent('Try 62.5 kg')

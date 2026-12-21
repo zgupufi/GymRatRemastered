@@ -9,6 +9,11 @@ internal static class TargetMappings
         plan.LoadChangeKg,
         plan.LighterFromWeightKg,
         plan.EarlySetCount,
+        plan.TargetRepsToFailure,
+        plan.MaximumFittedRepsToFailure,
+        plan.MaximumLoadDropFraction,
+        plan.MaximumLoadRaiseFraction,
+        plan.MaximumSessionChangeFraction,
         plan.Triggers
             .Select(trigger => new SetAdjustmentTriggerDto(
                 trigger.RepsInReserve,

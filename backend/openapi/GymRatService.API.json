@@ -4367,6 +4367,11 @@
           "loadChangeKg",
           "lighterFromWeightKg",
           "earlySetCount",
+          "targetRepsToFailure",
+          "maximumFittedRepsToFailure",
+          "maximumLoadDropFraction",
+          "maximumLoadRaiseFraction",
+          "maximumSessionChangeFraction",
           "triggers"
         ],
         "type": "object",
@@ -4382,6 +4387,26 @@
           "earlySetCount": {
             "type": "integer",
             "format": "int32"
+          },
+          "targetRepsToFailure": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maximumFittedRepsToFailure": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maximumLoadDropFraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "maximumLoadRaiseFraction": {
+            "type": "number",
+            "format": "double"
+          },
+          "maximumSessionChangeFraction": {
+            "type": "number",
+            "format": "double"
           },
           "triggers": {
             "type": "array",
