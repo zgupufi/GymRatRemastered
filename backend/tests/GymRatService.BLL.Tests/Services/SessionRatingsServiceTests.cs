@@ -136,8 +136,9 @@ public class SessionRatingsServiceTests
         var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
 
         // Assert
-        Assert.Equal([squat.Id, press.Id], pending.Exercises.Select(exercise => exercise.ExerciseId));
-        Assert.Equal([true, false], pending.Exercises.Select(exercise => exercise.HasJointAche));
+        Assert.Equal(2, pending.Exercises.Count);
+        Assert.True(pending.Exercises.Single(exercise => exercise.ExerciseId == squat.Id).HasJointAche);
+        Assert.False(pending.Exercises.Single(exercise => exercise.ExerciseId == press.Id).HasJointAche);
     }
 
     [Fact]
