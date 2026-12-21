@@ -10,7 +10,13 @@ type SetAdjustment = NonNullable<ExerciseTarget['setAdjustment']>
 export type SetAdvice =
   | { kind: 'lighter' | 'heavier'; setNumber: number; weight: string; performed: string; shortOfReps: boolean }
   | { kind: 'keep'; setNumber: number; performed: string }
-  | { kind: 'blocked'; setNumber: number; performed: string; differs: boolean }
+  | {
+      kind: 'blocked'
+      setNumber: number
+      performed: string
+      differs: boolean
+      sessionLimit?: { direction: 'lighter' | 'heavier'; percent: number }
+    }
   | { kind: 'unrated'; setNumber: number }
 
 const EPLEY_REPS_DIVISOR = 30
@@ -127,7 +133,8 @@ export function setAdvice(
     bandIsNarrow ? Math.max(1, room) : room,
   )
   if (steps < 1) {
-    return null
+    const percent = Math.round(adjustment.maximumSessionChangeFraction * 100)
+    return { kind: 'blocked', setNumber, performed, differs, sessionLimit: { direction: verdict, percent } }
   }
   const weight = stepWeight(performed, direction, step * steps, unit)
   const entered = drafts[next].weight

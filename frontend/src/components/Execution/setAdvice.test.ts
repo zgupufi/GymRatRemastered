@@ -158,10 +158,28 @@ describe('setAdvice', () => {
       expect(adviseWith(withCeiling(12), '40', '8', 3)).toBeNull()
     })
 
+    it('says so when a second failure comes after the session already dropped fifteen percent', () => {
+      const drafts = [done('23', '6', 0), done('20.5', '5', 0), emptyDraft()]
+
+      expect(setAdvice(drafts, target, '20.5', WeightUnit.Kilograms)).toEqual({
+        kind: 'blocked',
+        setNumber: 2,
+        performed: '20.5',
+        differs: false,
+        sessionLimit: { direction: 'lighter', percent: 15 },
+      })
+    })
+
     it('stops advising once the session has moved fifteen percent from its first set', () => {
       const drafts = [done('100', '10', 2), done('105', '9', 3), done('110', '9', 3), done('115', '9', 3), emptyDraft()]
 
-      expect(setAdvice(drafts, target, '115', WeightUnit.Kilograms)).toBeNull()
+      expect(setAdvice(drafts, target, '115', WeightUnit.Kilograms)).toEqual({
+        kind: 'blocked',
+        setNumber: 4,
+        performed: '115',
+        differs: false,
+        sessionLimit: { direction: 'heavier', percent: 15 },
+      })
       expect(setAdvice(drafts.slice(0, 3).concat(emptyDraft()), target, '110', WeightUnit.Kilograms)).toMatchObject({
         weight: '115',
       })

@@ -10,6 +10,10 @@ export function adviceMessage(advice: SetAdvice, repsMin: number, unit: WeightUn
   if (advice.kind === 'unrated') {
     return `Low confidence: set ${advice.setNumber} has no effort rating, so there is no load advice. Rate it to get some.`
   }
+  if (advice.kind === 'blocked' && advice.sessionLimit) {
+    const { direction, percent } = advice.sessionLimit
+    return `Set ${advice.setNumber} says to go ${direction}, but you are already ${percent}% ${direction === 'lighter' ? 'below' : 'above'} your first set. No further change is suggested this session.`
+  }
   if (advice.kind === 'blocked') {
     return `Set ${advice.setNumber} was too heavy for your target. A step down is too big at this weight.`
   }
