@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget } from '../../api/sessions'
+import { displayWeight } from '../../lib/weight'
 import { logLabel, resolveValues, stepReps, stepWeight, suggestionFor, weightStep } from './setEntry'
 import { emptyDraft, toEntries } from './sets'
 
@@ -76,8 +77,59 @@ describe('suggestionFor', () => {
     ).toEqual({ weight: '110', reps: '8', source: 'First time' })
   })
 
-  it('prefers the target and last time over the earlier set weight', () => {
-    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '110').weight).toBe('62.5')
+  it('prefills the weight just lifted when it differs from the target', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '55')).toEqual({
+      weight: '55',
+      reps: '8',
+      source: 'Last set',
+    })
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '90').weight).toBe('90')
+  })
+
+  it('keeps the target label when the earlier set matched the target', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '62.5')).toEqual({
+      weight: '62.5',
+      reps: '8',
+      source: "Today's target",
+    })
+  })
+
+  it('does not carry a warm-up far below the target', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '20').weight).toBe('62.5')
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, true, '0').weight).toBe('62.5')
+  })
+
+  it('carries a deliberate drop below the warm-up line after the first set', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '20', false).weight).toBe('20')
+  })
+
+  it('ignores a carried weight far above the target', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '625', false).weight).toBe('62.5')
+  })
+
+  it('treats a pound weight within rounding of the target as the target', () => {
+    const rounded = String(displayWeight(62.5, WeightUnit.Pounds) + 0.004)
+    expect(suggestionFor(target, undefined, WeightUnit.Pounds, false, rounded).source).toBe("Today's target")
+  })
+
+  it('falls back to the target without an earlier set weight', () => {
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '').weight).toBe('62.5')
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms).weight).toBe('62.5')
+  })
+
+  it('compares pounds in the displayed unit', () => {
+    const pounds = suggestionFor(
+      target,
+      undefined,
+      WeightUnit.Pounds,
+      false,
+      String(displayWeight(62.5, WeightUnit.Pounds)),
+    )
+    expect(pounds.source).toBe("Today's target")
+    expect(suggestionFor(target, undefined, WeightUnit.Pounds, false, '120').weight).toBe('120')
+  })
+
+  it('prefers last time over the earlier set weight', () => {
     expect(suggestionFor(undefined, last, WeightUnit.Kilograms, false, '110').weight).toBe('60')
   })
 

@@ -38,6 +38,23 @@ public class ProgressionProfileTests
         Assert.Equal(extraFlatSessions, rules.StallDetection.EarlierStalledReadingsForAFlatRun);
     }
 
+    [Theory]
+    [InlineData(TrainingLevel.Beginner, BodyRegion.Lower, ExerciseMechanic.Compound, 0.02)]
+    [InlineData(TrainingLevel.Beginner, BodyRegion.Upper, ExerciseMechanic.Isolation, 0.02)]
+    [InlineData(TrainingLevel.Beginner, BodyRegion.Unknown, ExerciseMechanic.Unknown, 0.02)]
+    [InlineData(TrainingLevel.Intermediate, BodyRegion.Lower, ExerciseMechanic.Compound, 0.01)]
+    [InlineData(TrainingLevel.Advanced, BodyRegion.Upper, ExerciseMechanic.Compound, 0.01)]
+    [InlineData(TrainingLevel.Advanced, BodyRegion.Unknown, ExerciseMechanic.Unknown, 0.01)]
+    public void PersonalisedFor_RequiresALargerStrengthChange_ForABeginnerOnly(
+        TrainingLevel level, BodyRegion region, ExerciseMechanic mechanic, double fraction)
+    {
+        // Act
+        var rules = Rules(level, region, mechanic);
+
+        // Assert
+        Assert.Equal((decimal)fraction, rules.StallDetection.MeaningfulStrengthChangeFraction);
+    }
+
     [Fact]
     public void PersonalisedFor_LeavesTheDefaultRules_ForAnIntermediateAndAnUnknownExercise()
     {

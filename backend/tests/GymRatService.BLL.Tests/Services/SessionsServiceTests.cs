@@ -249,6 +249,90 @@ public class SessionsServiceTests
             Arg.Any<CancellationToken>());
     }
 
+    [Theory]
+    [InlineData(ProgressionReason.AddRep, true)]
+    [InlineData(ProgressionReason.Deload, false)]
+    [InlineData(ProgressionReason.ReducedVolume, false)]
+    public async Task SaveExerciseSetsAsync_StoresTheSetRulesAndFlagsAnEarlySetThatHitTheLimit(ProgressionReason reason, bool snapshotted)
+    {
+        // Arrange
+        var session = ArrangeOpenSession();
+        session.WorkoutId = _workoutId;
+        _workouts.GetByIdAsync(_workoutId, Arg.Any<CancellationToken>()).Returns(new Workout
+        {
+            Id = _workoutId,
+            UserId = _userId,
+            Exercises = [new() { ExerciseId = _exerciseId, TargetSets = 3, RepsMin = 8, RepsMax = 12, RirMin = 1, RirMax = 3 }],
+        });
+        var request = new SaveExerciseSetsRequest(
+            [new SessionSetRequest(5, 60, 0), new SessionSetRequest(9, 57.5m, 0), new SessionSetRequest(5, 55, 0)],
+            new ServedTargetRequest(60, 8, reason));
+
+        // Act
+        await _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, request, CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).ReplaceSetsAsync(
+            session.Id,
+            _exerciseId,
+            Arg.Is<IReadOnlyList<SessionSet>>(sets =>
+                sets.Select(set => set.HitLimitEarly).SequenceEqual(new[] { snapshotted, false, false })
+                && sets.All(set => snapshotted
+                    ? set.PlannedSets == 3 && set.PlannedRepsMin == 8 && set.PlannedRirMin == 1
+                    : set.PlannedSets == null && set.PlannedRepsMin == null && set.PlannedRirMin == null)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(2, 2, true)]
+    [InlineData(null, 1, false)]
+    [InlineData(0, 1, false)]
+    public async Task SaveExerciseSetsAsync_UsesTheServedEffortFloor_NeverBelowTheWorkoutEntry(int? servedRirMin, int storedRirMin, bool flagged)
+    {
+        // Arrange
+        var session = ArrangeOpenSession();
+        session.WorkoutId = _workoutId;
+        _workouts.GetByIdAsync(_workoutId, Arg.Any<CancellationToken>()).Returns(new Workout
+        {
+            Id = _workoutId,
+            UserId = _userId,
+            Exercises = [new() { ExerciseId = _exerciseId, TargetSets = 3, RepsMin = 8, RepsMax = 12, RirMin = 1, RirMax = 3 }],
+        });
+        var request = new SaveExerciseSetsRequest(
+            [new SessionSetRequest(9, 60, 0), new SessionSetRequest(8, 60, 1), new SessionSetRequest(8, 60, 1)],
+            new ServedTargetRequest(60, 8, ProgressionReason.AddRep, servedRirMin));
+
+        // Act
+        await _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, request, CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).ReplaceSetsAsync(
+            session.Id,
+            _exerciseId,
+            Arg.Is<IReadOnlyList<SessionSet>>(sets => sets[0].HitLimitEarly == flagged && sets.All(set => set.PlannedRirMin == storedRirMin)),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SaveExerciseSetsAsync_StoresNoRulesAndNoFlag_WhenTheSessionHasNoWorkoutEntryForTheExercise()
+    {
+        // Arrange
+        var session = ArrangeOpenSession();
+        session.WorkoutId = _workoutId;
+        _workouts.GetByIdAsync(_workoutId, Arg.Any<CancellationToken>()).Returns(new Workout { Id = _workoutId, UserId = _userId });
+        var request = new SaveExerciseSetsRequest([new SessionSetRequest(3, 60, 0), new SessionSetRequest(3, 60, 0)]);
+
+        // Act
+        await _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, request, CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).ReplaceSetsAsync(
+            session.Id,
+            _exerciseId,
+            Arg.Is<IReadOnlyList<SessionSet>>(sets => sets.All(set => !set.HitLimitEarly && set.PlannedSets == null)),
+            Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task SaveExerciseSetsAsync_ThrowsSessionNotFound_WhenTheSessionIsMissingOrBelongsToAnotherUser()
     {

@@ -110,7 +110,7 @@ public class SetScorerTests
     [InlineData(5, 1, 6, SetEstimateKind.RirAdjusted)]
     [InlineData(5, 2, 7, SetEstimateKind.RirAdjusted)]
     [InlineData(5, 3, 8, SetEstimateKind.RirAdjustedLowerBound)]
-    [InlineData(20, 1, 21, SetEstimateKind.RirAdjusted)]
+    [InlineData(12, 1, 13, SetEstimateKind.RirAdjusted)]
     public void Score_EstimatesAMaxFromRepsPlusRepsInReserve_WhenEffortWasLogged(int reps, int repsInReserve, int repsToFailure, SetEstimateKind kind)
     {
         // Act
@@ -121,6 +121,16 @@ public class SetScorerTests
         Assert.Equal(90m * (30 + repsToFailure) / 30, estimate.ValueKg);
         Assert.Equal(kind, estimate.Kind);
         Assert.False(estimate.IsLowConfidence);
+    }
+
+    [Fact]
+    public void Score_KeepsASetAboveTwelveRepsRirAdjusted_WhenTheRepLimitIsRaised()
+    {
+        // Act
+        var estimate = Assert.Single(SetScorer.Score([Set(15, 90, 1)], SetScoringSettings.Default with { MaximumRirEstimateReps = 15 })).Estimate;
+
+        // Assert
+        Assert.Equal(new SetEstimate(90m * (30 + 16) / 30, SetEstimateKind.RirAdjusted), estimate);
     }
 
     [Fact]
@@ -137,6 +147,8 @@ public class SetScorerTests
     [InlineData(6, null, 108)]
     [InlineData(1, null, 90)]
     [InlineData(6, 4, 108)]
+    [InlineData(13, 1, 129)]
+    [InlineData(20, 0, 150)]
     public void Score_GivesALowConfidenceRepsAndLoadScore_WhenNoUsableEffortWasLogged(int reps, int? repsInReserve, int expectedKg)
     {
         // Act

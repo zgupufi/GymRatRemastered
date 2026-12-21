@@ -16,6 +16,8 @@ public sealed record SetScoringSettings
 
     public int MaximumMediumQualityReps { get; init; } = 12;
 
+    public int MaximumRirEstimateReps { get; init; } = 12;
+
     public int MinimumBackOffReferenceReps { get; init; } = 3;
 
     public decimal BackOffLoadDropFraction { get; init; } = 0.10m;

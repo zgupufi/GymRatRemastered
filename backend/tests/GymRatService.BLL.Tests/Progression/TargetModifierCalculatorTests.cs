@@ -363,11 +363,13 @@ public class TargetModifierCalculatorTests
     }
 
     [Theory]
-    [InlineData(1.29, 2, false, false)]
-    [InlineData(1.3, 3, true, true)]
-    [InlineData(null, 0, false, false)]
+    [InlineData(1.29, 2, 0, false, false)]
+    [InlineData(1.3, 3, 0, true, true)]
+    [InlineData(null, 0, 0, false, false)]
+    [InlineData(null, 0, 1, false, false)]
+    [InlineData(null, 1, 2, false, true)]
     public void FatigueContext_ReadsARisingLoadAndRepeatedFailuresOfTheExercise(
-        double? ratio, int failureSets, bool isRising, bool hasFailures)
+        double? ratio, int failureSets, int earlyLimitSessions, bool isRising, bool hasFailures)
     {
         // Arrange
         var exerciseId = Guid.CreateVersion7();
@@ -380,8 +382,8 @@ public class TargetModifierCalculatorTests
             new LoadComparison(TrainingLoadComparisonStatus.Available, null, null, (decimal?)ratio),
             [],
             [
-                new ExerciseFailureCount(exerciseId, new FailureCount(failureSets, failureSets, 0), empty),
-                new ExerciseFailureCount(Guid.CreateVersion7(), new FailureCount(9, 9, 0), empty),
+                new ExerciseFailureCount(exerciseId, new FailureCount(failureSets, failureSets, 0, earlyLimitSessions), empty),
+                new ExerciseFailureCount(Guid.CreateVersion7(), new FailureCount(9, 9, 0, 9), empty),
             ]);
 
         // Act

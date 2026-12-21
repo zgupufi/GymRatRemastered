@@ -185,7 +185,7 @@ describe('WorkoutExecutionPage deload', () => {
     expect(acceptDeload).toHaveBeenCalledWith('w1', 'e1')
     expect(screen.queryByLabelText('Set 3 weight')).not.toBeInTheDocument()
     expect(screen.getByLabelText('Set 2 weight')).toHaveAttribute('placeholder', '90')
-    expect(within(banner()).getByText('Target effort: Good–Easy · 2–3+ left')).toBeInTheDocument()
+    expect(within(banner()).getByText('Target effort: Easy–Good · 3+ to 2 left')).toBeInTheDocument()
     expect(
       within(banner()).getByText(
         'Recovery week. Use less weight, do fewer sets and reps, and stop with more reps left.',

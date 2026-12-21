@@ -86,6 +86,21 @@ public class StallDetectorTests
     }
 
     [Theory]
+    [InlineData(0.01, StallTrend.Progressing)]
+    [InlineData(0.02, StallTrend.Flat)]
+    public void Detect_ScalesTheMeaningfulStrengthChange_WithTheConfiguredFraction(double fraction, StallTrend trend)
+    {
+        // Arrange
+        var settings = StallDetectionSettings.Default with { MeaningfulStrengthChangeFraction = (decimal)fraction };
+
+        // Act
+        var assessment = StallDetector.Detect(Exposures("100x10@2 100x10@2 99x11@2"), settings);
+
+        // Assert
+        Assert.Equal(trend, assessment.Trend);
+    }
+
+    [Theory]
     [InlineData(10, 2, 3, 31, StallTrend.Progressing)]
     [InlineData(9, 3, 3, 31, StallTrend.Flat)]
     [InlineData(10, 2, 4, 40, StallTrend.Flat)]

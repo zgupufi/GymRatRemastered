@@ -24,6 +24,8 @@ public class SessionSetConfiguration : IEntityTypeConfiguration<SessionSet>
 
         builder.Property(set => set.TargetWeightKg).HasPrecision(7, 2);
 
+        builder.Property(set => set.HitLimitEarly).HasDefaultValue(false).IsRequired();
+
         builder.HasOne(set => set.Session).WithMany(session => session.Sets).HasForeignKey(set => set.SessionId).OnDelete(DeleteBehavior.Cascade);
 
         builder.HasOne(set => set.Exercise).WithMany().HasForeignKey(set => set.ExerciseId).OnDelete(DeleteBehavior.Cascade);

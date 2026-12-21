@@ -192,6 +192,7 @@ export function RunningWorkout({
           weightKg: served.weightKg,
           reps: served.reps,
           reason: served.reason,
+          ...(served.adjustedRirMin == null ? {} : { rirMin: served.adjustedRirMin }),
         })
       } else {
         await saveExerciseSets(sessionId, exerciseId, entries)
@@ -503,33 +504,40 @@ export function RunningWorkout({
         onRemove={() => updateDrafts(removeLastDraft)}
         onAnswerAdvice={(source, weight) => updateDrafts((current) => answerAdvice(current, source, weight))}
       />
-      <RestTimerPill
-        remaining={rest.remaining}
-        finished={rest.finished}
-        onExtend={rest.extend}
-        onReduce={rest.reduce}
-        onSkip={rest.skip}
-      />
-      <div className="execution__controls">
-        <Button variant="danger" disabled={busy} onClick={() => setConfirmingEnd(true)}>
-          End
-        </Button>
-        {index > 0 ? (
-          <Button variant="secondary" disabled={busy} onClick={() => move(index - 1)}>
-            Previous
+      <div className="execution__dock">
+        <RestTimerPill
+          remaining={rest.remaining}
+          finished={rest.finished}
+          onExtend={rest.extend}
+          onReduce={rest.reduce}
+          onSkip={rest.skip}
+        />
+        <div className="execution__controls">
+          <Button variant="danger" disabled={busy} onClick={() => setConfirmingEnd(true)}>
+            End
           </Button>
-        ) : null}
-        {isLast ? (
-          <Button variant={advanceVariant} className="execution__next" loading={busy} onClick={finish}>
-            Finish
-            <Check size={18} aria-hidden="true" />
-          </Button>
-        ) : (
-          <Button variant={advanceVariant} className="execution__next" disabled={busy} onClick={() => move(index + 1)}>
-            Next
-            <ArrowRight size={18} aria-hidden="true" />
-          </Button>
-        )}
+          {index > 0 ? (
+            <Button variant="secondary" disabled={busy} onClick={() => move(index - 1)}>
+              Previous
+            </Button>
+          ) : null}
+          {isLast ? (
+            <Button variant={advanceVariant} className="execution__next" loading={busy} onClick={finish}>
+              Finish
+              <Check size={18} aria-hidden="true" />
+            </Button>
+          ) : (
+            <Button
+              variant={advanceVariant}
+              className="execution__next"
+              disabled={busy}
+              onClick={() => move(index + 1)}
+            >
+              Next
+              <ArrowRight size={18} aria-hidden="true" />
+            </Button>
+          )}
+        </div>
       </div>
       <EndDeloadModal
         exerciseName={endingDeload ? workout.exercises[endingDeload.position].exercise.name : null}

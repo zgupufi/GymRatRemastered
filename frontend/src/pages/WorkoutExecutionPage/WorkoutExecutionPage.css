@@ -4,7 +4,7 @@
 }
 
 .execution--running {
-  padding-bottom: 12rem;
+  padding-bottom: calc(13rem + env(safe-area-inset-bottom, 0px));
 }
 
 .execution__card {
@@ -384,7 +384,7 @@
   width: 100%;
   min-height: 3.5rem;
   margin-top: var(--space-3);
-  scroll-margin-bottom: 11rem;
+  scroll-margin-bottom: calc(13rem + env(safe-area-inset-bottom, 0px));
   padding: var(--space-2) var(--space-3);
   font: inherit;
   font-size: 1.0625rem;
@@ -725,14 +725,21 @@
   opacity: 1;
 }
 
-.execution__controls {
+.execution__dock {
   position: fixed;
   inset: auto 0 0 0;
   z-index: var(--z-nav);
   display: flex;
-  gap: var(--space-2);
+  flex-direction: column;
+  align-items: center;
   max-width: 48rem;
   margin: 0 auto;
+}
+
+.execution__controls {
+  display: flex;
+  gap: var(--space-2);
+  width: 100%;
   padding: var(--space-4) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom));
 }
 
@@ -756,15 +763,11 @@
 }
 
 .rest-pill {
-  position: fixed;
-  left: 50%;
-  bottom: 6rem;
-  z-index: var(--z-modal);
   display: flex;
+  flex: none;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-2) var(--space-2) var(--space-2) 1.125rem;
-  translate: -50% 0;
   white-space: nowrap;
   background: var(--material-strong);
   -webkit-backdrop-filter: var(--blur);

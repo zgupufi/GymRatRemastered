@@ -77,6 +77,15 @@ describe('setAdvice', () => {
     expect(advise(done('60', '10', 2), '60')).toBeNull()
   })
 
+  it('goes silent on keep when the prefill is the weight just lifted', () => {
+    expect(advise(done('55', '10', 2), '55')).toBeNull()
+  })
+
+  it('still steps from the performed weight when the prefill is the performed weight', () => {
+    expect(advise(done('55', '8', 0), '55')).toMatchObject({ kind: 'lighter', weight: '52.5', performed: '55' })
+    expect(advise(done('55', '8', 3), '55')).toMatchObject({ kind: 'heavier', weight: '57.5', performed: '55' })
+  })
+
   it.each(['62.5', ''])('offers to keep the weight when the next set would be "%s"', (nextWeight) => {
     expect(advise(done('60', '10', 2), nextWeight)).toEqual({ kind: 'keep', setNumber: 1, performed: '60' })
   })
