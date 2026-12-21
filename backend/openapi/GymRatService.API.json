@@ -782,26 +782,17 @@
             "content": {
               "text/plain": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExerciseProgressDto"
-                  }
+                  "$ref": "#/components/schemas/ExerciseProgressResponseDto"
                 }
               },
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExerciseProgressDto"
-                  }
+                  "$ref": "#/components/schemas/ExerciseProgressResponseDto"
                 }
               },
               "text/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExerciseProgressDto"
-                  }
+                  "$ref": "#/components/schemas/ExerciseProgressResponseDto"
                 }
               }
             }
@@ -2775,7 +2766,8 @@
         "required": [
           "date",
           "bestSet",
-          "estimatedOneRepMax"
+          "estimatedOneRepMax",
+          "isLowConfidence"
         ],
         "type": "object",
         "properties": {
@@ -2789,6 +2781,28 @@
           "estimatedOneRepMax": {
             "type": "number",
             "format": "double"
+          },
+          "isLowConfidence": {
+            "type": "boolean"
+          }
+        }
+      },
+      "ExerciseProgressResponseDto": {
+        "required": [
+          "points",
+          "omittedDays"
+        ],
+        "type": "object",
+        "properties": {
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExerciseProgressDto"
+            }
+          },
+          "omittedDays": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

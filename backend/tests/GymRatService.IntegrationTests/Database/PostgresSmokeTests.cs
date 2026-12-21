@@ -139,7 +139,7 @@ public sealed class PostgresSmokeTests : IDisposable
             new SaveExerciseSetsRequest([new SessionSetRequest(8, 62.5m), new SessionSetRequest(6, 65m, 2)]));
         var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
         var finished = await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
-        var progress = await client.GetFromJsonAsync<List<ExerciseProgressDto>>($"/api/exercises/{exerciseId}/progress");
+        var progress = (await client.GetFromJsonAsync<ExerciseProgressResponseDto>($"/api/exercises/{exerciseId}/progress"))!.Points;
         var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
 
         // Assert
@@ -148,7 +148,8 @@ public sealed class PostgresSmokeTests : IDisposable
         Assert.Equal(sessionId, active?.SessionId);
         Assert.Equal(HttpStatusCode.NoContent, finished.StatusCode);
         var day = Assert.Single(progress!);
-        Assert.Equal(new BestSetDto(8, 62.5m), day.BestSet);
+        Assert.Equal(new BestSetDto(6, 65m), day.BestSet);
+        Assert.False(day.IsLowConfidence);
         Assert.NotNull(Assert.Single(targets!).LastWeightKg);
 
         var from = day.Date.ToString("yyyy-MM-dd");

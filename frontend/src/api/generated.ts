@@ -647,9 +647,9 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "text/plain": components["schemas"]["ExerciseProgressDto"][];
-                        "application/json": components["schemas"]["ExerciseProgressDto"][];
-                        "text/json": components["schemas"]["ExerciseProgressDto"][];
+                        "text/plain": components["schemas"]["ExerciseProgressResponseDto"];
+                        "application/json": components["schemas"]["ExerciseProgressResponseDto"];
+                        "text/json": components["schemas"]["ExerciseProgressResponseDto"];
                     };
                 };
             };
@@ -1883,6 +1883,12 @@ export interface components {
             bestSet: components["schemas"]["BestSetDto"];
             /** Format: double */
             estimatedOneRepMax: number;
+            isLowConfidence: boolean;
+        };
+        ExerciseProgressResponseDto: {
+            points: components["schemas"]["ExerciseProgressDto"][];
+            /** Format: int32 */
+            omittedDays: number;
         };
         /** @enum {integer} */
         ExerciseSortField: 0 | 1 | 2;

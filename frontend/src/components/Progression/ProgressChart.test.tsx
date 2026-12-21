@@ -4,9 +4,9 @@ import type { ProgressPoint } from '../../api/progress'
 import { ProgressChart } from './ProgressChart'
 
 const points: ProgressPoint[] = [
-  { date: '2026-09-12', bestSet: { reps: 8, weightKg: 70 }, estimatedOneRepMax: 88.7 },
-  { date: '2026-10-10', bestSet: { reps: 6, weightKg: 80 }, estimatedOneRepMax: 96 },
-  { date: '2026-11-07', bestSet: { reps: 6, weightKg: 90 }, estimatedOneRepMax: 108 },
+  { date: '2026-09-12', bestSet: { reps: 8, weightKg: 70 }, estimatedOneRepMax: 88.7, isLowConfidence: false },
+  { date: '2026-10-10', bestSet: { reps: 6, weightKg: 80 }, estimatedOneRepMax: 96, isLowConfidence: false },
+  { date: '2026-11-07', bestSet: { reps: 6, weightKg: 90 }, estimatedOneRepMax: 108, isLowConfidence: false },
 ]
 
 describe('ProgressChart', () => {
@@ -76,5 +76,17 @@ describe('ProgressChart', () => {
     const svg = container.querySelector('svg') as SVGSVGElement
 
     expect(readout.compareDocumentPosition(svg) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('labels a session estimated without effort data as lower confidence', () => {
+    const lowConfidence = [...points.slice(0, 2), { ...points[2], isLowConfidence: true }]
+    render(<ProgressChart exerciseName="Bench Press" points={lowConfidence} />)
+
+    expect(screen.getByText('Rough estimate, no effort rating logged')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', {
+        name: '7 Nov 2026, 108 kg estimated one rep max, rough estimate, no effort rating logged',
+      }),
+    ).toBeInTheDocument()
   })
 })

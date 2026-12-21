@@ -54,7 +54,7 @@ public class ExercisesController(IExercisesService exercisesService, ISessionsSe
     }
 
     [HttpGet("{id}/progress")]
-    public async Task<ActionResult<IReadOnlyList<ExerciseProgressDto>>> GetExerciseProgressAsync(Guid id, [FromQuery] ProgressFilter filter, CancellationToken cancellationToken)
+    public async Task<ActionResult<ExerciseProgressResponseDto>> GetExerciseProgressAsync(Guid id, [FromQuery] ProgressFilter filter, CancellationToken cancellationToken)
     {
         var userId = User.GetUserId();
 

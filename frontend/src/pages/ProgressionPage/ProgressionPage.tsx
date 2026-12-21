@@ -27,7 +27,8 @@ interface Choice {
 
 type SuggestionState = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; items: Exercise[] }
 
-type ProgressState = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; points: ProgressPoint[] }
+type ProgressState =
+  { status: 'loading' } | { status: 'error' } | { status: 'loaded'; points: ProgressPoint[]; omittedDays: number }
 
 function todaySplitDay(): number {
   return ((new Date().getDay() + 6) % 7) + 1
@@ -83,7 +84,7 @@ export function ProgressionPage() {
     }
     const controller = new AbortController()
     getExerciseProgress(selectedId, controller.signal)
-      .then((points) => setProgress({ status: 'loaded', points }))
+      .then((result) => setProgress({ status: 'loaded', points: result.points, omittedDays: result.omittedDays }))
       .catch(() => {
         if (!controller.signal.aborted) {
           setProgress({ status: 'error' })
@@ -198,7 +199,19 @@ export function ProgressionPage() {
               </Button>
             </div>
           ) : null}
-          {progress.status === 'loaded' && progress.points.length === 0 ? (
+          {progress.status === 'loaded' && progress.points.length === 0 && progress.omittedDays > 0 ? (
+            <div className="progression-page__empty">
+              <span className="progression-page__icon" aria-hidden="true">
+                <Activity size={22} />
+              </span>
+              <strong>Not enough data to estimate</strong>
+              <p>
+                Strength can&apos;t be estimated from sets above 12 reps. Log a set of 12 reps or fewer with an effort
+                rating to see your progress.
+              </p>
+            </div>
+          ) : null}
+          {progress.status === 'loaded' && progress.points.length === 0 && progress.omittedDays === 0 ? (
             <div className="progression-page__empty">
               <span className="progression-page__icon" aria-hidden="true">
                 <Activity size={22} />
@@ -216,13 +229,19 @@ export function ProgressionPage() {
                 {displayWeight(progress.points[0].bestSet.weightKg, unit)} {label} × {progress.points[0].bestSet.reps}
               </strong>
               <p>
-                Estimated 1 rep max {displayWeight(progress.points[0].estimatedOneRepMax, unit)} {label}. Log one more
-                session with this exercise to see your trend.
+                {progress.points[0].isLowConfidence
+                  ? 'Rough estimate, no effort rating logged:'
+                  : 'Estimated 1 rep max'}{' '}
+                {displayWeight(progress.points[0].estimatedOneRepMax, unit)} {label}. Log one more session with this
+                exercise to see your trend.
               </p>
             </div>
           ) : null}
           {progress.status === 'loaded' && progress.points.length > 1 ? (
             <ProgressChart key={selected.id} exerciseName={selected.name} points={progress.points} unit={unit} />
+          ) : null}
+          {progress.status === 'loaded' && progress.points.length > 0 && progress.omittedDays > 0 ? (
+            <p className="progression-page__footnote">Days without a usable set aren&apos;t shown.</p>
           ) : null}
         </Card>
       ) : null}
@@ -241,14 +260,18 @@ function Summary({ points, unit }: { points: ProgressPoint[]; unit: WeightUnit }
         <dd>
           {last} {label}
         </dd>
-        <dt>Current</dt>
+        <dt>{points[points.length - 1].isLowConfidence ? 'Current (rough estimate)' : 'Current'}</dt>
       </div>
       <div>
         <dd className={change >= 0 ? 'progression-page__gain' : undefined}>
           {change > 0 ? '+' : ''}
           {change} {label}
         </dd>
-        <dt>Since first session</dt>
+        <dt>
+          {points[0].isLowConfidence || points[points.length - 1].isLowConfidence
+            ? 'Since first session (rough)'
+            : 'Since first session'}
+        </dt>
       </div>
     </dl>
   )

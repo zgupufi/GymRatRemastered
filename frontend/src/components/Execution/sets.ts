@@ -151,22 +151,48 @@ export interface WorkoutResult {
   exercises: ExerciseResult[]
 }
 
-export function estimatedOneRepMax(set: { weightKg: number; reps: number }): number {
-  return set.reps === 1 ? set.weightKg : set.weightKg * (1 + set.reps / 30)
+const MAX_ESTIMATE_REPS = 12
+const MAX_ESTIMATE_REPS_IN_RESERVE = 3
+
+interface ComparableSet {
+  weightKg: number
+  reps: number
+  repsInReserve?: number | null
 }
 
-export function bestSetOf<T extends { weightKg: number; reps: number }>(sets: T[]): T | null {
+export function estimatedOneRepMax(set: ComparableSet): number {
+  const repsToFailure = set.reps + (set.repsInReserve ?? 0)
+  return repsToFailure === 1 ? set.weightKg : set.weightKg * (1 + repsToFailure / 30)
+}
+
+function hasUsableEffort(set: ComparableSet): boolean {
+  return set.repsInReserve != null && set.repsInReserve >= 0 && set.repsInReserve <= MAX_ESTIMATE_REPS_IN_RESERVE
+}
+
+export function bestSetOf<T extends ComparableSet>(sets: T[]): T | null {
+  const estimable = sets.filter((set) => set.weightKg > 0 && set.reps <= MAX_ESTIMATE_REPS)
+  const informative = estimable.filter(hasUsableEffort)
+  const pool = informative.length > 0 ? informative : estimable
+  const compare = pool.length > 0 ? compareEstimates : compareLoads
+  return pickBest(pool.length > 0 ? pool : sets, compare)
+}
+
+function pickBest<T>(sets: T[], compare: (a: T, b: T) => number): T | null {
   let best: T | null = null
   for (const set of sets) {
-    if (best === null || compareSets(set, best) > 0) {
+    if (best === null || compare(set, best) > 0) {
       best = set
     }
   }
   return best
 }
 
-function compareSets(a: { weightKg: number; reps: number }, b: { weightKg: number; reps: number }): number {
+function compareEstimates(a: ComparableSet, b: ComparableSet): number {
   return estimatedOneRepMax(a) - estimatedOneRepMax(b) || a.weightKg - b.weightKg || a.reps - b.reps
+}
+
+function compareLoads(a: ComparableSet, b: ComparableSet): number {
+  return a.weightKg - b.weightKg || a.reps - b.reps
 }
 
 export function summarize(

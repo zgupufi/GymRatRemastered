@@ -9,10 +9,6 @@ namespace GymRatService.Repository.Repositories;
 
 public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 {
-    private const double EpleyRepsDivisor = 30d;
-
-    private const double OneRepMaxTolerance = 0.0001d;
-
     public async Task<(PagedResult<SessionSummaryDto> Page, IReadOnlyList<DateTimeOffset> Starts)> GetHistoryAsync(
         Guid userId, DateTimeOffset? from, DateTimeOffset? to, PaginationFilter pagination, CancellationToken cancellationToken)
     {
@@ -297,10 +293,11 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .CountAsync(session => session.UserId == userId && session.WorkoutId == workoutId && session.DurationSeconds != null, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<SessionSet>> GetBestSetPerSessionAsync(Guid userId, Guid exerciseId, DateTimeOffset? since, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<SessionSet>> GetFinishedSetsAsync(Guid userId, Guid exerciseId, DateTimeOffset? since, CancellationToken cancellationToken)
     {
         var sets = context.SessionSets
             .AsNoTracking()
+            .Include(set => set.Session)
             .Where(set => set.ExerciseId == exerciseId && set.Session!.UserId == userId && set.Session.FinishedAt != null);
 
         if (since is not null)
@@ -308,23 +305,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             sets = sets.Where(set => set.Session!.StartedAt >= since);
         }
 
-        var scored = sets.Select(set => new
-        {
-            set.Id,
-            set.SessionId,
-            OneRepMax = set.Reps == 1 ? (double)set.WeightKg : (double)set.WeightKg * (1 + set.Reps / EpleyRepsDivisor),
-        });
-
-        var bestIds = scored
-            .Where(set => !scored.Any(other =>
-                other.SessionId == set.SessionId && other.OneRepMax > set.OneRepMax + OneRepMaxTolerance))
-            .Select(set => set.Id);
-
-        return await context.SessionSets
-            .AsNoTracking()
-            .Include(set => set.Session)
-            .Where(set => bestIds.Contains(set.Id))
-            .ToListAsync(cancellationToken);
+        return await sets.ToListAsync(cancellationToken);
     }
 
     public async Task<IReadOnlyList<SessionSet>> GetRecentSetsAsync(Guid userId, IReadOnlyCollection<Guid> exerciseIds, int sessionCount, CancellationToken cancellationToken)

@@ -624,7 +624,7 @@ public class SessionsServiceTests
     }
 
     [Fact]
-    public async Task GetExerciseProgressAsync_ReturnsTheBestSetAndEpleyEstimatePerDayInDateOrder()
+    public async Task GetExerciseProgressAsync_ReturnsTheBestSetAndLowConfidenceEstimatePerDay_WhenNoRepsInReserveWasLogged()
     {
         // Arrange
         _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
@@ -637,10 +637,10 @@ public class SessionsServiceTests
             new() { Session = day1, Reps = 5, WeightKg = 100 },
             new() { Session = day1, Reps = 3, WeightKg = 100 },
         };
-        _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(sets);
+        _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(sets);
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None)).Points;
 
         // Assert
         Assert.Equal(2, progress.Count);
@@ -650,6 +650,49 @@ public class SessionsServiceTests
         Assert.Equal(new DateOnly(2026, 10, 22), progress[1].Date);
         Assert.Equal(new BestSetDto(1, 105), progress[1].BestSet);
         Assert.Equal(105m, progress[1].EstimatedOneRepMax);
+        Assert.All(progress, point => Assert.True(point.IsLowConfidence));
+    }
+
+    [Fact]
+    public async Task GetExerciseProgressAsync_UsesOnlySetsWithRepsInReserveAndAtMostTwelveReps()
+    {
+        // Arrange
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        var session = new WorkoutSession { StartedAt = new DateTimeOffset(2026, 10, 20, 18, 0, 0, TimeSpan.Zero) };
+        var sessionId = Guid.NewGuid();
+        var sets = new List<SessionSet>
+        {
+            new() { Session = session, SessionId = sessionId, SetNumber = 1, Reps = 20, WeightKg = 80, RepsInReserve = 0 },
+            new() { Session = session, SessionId = sessionId, SetNumber = 2, Reps = 10, WeightKg = 100 },
+            new() { Session = session, SessionId = sessionId, SetNumber = 3, Reps = 6, WeightKg = 80, RepsInReserve = 1 },
+        };
+        _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(sets);
+
+        // Act
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None)).Points;
+
+        // Assert
+        var point = Assert.Single(progress);
+        Assert.Equal(new BestSetDto(6, 80), point.BestSet);
+        Assert.Equal(98.67m, point.EstimatedOneRepMax);
+        Assert.False(point.IsLowConfidence);
+    }
+
+    [Fact]
+    public async Task GetExerciseProgressAsync_OmitsTheDay_WhenEverySetIsAboveTwelveReps()
+    {
+        // Arrange
+        _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
+        var session = new WorkoutSession { StartedAt = new DateTimeOffset(2026, 10, 20, 18, 0, 0, TimeSpan.Zero) };
+        _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+            .Returns(new List<SessionSet> { new() { Session = session, SessionId = Guid.NewGuid(), Reps = 20, WeightKg = 50, RepsInReserve = 0 } });
+
+        // Act
+        var response = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None);
+
+        // Assert
+        Assert.Empty(response.Points);
+        Assert.Equal(1, response.OmittedDays);
     }
 
     [Fact]
@@ -658,11 +701,11 @@ public class SessionsServiceTests
         // Arrange
         _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         var session = new WorkoutSession { StartedAt = new DateTimeOffset(2026, 11, 10, 22, 30, 0, TimeSpan.Zero) };
-        _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+        _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "Europe/Bucharest" }, CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "Europe/Bucharest" }, CancellationToken.None)).Points;
 
         // Assert
         Assert.Equal(new DateOnly(2026, 11, 11), Assert.Single(progress).Date);
@@ -678,11 +721,11 @@ public class SessionsServiceTests
         // Arrange
         _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         var session = new WorkoutSession { StartedAt = new DateTimeOffset(year, month, day, hour, minute, 0, TimeSpan.Zero) };
-        _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+        _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "Europe/Bucharest" }, CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "Europe/Bucharest" }, CancellationToken.None)).Points;
 
         // Assert
         Assert.Equal(expectedDay, Assert.Single(progress).Date.Day);
@@ -694,11 +737,11 @@ public class SessionsServiceTests
         // Arrange
         _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
         var session = new WorkoutSession { StartedAt = new DateTimeOffset(2026, 11, 10, 22, 30, 0, TimeSpan.Zero) };
-        _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
+        _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(new List<SessionSet> { new() { Session = session, Reps = 5, WeightKg = 100 } });
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "" }, CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { TimeZone = "" }, CancellationToken.None)).Points;
 
         // Assert
         Assert.Equal(new DateOnly(2026, 11, 10), Assert.Single(progress).Date);
@@ -712,14 +755,14 @@ public class SessionsServiceTests
     {
         // Arrange
         _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
-        _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(new List<SessionSet>());
+        _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(new List<SessionSet>());
         var before = DateTimeOffset.UtcNow;
 
         // Act
         await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter { Range = range }, CancellationToken.None);
 
         // Assert
-        var since = (DateTimeOffset?)_sessions.ReceivedCalls().Single(call => call.GetMethodInfo().Name == nameof(ISessionsRepository.GetBestSetPerSessionAsync)).GetArguments()[2];
+        var since = (DateTimeOffset?)_sessions.ReceivedCalls().Single(call => call.GetMethodInfo().Name == nameof(ISessionsRepository.GetFinishedSetsAsync)).GetArguments()[2];
         if (months == 0)
         {
             Assert.Null(since);
@@ -735,10 +778,10 @@ public class SessionsServiceTests
     {
         // Arrange
         _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
-        _sessions.GetBestSetPerSessionAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(new List<SessionSet>());
+        _sessions.GetFinishedSetsAsync(_userId, _exerciseId, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>()).Returns(new List<SessionSet>());
 
         // Act
-        var progress = await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None);
+        var progress = (await _service.GetExerciseProgressAsync(_userId, _exerciseId, new ProgressFilter(), CancellationToken.None)).Points;
 
         // Assert
         Assert.Empty(progress);

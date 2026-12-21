@@ -45,8 +45,8 @@ const workout: Workout = {
 }
 
 const twoSessions: ProgressPoint[] = [
-  { date: '2026-10-10', bestSet: { reps: 6, weightKg: 80 }, estimatedOneRepMax: 96 },
-  { date: '2026-11-07', bestSet: { reps: 6, weightKg: 90 }, estimatedOneRepMax: 108 },
+  { date: '2026-10-10', bestSet: { reps: 6, weightKg: 80 }, estimatedOneRepMax: 96, isLowConfidence: false },
+  { date: '2026-11-07', bestSet: { reps: 6, weightKg: 90 }, estimatedOneRepMax: 108, isLowConfidence: false },
 ]
 
 function authValue(weightUnit: WeightUnit): AuthApi {
@@ -97,7 +97,7 @@ describe('ProgressionPage', () => {
     vi.mocked(getSplit).mockResolvedValue(splitWithToday('w1'))
     vi.mocked(getWorkout).mockResolvedValue(workout)
     vi.mocked(searchExercises).mockResolvedValue({ items: [bench, fly], page: 1, pageSize: 6, totalCount: 2 })
-    vi.mocked(getExerciseProgress).mockResolvedValue(twoSessions)
+    vi.mocked(getExerciseProgress).mockResolvedValue({ points: twoSessions, omittedDays: 0 })
   })
 
   afterEach(() => {
@@ -191,10 +191,13 @@ describe('ProgressionPage', () => {
   })
 
   it('shows the summary in the chosen unit without rounding to whole numbers', async () => {
-    vi.mocked(getExerciseProgress).mockResolvedValue([
-      { date: '2026-10-10', bestSet: { reps: 6, weightKg: 60 }, estimatedOneRepMax: 60 },
-      { date: '2026-11-07', bestSet: { reps: 6, weightKg: 62.5 }, estimatedOneRepMax: 62.5 },
-    ])
+    vi.mocked(getExerciseProgress).mockResolvedValue({
+      points: [
+        { date: '2026-10-10', bestSet: { reps: 6, weightKg: 60 }, estimatedOneRepMax: 60, isLowConfidence: false },
+        { date: '2026-11-07', bestSet: { reps: 6, weightKg: 62.5 }, estimatedOneRepMax: 62.5, isLowConfidence: false },
+      ],
+      omittedDays: 0,
+    })
     renderPage(WeightUnit.Pounds)
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
@@ -205,10 +208,13 @@ describe('ProgressionPage', () => {
   })
 
   it('keeps half kilograms in the summary', async () => {
-    vi.mocked(getExerciseProgress).mockResolvedValue([
-      { date: '2026-10-10', bestSet: { reps: 6, weightKg: 60 }, estimatedOneRepMax: 60 },
-      { date: '2026-11-07', bestSet: { reps: 6, weightKg: 62.5 }, estimatedOneRepMax: 62.5 },
-    ])
+    vi.mocked(getExerciseProgress).mockResolvedValue({
+      points: [
+        { date: '2026-10-10', bestSet: { reps: 6, weightKg: 60 }, estimatedOneRepMax: 60, isLowConfidence: false },
+        { date: '2026-11-07', bestSet: { reps: 6, weightKg: 62.5 }, estimatedOneRepMax: 62.5, isLowConfidence: false },
+      ],
+      omittedDays: 0,
+    })
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
@@ -217,7 +223,7 @@ describe('ProgressionPage', () => {
   })
 
   it('explains a single session', async () => {
-    vi.mocked(getExerciseProgress).mockResolvedValue([twoSessions[0]])
+    vi.mocked(getExerciseProgress).mockResolvedValue({ points: [twoSessions[0]], omittedDays: 0 })
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
@@ -227,7 +233,7 @@ describe('ProgressionPage', () => {
   })
 
   it('explains when there is no data', async () => {
-    vi.mocked(getExerciseProgress).mockResolvedValue([])
+    vi.mocked(getExerciseProgress).mockResolvedValue({ points: [], omittedDays: 0 })
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
@@ -236,7 +242,7 @@ describe('ProgressionPage', () => {
   })
 
   it('shows a negative change without a plus sign', async () => {
-    vi.mocked(getExerciseProgress).mockResolvedValue([twoSessions[1], twoSessions[0]])
+    vi.mocked(getExerciseProgress).mockResolvedValue({ points: [twoSessions[1], twoSessions[0]], omittedDays: 0 })
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
@@ -261,5 +267,23 @@ describe('ProgressionPage', () => {
     await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })
 
     await expectNoA11yViolations()
+  })
+
+  it('explains an exercise logged only with sets above 12 reps', async () => {
+    vi.mocked(getExerciseProgress).mockResolvedValue({ points: [], omittedDays: 2 })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
+
+    expect(await screen.findByText(/can.t be estimated from sets above 12 reps/)).toBeInTheDocument()
+  })
+
+  it('notes the days left out of the chart', async () => {
+    vi.mocked(getExerciseProgress).mockResolvedValue({ points: twoSessions, omittedDays: 1 })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
+
+    expect(await screen.findByText(/Days without a usable set aren.t shown/)).toBeInTheDocument()
   })
 })
