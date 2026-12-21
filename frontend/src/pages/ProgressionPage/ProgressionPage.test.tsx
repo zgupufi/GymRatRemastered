@@ -284,6 +284,6 @@ describe('ProgressionPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
 
-    expect(await screen.findByText(/Days with only sets above 12 reps aren.t shown/)).toBeInTheDocument()
+    expect(await screen.findByText(/Days without a usable set aren.t shown/)).toBeInTheDocument()
   })
 })

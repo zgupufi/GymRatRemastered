@@ -241,7 +241,7 @@ export function ProgressionPage() {
             <ProgressChart key={selected.id} exerciseName={selected.name} points={progress.points} unit={unit} />
           ) : null}
           {progress.status === 'loaded' && progress.points.length > 0 && progress.omittedDays > 0 ? (
-            <p className="progression-page__footnote">Days with only sets above 12 reps aren&apos;t shown.</p>
+            <p className="progression-page__footnote">Days without a usable set aren&apos;t shown.</p>
           ) : null}
         </Card>
       ) : null}
