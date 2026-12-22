@@ -379,7 +379,7 @@ public class CoachServiceTests
         var load = new TrainingLoadState(
             DateTimeOffset.UtcNow, window, window, new LoadComparison(TrainingLoadComparisonStatus.ShortHistory, null, null, null), [], []);
 
-        return new WorkoutInsights([new TargetInsight(target, new TrendSummary(StallTrend.NotEnoughData, [], 0, []), null)], load);
+        return new WorkoutInsights([new TargetInsight(target, new TrendSummary(StallTrend.NotEnoughData, [], 0, []), null, false)], load);
     }
 
     private Workout CreateWorkout(params WorkoutExercise[] entries)

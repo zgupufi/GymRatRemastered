@@ -60,8 +60,30 @@ public class CoachPatternDetectorTests
         Assert.Null(finding.Pattern);
     }
 
-    private static CoachFinding Detect(ExerciseTargetDto target, TrendSummary trend, FailureCount failures) =>
-        CoachPatternDetector.Detect(target, trend, failures, true, 28, CoachProposalSettings.Default);
+    [Fact]
+    public void Detect_FindsRepeatedJointAche_WithoutAnOpenDeloadOffer()
+    {
+        // Act
+        var finding = Detect(Target(ProgressionReason.Hold), new TrendSummary(StallTrend.Progressing, [], 4, []), new FailureCount(0, 0, 0), hasJointAche: true);
+
+        // Assert
+        Assert.Equal(CoachPattern.RepeatedJointAche, finding.Pattern);
+        Assert.True(finding.Evidence.JointAche);
+    }
+
+    [Fact]
+    public void Detect_FindsNoJointAche_WhenTheAcheIsNotRepeated()
+    {
+        // Act
+        var finding = Detect(Target(ProgressionReason.Hold), new TrendSummary(StallTrend.Progressing, [], 4, []), new FailureCount(0, 0, 0));
+
+        // Assert
+        Assert.Null(finding.Pattern);
+        Assert.False(finding.Evidence.JointAche);
+    }
+
+    private static CoachFinding Detect(ExerciseTargetDto target, TrendSummary trend, FailureCount failures, bool hasJointAche = false) =>
+        CoachPatternDetector.Detect(target, trend, failures, true, hasJointAche, 28, CoachProposalSettings.Default);
 
     private static ExerciseTargetDto Target(ProgressionReason reason) =>
         new(1, Guid.CreateVersion7(), 3, 8, 12, 100m, 8, reason, 100m, [8, 8, 8], StrengthConfidence.Medium);
