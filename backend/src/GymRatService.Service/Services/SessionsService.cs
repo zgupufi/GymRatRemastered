@@ -362,7 +362,7 @@ public class SessionsService(
             load);
     }
 
-    private async Task<(IReadOnlyList<(WorkoutExercise Entry, StrengthState State, DeloadTimeline Deloads, ProgressionRules Rules, bool HasRepeatedJointAche, ExerciseTargetDto Target)> Targets, TrainingLoadState Load)> LoadTargetsAsync(
+    private async Task<(IReadOnlyList<LoadedTarget> Targets, TrainingLoadState Load)> LoadTargetsAsync(
         Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
@@ -388,7 +388,7 @@ public class SessionsService(
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
                 var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
 
-                return (entry, state, timeline, rules, hasJointAche, ToTargetDto(entry, stepKg, index + 1, state, timeline, open, readiness, fatigue, hasJointAche, rules, now));
+                return new LoadedTarget(entry, state, timeline, rules, hasJointAche, ToTargetDto(entry, stepKg, index + 1, state, timeline, open, readiness, fatigue, hasJointAche, rules, now));
             })
             .ToList();
 

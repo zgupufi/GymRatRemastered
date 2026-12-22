@@ -6,6 +6,7 @@ using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
 using GymRatService.Service.Exceptions;
 using GymRatService.Service.Interfaces;
+using GymRatService.Service.Progression;
 using GymRatService.Service.Services;
 using NSubstitute;
 
@@ -22,6 +23,7 @@ public class SessionsServiceTests
     private readonly IWorkoutsRepository _workouts = Substitute.For<IWorkoutsRepository>();
     private readonly IExerciseCardsRepository _exercises = Substitute.For<IExerciseCardsRepository>();
     private readonly IDeloadsRepository _deloads = Substitute.For<IDeloadsRepository>();
+    private readonly ITrainingLoadService _load = Substitute.For<ITrainingLoadService>();
     private readonly SessionsService _service;
 
     public SessionsServiceTests()
@@ -32,8 +34,34 @@ public class SessionsServiceTests
             _exercises,
             _deloads,
             Substitute.For<IUsersRepository>(),
-            Substitute.For<ITrainingLoadService>(),
+            _load,
             TimeProvider.System);
+    }
+
+    [Fact]
+    public async Task GetTargetInsightsAsync_FlagsRepeatedJointAche_WithoutAnOpenDeloadOffer()
+    {
+        var workout = new Workout { Id = _workoutId, UserId = _userId, Exercises = [new() { ExerciseId = _exerciseId }] };
+        _workouts.GetByIdAsync(_workoutId, CancellationToken.None).Returns(workout);
+        var sessions = Enumerable.Range(1, 3)
+            .Select(day => new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddDays(-day), FinishedAt = Now.AddDays(-day).AddMinutes(30), DurationSeconds = 1800 })
+            .ToList();
+        IReadOnlyList<SessionSet> history = [.. sessions.Select(session =>
+            new SessionSet { ExerciseId = _exerciseId, SessionId = session.Id, Session = session, SetNumber = 1, Reps = 8, WeightKg = 100m, RepsInReserve = 2 })];
+        _sessions.GetRecentSetsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), 8, CancellationToken.None).Returns(history);
+        _sessions.GetJointAchesAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None)
+            .Returns([.. sessions.Take(2).Select(session => new SessionJointAche { SessionId = session.Id, ExerciseId = _exerciseId })]);
+        _deloads.GetByExercisesAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None)
+            .Returns([new Deload { Id = Guid.CreateVersion7(), UserId = _userId, ExerciseId = _exerciseId, Status = DeloadStatus.Declined, ResolvedAt = Now.AddHours(-1) }]);
+        var window = new LoadWindow(0, 0, 0, 0, 0m, new FailureCount(0, 0, 0));
+        _load.GetTrainingLoadAsync(_userId, CancellationToken.None).Returns(new TrainingLoadState(
+            Now, window, window, new LoadComparison(TrainingLoadComparisonStatus.ShortHistory, null, null, null), [], []));
+
+        var insights = await _service.GetTargetInsightsAsync(_userId, _workoutId, CancellationToken.None);
+
+        var insight = Assert.Single(insights.Exercises);
+        Assert.True(insight.HasRepeatedJointAche);
+        Assert.Null(insight.Target.DeloadOffer);
     }
 
     [Fact]
