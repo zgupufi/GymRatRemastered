@@ -41,8 +41,6 @@ Postgres is exposed on localhost:5432. The database connection for the backend i
 
 The example file sets `ASPNETCORE_ENVIRONMENT=Development`. Without that line the API runs as `Production` and checks the secrets at startup (see [Required settings outside Development](#required-settings-outside-development)). `POSTGRES_PASSWORD` is optional locally and defaults to `gymrat-dev`; Postgres keeps the password its volume was created with.
 
-The `data-protection-keys` volume keeps the ASP.NET Core Data Protection keys when the backend container is recreated. ASP.NET Core still warns that no XML encryptor is configured, because the keys are stored unencrypted in that volume.
-
 `Development` is for your own machine only: it switches the startup checks off, accepts publicly known secrets and exposes `/openapi/v1.json`. When the compose stack runs anywhere else, remove the `ASPNETCORE_ENVIRONMENT` line from `infra/.env` or set it to `Production`, and set real values for `JWT_KEY`, `PASSWORD_PEPPER` and `POSTGRES_PASSWORD`.
 
 ## Demo data
@@ -88,6 +86,8 @@ Add a new XML changeset under `database/changelog/changes`, include it in `db.ch
 - Per client IP: `LoginPermitLimit` (10) per `LoginWindowSeconds` (60) and `RegisterPermitLimit` (5) per `RegisterWindowSeconds` (60). IPv6 clients are grouped by their /64 prefix.
 - Per sign-in cookie: `RefreshPermitLimit` (30) per `RefreshWindowSeconds` (60), counted separately for `POST /api/auth/refresh` and `POST /api/auth/logout`. The key is a hash of the cookie, so one visitor cannot use up the limit of another. Requests without a cookie are not counted, because they are refused before the database is touched.
 - Per email, from any IP: `FailedLoginLimit` (5) login attempts per `FailedLoginWindowSeconds` (900). A successful login clears the count for that email.
+
+- Per signed-in user: `UserRequestLimit` (120) per `UserRequestWindowSeconds` (60) for all requests, `ExportPermitLimit` (5) per `ExportWindowSeconds` (3600) for the two export endpoints together with only one export running at a time, and `AccountChangePermitLimit` (5) per `AccountChangeWindowSeconds` (900) for password change and account deletion together, successful ones included.
 
 The counters are kept in memory, so they reset when the API restarts.
 

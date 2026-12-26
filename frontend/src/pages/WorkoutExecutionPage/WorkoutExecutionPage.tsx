@@ -125,13 +125,25 @@ export function WorkoutExecutionPage() {
   const begin = async (summary: WorkoutSummary) => {
     setStarting(true)
     try {
-      const [workout, last, targets, session] = await Promise.all([
-        getWorkout(summary.id),
+      const workout = await getWorkout(summary.id)
+      if (workout.exercises.length === 0) {
+        showToast('error', 'Add exercises to this workout first.')
+        return
+      }
+      const session = await startSession(summary.id)
+      const [active, last, targets] = await Promise.all([
+        getActiveSession(),
         getLastSession(summary.id),
         getTargets(summary.id).catch((): ExerciseTarget[] => []),
-        startSession(summary.id),
       ])
-      setPhase({ name: 'running', workout, sessionId: session.id, last, targets })
+      setPhase({
+        name: 'running',
+        workout,
+        sessionId: session.id,
+        last,
+        targets,
+        resume: active.sessionId === session.id ? active : undefined,
+      })
     } catch {
       showToast('error', 'Could not start the workout. Try again.')
     } finally {
@@ -237,10 +249,19 @@ export function WorkoutExecutionPage() {
           <>
             <p className="execution__eyebrow">Today</p>
             <h1>{selected.name}</h1>
-            <Button size="lg" fullWidth loading={starting} onClick={() => begin(selected)}>
-              {starting ? null : <Play size={18} aria-hidden="true" />}
-              {starting ? 'Loading' : 'Start workout'}
-            </Button>
+            {selected.exerciseCount === 0 ? (
+              <>
+                <p className="execution__muted">This workout has no exercises yet.</p>
+                <ButtonLink to="/workouts" size="lg" fullWidth>
+                  Add exercises first
+                </ButtonLink>
+              </>
+            ) : (
+              <Button size="lg" fullWidth loading={starting} onClick={() => begin(selected)}>
+                {starting ? null : <Play size={18} aria-hidden="true" />}
+                {starting ? 'Loading' : 'Start workout'}
+              </Button>
+            )}
             <Button variant="secondary" fullWidth onClick={() => setPickerOpen(true)}>
               Switch workout
             </Button>
