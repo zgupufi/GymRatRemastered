@@ -50,6 +50,7 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
         builder.UseEnvironment(environment);
         builder.UseSetting("JwtSettings:Key", JwtKey);
         builder.UseSetting("PasswordSettings:Pepper", "integration-test-pepper");
+        builder.UseSetting("AuthRateLimit:UserRequestLimit", "100000");
 
         foreach (var (key, value) in Settings)
         {
