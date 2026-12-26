@@ -161,6 +161,20 @@ describe('setOutbox', () => {
       store.mockRestore()
     })
 
+    it('keeps the newer list when a write fails after an earlier good one', () => {
+      write()
+      const store = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('Full', 'QuotaExceededError')
+      })
+
+      write({ sets: [ONE, TWO] })
+
+      expect(readEntry('s1', 'e1')?.sets).toEqual([ONE, TWO])
+      expect(removeEntry('s1', 'e1', 1)).toBe(false)
+      expect(readEntry('s1', 'e1')?.sets).toEqual([ONE, TWO])
+      store.mockRestore()
+    })
+
     it('copes with a blocked storage', () => {
       const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
         throw new DOMException('Blocked', 'SecurityError')

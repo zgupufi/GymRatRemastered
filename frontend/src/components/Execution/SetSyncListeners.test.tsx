@@ -114,6 +114,18 @@ describe('SetSync', () => {
     await vi.waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
   })
 
+  it('tries a refused list again when the connection returns', async () => {
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'No'))
+    store()
+    renderSync(auth('authenticated'))
+    await vi.waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(1))
+
+    await act(async () => window.dispatchEvent(new Event('online')))
+
+    await vi.waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
+    expect(listEntries()).toEqual([])
+  })
+
   it('stops listening when it is removed', async () => {
     const view = renderSync(auth('authenticated'))
     await act(async () => undefined)

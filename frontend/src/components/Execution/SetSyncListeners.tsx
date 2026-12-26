@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { retryRefused } from './setOutbox'
 import { flushSets } from './setSync'
 import { useSetSyncIdentity } from './useSetSyncIdentity'
 
@@ -7,10 +8,14 @@ export function SetSync() {
   useEffect(() => {
     const resume = () => {
       if (document.visibilityState === 'visible') {
+        retryRefused()
         void flushSets()
       }
     }
-    const reconnect = () => void flushSets()
+    const reconnect = () => {
+      retryRefused()
+      void flushSets()
+    }
     window.addEventListener('online', reconnect)
     document.addEventListener('visibilitychange', resume)
     return () => {

@@ -226,6 +226,25 @@ describe('setSync', () => {
       expect(readEntry('s1', 'e1')?.owner).toBe('ana')
     })
 
+    it('is sent when the backend sends no user id, and stays without an owner', async () => {
+      vi.mocked(getActiveSession).mockResolvedValue({
+        sessionId: 's1',
+        workoutId: 'w1',
+        startedAt: null,
+        readiness: null,
+        exercises: [],
+      })
+      configureSetSync(true, null)
+      vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(0, 'Network request failed'))
+      write({ owner: null })
+
+      await flushSets()
+
+      expect(readEntry('s1', 'e1')?.owner).toBeNull()
+      await flushSets()
+      expect(listEntries()).toEqual([])
+    })
+
     it('is left alone when another session is open', async () => {
       configureSetSync(true, 'ana')
       write({ owner: null })

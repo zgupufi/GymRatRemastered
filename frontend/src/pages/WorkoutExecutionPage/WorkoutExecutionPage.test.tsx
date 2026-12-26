@@ -922,15 +922,22 @@ describe('WorkoutExecutionPage', () => {
     expect(finishSession).toHaveBeenCalledTimes(1)
   })
 
-  it('warns before the page is closed while a workout is running', async () => {
+  it('warns before the page is closed only while sets are waiting', async () => {
+    const server = fakeServer()
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
 
-    const event = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(event)
+    const quiet = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(quiet)
+    expect(quiet.defaultPrevented).toBe(false)
 
-    expect(event.defaultPrevented).toBe(true)
+    server.online = false
+    await fillSet(user, 1, '60', '8')
+    const waiting = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(waiting)
+
+    expect(waiting.defaultPrevented).toBe(true)
   })
 
   it.each(['SessionAlreadyFinished', 'SessionNotFound'])(

@@ -98,7 +98,7 @@ function storedKeys(): string[] {
 }
 
 function load(key: string): OutboxEntry | null {
-  return readStored(key) ?? memory.get(key) ?? null
+  return memory.get(key) ?? readStored(key)
 }
 
 function save(key: string, entry: OutboxEntry): void {
