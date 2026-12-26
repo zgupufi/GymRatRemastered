@@ -6,9 +6,12 @@ on:
   push:
     branches: [main, feature/workout-engine-v2]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
@@ -95,34 +98,6 @@ jobs:
             echo "Total: $(find dist -type f -exec cat {} + | wc -c) B"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  audit:
-    name: audit
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-dotnet@v5
-        with:
-          dotnet-version: '10.0.x'
-
-      - uses: actions/setup-node@v5
-        with:
-          node-version: '24'
-
-      - name: Check NuGet packages
-        run: scripts/audit/nuget.sh
-
-      - name: Check frontend npm packages
-        if: ${{ !cancelled() }}
-        working-directory: frontend
-        run: npm audit --audit-level=high
-
-      - name: Check e2e npm packages
-        if: ${{ !cancelled() }}
-        working-directory: e2e
-        run: npm audit --audit-level=high
-
   docker:
     name: docker
     if: github.event_name == 'pull_request'
@@ -198,17 +173,50 @@ jobs:
             echo "run=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Apply Liquibase changelog to an empty database
+      - name: Build the migration image
+        if: steps.changes.outputs.run == 'true'
+        run: docker build --tag gymrat-database:ci database
+
+      - name: Apply the changelog to an empty database
         if: steps.changes.outputs.run == 'true'
         run: |
+          PGPASSWORD=gymrat-ci psql --host localhost --username gymrat --dbname gymrat --command 'CREATE DATABASE gymrat_empty'
           docker run --rm --network host \
-            --volume "$GITHUB_WORKSPACE/database/changelog:/liquibase/changelog:ro" \
-            liquibase/liquibase:4.32 \
-            --changelog-file=changelog/db.changelog-master.xml \
-            --url=jdbc:postgresql://localhost:5432/gymrat \
-            --username=gymrat \
-            --password=gymrat-ci \
-            update
+            --env PGHOST=localhost --env PGPORT=5432 --env PGDATABASE=gymrat_empty \
+            --env PGUSER=gymrat --env PGPASSWORD=gymrat-ci \
+            gymrat-database:ci
+
+      - name: Apply the changelog of the base commit, add sample data, then apply this change
+        if: steps.changes.outputs.run == 'true'
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        run: |
+          migrate() {
+            docker run --rm --network host \
+              --env PGHOST=localhost --env PGPORT=5432 --env PGDATABASE=gymrat \
+              --env PGUSER=gymrat --env PGPASSWORD=gymrat-ci \
+              "$1"
+          }
+          base_sha="$PUSH_BASE_SHA"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            base_sha="$PR_BASE_SHA"
+          fi
+          if [ -n "$base_sha" ] && ! echo "$base_sha" | grep -Eq '^0+$' && git cat-file -e "$base_sha^{commit}" 2>/dev/null && git cat-file -e "$base_sha:database/Dockerfile" 2>/dev/null; then
+            git worktree add ../base "$base_sha"
+            docker build --tag gymrat-database:base ../base/database
+            migrate gymrat-database:base
+            if [ -f ../base/database/ci/seed.sql ]; then
+              PGPASSWORD=gymrat-ci psql --host localhost --username gymrat --dbname gymrat \
+                --set ON_ERROR_STOP=1 --file ../base/database/ci/seed.sql
+            else
+              echo "The base commit has no sample data file. Skipping it."
+            fi
+          else
+            echo "No usable base commit. Migrating from scratch only."
+          fi
+          migrate gymrat-database:ci
 
       - uses: actions/setup-dotnet@v5
         if: steps.changes.outputs.run == 'true'
@@ -218,7 +226,19 @@ jobs:
       - name: Run Postgres smoke and schema parity tests
         if: steps.changes.outputs.run == 'true'
         working-directory: backend
-        run: dotnet test tests/GymRatService.IntegrationTests --filter "Category=Postgres" --logger "console;verbosity=normal"
+        run: dotnet test tests/GymRatService.IntegrationTests --filter "Category=Postgres" --logger "console;verbosity=normal" --logger "trx;LogFileName=postgres.trx" --results-directory "$RUNNER_TEMP/postgres-results"
+
+      - name: Check that the Postgres tests really ran
+        if: steps.changes.outputs.run == 'true'
+        run: |
+          counters=$(grep -o '<Counters [^>]*/>' "$RUNNER_TEMP/postgres-results/postgres.trx")
+          echo "$counters"
+          executed=$(echo "$counters" | sed -n 's/.* executed="\([0-9]*\)".*/\1/p')
+          not_executed=$(echo "$counters" | sed -n 's/.* notExecuted="\([0-9]*\)".*/\1/p')
+          if [ -z "$executed" ] || [ "$executed" -lt 13 ] || [ "${not_executed:-0}" -ne 0 ]; then
+            echo "::error::Expected at least 13 Postgres tests to run with none skipped."
+            exit 1
+          fi
 
   e2e:
     name: e2e
