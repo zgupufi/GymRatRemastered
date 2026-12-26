@@ -41,8 +41,6 @@ Postgres is exposed on localhost:5432. The database connection for the backend i
 
 The example file sets `ASPNETCORE_ENVIRONMENT=Development`. Without that line the API runs as `Production` and checks the secrets at startup (see [Required settings outside Development](#required-settings-outside-development)). `POSTGRES_PASSWORD` is optional locally and defaults to `gymrat-dev`; Postgres keeps the password its volume was created with.
 
-The `data-protection-keys` volume keeps the ASP.NET Core Data Protection keys when the backend container is recreated. ASP.NET Core still warns that no XML encryptor is configured, because the keys are stored unencrypted in that volume.
-
 `Development` is for your own machine only: it switches the startup checks off, accepts publicly known secrets and exposes `/openapi/v1.json`. When the compose stack runs anywhere else, remove the `ASPNETCORE_ENVIRONMENT` line from `infra/.env` or set it to `Production`, and set real values for `JWT_KEY`, `PASSWORD_PEPPER` and `POSTGRES_PASSWORD`.
 
 ## Demo data

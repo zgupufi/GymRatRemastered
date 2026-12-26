@@ -25,7 +25,7 @@ interface Choice {
   isArchived?: boolean
 }
 
-type SuggestionState = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; items: Exercise[] }
+type SuggestionState = { status: 'error'; term: string } | { status: 'loaded'; term: string; items: Exercise[] }
 
 type ProgressState =
   { status: 'loading' } | { status: 'error' } | { status: 'loaded'; points: ProgressPoint[]; omittedDays: number }
@@ -41,7 +41,7 @@ export function ProgressionPage() {
   const [term, setTerm] = useState('')
   const [selected, setSelected] = useState<Choice | null>(null)
   const [today, setToday] = useState<Choice[]>([])
-  const [suggestions, setSuggestions] = useState<SuggestionState>({ status: 'loading' })
+  const [suggestions, setSuggestions] = useState<SuggestionState | null>(null)
   const [progress, setProgress] = useState<ProgressState>({ status: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
   const debouncedTerm = useDebouncedValue(term.trim(), SEARCH_DELAY_MS)
@@ -69,10 +69,10 @@ export function ProgressionPage() {
     }
     const controller = new AbortController()
     searchExercises({ term: debouncedTerm, pageSize: SUGGESTION_COUNT, includeArchived: true }, controller.signal)
-      .then((result) => setSuggestions({ status: 'loaded', items: result.items }))
+      .then((result) => setSuggestions({ status: 'loaded', term: debouncedTerm, items: result.items }))
       .catch(() => {
         if (!controller.signal.aborted) {
-          setSuggestions({ status: 'error' })
+          setSuggestions({ status: 'error', term: debouncedTerm })
         }
       })
     return () => controller.abort()
@@ -96,10 +96,12 @@ export function ProgressionPage() {
   const changeTerm = (value: string) => {
     setTerm(value)
     setSelected(null)
-    setSuggestions({ status: 'loading' })
   }
 
   const choose = (choice: Choice) => {
+    if (choice.id === selectedId) {
+      return
+    }
     setTerm(choice.name)
     setSelected(choice)
     setProgress({ status: 'loading' })
@@ -110,7 +112,8 @@ export function ProgressionPage() {
     setReloadKey((key) => key + 1)
   }
 
-  const showSuggestions = !selected && debouncedTerm !== ''
+  const showSuggestions = !selected && term.trim() !== ''
+  const searching = suggestions === null || suggestions.term !== term.trim()
 
   return (
     <main className="page progression-page">
@@ -131,10 +134,14 @@ export function ProgressionPage() {
           />
           {showSuggestions ? (
             <div className="progression-page__suggestions">
-              {suggestions.status === 'loading' ? <Spinner label="Searching…" /> : null}
-              {suggestions.status === 'error' ? <p role="alert">Could not search exercises. Try again.</p> : null}
-              {suggestions.status === 'loaded' && suggestions.items.length === 0 ? <p>No exercises found.</p> : null}
-              {suggestions.status === 'loaded' && suggestions.items.length > 0 ? (
+              {searching ? <Spinner label="Searching…" /> : null}
+              {!searching && suggestions.status === 'error' ? (
+                <p role="alert">Could not search exercises. Try again.</p>
+              ) : null}
+              {!searching && suggestions.status === 'loaded' && suggestions.items.length === 0 ? (
+                <p>No exercises found.</p>
+              ) : null}
+              {!searching && suggestions.status === 'loaded' && suggestions.items.length > 0 ? (
                 <ul aria-label="Matching exercises">
                   {suggestions.items.map((exercise) => (
                     <li key={exercise.id}>
