@@ -430,7 +430,11 @@ public class ProgressionCalculatorTests
                         var weightKg = Assert.IsType<decimal>(target.WeightKg);
                         Assert.InRange(weightKg, Math.Max(0, weight - 2 * step), weight == 0 ? 0 : weight + step);
                         Assert.Equal(target.Reason == ProgressionReason.IncreaseWeight, weightKg > weight);
-                        if (effort == 0 && !(weight > 0 && reps >= repsMax))
+                        if (effort == 0 && weight > 0 && reps >= repsMax)
+                        {
+                            Assert.Contains(target.Reason, new[] { ProgressionReason.Hold, ProgressionReason.Stalled, ProgressionReason.IncreaseWeight });
+                        }
+                        else if (effort == 0)
                         {
                             Assert.True(weightKg <= weight);
                             Assert.Contains(target.Reason, new[] { ProgressionReason.Hold, ProgressionReason.Stalled });

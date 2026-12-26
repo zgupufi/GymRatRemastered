@@ -565,6 +565,32 @@ public class StallResponseCalculatorTests
         Assert.All(starts.Zip(starts.Skip(1)), pair => Assert.InRange(pair.Second - pair.First, 28, int.MaxValue));
         Assert.InRange(lighterDays.Count, 1, history.Count / 4);
         Assert.NotEqual(0, offers);
+
+    [Fact]
+    public void Apply_DoesNotStartALighterDay_WhenTheLifterGetsStrongerAtFailure()
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec(Sets(60, 0, 13, 13, 12)));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.NotEqual(ProgressionReason.ReducedLoadAndVolume, plan.Target.Reason);
+        Assert.Equal((62.5m, 3), (plan.Target.WeightKg, plan.Sets));
+    }
+
+    [Fact]
+    public void Apply_DoesNotStartALighterDay_WhenOnlyTheLastSetGoesToFailureTwice()
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec([new(12, 60, 2), new(12, 60, 2), new(14, 60, 0)]));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((ProgressionReason.IncreaseWeight, 3), (plan.Target.Reason, plan.Sets));
     }
 
     private static ReliefPlan Apply(int plannedSets, DateTimeOffset now, params SessionSpec[] history) =>
