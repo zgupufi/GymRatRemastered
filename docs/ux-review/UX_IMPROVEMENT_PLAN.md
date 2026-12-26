@@ -1,5 +1,7 @@
 # GymRat UX review and improvement plan
 
+Delivered with PR 25 in November 2026 and kept for its reasoning. It does not describe the current app.
+
 Reviewed 2026-11-06 against the running app (docker compose in WSL), at 1280×800 and 390×844, with a fresh test account. Flows covered: guest landing, register, login (including empty-submit validation), dashboard, Settings, How to use, Workouts (create, add exercises, save), Training split (assign, save), Workout execution (start, log, rest timer, next, stop), Progression, Exercise library, Exercise details, and the AI coach widget.
 
 No code was changed. Mockups for every visual change are in `docs/ux-review/mockups/` and need rafael's approval before any implementation. Note that `docs/FRONTEND_SPEC.md` describes an older build (Tailwind, JSX, colorful tiles, emoji, "ADD TO WORKOUT" modal, Dashboard "How to Use" panel). The shipped app is already calmer and mostly one-accent. This plan compares against the shipped app and the Apple design skill (wayfinding, agency, simplicity, familiarity, restraint), not against the old spec.
