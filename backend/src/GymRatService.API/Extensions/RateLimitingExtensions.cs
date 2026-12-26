@@ -27,6 +27,8 @@ public static class RateLimitingExtensions
 
     private const int Ipv6PrefixBytes = 8;
 
+    private const int IssuedTokenLength = 64;
+
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
         services
@@ -82,7 +84,7 @@ public static class RateLimitingExtensions
     {
         var token = context.RequestServices.GetRequiredService<RefreshTokenCookie>().Read(context.Request);
 
-        if (string.IsNullOrEmpty(token))
+        if (!IsIssuedTokenFormat(token))
         {
             return RateLimitPartition.GetNoLimiter($"{scope}:none");
         }
@@ -96,6 +98,11 @@ public static class RateLimitingExtensions
             Window = TimeSpan.FromSeconds(settings.RefreshWindowSeconds),
             QueueLimit = 0,
         });
+    }
+
+    private static bool IsIssuedTokenFormat(string? token)
+    {
+        return token is { Length: IssuedTokenLength } && token.All(char.IsAsciiHexDigit);
     }
 
     private static bool HasOnlyPositiveValues(AuthRateLimitSettings settings)

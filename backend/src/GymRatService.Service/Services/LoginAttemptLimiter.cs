@@ -16,7 +16,7 @@ public class LoginAttemptLimiter(IOptions<AuthRateLimitSettings> options, TimePr
 
     private DateTimeOffset _nextSweep;
 
-    public int TrackedEmails
+    public int TrackedKeys
     {
         get
         {
@@ -39,7 +39,7 @@ public class LoginAttemptLimiter(IOptions<AuthRateLimitSettings> options, TimePr
         {
             if (now >= _nextSweep)
             {
-                RemoveExpiredEmails(windowStart);
+                RemoveExpiredKeys(windowStart);
                 _nextSweep = now + window;
             }
 
@@ -80,7 +80,7 @@ public class LoginAttemptLimiter(IOptions<AuthRateLimitSettings> options, TimePr
         }
     }
 
-    private void RemoveExpiredEmails(DateTimeOffset windowStart)
+    private void RemoveExpiredKeys(DateTimeOffset windowStart)
     {
         foreach (var (key, attempts) in _attempts)
         {

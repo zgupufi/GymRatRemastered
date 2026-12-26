@@ -122,8 +122,8 @@ public class AuthServiceTests
         await _repository.Received(1).UpdateLastLoginAsync(user.Id, Now, Arg.Any<CancellationToken>());
         await _refreshTokens.Received(1).DeleteStaleAsync(user.Id, Now, TimeSpan.FromDays(1), Arg.Any<CancellationToken>());
         Assert.Equal(Now, issued.SessionStartedAt);
-        _loginAttemptLimiter.Received(1).RegisterAttempt("ana@example.com");
-        _loginAttemptLimiter.Received(1).Reset("ana@example.com");
+        _loginAttemptLimiter.Received(1).RegisterAttempt("login:ana@example.com");
+        _loginAttemptLimiter.Received(1).Reset("login:ana@example.com");
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public class AuthServiceTests
         Assert.Equal(ErrorCodes.InvalidCredentials, exception.Code);
         _tokenGenerator.DidNotReceive().Generate(Arg.Any<User>());
         await _repository.DidNotReceive().UpdateLastLoginAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
-        _loginAttemptLimiter.Received(1).RegisterAttempt("ana@example.com");
+        _loginAttemptLimiter.Received(1).RegisterAttempt("login:ana@example.com");
         _loginAttemptLimiter.DidNotReceive().Reset(Arg.Any<string>());
     }
 
@@ -159,7 +159,7 @@ public class AuthServiceTests
         // Assert
         Assert.Equal(ErrorCodes.InvalidCredentials, exception.Code);
         _passwordHasher.DidNotReceive().Verify(Arg.Any<string>(), Arg.Any<string>(), Arg.Any<string>());
-        _loginAttemptLimiter.Received(1).RegisterAttempt("nobody@example.com");
+        _loginAttemptLimiter.Received(1).RegisterAttempt("login:nobody@example.com");
         _loginAttemptLimiter.DidNotReceive().Reset(Arg.Any<string>());
     }
 
@@ -168,7 +168,7 @@ public class AuthServiceTests
     {
         // Arrange
         _loginAttemptLimiter
-            .When(limiter => limiter.RegisterAttempt("ana@example.com"))
+            .When(limiter => limiter.RegisterAttempt("login:ana@example.com"))
             .Do(_ => throw new RateLimitedException(ErrorCodes.TooManyAttempts, TimeSpan.FromMinutes(3)));
 
         // Act

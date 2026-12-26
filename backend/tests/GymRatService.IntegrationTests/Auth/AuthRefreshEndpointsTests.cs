@@ -390,6 +390,22 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
         Assert.Equal(ErrorCodes.TooManyAttempts, error?.Code);
     }
 
+    [Fact]
+    public async Task Refresh_DoesNotCountCookiesThatCouldNeverHaveBeenIssued()
+    {
+        // Arrange
+        _factory.Settings["AuthRateLimit:RefreshPermitLimit"] = "1";
+        await _factory.SeedAsync(_ => { });
+        var client = CreateClient(_factory);
+
+        // Act
+        await RefreshAsync(client, "not-a-real-token");
+        var response = await RefreshAsync(client, "not-a-real-token");
+
+        // Assert
+        await AssertInvalidRefreshTokenAsync(response);
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("100.64.0.0/10")]
