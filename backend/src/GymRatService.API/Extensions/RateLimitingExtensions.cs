@@ -77,11 +77,11 @@ public static class RateLimitingExtensions
                 ? RateLimitPartition.GetFixedWindowLimiter($"user:{userId}", _ => FixedWindow(settings.UserRequestLimit, settings.UserRequestWindowSeconds))
                 : RateLimitPartition.GetNoLimiter("user:none")),
             PartitionedRateLimiter.Create<HttpContext, string>(context => IsExport(context.Request) && GetUserId(context) is { } userId
-                ? RateLimitPartition.GetFixedWindowLimiter($"export:{userId}", _ => FixedWindow(settings.ExportPermitLimit, settings.ExportWindowSeconds))
-                : RateLimitPartition.GetNoLimiter("export:none")),
-            PartitionedRateLimiter.Create<HttpContext, string>(context => IsExport(context.Request) && GetUserId(context) is { } userId
                 ? RateLimitPartition.GetConcurrencyLimiter($"export-running:{userId}", _ => new ConcurrencyLimiterOptions { PermitLimit = 1, QueueLimit = 0 })
                 : RateLimitPartition.GetNoLimiter("export-running:none")),
+            PartitionedRateLimiter.Create<HttpContext, string>(context => IsExport(context.Request) && GetUserId(context) is { } userId
+                ? RateLimitPartition.GetFixedWindowLimiter($"export:{userId}", _ => FixedWindow(settings.ExportPermitLimit, settings.ExportWindowSeconds))
+                : RateLimitPartition.GetNoLimiter("export:none")),
             PartitionedRateLimiter.Create<HttpContext, string>(context => IsAccountChange(context.Request) && GetUserId(context) is { } userId
                 ? RateLimitPartition.GetFixedWindowLimiter($"account:{userId}", _ => FixedWindow(settings.AccountChangePermitLimit, settings.AccountChangeWindowSeconds))
                 : RateLimitPartition.GetNoLimiter("account:none")));

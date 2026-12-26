@@ -1,9 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Export;
 using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
+using GymRatService.Service.Interfaces;
 
 namespace GymRatService.IntegrationTests.Users;
 
@@ -51,6 +53,50 @@ public sealed class UserRateLimitEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
         Assert.Equal(ErrorCodes.TooManyAttempts, (await refused.Content.ReadFromJsonAsync<ErrorResponse>())?.Code);
         Assert.Equal(HttpStatusCode.OK, other.StatusCode);
+    }
+
+    [Fact]
+    public async Task Export_RefusesASecondExportWhileOneIsRunning_WithoutUsingAnHourlyPermit()
+    {
+        // Arrange
+        var blocking = new BlockingExportService();
+        _factory.ExportService = blocking;
+        _factory.Settings["AuthRateLimit:ExportPermitLimit"] = "2";
+        var (ana, _) = await RegisterTwoUsersAsync();
+        var first = ana.GetAsync("/api/users/me/export/sets", HttpCompletionOption.ResponseHeadersRead);
+        await blocking.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        // Act
+        var second = await ana.GetAsync("/api/users/me/export/sets");
+        blocking.Release.SetResult();
+        var firstResponse = await first;
+        await firstResponse.Content.ReadAsStringAsync();
+        var third = await ana.GetAsync("/api/users/me/export/sets");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, second.StatusCode);
+        Assert.Equal(ErrorCodes.TooManyAttempts, (await second.Content.ReadFromJsonAsync<ErrorResponse>())?.Code);
+        Assert.Equal(HttpStatusCode.OK, firstResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, third.StatusCode);
+    }
+
+    private sealed class BlockingExportService : IExportService
+    {
+        public TaskCompletionSource Started { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<UserExportDto> GetExportAsync(Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
+
+        public Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult(Lines());
+
+        private async IAsyncEnumerable<string> Lines()
+        {
+            yield return "a";
+            Started.TrySetResult();
+            await Release.Task;
+            yield return "b";
+        }
     }
 
     [Fact]
