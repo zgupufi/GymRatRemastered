@@ -1,20 +1,49 @@
 # Runbook
 
-Operations for the free deployment (Cloudflare Pages, Render, Neon). Setup is in `docs/DEPLOY_FREE.md`.
+Operations for the live site. Where a fact is not confirmed, it says so.
 
-## 1. Settings these workflows need
+## 1. How it is hosted
 
-| Name | Where | Used by | Value |
-| --- | --- | --- | --- |
-| `API_HEALTH_URL` | GitHub Actions variable | uptime | `https://<api-host>/health` |
-| `BACKUP_DUMP_URL` | secret in the private backup repository | backup | the public connection address of the database (`DATABASE_PUBLIC_URL` in Railway). Never paste it into a chat or a commit |
-| `BACKUP_PASSPHRASE` | secret in the private backup repository | backup | a long random passphrase. Keep a copy in a password manager: without it no backup can be read |
+- **Vercel** serves the web app built from `frontend` at `https://gym-rat-remastered.vercel.app` and forwards `/api/*` and `/health` to the API on Railway (rules in `frontend/vercel.json`, valid only for the production address). Every pull request also gets a preview there; a preview does not talk to the API (`/api` and `/health` answer 404 on it), so it is for looking at pages only.
+- **Railway** runs the API (`backend`), the one-time migration job (`db-migrate`, built from `database/Dockerfile`) and PostgreSQL 18. `backend` and `db-migrate` start at the same moment on each push to `main`.
+- The API answers `/health` with 503 until the newest database change it needs is applied (`SchemaVersion.NewestChangeset`), so Railway keeps the old version live until the new one is ready. The Railway health check path is `/health` and "Wait for CI" is on for `backend` and `db-migrate` (set 2026-12-26; confirmed by looking at the dashboard).
+- GitHub runs CI (`.github/workflows`). `main` should require the checks `backend`, `frontend`, `postgres`, `e2e` and `docker` and "up to date before merging". Whether that is switched on is not confirmed.
+- Domains users open: `gym-rat-remastered.vercel.app`. Any other address is not confirmed. A new address must be added to both `has` host rules in `frontend/vercel.json`, or `/api` answers 404 there and sign-in fails.
 
-The `uptime` job is skipped while its setting is missing.
+## 2. Settings, by name
 
-## 2. Backups
+Never write a value in a chat, a commit or a pull request.
 
-The nightly backup runs in a separate private repository, because the artifacts of this public repository can be downloaded by anyone who can read it. The workflow and scripts to copy there are in `infra/backup/` and `scripts/backup/`; `infra/backup/README.md` lists the steps. The job runs `pg_dump` in the custom format with the Postgres major version of production (18), encrypts the file with AES-256, checks that it can be decrypted and listed, and keeps it for 30 days as the `gymrat-backup` artifact. A failed run sends an email to the owner of the private repository. The `postgres` job of CI makes a backup of its test database with the same script, restores it into a second database and compares the number of rows in `"Exercises"`.
+| Service | Names |
+| --- | --- |
+| Railway `backend` | `ConnectionStrings__DefaultConnection`, `JwtSettings__Key`, `PasswordSettings__Pepper`, `Cors__AllowedOrigins__0` (the exact origin of the web app), `ForwardedHeaders__TrustedNetworks__0`, `AiCoach__ApiKey`, and the other settings listed in `README.md` under "Required settings outside Development" |
+| Railway `db-migrate` | `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER`, `PGPASSWORD` |
+| Vercel | none for the API. `VITE_API_BASE_URL` must not exist: with it the content policy blocks every API call |
+| Private backup repository | secrets `BACKUP_DUMP_URL`, `BACKUP_PASSPHRASE` (see section 5) |
+
+`JwtSettings__Key` and `PasswordSettings__Pepper` are never rotated casually: the first logs everyone out, the second breaks every password.
+
+## 3. The site is down
+
+1. Open the site and `https://gym-rat-remastered.vercel.app/health`. HTML means the forwarding is not in effect (a wrong host, or a preview address); an empty 200 means the web app, the forwarding, the API and the database are all fine; 503 means the API is up but the database or its schema is not.
+2. Vercel > Deployments: is the latest deployment failed? Roll back with Instant Rollback.
+3. Railway > `db-migrate`: read its log. A failed migration leaves the old API live and the new one unready.
+4. Railway > `backend` > Deployments and logs. A start-up failure usually means a missing or invalid setting. The API in Production refuses to start without a real JWT key, pepper and CORS origin.
+5. Railway > the Postgres service: is it running, and is the plan or trial still active?
+6. For an unexpected error, take the `traceId` of the 500 response and search for it in the `backend` log. The error entry holds the exception type, the SQL state and constraint for database errors, and the stack trace (never the exception message). The request entry holds the method, route template, status, duration and user ID.
+
+## 4. A migration failed or a release went wrong
+
+- A failed migration leaves the old API live, because the new API answers 503 on `/health` until its change is applied. Railway waits about five minutes for a healthy answer and does not retry. If `db-migrate` was only slow, redeploy `backend` once the migration is done.
+- Read the error in the `db-migrate` log. Fix it with a new changeset, never by editing one that was applied.
+- A Liquibase lock left behind by a crashed run shows as "Waiting for changelog lock". Only when no `db-migrate` is running, release it with `UPDATE databasechangeloglock SET locked = false, lockgranted = NULL, lockedby = NULL WHERE id = 1;` in the Postgres query tab.
+- A changeset that writes no `databasechangelog` row (for example one limited by context or labels) leaves `/health` on 503, because the API looks for the row of `SchemaVersion.NewestChangeset`.
+- Roll back the API: Railway > `backend` > Deployments > an earlier deployment > Redeploy. Roll back the web app: Vercel > Deployments > Instant Rollback. The database is never rolled back this way; restore it from a backup only if data is damaged (section 5).
+- Browser crashes are recorded nowhere. An external tracker is an open product choice (it needs a new dependency on both sides, no personal data, and a release tag per deploy).
+
+## 5. Backups
+
+The nightly backup runs in a separate private repository, because the artifacts of this public repository can be downloaded by anyone who can read it. The workflow and scripts to copy there are in `infra/backup/` and `scripts/backup/`; `infra/backup/README.md` lists the steps. The job runs `pg_dump` in the custom format with the Postgres major version of production (18), encrypts the file with AES-256, checks that it can be decrypted and listed, and keeps it for 30 days as the `gymrat-backup` artifact. A failed run sends an email to the owner of the private repository. The `postgres` job of CI makes a backup of its test database with the same script, restores it into a second database and compares the number of rows in `"Exercises"`, `"Users"` and `databasechangelog`.
 
 Railway's own backups need the Pro plan. Until then this nightly backup is the only one.
 
@@ -52,55 +81,37 @@ Run this once after the first backup and again after any change to the schema to
 
 Write the date and result of each drill at the bottom of this file.
 
-## 3. Uptime
+## 6. Uptime
 
-`Uptime check` (`.github/workflows/uptime.yml`) requests `API_HEALTH_URL` every 10 minutes and fails if there is no successful answer within 90 seconds and two retries. A failing run emails the repository owner. It also keeps the free Render service awake. GitHub's scheduler can delay runs by several minutes, so this is a smoke alarm, not an SLA.
+Watch the site with a free external uptime service, with two monitors:
+- `https://gym-rat-remastered.vercel.app/health`, expecting status 200. One request tests Vercel, the forwarding, the API and the database together.
+- `https://gym-rat-remastered.vercel.app/`, expecting status 200 and the text `GymRat`.
 
-`GET /health` and `HEAD /health` return 200 when the API can reach PostgreSQL and 503 when the database check fails. The probe needs no credentials from the caller and has a four-second database timeout. Both the uptime workflow and the Render blueprint in PR #30 use this path. Repeated database failures can cause Render to restart the API.
+Which service is used and who is notified is not confirmed. There is no GitHub job for this: scheduled GitHub runs start only a few times a day.
 
-If the site is down:
-1. Open the Render dashboard, look at the latest deploy and the logs.
-2. A deploy that failed at startup usually means a missing or invalid setting: the API refuses to start in Production without a real JWT key, pepper and CORS origin.
-3. Check Neon for a paused or over-quota project.
-4. If a release caused it, redeploy the previous successful deploy from the Render dashboard.
+## 7. Release checklist
 
-## 4. Error tracking
+Before merging to `main` (a merge goes live within minutes):
+- [ ] CI is green and the branch is up to date with `main`.
+- [ ] A database change is a new changeset, never an edited one, and `SchemaVersion.NewestChangeset` names the newest changeset (a test fails otherwise).
+- [ ] A change that removes or renames a column or table takes two releases: first stop using it, release, then remove it. The old API keeps running for a short time on the new schema, so adding a column is safe and removing one is not.
+- [ ] The web app can go live up to about 25 seconds before the API, so a change to what the web app expects from the API must also work against the old API for that time.
+- [ ] New settings exist in Railway (names in section 2).
+- [ ] A backup from the last 24 hours exists. For a risky migration, make a manual one first.
+- [ ] If the table of `database/ci/seed.sql` changes shape, update that file in the same change. The Postgres test count in `.github/workflows/ci.yml` (`13`) is raised by hand when Postgres tests are added.
 
-For an unexpected API error, take the `traceId` from the 500 response and search for it in the Production JSON console logs. The error entry records the exception type. The request entry records the method, route template, status, duration in milliseconds and authenticated user ID when available. If a download fails after it starts, the API closes the stream and records the failure under the same trace ID.
-
-### External tracker (pending)
-
-Not wired up in this change. It needs a new dependency in the frontend and the API (for example the Sentry free tier), which is an open decision in `docs/APP_REVIEW_REPORT.md` section 15. When approved, the requirements are:
-- one release tag per deploy (the commit SHA) on both sides, so an error shows the release it came from;
-- personal data scrubbing: no request bodies, no tokens, no emails, user id only;
-- the API response trace ID attached to API events;
-- a forced error in each of the frontend and the API shows up in the tracker with the release tag.
-
-## 5. Release checklist
-
-Before merging to `main` (which deploys the API and frontend):
-- [ ] CI is green: backend, frontend.
-- [ ] Database changes are a new changeset, never an edited one; the `Migrate database` workflow runs on merge when `database/` changed, so confirm it succeeded before the API deploy needs the new schema.
-- [ ] New settings exist in Render (`sync: false` ones are not set by the blueprint) and in the Pages project.
-- [ ] No secret in the diff. `JwtSettings__Key` and `PasswordSettings__Pepper` are never rotated casually: the first logs everyone out, the second breaks every password.
-- [ ] `Cors__AllowedOrigins__0` is the exact production frontend origin.
-- [ ] A backup from the last 24 hours exists (Actions > `Backup database` in the private backup repository). For a risky migration, run it by hand first.
-
-After deploy, smoke test on the live site:
-- [ ] `/health` returns HTTP 200.
+After the deploy, on the live site:
+- [ ] `/health` answers 200 with an empty body.
 - [ ] Register or log in, open Home.
 - [ ] Open a workout, start it, log a set, finish it.
 - [ ] Open the coach and send a message.
-- [ ] Render logs show no new errors.
+- [ ] The Railway logs show no new errors.
 
-If the smoke test fails: roll the API back in Render, and if the migration was the cause restore from the latest backup into a new database following the drill above, then point `ConnectionStrings__DefaultConnection` at it.
+If it fails: roll back the API and the web app (section 4). If the migration caused it, restore from the latest backup into a new database and point `ConnectionStrings__DefaultConnection` at it.
 
-## 6. Staging and previews
+## 8. Previews
 
-The free tiers do not leave room for a second always-on API (750 Render hours per month cover one service). Until that changes:
-- Cloudflare Pages already builds a preview for every pull request. A preview talks to the production API only if its origin is allowed by CORS, which is deliberately not the case, so previews are for visual review only.
-- Verify backend and schema changes locally with `docker compose up --build` in `infra/` and in CI, then follow the release checklist above.
-- A real staging environment (a Neon branch plus a second Render service) becomes possible on a paid Render plan or another host. Revisit when the site has users.
+A preview of a pull request is built by Vercel for looking at pages. `/api` and `/health` answer 404 there, so signing in does not work. Check backend and schema changes locally with `docker compose up --build` in `infra/` and in CI.
 
 ## Drill log
 
