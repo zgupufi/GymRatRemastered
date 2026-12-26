@@ -53,6 +53,16 @@ public class ExercisesController(IExercisesService exercisesService, ISessionsSe
         return NoContent();
     }
 
+    [HttpPost("{id}/restore")]
+    public async Task<IActionResult> RestoreCustomAsync(Guid id, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+
+        await exercisesService.RestoreCustomAsync(userId, id, cancellationToken);
+
+        return NoContent();
+    }
+
     [HttpGet("{id}/progress")]
     public async Task<ActionResult<ExerciseProgressResponseDto>> GetExerciseProgressAsync(Guid id, [FromQuery] ProgressFilter filter, CancellationToken cancellationToken)
     {

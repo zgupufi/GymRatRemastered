@@ -266,6 +266,10 @@ export function entriesForSession(sessionId: string, userId: string | null): Out
   )
 }
 
+export function waitingCount(sessionId: string, userId: string | null): number {
+  return entriesForSession(sessionId, userId).filter((entry) => entry.state === 'waiting').length
+}
+
 export function pendingCount(sessionId: string, userId: string | null): number {
   return entriesForSession(sessionId, userId).length
 }

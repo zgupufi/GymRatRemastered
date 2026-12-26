@@ -19,6 +19,19 @@ describe('deloads api', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/deloads?pagination.pageSize=100')
   })
 
+  it('gives up on a deload answer after 15 seconds', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    stubFetch(() => new Response(null, { status: 204 }))
+
+    await acceptDeload('w1', 'e1')
+    await declineDeload('w1', 'e1')
+    await endDeload('d1')
+
+    expect(timeout).toHaveBeenCalledTimes(3)
+    expect(timeout).toHaveBeenCalledWith(15_000)
+    timeout.mockRestore()
+  })
+
   it('accepts, declines and ends a deload', async () => {
     const fetchMock = stubFetch(() => new Response(null, { status: 204 }))
 
