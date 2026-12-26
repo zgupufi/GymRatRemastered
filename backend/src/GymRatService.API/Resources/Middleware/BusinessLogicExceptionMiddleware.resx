@@ -18,6 +18,12 @@
   <data name="BLException_ExercisesService_DuplicateCustomExerciseName" xml:space="preserve">
     <value>You already have a custom exercise with this name.</value>
   </data>
+  <data name="BLException_ExercisesService_ArchivedCustomExerciseName" xml:space="preserve">
+    <value>You archived an exercise with this name.</value>
+  </data>
+  <data name="BLException_ExercisesService_CustomExerciseLimitReached" xml:space="preserve">
+    <value>You have reached the limit of {0} custom exercises.</value>
+  </data>
   <data name="BLException_AuthService_EmailAlreadyExists" xml:space="preserve">
     <value>An account with this email already exists.</value>
   </data>

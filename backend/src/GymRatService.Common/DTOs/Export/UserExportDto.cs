@@ -9,4 +9,7 @@ public sealed record UserExportDto(
     IReadOnlyList<ExportSplitDayDto> Split,
     IReadOnlyList<ExportSessionDto> Sessions,
     IReadOnlyList<ExportCoachSuggestionDto> CoachSuggestions,
-    IReadOnlyList<ExportDeloadDto> Deloads);
+    IReadOnlyList<ExportDeloadDto> Deloads,
+    IReadOnlyList<ExportCustomExerciseDto>? CustomExercises = null,
+    DateTimeOffset? AccountCreatedAt = null,
+    DateTimeOffset? LastLoginAt = null);
