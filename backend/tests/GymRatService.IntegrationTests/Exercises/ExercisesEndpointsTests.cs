@@ -85,7 +85,38 @@ public sealed class ExercisesEndpointsTests : IDisposable
         Assert.Equal(25m, Assert.Single((await owner.GetFromJsonAsync<ExerciseProgressResponseDto>($"{url}/progress"))!.Points).BestSet.WeightKg);
         var activeDuplicate = await owner.PostAsJsonAsync("/api/exercises", request with { name = "LOW cable row" });
         Assert.Equal(ErrorCodes.DuplicateCustomExerciseName, (await activeDuplicate.Content.ReadFromJsonAsync<ErrorResponse>())!.Code);
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsync($"{url}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"{url}/restore", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateCustomExercise_RefusesTheThreeHundredAndFirst_AndStillRestoresAnArchivedOne()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        using var client = _factory.CreateBearerClient(await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("limit@example.com", "password123", "Ana", null, WeightUnit.Kilograms)));
+        Guid firstId = Guid.Empty;
+        for (var index = 0; index < 300; index++)
+        {
+            var created = await client.PostAsJsonAsync("/api/exercises", new { name = $"Custom {index}", mainMuscle = "Back", equipment = "Cable" });
+            Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+            if (index == 0)
+            {
+                firstId = (await created.Content.ReadFromJsonAsync<ExerciseDto>())!.Id;
+            }
+        }
+
+        // Act
+        var refused = await client.PostAsJsonAsync("/api/exercises", new { name = "One too many", mainMuscle = "Back", equipment = "Cable" });
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/exercises/{firstId}")).StatusCode);
+        var refusedWhileArchived = await client.PostAsJsonAsync("/api/exercises", new { name = "One too many", mainMuscle = "Back", equipment = "Cable" });
+        var restored = await client.PostAsync($"/api/exercises/{firstId}/restore", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Equal(ErrorCodes.CustomExerciseLimitReached, (await refused.Content.ReadFromJsonAsync<ErrorResponse>())!.Code);
+        Assert.Equal(HttpStatusCode.BadRequest, refusedWhileArchived.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, restored.StatusCode);
     }
 
     [Fact]
@@ -241,6 +272,7 @@ public sealed class ExercisesEndpointsTests : IDisposable
     [InlineData("?search.term=press&pagination.pageSize=1&pagination.page=2", new[] { "Close-Grip Bench Press" })]
     [InlineData("?search.term=quads", new[] { "Squat" })]
     [InlineData("?search.term=roman&equipment=Dumbbells", new string[0])]
+    [InlineData("?search.term=(((", new string[0])]
     public async Task GetExercises_RanksSearchResultsByRelevance(string query, string[] expectedNames)
     {
         // Arrange

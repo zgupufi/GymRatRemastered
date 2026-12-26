@@ -49,6 +49,11 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
             .Include(exercise => exercise.Translations)
             .AsSplitQuery();
 
+        if (searchQuery.IsEmpty && searchQuery.HasText)
+        {
+            return new PagedResult<ExerciseCard>([], filter.Pagination.Page, filter.Pagination.PageSize, 0);
+        }
+
         if (searchQuery.IsEmpty)
         {
             return await SortAndPageAsync(withDetails(visible), filter, culture, cancellationToken);
@@ -65,7 +70,8 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
 
         var pageIds = ranked.Skip(filter.Pagination.Skip).Take(filter.Pagination.PageSize).Select(entry => entry.Id).ToList();
         var cards = await withDetails(visible.Where(exercise => pageIds.Contains(exercise.Id))).ToListAsync(cancellationToken);
-        var items = pageIds.Select(id => cards.First(card => card.Id == id)).ToList();
+        var byId = cards.ToDictionary(card => card.Id);
+        var items = pageIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
 
         return new PagedResult<ExerciseCard>(items, filter.Pagination.Page, filter.Pagination.PageSize, ranked.Count);
     }
@@ -116,8 +122,38 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
         context.Exercises.AsNoTracking().SingleOrDefaultAsync(exercise =>
             exercise.OwnerId == userId && exercise.NormalizedName == normalizedName, cancellationToken);
 
-    public Task<int> CountOwnedAsync(Guid userId, CancellationToken cancellationToken) =>
-        context.Exercises.CountAsync(exercise => exercise.OwnerId == userId, cancellationToken);
+    public Task<bool> IsOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
+        context.Exercises.AsNoTracking().AnyAsync(exercise =>
+            exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt == null, cancellationToken);
+
+    public async Task<CustomExerciseSaveResult> CreateCustomAsync(ExerciseCard exercise, int limit, CancellationToken cancellationToken)
+    {
+        var ownerId = exercise.OwnerId;
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        await context.Users
+            .Where(user => user.Id == ownerId)
+            .ExecuteUpdateAsync(update => update.SetProperty(user => user.Email, user => user.Email), cancellationToken);
+
+        if (await context.Exercises.CountAsync(owned => owned.OwnerId == ownerId, cancellationToken) >= limit)
+        {
+            return CustomExerciseSaveResult.LimitReached;
+        }
+
+        context.Exercises.Add(exercise);
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
+        {
+            return CustomExerciseSaveResult.DuplicateName;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return CustomExerciseSaveResult.Saved;
+    }
 
     public async Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken)
     {
