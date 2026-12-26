@@ -1,0 +1,13 @@
+.targets-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-md);
+  background: var(--fill-raised);
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
