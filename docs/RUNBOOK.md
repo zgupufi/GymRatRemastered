@@ -4,37 +4,45 @@ Operations for the free deployment (Cloudflare Pages, Render, Neon). Setup is in
 
 ## 1. Settings these workflows need
 
-In GitHub: Settings > Secrets and variables > Actions.
-
-| Name | Kind | Used by | Value |
+| Name | Where | Used by | Value |
 | --- | --- | --- | --- |
-| `DEPLOY_ENABLED` | variable | backup | `true` |
-| `NEON_DUMP_URL` | secret | backup | `postgresql://<user>:<password>@<direct-host>/<db>?sslmode=require` (the direct host, without `-pooler`) |
-| `BACKUP_PASSPHRASE` | secret | backup | a long random passphrase. Keep a copy in a password manager: without it no backup can be read |
-| `API_HEALTH_URL` | variable | uptime | `https://<api-host>/health` |
+| `API_HEALTH_URL` | GitHub Actions variable | uptime | `https://<api-host>/health` |
+| `BACKUP_DUMP_URL` | secret in the private backup repository | backup | the public connection address of the database (`DATABASE_PUBLIC_URL` in Railway). Never paste it into a chat or a commit |
+| `BACKUP_PASSPHRASE` | secret in the private backup repository | backup | a long random passphrase. Keep a copy in a password manager: without it no backup can be read |
 
-The `backup` and `uptime` jobs are skipped while their settings are missing.
+The `uptime` job is skipped while its setting is missing.
 
 ## 2. Backups
 
-`Backup database` (`.github/workflows/backup.yml`) runs every night at 02:17 UTC and on demand. It runs `pg_dump` in the custom format, encrypts the file with AES-256 and uploads it as the `gymrat-backup` artifact, kept for 30 days. Failed runs send the repository owner a GitHub email.
+The nightly backup runs in a separate private repository, because the artifacts of this public repository can be downloaded by anyone who can read it. The workflow and scripts to copy there are in `infra/backup/` and `scripts/backup/`; `infra/backup/README.md` lists the steps. The job runs `pg_dump` in the custom format with the Postgres major version of production (18), encrypts the file with AES-256, checks that it can be decrypted and listed, and keeps it for 30 days as the `gymrat-backup` artifact. A failed run sends an email to the owner of the private repository. The `postgres` job of CI makes a backup of its test database with the same script, restores it into a second database and compares the number of rows in `"Exercises"`.
+
+Railway's own backups need the Pro plan. Until then this nightly backup is the only one.
+
+### Manual backup
+
+From a computer with Docker and `gpg`, in a shell where the address and passphrase are set without echoing them (do not type them into a chat):
+
+```bash
+export BACKUP_DUMP_URL='<DATABASE_PUBLIC_URL from Railway>'
+export BACKUP_PASSPHRASE='<long random text, also in your password manager>'
+scripts/backup/backup.sh gymrat-manual.dump.gpg
+```
+
+Without `gpg`, the plain dump is `docker run --rm -e BACKUP_DUMP_URL postgres:18-alpine sh -c 'pg_dump --format=custom --no-owner --no-privileges "$BACKUP_DUMP_URL"' > gymrat.dump`. Keep that file private and delete it after you have made an encrypted copy.
 
 Limits to know:
-- The artifact lives in the same GitHub repository as the code, so it is protected by the passphrase and by repository access, not by being elsewhere. For a copy outside GitHub, download a recent artifact now and then and store it in a place you control.
-- Scheduled workflows are disabled by GitHub after 60 days without repository activity. If the repository goes quiet, run the workflow by hand and re-enable the schedule.
-- Neon's own point-in-time restore is short on the free plan, so treat this backup as the real one.
+- Scheduled workflows are disabled by GitHub after 60 days without activity in a public repository only; a private one keeps running. If runs are missing, check the Actions tab.
+- A backup protects against a bad migration or a lost project only as long as the passphrase and one copy outside Railway exist.
 
 ### Restore drill
 
-Run this once after the first deploy and again after any change to the schema tooling. It restores into an empty database; never restore over the live one.
+Run this once after the first backup and again after any change to the schema tooling. It restores into an empty database; never restore over the live one.
 
-1. Download the newest `gymrat-backup` artifact from the Actions tab and unzip it.
-2. Decrypt: `gpg --output gymrat.dump --decrypt gymrat-YYYYMMDD.dump.gpg` (enter the passphrase).
-3. Create an empty target. Either a throwaway Neon branch (Neon console > Branches > Create, from an empty point) or a local container: `docker run --rm -d --name restore -e POSTGRES_PASSWORD=test -p 5433:5432 postgres:17`.
-4. Restore: `pg_restore --no-owner --no-privileges --dbname "<target-url>" gymrat.dump`. A few warnings about extensions that already exist are normal; errors about missing tables or data are not.
-5. Check it: `select count(*) from "Users";`, `select count(*) from "Workouts";` and `select max(dateexecuted) from databasechangelog;` (the exact table names are in `database/changelog`). Counts should match what the app showed on the backup date.
-6. Optionally start the API against the restored database and log in with a known account.
-7. Delete the throwaway branch or container and the decrypted `gymrat.dump`.
+1. Download the newest `gymrat-backup` artifact from the Actions tab of the private repository and unzip it.
+2. Start an empty target: `docker run --rm -d --name restore -e POSTGRES_PASSWORD=test -e POSTGRES_DB=gymrat -p 5433:5432 postgres:18-alpine`.
+3. Restore: `BACKUP_RESTORE_URL='postgresql://postgres:test@host.docker.internal:5433/gymrat' BACKUP_PASSPHRASE='<passphrase>' scripts/backup/restore.sh gymrat-YYYYMMDD.dump.gpg` (on Linux add `BACKUP_DOCKER_NETWORK=host` and use `localhost`).
+4. Check it: `select count(*) from "Users";`, `select count(*) from "Workouts";` and `select max(dateexecuted) from databasechangelog;`. Counts should match what the app showed on the backup date.
+5. Stop the container (`docker stop restore`) and delete the downloaded and decrypted files.
 
 Write the date and result of each drill at the bottom of this file.
 
@@ -70,7 +78,7 @@ Before merging to `main` (which deploys the API and frontend):
 - [ ] New settings exist in Render (`sync: false` ones are not set by the blueprint) and in the Pages project.
 - [ ] No secret in the diff. `JwtSettings__Key` and `PasswordSettings__Pepper` are never rotated casually: the first logs everyone out, the second breaks every password.
 - [ ] `Cors__AllowedOrigins__0` is the exact production frontend origin.
-- [ ] A backup from the last 24 hours exists (Actions > `Backup database`). For a risky migration, run it by hand first.
+- [ ] A backup from the last 24 hours exists (Actions > `Backup database` in the private backup repository). For a risky migration, run it by hand first.
 
 After deploy, smoke test on the live site:
 - [ ] `/health` returns HTTP 200.

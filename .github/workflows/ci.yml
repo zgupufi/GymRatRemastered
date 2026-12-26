@@ -138,7 +138,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17-alpine
+        image: postgres:18-alpine
         env:
           POSTGRES_DB: gymrat
           POSTGRES_USER: gymrat
@@ -239,6 +239,27 @@ jobs:
           not_executed=$(echo "$counters" | sed -n 's/.* notExecuted="\([0-9]*\)".*/\1/p')
           if [ -z "$executed" ] || [ "$executed" -lt 13 ] || [ "${not_executed:-0}" -ne 0 ]; then
             echo "::error::Expected at least 13 Postgres tests to run with none skipped. If you added Postgres tests, raise the number 13 in .github/workflows/ci.yml."
+            exit 1
+          fi
+
+      - name: Make a backup, restore it into a second database and compare
+        if: steps.changes.outputs.run == 'true'
+        env:
+          BACKUP_DOCKER_NETWORK: host
+          POSTGRES_MAJOR: '18'
+          BACKUP_PASSPHRASE: ci-throwaway-passphrase
+          BACKUP_DUMP_URL: postgresql://gymrat:gymrat-ci@localhost:5432/gymrat
+          BACKUP_RESTORE_URL: postgresql://gymrat:gymrat-ci@localhost:5432/gymrat_restored
+          PGPASSWORD: gymrat-ci
+        run: |
+          psql --host localhost --username gymrat --dbname gymrat --command 'CREATE DATABASE gymrat_restored'
+          scripts/backup/backup.sh "$RUNNER_TEMP/ci.dump.gpg"
+          scripts/backup/restore.sh "$RUNNER_TEMP/ci.dump.gpg"
+          original=$(psql --host localhost --username gymrat --dbname gymrat --tuples-only --no-align --command 'SELECT count(*) FROM "Exercises"')
+          restored=$(psql --host localhost --username gymrat --dbname gymrat_restored --tuples-only --no-align --command 'SELECT count(*) FROM "Exercises"')
+          echo "Exercises: $original original, $restored restored"
+          if [ "$original" != "$restored" ] || [ "$original" -lt 1 ]; then
+            echo "::error::The restored database does not match the original."
             exit 1
           fi
 
