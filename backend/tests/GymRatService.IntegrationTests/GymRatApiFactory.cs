@@ -1,3 +1,4 @@
+using GymRatService.Service.Interfaces;
 using System.Data.Common;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -39,6 +40,8 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
 
     public IChatClient? ChatClient { get; set; }
 
+    public IExportService? ExportService { get; set; }
+
     public OffsetTimeProvider Time { get; } = new();
 
     public QueryCounter Queries { get; } = new();
@@ -50,6 +53,7 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
         builder.UseEnvironment(environment);
         builder.UseSetting("JwtSettings:Key", JwtKey);
         builder.UseSetting("PasswordSettings:Pepper", "integration-test-pepper");
+        builder.UseSetting("AuthRateLimit:UserRequestLimit", "100000");
 
         foreach (var (key, value) in Settings)
         {
@@ -60,6 +64,12 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
         {
             services.RemoveAll<DbContextOptions<GymRatDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<GymRatDbContext>>();
+
+            if (ExportService is not null)
+            {
+                services.RemoveAll<IExportService>();
+                services.AddSingleton(ExportService);
+            }
 
             if (ChatClient is not null)
             {

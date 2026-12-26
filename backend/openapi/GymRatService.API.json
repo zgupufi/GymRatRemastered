@@ -746,6 +746,29 @@
         }
       }
     },
+    "/api/Exercises/{id}/restore": {
+      "post": {
+        "tags": [
+          "Exercises"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Exercises/{id}/progress": {
       "get": {
         "tags": [
@@ -3197,6 +3220,77 @@
               "null",
               "string"
             ]
+          },
+          "beforeExercises": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SuggestionExerciseSnapshot"
+            }
+          },
+          "afterExercises": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SuggestionExerciseSnapshot"
+            }
+          },
+          "beforeEffectiveWeightStepKg": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          }
+        }
+      },
+      "ExportCustomExerciseDto": {
+        "required": [
+          "id",
+          "name",
+          "mainMuscle",
+          "equipment",
+          "note",
+          "youtubeLink",
+          "archivedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "mainMuscle": {
+            "$ref": "#/components/schemas/MuscleGroup"
+          },
+          "equipment": {
+            "$ref": "#/components/schemas/Equipment"
+          },
+          "note": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "youtubeLink": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "archivedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -3445,6 +3539,27 @@
           "hitLimitEarly": {
             "type": "boolean",
             "default": false
+          },
+          "plannedSets": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "plannedRepsMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "plannedRirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -3545,6 +3660,13 @@
           "weightStepKg": {
             "type": "number",
             "format": "double"
+          },
+          "weightStepChosenAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -4536,6 +4658,61 @@
           "Added"
         ]
       },
+      "SuggestionExerciseSnapshot": {
+        "required": [
+          "exerciseId",
+          "targetSets",
+          "repsMin",
+          "repsMax",
+          "weightStepKg"
+        ],
+        "type": "object",
+        "properties": {
+          "exerciseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetSets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repsMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "repsMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "weightStepKg": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "rirMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "rirMax": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          }
+        }
+      },
       "SuggestionKind": {
         "enum": [
           "ExerciseChange",
@@ -4666,6 +4843,29 @@
             "items": {
               "$ref": "#/components/schemas/ExportDeloadDto"
             }
+          },
+          "customExercises": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ExportCustomExerciseDto"
+            }
+          },
+          "accountCreatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastLoginAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

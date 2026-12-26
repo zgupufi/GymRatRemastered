@@ -49,6 +49,10 @@ export function changesPrescription(previous: ExerciseTarget | undefined, next: 
   )
 }
 
+export function isUntouched(drafts: SetDraft[]): boolean {
+  return drafts.every((draft) => !draft.done && isPristine(draft))
+}
+
 export function restoreSets(drafts: SetDraft[], count: number): SetDraft[] {
   let restored = drafts
   while (restored.length < Math.min(count, MAX_SETS)) {

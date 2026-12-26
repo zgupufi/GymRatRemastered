@@ -7,7 +7,9 @@ using GymRatService.API.Cookies;
 using GymRatService.Common.Errors;
 using GymRatService.Common.Settings;
 using GymRatService.Service.Exceptions;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace GymRatService.API.Extensions;
 
@@ -61,7 +63,56 @@ public static class RateLimitingExtensions
             options.AddPolicy(LogoutPolicy, context => CreateSessionPartition(context, "logout"));
         });
 
+        services
+            .AddOptions<RateLimiterOptions>()
+            .Configure<IOptions<AuthRateLimitSettings>>((options, settings) => options.GlobalLimiter = CreateUserLimiter(settings.Value));
+
         return services;
+    }
+
+    private static PartitionedRateLimiter<HttpContext> CreateUserLimiter(AuthRateLimitSettings settings)
+    {
+        return PartitionedRateLimiter.CreateChained(
+            PartitionedRateLimiter.Create<HttpContext, string>(context => GetUserId(context) is { } userId
+                ? RateLimitPartition.GetFixedWindowLimiter($"user:{userId}", _ => FixedWindow(settings.UserRequestLimit, settings.UserRequestWindowSeconds))
+                : RateLimitPartition.GetNoLimiter("user:none")),
+            PartitionedRateLimiter.Create<HttpContext, string>(context => IsExport(context.Request) && GetUserId(context) is { } userId
+                ? RateLimitPartition.GetConcurrencyLimiter($"export-running:{userId}", _ => new ConcurrencyLimiterOptions { PermitLimit = 1, QueueLimit = 0 })
+                : RateLimitPartition.GetNoLimiter("export-running:none")),
+            PartitionedRateLimiter.Create<HttpContext, string>(context => IsExport(context.Request) && GetUserId(context) is { } userId
+                ? RateLimitPartition.GetFixedWindowLimiter($"export:{userId}", _ => FixedWindow(settings.ExportPermitLimit, settings.ExportWindowSeconds))
+                : RateLimitPartition.GetNoLimiter("export:none")),
+            PartitionedRateLimiter.Create<HttpContext, string>(context => IsAccountChange(context.Request) && GetUserId(context) is { } userId
+                ? RateLimitPartition.GetFixedWindowLimiter($"account:{userId}", _ => FixedWindow(settings.AccountChangePermitLimit, settings.AccountChangeWindowSeconds))
+                : RateLimitPartition.GetNoLimiter("account:none")));
+    }
+
+    private static FixedWindowRateLimiterOptions FixedWindow(int permitLimit, int windowSeconds)
+    {
+        return new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = permitLimit,
+            Window = TimeSpan.FromSeconds(windowSeconds),
+            QueueLimit = 0,
+        };
+    }
+
+    private static string? GetUserId(HttpContext context)
+    {
+        return context.User.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+    }
+
+    private static bool IsExport(HttpRequest request)
+    {
+        return HttpMethods.IsGet(request.Method)
+            && (request.Path.Equals("/api/users/me/export", StringComparison.OrdinalIgnoreCase)
+                || request.Path.Equals("/api/users/me/export/sets", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static bool IsAccountChange(HttpRequest request)
+    {
+        return (HttpMethods.IsPost(request.Method) && request.Path.Equals("/api/users/me/password", StringComparison.OrdinalIgnoreCase))
+            || (HttpMethods.IsDelete(request.Method) && request.Path.Equals("/api/users/me", StringComparison.OrdinalIgnoreCase));
     }
 
     private static RateLimitPartition<string> CreateClientPartition(
@@ -117,6 +168,12 @@ public static class RateLimitingExtensions
             settings.RefreshWindowSeconds,
             settings.FailedLoginLimit,
             settings.FailedLoginWindowSeconds,
+            settings.UserRequestLimit,
+            settings.UserRequestWindowSeconds,
+            settings.ExportPermitLimit,
+            settings.ExportWindowSeconds,
+            settings.AccountChangePermitLimit,
+            settings.AccountChangeWindowSeconds,
         ];
 
         return values.All(value => value > 0);

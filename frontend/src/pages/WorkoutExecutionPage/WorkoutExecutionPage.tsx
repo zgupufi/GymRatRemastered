@@ -45,8 +45,17 @@ type Phase =
       sessionId: string
       last: LastSession
       targets: ExerciseTarget[]
+      targetsFailed: boolean
       resume?: ActiveSession
     }
+
+async function loadTargets(workoutId: string, signal?: AbortSignal) {
+  try {
+    return { list: await getTargets(workoutId, signal), failed: false }
+  } catch {
+    return { list: [] as ExerciseTarget[], failed: true }
+  }
+}
 
 function todayNumber(): number {
   const jsDay = new Date().getDay()
@@ -88,10 +97,18 @@ export function WorkoutExecutionPage() {
       const [workout, last, targets] = await Promise.all([
         getWorkout(active.workoutId, controller.signal),
         getLastSession(active.workoutId, controller.signal),
-        getTargets(active.workoutId, controller.signal).catch((): ExerciseTarget[] => []),
+        loadTargets(active.workoutId, controller.signal),
       ])
       return workout.exercises.length > 0
-        ? { name: 'running', workout, sessionId: active.sessionId, last, targets, resume: active }
+        ? {
+            name: 'running',
+            workout,
+            sessionId: active.sessionId,
+            last,
+            targets: targets.list,
+            targetsFailed: targets.failed,
+            resume: active,
+          }
         : null
     }
     Promise.all([
@@ -134,14 +151,15 @@ export function WorkoutExecutionPage() {
       const [active, last, targets] = await Promise.all([
         getActiveSession(),
         getLastSession(summary.id),
-        getTargets(summary.id).catch((): ExerciseTarget[] => []),
+        loadTargets(summary.id),
       ])
       setPhase({
         name: 'running',
         workout,
         sessionId: session.id,
         last,
-        targets,
+        targets: targets.list,
+        targetsFailed: targets.failed,
         resume: active.sessionId === session.id ? active : undefined,
       })
     } catch {
@@ -179,6 +197,7 @@ export function WorkoutExecutionPage() {
         sessionId={phase.sessionId}
         last={phase.last}
         targets={phase.targets}
+        targetsFailed={phase.targetsFailed}
         unit={unit}
         restSeconds={restSeconds}
         resume={phase.resume}
