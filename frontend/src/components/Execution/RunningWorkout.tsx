@@ -146,6 +146,7 @@ export function RunningWorkout({
   const [targetsFailed, setTargetsFailed] = useState(initialTargetsFailed)
   const [retryingTargets, setRetryingTargets] = useState(false)
   const finishLost = useRef(false)
+  const retrying = useRef(false)
   const loggedVersion = useRef(0)
   const lastLog = useRef({ at: 0, edited: true })
   const refreshing = useRef(false)
@@ -327,11 +328,10 @@ export function RunningWorkout({
       })
       const version = ++targetsVersion.current
       const fresh = await getTargets(workout.id)
-      if (version !== targetsVersion.current) {
-        return
+      if (version === targetsVersion.current) {
+        setTargets(fresh)
+        setTargetsFailed(false)
       }
-      setTargets(fresh)
-      setTargetsFailed(false)
       const next = targetIn(fresh)
       if (changesPrescription(previous, next)) {
         const count = suggestedSets(entry.targetSets, next)
@@ -384,7 +384,7 @@ export function RunningWorkout({
       if (left.some((entry) => entry.state === 'waiting')) {
         finishing.current = false
         setBusy(false)
-        showToast('error', 'No connection. Your sets are kept on this phone. Finish when you are online.')
+        showToast('error', 'Your sets are not sent yet. They are kept on this phone. Finish when they have been sent.')
         return
       }
       if (left.length > 0 && !skipRefused) {
@@ -421,10 +421,17 @@ export function RunningWorkout({
   }
 
   const retryTargets = async () => {
+    if (retrying.current) {
+      return
+    }
+    retrying.current = true
     setRetryingTargets(true)
     try {
-      targetsVersion.current += 1
+      const version = ++targetsVersion.current
       const fresh = await getTargets(workout.id)
+      if (version !== targetsVersion.current || !mounted.current) {
+        return
+      }
       setTargets(fresh)
       setTargetsFailed(false)
       setDrafts((current) => {
@@ -441,6 +448,7 @@ export function RunningWorkout({
     } catch {
       showToast('error', 'Targets could not be loaded. Try again.')
     } finally {
+      retrying.current = false
       setRetryingTargets(false)
     }
   }
@@ -706,6 +714,9 @@ export function RunningWorkout({
             </li>
           ))}
         </ul>
+        <p className="execution__muted">
+          If you finish without them, they stay stored on this phone but are not shown here again.
+        </p>
         <div className="execution__confirm">
           <Button size="lg" fullWidth onClick={() => setRefusedLeft(null)}>
             Keep going
