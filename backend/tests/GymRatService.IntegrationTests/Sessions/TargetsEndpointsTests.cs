@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
 using GymRatService.Common.DTOs.Exercises;
+using GymRatService.Common.DTOs.Export;
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Targets;
 using GymRatService.Common.DTOs.Workouts;
@@ -712,7 +713,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, finish.StatusCode);
-        var stored = await StoredSetsAsync(sessionId);
+        var stored = await StoredSetsAsync(client, sessionId);
         var set = Assert.Single(stored);
         Assert.Equal((8, 63.5m, 63.5m, target.Reason), (set.Reps, set.WeightKg, set.TargetWeightKg, set.TargetReason));
     }
@@ -733,16 +734,15 @@ public sealed class TargetsEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        var set = Assert.Single(await StoredSetsAsync(sessionId));
+        var set = Assert.Single(await StoredSetsAsync(client, sessionId));
         Assert.Equal(63.5m, set.TargetWeightKg);
     }
 
-    private async Task<List<SessionSet>> StoredSetsAsync(Guid sessionId)
+    private static async Task<IReadOnlyList<ExportSetDto>> StoredSetsAsync(HttpClient client, Guid sessionId)
     {
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<GymRatDbContext>();
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
 
-        return await context.SessionSets.AsNoTracking().Where(set => set.SessionId == sessionId).ToListAsync();
+        return Assert.Single(export!.Sessions, session => session.Id == sessionId).Sets;
     }
 
     private static async Task AssertBadRequestAsync(HttpResponseMessage response, string code)
