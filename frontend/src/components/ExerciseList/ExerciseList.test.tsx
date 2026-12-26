@@ -167,6 +167,44 @@ describe('ExerciseList', () => {
     expect(await screen.findByText('Bench Press')).toBeInTheDocument()
   })
 
+  it('forgets an old failure when the filter is chosen again', async () => {
+    let chest = 0
+    vi.mocked(searchExercises).mockImplementation((query) => {
+      if (query.muscle === 'Chest' && ++chest === 1) return Promise.reject(new ApiError(0, 'down'))
+      return Promise.resolve(page([exercise('1', 'Bench Press', 'Chest')]))
+    })
+    renderList()
+    await screen.findByText('Bench Press')
+    await userEvent.click(screen.getByRole('button', { name: 'Chest' }))
+    await screen.findByRole('alert')
+    await userEvent.click(screen.getByRole('button', { name: 'All' }))
+    await screen.findByText('Bench Press')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Chest' }))
+
+    await waitFor(() => expect(chest).toBe(2))
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+    expect(screen.getByText('Bench Press')).toBeInTheDocument()
+  })
+
+  it('does not keep spinning on Load more after the filter was left and chosen again', async () => {
+    vi.mocked(searchExercises).mockImplementation((query, signal) =>
+      query.page === 2
+        ? new Promise((_, reject) =>
+            signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))),
+          )
+        : Promise.resolve(page([exercise('1', 'Bench Press', 'Chest')], 2)),
+    )
+    renderList()
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Chest' }))
+    await screen.findByText('Bench Press')
+
+    await userEvent.click(screen.getByRole('button', { name: 'All' }))
+
+    expect(await screen.findByRole('button', { name: 'Load more' })).toBeEnabled()
+  })
+
   it('shows no error when the request is aborted by unmounting', async () => {
     let rejectRequest: (reason: unknown) => void = () => {}
     vi.mocked(searchExercises).mockReturnValue(
