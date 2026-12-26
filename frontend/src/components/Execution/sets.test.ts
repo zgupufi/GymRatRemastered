@@ -5,6 +5,7 @@ import {
   draftsFromSaved,
   emptyDrafts,
   isValidDraft,
+  mergeServerSets,
   parseWeight,
   previousFor,
   summarize,
@@ -191,5 +192,14 @@ describe('sets', () => {
         { reps: 15, weightKg: 60 },
       ]),
     ).toEqual({ reps: 15, weightKg: 60 })
+  })
+
+  it('keeps the same drafts when the server shows the same weight written differently', () => {
+    const drafts = [
+      { weight: '60.0', reps: '8', done: true, effort: null },
+      { weight: '', reps: '', done: false, effort: null },
+    ]
+    const merged = mergeServerSets(drafts, [{ setNumber: 1, reps: 8, weightKg: 60 }], WeightUnit.Kilograms)
+    expect(merged).toBe(drafts)
   })
 })
