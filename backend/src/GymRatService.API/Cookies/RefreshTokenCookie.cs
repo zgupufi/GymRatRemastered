@@ -7,7 +7,11 @@ namespace GymRatService.API.Cookies;
 
 public sealed class RefreshTokenCookie(IOptions<RefreshTokenSettings> options, IHostEnvironment environment)
 {
+    public const string SessionCookieName = "gymrat_session";
+
     private const string CookiePath = "/api/auth";
+
+    private const string SessionCookiePath = "/";
 
     public string? Read(HttpRequest request)
     {
@@ -20,18 +24,24 @@ public sealed class RefreshTokenCookie(IOptions<RefreshTokenSettings> options, I
         cookieOptions.Expires = session.RefreshTokenExpiresAt;
 
         response.Cookies.Append(options.Value.CookieName, session.RefreshToken, cookieOptions);
+
+        var sessionOptions = CreateOptions(SessionCookiePath, httpOnly: false);
+        sessionOptions.Expires = session.RefreshTokenExpiresAt;
+
+        response.Cookies.Append(SessionCookieName, "1", sessionOptions);
     }
 
     public void Delete(HttpResponse response)
     {
         response.Cookies.Delete(options.Value.CookieName, CreateOptions());
+        response.Cookies.Delete(SessionCookieName, CreateOptions(SessionCookiePath, httpOnly: false));
     }
 
-    private CookieOptions CreateOptions()
+    private CookieOptions CreateOptions(string path = CookiePath, bool httpOnly = true)
     {
         return new CookieOptions
         {
-            HttpOnly = true,
+            HttpOnly = httpOnly,
             Secure = !environment.AllowsDevelopmentSettings(),
             SameSite = options.Value.SameSite switch
             {
@@ -39,7 +49,7 @@ public sealed class RefreshTokenCookie(IOptions<RefreshTokenSettings> options, I
                 RefreshCookieSameSite.None => SameSiteMode.None,
                 _ => SameSiteMode.Strict,
             },
-            Path = CookiePath,
+            Path = path,
             IsEssential = true,
         };
     }
