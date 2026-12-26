@@ -52,17 +52,29 @@ export function setAccessToken(token: string | null): void {
   accessToken = token
 }
 
+const REFRESH_TIMEOUT_MS = 10_000
+const REFRESH_LOCK_NAME = 'gymrat-refresh'
+const REFRESH_LOCK_WAIT_MS = 5_000
+
 async function requestRefresh(): Promise<RefreshOutcome> {
-  let response: Response
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), REFRESH_TIMEOUT_MS)
   try {
-    response = await fetch(`${BASE_URL}/api/auth/refresh`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { Accept: 'application/json', 'Accept-Language': 'en' },
-    })
+    return await readRefresh(controller.signal)
   } catch {
     return 'unavailable'
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+async function readRefresh(signal: AbortSignal): Promise<RefreshOutcome> {
+  const response = await fetch(`${BASE_URL}/api/auth/refresh`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { Accept: 'application/json', 'Accept-Language': 'en' },
+    signal,
+  })
 
   const body: unknown = await response.json().catch(() => null)
   if (!response.ok) {
@@ -76,8 +88,29 @@ async function requestRefresh(): Promise<RefreshOutcome> {
   return 'unavailable'
 }
 
+async function requestRefreshInTurn(): Promise<RefreshOutcome> {
+  const locks = typeof navigator === 'undefined' ? undefined : (navigator as { locks?: LockManager }).locks
+  if (!locks) {
+    return requestRefresh()
+  }
+  const waiting = new AbortController()
+  const timer = setTimeout(() => waiting.abort(), REFRESH_LOCK_WAIT_MS)
+  let acquired = false
+  try {
+    return await locks.request(REFRESH_LOCK_NAME, { signal: waiting.signal }, () => {
+      acquired = true
+      clearTimeout(timer)
+      return requestRefresh()
+    })
+  } catch {
+    return acquired ? 'unavailable' : requestRefresh()
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export function refreshSession(): Promise<RefreshOutcome> {
-  refreshInFlight ??= requestRefresh().finally(() => {
+  refreshInFlight ??= requestRefreshInTurn().finally(() => {
     refreshInFlight = null
   })
   return refreshInFlight
@@ -128,6 +161,9 @@ async function send(path: string, init?: ApiRequestInit, retried = false): Promi
       }
       if (outcome === 'rejected') {
         unauthorizedHandler?.()
+      }
+      if (outcome === 'unavailable') {
+        throw new ApiError(0, 'Network request failed')
       }
     }
     const body: unknown = await response.json().catch(() => null)

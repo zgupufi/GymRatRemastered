@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react'
 import type { RegisterRequest } from '../api/auth'
 import type { UserProfile, UserSettings } from '../api/users'
 
-export type AuthStatus = 'loading' | 'authenticated' | 'anonymous'
+export type AuthStatus = 'loading' | 'authenticated' | 'anonymous' | 'unreachable'
 
 export interface AuthApi {
   status: AuthStatus
