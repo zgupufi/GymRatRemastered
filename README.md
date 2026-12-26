@@ -150,7 +150,7 @@ npm run format:check
 npm run format
 ```
 
-`npm run lint` runs oxlint with type information, so it also catches missing hook dependencies, floating promises and the `jsx-a11y` rules. Warnings fail the run. `npm run format` rewrites files with Prettier; `format:check` runs in CI and fails on unformatted code. The pre-commit hook checks the format of staged frontend files and lints them without the type-aware rules, which only CI and `npm run lint` check.
+`npm run lint` runs oxlint with type information, so it also catches missing hook dependencies, floating promises and the `jsx-a11y` rules. Warnings fail the run. `npm run format` rewrites files with Prettier; `format:check` runs in CI and fails on unformatted code. The pre-commit hook checks the format of staged frontend files and lints them without the type-aware rules, which only CI and `npm run lint` check. Run `scripts/hooks/install.sh` once per clone to switch on the pre-commit and pre-push hooks.
 
 Each page test has a `has no accessibility violations` case that calls `expectNoA11yViolations` (`src/test/a11y.ts`, axe through `vitest-axe`). Add one for every new page. jsdom cannot measure layout, so colour contrast is not checked there; `src/styles/contrast.test.ts` covers the colour tokens.
 
@@ -187,6 +187,6 @@ npx playwright install chromium
 E2E_BASE_URL=http://localhost:3000 npm test
 ```
 
-CI runs it in the `e2e` job. The test does not leave the workout screen through an exercise link, because that still ends the session (BUG-02).
+CI runs it in the `e2e` job. The test also leaves the workout screen through an exercise link and checks that the same session goes on.
 
 CI sets `ASPNETCORE_ENVIRONMENT=Development` for the `e2e` job on purpose. The refresh cookie is `Secure` outside Development and the job serves the stack over plain `http://localhost:3000`, so with `Production` the session would not survive the reload the test performs.
