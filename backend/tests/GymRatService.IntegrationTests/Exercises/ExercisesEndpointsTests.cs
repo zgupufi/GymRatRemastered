@@ -207,6 +207,7 @@ public sealed class ExercisesEndpointsTests : IDisposable
     [InlineData("?search.term=press&pagination.pageSize=1&pagination.page=2", new[] { "Close-Grip Bench Press" })]
     [InlineData("?search.term=quads", new[] { "Squat" })]
     [InlineData("?search.term=roman&equipment=Dumbbells", new string[0])]
+    [InlineData("?search.term=(((", new string[0])]
     public async Task GetExercises_RanksSearchResultsByRelevance(string query, string[] expectedNames)
     {
         // Arrange
