@@ -16,7 +16,7 @@ public class LoginAttemptLimiter(IOptions<AuthRateLimitSettings> options, TimePr
 
     private DateTimeOffset _nextSweep;
 
-    public int TrackedEmails
+    public int TrackedKeys
     {
         get
         {
@@ -27,26 +27,26 @@ public class LoginAttemptLimiter(IOptions<AuthRateLimitSettings> options, TimePr
         }
     }
 
-    public void RegisterAttempt(string email)
+    public void RegisterAttempt(string key)
     {
         var settings = options.Value;
         var window = TimeSpan.FromSeconds(settings.FailedLoginWindowSeconds);
         var now = timeProvider.GetUtcNow();
         var windowStart = now - window;
-        var key = GetKey(email);
+        var hash = GetKey(key);
 
         lock (_lock)
         {
             if (now >= _nextSweep)
             {
-                RemoveExpiredEmails(windowStart);
+                RemoveExpiredKeys(windowStart);
                 _nextSweep = now + window;
             }
 
-            if (!_attempts.TryGetValue(key, out var attempts))
+            if (!_attempts.TryGetValue(hash, out var attempts))
             {
                 attempts = new Queue<DateTimeOffset>();
-                _attempts[key] = attempts;
+                _attempts[hash] = attempts;
             }
 
             RemoveExpiredAttempts(attempts, windowStart);
@@ -60,17 +60,17 @@ public class LoginAttemptLimiter(IOptions<AuthRateLimitSettings> options, TimePr
         }
     }
 
-    public void Reset(string email)
+    public void Reset(string key)
     {
-        var key = GetKey(email);
+        var hash = GetKey(key);
 
         lock (_lock)
         {
-            _attempts.Remove(key);
+            _attempts.Remove(hash);
         }
     }
 
-    private static string GetKey(string email) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(email)));
+    private static string GetKey(string value) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
 
     private static void RemoveExpiredAttempts(Queue<DateTimeOffset> attempts, DateTimeOffset windowStart)
     {
@@ -80,7 +80,7 @@ public class LoginAttemptLimiter(IOptions<AuthRateLimitSettings> options, TimePr
         }
     }
 
-    private void RemoveExpiredEmails(DateTimeOffset windowStart)
+    private void RemoveExpiredKeys(DateTimeOffset windowStart)
     {
         foreach (var (key, attempts) in _attempts)
         {
