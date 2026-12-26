@@ -71,6 +71,7 @@ builder.Services.AddApiDocument();
 
 builder.Services.AddServiceLayer(builder.Configuration.GetConnectionString("DefaultConnection"));
 
+builder.Services.AddSingleton(new SchemaReadiness(SchemaVersion.NewestChangeset));
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", timeout: TimeSpan.FromSeconds(4));
 
