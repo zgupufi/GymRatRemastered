@@ -187,7 +187,7 @@ public sealed class PlatformEndpointsTests
         {
             services.AddSingleton<ILoggerProvider>(logs);
             services.RemoveAll<IExercisesService>();
-            services.AddScoped<IExercisesService>(_ => throw new InvalidOperationException("wrapper", new FakeDatabaseException(secret)));
+            services.AddScoped<IExercisesService>(_ => throw new InvalidOperationException("wrapper", new AggregateException(new FakeDatabaseException(secret), new Npgsql.PostgresException(secret, "ERROR", "ERROR", "23502", secret, null, 0, 0, null, null, null, "Users", "Email", null, "NN_Users_Email", null, null, null))));
         }));
         using var client = host.CreateClient();
         client.DefaultRequestHeaders.Authorization = new("Bearer", host.Services.GetRequiredService<ITokenGenerator>().Generate(new User { Id = Guid.NewGuid(), Email = "a@example.test" }).AccessToken);
@@ -196,7 +196,10 @@ public sealed class PlatformEndpointsTests
 
         Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
         var failure = Assert.Single(logs.Entries, entry => entry.Level == LogLevel.Error && entry.Fields.ContainsKey("SqlState"));
-        Assert.Equal("23505", failure.Fields["SqlState"]);
+        Assert.Equal("23502", failure.Fields["SqlState"]);
+        Assert.Equal("NN_Users_Email", failure.Fields["Constraint"]);
+        Assert.Equal("Users", failure.Fields["Table"]);
+        Assert.Equal("Email", failure.Fields["Column"]);
         Assert.DoesNotContain(secret, failure.Message);
         Assert.DoesNotContain("wrapper", failure.Message);
     }
