@@ -180,10 +180,14 @@ export function RunningWorkout({
   }, [sessionId, resume])
 
   useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    const warn = (event: BeforeUnloadEvent) => {
+      if (pendingCount(sessionId, userId) > 0) {
+        event.preventDefault()
+      }
+    }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [])
+  }, [sessionId, userId])
 
   const total = workout.exercises.length
   const exercise = workout.exercises[index].exercise
