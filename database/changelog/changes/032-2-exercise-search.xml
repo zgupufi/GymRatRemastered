@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="032-2-exercise-search-terms" author="gymrat">
+        <addColumn tableName="ExerciseTranslations">
+            <column name="SearchTerms" type="varchar(300)" />
+        </addColumn>
+        <sql>
+            UPDATE "ExerciseTranslations" AS translation
+            SET "SearchTerms" = nickname."SearchTerms"
+            FROM (VALUES
+                ('Squats', 'back squat'),
+                ('Bench Press', 'flat bench press'),
+                ('Deadlift', 'conventional deadlift'),
+                ('Overhead Press', 'military press ohp strict press standing shoulder press'),
+                ('Romanian Deadlift (RDL)', 'stiff leg deadlift'),
+                ('Dumbbell RDL', 'romanian deadlift stiff leg deadlift'),
+                ('Single-Leg Romanian Deadlift', 'rdl'),
+                ('Flat Dumbbell Press', 'dumbbell bench press'),
+                ('Incline Dumbbell Press', 'dumbbell bench press'),
+                ('Decline Dumbbell Press', 'dumbbell bench press'),
+                ('Lateral Raises', 'side raise'),
+                ('Machine Lateral Raises', 'side raise'),
+                ('Cable Lateral Raises', 'side raise'),
+                ('Pec Deck / Butterfly', 'pec fly chest fly pec dec'),
+                ('Cable Crossovers', 'cable fly chest fly'),
+                ('Rear Delt Flyes', 'reverse fly'),
+                ('Cable Rear Delt Flyes', 'reverse fly'),
+                ('Reverse Pec Deck', 'reverse fly'),
+                ('Dumbbell Skullcrushers', 'lying triceps extension'),
+                ('EZ Bar Skullcrushers', 'lying triceps extension'),
+                ('Back Extensions', 'hyperextension'),
+                ('Straight-Arm Cable Pullover', 'straight arm pulldown lat prayer'),
+                ('Hip Abductor / Adductor Machine', 'hip abduction adduction'),
+                ('Cable Lateral Leg Raises', 'hip abduction'),
+                ('Machine Calf Raises', 'standing calf raise'),
+                ('Barbell Calf Raises', 'standing calf raise'),
+                ('Dumbbell Calf Raises', 'standing calf raise'),
+                ('Tricep Pushdown', 'rope pushdown'),
+                ('Triceps Pushdowns', 'rope pushdown'),
+                ('One-Arm Dumbbell Row', 'single arm'),
+                ('Single-Arm Lat Pulldown', 'one arm'),
+                ('Single-Arm Cable Rear Delt Fly', 'one arm'),
+                ('Single-Arm Cable Pushdown', 'one arm')
+            ) AS nickname("Name", "SearchTerms")
+            JOIN "ExerciseCards" AS card ON card."Name" = nickname."Name" AND card."OwnerId" IS NULL
+            WHERE translation."ExerciseId" = card."Id"
+              AND translation."Culture" = 'en'
+        </sql>
+        <rollback>
+            <dropColumn tableName="ExerciseTranslations" columnName="SearchTerms" />
+        </rollback>
+    </changeSet>
+    <changeSet id="032-2-exercise-search-muscles" author="gymrat">
+        <sql>
+            INSERT INTO "ExerciseSecondaryMuscles" ("ExerciseId", "Muscle")
+            SELECT card."Id", extra."Muscle"
+            FROM (VALUES
+                ('Squats', 'Quadriceps'),
+                ('Leg Press', 'Quadriceps'),
+                ('Goblet Squats', 'Quadriceps'),
+                ('Pull-ups', 'Lats'),
+                ('Assisted Pull-ups', 'Lats'),
+                ('Lat Pulldown (Wide Grip)', 'Lats'),
+                ('Barbell Rows', 'Lats'),
+                ('Seated Machine Row', 'Lats'),
+                ('T-Bar Row', 'Lats'),
+                ('Seated Cable Row', 'Lats'),
+                ('One-Arm Dumbbell Row', 'Lats'),
+                ('Bent-Over Dumbbell Row', 'Lats'),
+                ('Deadlift', 'LowerBack')
+            ) AS extra("Name", "Muscle")
+            JOIN "ExerciseCards" AS card ON card."Name" = extra."Name" AND card."OwnerId" IS NULL
+            ON CONFLICT DO NOTHING
+        </sql>
+        <rollback>
+            <sql>
+            DELETE FROM "ExerciseSecondaryMuscles" AS secondary
+            USING (VALUES
+                ('Squats', 'Quadriceps'),
+                ('Leg Press', 'Quadriceps'),
+                ('Goblet Squats', 'Quadriceps'),
+                ('Pull-ups', 'Lats'),
+                ('Assisted Pull-ups', 'Lats'),
+                ('Lat Pulldown (Wide Grip)', 'Lats'),
+                ('Barbell Rows', 'Lats'),
+                ('Seated Machine Row', 'Lats'),
+                ('T-Bar Row', 'Lats'),
+                ('Seated Cable Row', 'Lats'),
+                ('One-Arm Dumbbell Row', 'Lats'),
+                ('Bent-Over Dumbbell Row', 'Lats'),
+                ('Deadlift', 'LowerBack')
+            ) AS extra("Name", "Muscle"), "ExerciseCards" AS card
+            WHERE card."Name" = extra."Name" AND card."OwnerId" IS NULL
+              AND secondary."ExerciseId" = card."Id" AND secondary."Muscle" = extra."Muscle"
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

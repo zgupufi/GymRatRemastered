@@ -17,5 +17,7 @@ public interface IExportRepository
 
     Task<IReadOnlyList<SessionJointAche>> GetJointAchesAsync(Guid userId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<ExerciseCard>> GetCustomExercisesAsync(Guid userId, CancellationToken cancellationToken);
+
     IAsyncEnumerable<ExportSetRowDto> StreamSetRows(Guid userId);
 }

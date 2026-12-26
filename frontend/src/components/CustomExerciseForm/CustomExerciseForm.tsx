@@ -2,9 +2,12 @@ import { useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../../api/client'
 import { friendlyErrorMessage } from '../../api/errors'
 import {
+  ARCHIVED_CUSTOM_EXERCISE_NAME_CODE,
   createCustomExercise,
   EQUIPMENT_OPTIONS,
+  getExercise,
   MUSCLE_GROUPS,
+  restoreCustomExercise,
   updateCustomExercise,
   type Exercise,
 } from '../../api/exercises'
@@ -29,6 +32,7 @@ function readTextField(fields: FormData, name: string) {
 export function CustomExerciseForm({ exercise, initialName, submitLabel, onClose, onSaved }: CustomExerciseFormProps) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [archivedId, setArchivedId] = useState<string>()
   const inFlight = useRef(false)
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -52,13 +56,37 @@ export function CustomExerciseForm({ exercise, initialName, submitLabel, onClose
     inFlight.current = true
     setSaving(true)
     setError('')
+    setArchivedId(undefined)
     try {
       const saved = exercise ? await updateCustomExercise(exercise.id, request) : await createCustomExercise(request)
       onSaved(saved)
     } catch (failure) {
+      if (failure instanceof ApiError && failure.code === ARCHIVED_CUSTOM_EXERCISE_NAME_CODE && failure.exerciseId) {
+        setArchivedId(failure.exerciseId)
+        return
+      }
       setError(
         (failure instanceof ApiError ? failure.fieldErrors[0]?.message : undefined) ?? friendlyErrorMessage(failure),
       )
+    } finally {
+      inFlight.current = false
+      setSaving(false)
+    }
+  }
+
+  const restore = async () => {
+    if (!archivedId || inFlight.current) {
+      return
+    }
+    inFlight.current = true
+    setSaving(true)
+    setError('')
+    try {
+      await restoreCustomExercise(archivedId)
+      onSaved(await getExercise(archivedId))
+    } catch (failure) {
+      setArchivedId(undefined)
+      setError(friendlyErrorMessage(failure))
     } finally {
       inFlight.current = false
       setSaving(false)
@@ -135,6 +163,14 @@ export function CustomExerciseForm({ exercise, initialName, submitLabel, onClose
           defaultValue={exercise?.youtubeLink ?? ''}
         />
         {error ? <p role="alert">{error}</p> : null}
+        {archivedId ? (
+          <div className="custom-exercise-form__restore" role="alert">
+            <p>You archived an exercise with this name. Restore it with its history?</p>
+            <Button variant="secondary" onClick={restore} disabled={saving}>
+              Restore
+            </Button>
+          </div>
+        ) : null}
         <div className="custom-exercise-actions">
           <Button variant="secondary" onClick={close} disabled={saving}>
             Cancel

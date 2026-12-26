@@ -64,7 +64,11 @@ public sealed class ExercisesEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(url)).StatusCode);
         Assert.Empty((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises"))!.Items);
         Assert.True((await owner.GetFromJsonAsync<ExerciseDto>(url))!.IsArchived);
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/exercises", request with { name = "LOW cable row" })).StatusCode);
+        var archivedDuplicate = await owner.PostAsJsonAsync("/api/exercises", request with { name = "LOW cable row" });
+        Assert.Equal(HttpStatusCode.BadRequest, archivedDuplicate.StatusCode);
+        var archivedError = (await archivedDuplicate.Content.ReadFromJsonAsync<ErrorResponse>())!;
+        Assert.Equal(ErrorCodes.ArchivedCustomExerciseName, archivedError.Code);
+        Assert.Equal(exercise.Id, archivedError.ExerciseId);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync(ownerWorkoutUrl, workoutRequest)).StatusCode);
         var newWorkoutId = await CreateWorkoutAsync(owner);
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/workouts/{newWorkoutId}/exercises", workoutRequest)).StatusCode);
@@ -73,6 +77,36 @@ public sealed class ExercisesEndpointsTests : IDisposable
         var point = Assert.Single((await owner.GetFromJsonAsync<ExerciseProgressResponseDto>($"{url}/progress"))!.Points);
         Assert.Equal(25m, point.BestSet.WeightKg);
         Assert.Equal(exercise.Id, Assert.Single((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?includeArchived=true"))!.Items).Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await other.PostAsync($"{url}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"{url}/restore", null)).StatusCode);
+        Assert.False((await owner.GetFromJsonAsync<ExerciseDto>(url))!.IsArchived);
+        Assert.Equal(exercise.Id, Assert.Single((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises"))!.Items).Id);
+        Assert.Equal(25m, Assert.Single((await owner.GetFromJsonAsync<ExerciseProgressResponseDto>($"{url}/progress"))!.Points).BestSet.WeightKg);
+        var activeDuplicate = await owner.PostAsJsonAsync("/api/exercises", request with { name = "LOW cable row" });
+        Assert.Equal(ErrorCodes.DuplicateCustomExerciseName, (await activeDuplicate.Content.ReadFromJsonAsync<ErrorResponse>())!.Code);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsync($"{url}/restore", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateCustomExercise_OffersTheArchivedExercise_WhenTheNewNameBelongsToIt()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        using var owner = _factory.CreateBearerClient(await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("rename@example.com", "password123", "Ana", null, WeightUnit.Kilograms)));
+        var archived = (await (await owner.PostAsJsonAsync("/api/exercises", new { name = "Old row", mainMuscle = "Back", equipment = "Cable" })).Content.ReadFromJsonAsync<ExerciseDto>())!;
+        var active = (await (await owner.PostAsJsonAsync("/api/exercises", new { name = "New row", mainMuscle = "Back", equipment = "Cable" })).Content.ReadFromJsonAsync<ExerciseDto>())!;
+        await owner.DeleteAsync($"/api/exercises/{archived.Id}");
+
+        // Act
+        var response = await owner.PatchAsJsonAsync($"/api/exercises/{active.Id}", new { name = "old ROW", mainMuscle = "Back", equipment = "Cable" });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = (await response.Content.ReadFromJsonAsync<ErrorResponse>())!;
+        Assert.Equal(ErrorCodes.ArchivedCustomExerciseName, error.Code);
+        Assert.Equal(archived.Id, error.ExerciseId);
     }
 
     private static async Task<Guid> CreateWorkoutAsync(HttpClient client)
@@ -168,6 +202,94 @@ public sealed class ExercisesEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var page = await response.Content.ReadFromJsonAsync<PagedResult<ExerciseDto>>();
         Assert.Equal(expectedNames, page!.Items.Select(exercise => exercise.Name));
+    }
+
+    [Theory]
+    [InlineData("?muscle=Glutes", new[] { "Squat" })]
+    [InlineData("?muscle=glutes", new[] { "Squat" })]
+    [InlineData("?muscle=Calves", new[] { "Squat" })]
+    [InlineData("?muscle=abs", new[] { "Plank" })]
+    [InlineData("?muscle=Chest", new[] { "Bench Press" })]
+    [InlineData("?muscle=Quadriceps%2CGlutes", new string[0])]
+    public async Task GetExercises_FiltersBySecondaryMuscleNamesAndShortForms(string query, string[] expectedNames)
+    {
+        // Arrange
+        await _factory.SeedAsync(context => context.Exercises.AddRange(
+            new ExerciseCard
+            {
+                Name = "Squat",
+                MainMuscle = MuscleGroup.Legs,
+                SecondaryMuscles = [new ExerciseSecondaryMuscle { Muscle = Muscle.Glutes }, new ExerciseSecondaryMuscle { Muscle = Muscle.Calves }],
+            },
+            new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest },
+            new ExerciseCard { Name = "Plank", MainMuscle = MuscleGroup.Core }));
+        var client = _factory.CreateAuthenticatedClient();
+
+        // Act
+        var page = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>($"/api/exercises{query}");
+
+        // Assert
+        Assert.Equal(expectedNames, page!.Items.Select(exercise => exercise.Name));
+    }
+
+    [Theory]
+    [InlineData("?search.term=pull%20up", new[] { "Pull-ups", "Assisted Pull-ups" })]
+    [InlineData("?search.term=pullups", new[] { "Pull-ups", "Assisted Pull-ups" })]
+    [InlineData("?search.term=triceps", new[] { "Triceps Kickbacks", "Close-Grip Bench Press", "Bench Press" })]
+    [InlineData("?search.term=db%20press&sort.by=name", new[] { "Flat Dumbbell Press" })]
+    [InlineData("?search.term=pull%20up&sort.direction=descending", new[] { "Pull-ups", "Assisted Pull-ups" })]
+    [InlineData("?search.term=press&pagination.pageSize=1&pagination.page=2", new[] { "Close-Grip Bench Press" })]
+    [InlineData("?search.term=quads", new[] { "Squat" })]
+    [InlineData("?search.term=roman&equipment=Dumbbells", new string[0])]
+    public async Task GetExercises_RanksSearchResultsByRelevance(string query, string[] expectedNames)
+    {
+        // Arrange
+        await _factory.SeedAsync(context => context.Exercises.AddRange(
+            new ExerciseCard { Name = "Assisted Pull-ups", MainMuscle = MuscleGroup.Back, Equipment = Equipment.Machine },
+            new ExerciseCard { Name = "Pull-ups", MainMuscle = MuscleGroup.Back, Equipment = Equipment.Bodyweight },
+            new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest, SecondaryMuscles = [new ExerciseSecondaryMuscle { Muscle = Muscle.Triceps }] },
+            new ExerciseCard { Name = "Close-Grip Bench Press", MainMuscle = MuscleGroup.Triceps },
+            new ExerciseCard { Name = "Triceps Kickbacks", MainMuscle = MuscleGroup.Triceps },
+            new ExerciseCard
+            {
+                Name = "Squat",
+                MainMuscle = MuscleGroup.Legs,
+                SecondaryMuscles = [new ExerciseSecondaryMuscle { Muscle = Muscle.Quadriceps }],
+            },
+            new ExerciseCard
+            {
+                Name = "Flat Dumbbell Press",
+                MainMuscle = MuscleGroup.Chest,
+                Equipment = Equipment.Dumbbells,
+                Translations = [new ExerciseTranslation { Culture = "en", Name = "Flat Dumbbell Press", Setup = "s", Execution = "e" }],
+            }));
+        var client = _factory.CreateAuthenticatedClient();
+
+        // Act
+        var page = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>($"/api/exercises{query}");
+
+        // Assert
+        Assert.Equal(expectedNames, page!.Items.Select(exercise => exercise.Name).Take(expectedNames.Length));
+    }
+
+    [Fact]
+    public async Task GetExercises_FindsAnExerciseBySearchTermsStoredWithItsTranslation()
+    {
+        // Arrange
+        await _factory.SeedAsync(context => context.Exercises.Add(new ExerciseCard
+        {
+            Name = "Overhead Press",
+            MainMuscle = MuscleGroup.Shoulders,
+            Translations = [new ExerciseTranslation { Culture = "en", Name = "Overhead Press", Setup = "s", Execution = "e", SearchTerms = "military press ohp" }],
+        }));
+        var client = _factory.CreateAuthenticatedClient();
+
+        // Act
+        var page = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?search.term=military%20press");
+
+        // Assert
+        Assert.Equal("Overhead Press", Assert.Single(page!.Items).Name);
+        Assert.Equal(1, page.TotalCount);
     }
 
     [Fact]
