@@ -17,6 +17,7 @@ vi.mock('../api/auth', async (importOriginal) => ({
 vi.mock('../api/users')
 
 const PROFILE: UserProfile = {
+  id: 'u1',
   firstName: 'Rafael',
   lastName: null,
   email: 'rafael@example.com',

@@ -6,12 +6,13 @@ import { useAuth } from '../../auth/AuthContext'
 import { isWorkoutPath } from '../../lib/workoutPath'
 import { useWorkoutsChanged } from '../../lib/workoutsChanged'
 import { waitForPendingSaves } from '../Execution/saveQueue'
+import { mergeWaitingSets } from '../Execution/setOutbox'
 import { ActiveWorkoutContext, type ActiveWorkoutState } from './ActiveWorkoutContext'
 
 const LOADING: ActiveWorkoutState = { status: 'loading' }
 const NONE: ActiveWorkoutState = { status: 'none' }
 
-async function loadActiveWorkout(signal: AbortSignal): Promise<ActiveWorkoutState> {
+async function loadActiveWorkout(signal: AbortSignal, userId: string | null): Promise<ActiveWorkoutState> {
   await waitForPendingSaves().catch(() => undefined)
   const active = await getActiveSession(signal)
   if (!active.sessionId || !active.workoutId || !active.startedAt) {
@@ -24,13 +25,14 @@ async function loadActiveWorkout(signal: AbortSignal): Promise<ActiveWorkoutStat
         sessionId: active.sessionId,
         startedAt: Date.parse(active.startedAt),
         workout,
-        exercises: active.exercises,
+        exercises: mergeWaitingSets(active.exercises, active.sessionId, userId),
       }
     : NONE
 }
 
 export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
-  const { status } = useAuth()
+  const { status, user } = useAuth()
+  const userId = user?.id ?? null
   const { pathname } = useLocation()
   const enabled = status === 'authenticated' && !isWorkoutPath(pathname)
   const [state, setState] = useState<ActiveWorkoutState>(LOADING)
@@ -57,7 +59,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
       return
     }
     const controller = new AbortController()
-    loadActiveWorkout(controller.signal)
+    loadActiveWorkout(controller.signal, userId)
       .then((next) => {
         if (!controller.signal.aborted) {
           setState(next)
@@ -69,7 +71,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
         }
       })
     return () => controller.abort()
-  }, [enabled, pathname, revision])
+  }, [enabled, pathname, revision, userId])
 
   const idle = status === 'loading' ? LOADING : NONE
 

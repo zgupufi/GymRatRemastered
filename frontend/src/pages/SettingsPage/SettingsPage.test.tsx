@@ -26,6 +26,7 @@ vi.mock('../../api/users')
 vi.mock('../../lib/download')
 
 const PROFILE: UserProfile = {
+  id: 'u1',
   firstName: 'Rafael',
   lastName: 'Foica',
   email: 'rafael@example.com',

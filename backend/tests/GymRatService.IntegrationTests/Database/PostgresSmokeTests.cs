@@ -45,7 +45,8 @@ public sealed class PostgresSmokeTests : IDisposable
         var profile = await _factory.CreateBearerClient(accessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
 
         // Assert
-        Assert.Equal(new UserProfileDto("Ana", "Pop", email, WeightUnit.Pounds, 90, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", "Pop", email, WeightUnit.Pounds, 90, null), profile);
     }
 
     [PostgresFact]
