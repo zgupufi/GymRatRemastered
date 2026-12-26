@@ -2,17 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronDown, Volume2, VolumeX } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { WeightUnit } from '../../api/auth'
-import { ApiError } from '../../api/client'
 import {
   finishSession,
   getTargets,
-  saveExerciseSets,
   type ActiveSession,
+  type SessionSetEntry,
   type ExerciseTarget,
   type LastSession,
 } from '../../api/sessions'
 import { acceptDeload, declineDeload, endDeload } from '../../api/deloads'
 import type { Workout } from '../../api/workouts'
+import { useAuth } from '../../auth/AuthContext'
 import { useRestTimer } from '../../hooks/useRestTimer'
 import { useStopwatch } from '../../hooks/useStopwatch'
 import { formatClock } from '../../lib/clock'
@@ -42,18 +42,19 @@ import {
   type WorkoutResult,
 } from './sets'
 import type { SetValues } from './setEntry'
+import { SaveStatus } from './SaveStatus'
 import { SetsCard } from './SetsCard'
+import {
+  entriesForSession,
+  entriesFromServer,
+  pendingCount,
+  rememberConfirmed,
+  setsToSession,
+  writeSets,
+} from './setOutbox'
+import { flushSets, flushSetsInQueue, isSessionOver, onSessionOver } from './setSync'
 import { TargetBanner } from './TargetBanner'
 import { useReadiness } from './useReadiness'
-
-const SESSION_OVER_CODES = [
-  'BLException_SessionsService_SessionAlreadyFinished',
-  'BLException_SessionsService_SessionNotFound',
-]
-
-function isSessionOver(error: unknown): boolean {
-  return error instanceof ApiError && SESSION_OVER_CODES.includes(error.code ?? '')
-}
 
 interface RunningWorkoutProps {
   workout: Workout
@@ -71,10 +72,14 @@ function initialDrafts(
   targets: ExerciseTarget[],
   unit: WeightUnit,
   resume: ActiveSession | undefined,
+  stored: Record<string, SessionSetEntry[]>,
 ): Record<string, SetDraft[]> {
   const drafts: Record<string, SetDraft[]> = {}
   for (const [position, entry] of workout.exercises.entries()) {
-    const saved = resume?.exercises.find((item) => item.exerciseId === entry.exercise.id)?.sets
+    const waiting = stored[entry.exercise.id]
+    const saved = waiting
+      ? setsToSession(waiting)
+      : resume?.exercises.find((item) => item.exerciseId === entry.exercise.id)?.sets
     const count = suggestedSets(
       entry.targetSets,
       targets.find((item) => item.order === position + 1),
@@ -106,23 +111,27 @@ export function RunningWorkout({
   onFinished,
 }: RunningWorkoutProps) {
   const { showToast } = useToast()
+  const { user } = useAuth()
+  const userId = user?.id ?? null
   const [targets, setTargets] = useState(initialTargets)
-  const [drafts, setDrafts] = useState(() => initialDrafts(workout, targets, unit, resume))
+  const [drafts, setDrafts] = useState(() =>
+    initialDrafts(
+      workout,
+      targets,
+      unit,
+      resume,
+      Object.fromEntries(entriesForSession(sessionId, userId).map((entry) => [entry.exerciseId, entry.sets])),
+    ),
+  )
   const [deloadBusy, setDeloadBusy] = useState(false)
   const [endingDeload, setEndingDeload] = useState<{ id: string; position: number } | null>(null)
   const [index, setIndex] = useState(() => (resume ? resumeIndex(workout, drafts, sessionId) : 0))
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [confirmingEnd, setConfirmingEnd] = useState(false)
-  const unsaved = useRef(new Set<number>())
-  const inFlight = useRef(new Map<number, number>())
-  const latestDrafts = useRef(drafts)
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
-  const savedExercises = useRef(
-    new Set(resume?.exercises.filter((item) => item.sets.length > 0).map((item) => item.exerciseId)),
-  )
   const rest = useRestTimer()
   const targetsVersion = useRef(0)
   const refreshTargets = async () => {
@@ -161,8 +170,10 @@ export function RunningWorkout({
   }, [])
 
   useEffect(() => {
-    latestDrafts.current = drafts
-  }, [drafts])
+    for (const item of resume?.exercises ?? []) {
+      rememberConfirmed(sessionId, item.exerciseId, entriesFromServer(item.sets))
+    }
+  }, [sessionId, resume])
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => event.preventDefault()
@@ -182,30 +193,6 @@ export function RunningWorkout({
   const detail = [exercise.mainMuscle, exercise.equipment].filter(Boolean).join(' · ')
   const target = targets.find((item) => item.order === index + 1)
 
-  const sendSets = async (position: number, current: Record<string, SetDraft[]>) => {
-    const exerciseId = workout.exercises[position].exercise.id
-    const entries = toEntries(current[exerciseId], unit)
-    if (entries.length > 0 || savedExercises.current.has(exerciseId)) {
-      const served = targets.find((item) => item.order === position + 1)
-      if (served && entries.length > 0) {
-        await saveExerciseSets(sessionId, exerciseId, entries, {
-          weightKg: served.weightKg,
-          reps: served.reps,
-          reason: served.reason,
-          ...(served.adjustedRirMin == null ? {} : { rirMin: served.adjustedRirMin }),
-        })
-      } else {
-        await saveExerciseSets(sessionId, exerciseId, entries)
-      }
-      if (entries.length > 0) {
-        savedExercises.current.add(exerciseId)
-      } else {
-        savedExercises.current.delete(exerciseId)
-      }
-    }
-    unsaved.current.delete(position)
-  }
-
   const leaveEndedSession = () => {
     if (sessionOver.current) {
       return
@@ -219,37 +206,31 @@ export function RunningWorkout({
     }
   }
 
-  const saveExercise = (position: number, current: Record<string, SetDraft[]>) =>
-    enqueueSave(() => sendSets(position, current))
+  useEffect(() => onSessionOver((overId) => overId === sessionId && leaveEndedSession()))
 
-  const persistSets = (position: number, current: Record<string, SetDraft[]>) => {
-    inFlight.current.set(position, (inFlight.current.get(position) ?? 0) + 1)
-    saveExercise(position, current)
-      .catch((error: unknown) => {
-        if (isSessionOver(error)) {
-          leaveEndedSession()
-          return
-        }
-        unsaved.current.add(position)
-        showToast('error', 'Could not save your sets. They will be sent again.')
-      })
-      .finally(() => {
-        const left = (inFlight.current.get(position) ?? 1) - 1
-        if (left > 0) {
-          inFlight.current.set(position, left)
-        } else {
-          inFlight.current.delete(position)
-        }
-      })
+  const storeSets = (position: number, current: Record<string, SetDraft[]>) => {
+    const entry = workout.exercises[position]
+    const entries = toEntries(current[entry.exercise.id], unit)
+    const served = targets.find((item) => item.order === position + 1)
+    writeSets({
+      owner: userId,
+      sessionId,
+      exerciseId: entry.exercise.id,
+      workoutName: workout.name,
+      exerciseName: entry.exercise.name,
+      sets: entries,
+      target:
+        served && entries.length > 0
+          ? {
+              weightKg: served.weightKg,
+              reps: served.reps,
+              reason: served.reason,
+              ...(served.adjustedRirMin == null ? {} : { rirMin: served.adjustedRirMin }),
+            }
+          : null,
+    })
+    void flushSets()
   }
-
-  const sendUnsaved = async (except: number, current: Record<string, SetDraft[]>) => {
-    for (const position of [...unsaved.current].filter((item) => item !== except)) {
-      await sendSets(position, current)
-    }
-  }
-
-  const resendUnsaved = (except: number) => enqueueSave(() => sendUnsaved(except, latestDrafts.current))
 
   const changeDeload = async (position: number, change: () => Promise<unknown>, failure: string) => {
     setBusy(true)
@@ -261,7 +242,10 @@ export function RunningWorkout({
     try {
       let fresh: ExerciseTarget[] = []
       await enqueueSave(async () => {
-        await sendSets(position, latestDrafts.current)
+        await flushSetsInQueue()
+        if (pendingCount(sessionId, userId) > 0) {
+          throw new Error('Sets are still waiting to be sent')
+        }
         await change()
         changed = true
         await waitForReadinessSave()
@@ -293,8 +277,7 @@ export function RunningWorkout({
   }
 
   const move = (target: number) => {
-    resendUnsaved(index).catch(() => undefined)
-    persistSets(index, drafts)
+    void flushSets()
     setIndex(target)
   }
 
@@ -302,9 +285,11 @@ export function RunningWorkout({
     finishing.current = true
     setBusy(true)
     try {
+      await flushSets()
+      if (pendingCount(sessionId, userId) > 0) {
+        throw new Error('Sets are still waiting to be sent')
+      }
       await enqueueSave(async () => {
-        await sendUnsaved(index, drafts)
-        await sendSets(index, drafts)
         await waitForReadinessSave()
         await finishSession(sessionId)
       })
@@ -330,29 +315,8 @@ export function RunningWorkout({
     }
   }
 
-  const minimize = async () => {
-    const others = [...unsaved.current, ...inFlight.current.keys()].filter((position) => position !== index)
-    if (others.length === 0) {
-      persistSets(index, drafts)
-      void navigate('/')
-      return
-    }
-    setBusy(true)
-    try {
-      await enqueueSave(async () => {
-        await sendUnsaved(index, drafts)
-        await sendSets(index, drafts)
-      })
-    } catch (error) {
-      if (isSessionOver(error)) {
-        leaveEndedSession()
-        return
-      }
-      unsaved.current.add(index)
-      showToast('error', 'Could not save your sets. Try again.')
-      setBusy(false)
-      return
-    }
+  const minimize = () => {
+    void flushSets()
     void navigate('/')
   }
 
@@ -374,7 +338,7 @@ export function RunningWorkout({
     patchSet(row, patch.effort === undefined ? patch : { ...patch, adviceAnswered: false })
     const current = drafts[exercise.id]
     if (patch.effort !== undefined && current[row].done) {
-      persistSets(index, {
+      storeSets(index, {
         ...drafts,
         [exercise.id]: current.map((draft, position) => (position === row ? { ...draft, ...patch } : draft)),
       })
@@ -389,7 +353,7 @@ export function RunningWorkout({
     const completing = !current[row].done
     patchSet(row, { ...values, done: completing, adviceAnswered: false })
     if (!completing) {
-      persistSets(index, {
+      storeSets(index, {
         ...drafts,
         [exercise.id]: current.map((draft, position) => (position === row ? { ...draft, done: false } : draft)),
       })
@@ -399,9 +363,8 @@ export function RunningWorkout({
     setCompletedHaptic()
     rest.start(restSeconds, exercise.name)
     const updated = current.map((draft, position) => (position === row ? { ...draft, ...values, done: true } : draft))
-    persistSets(index, { ...drafts, [exercise.id]: updated })
+    storeSets(index, { ...drafts, [exercise.id]: updated })
     if (updated.every((draft) => draft.done) && !isLast) {
-      resendUnsaved(index).catch(() => undefined)
       setIndex(index + 1)
     }
     return true
@@ -444,6 +407,7 @@ export function RunningWorkout({
           </span>
         </div>
       </header>
+      <SaveStatus sessionId={sessionId} userId={userId} />
       {readiness.hidden ? null : (
         <ReadinessPrompt value={readiness.value} onSelect={readiness.select} onSkip={readiness.dismiss} />
       )}

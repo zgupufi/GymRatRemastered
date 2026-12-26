@@ -93,6 +93,7 @@ describe('AppRoutes', () => {
     })
     vi.mocked(getSessionHistory).mockResolvedValue({ items: [], days: [], page: 1, pageSize: 5, totalCount: 0 })
     vi.mocked(getUserProfile).mockResolvedValue({
+      id: 'u1',
       firstName: 'Rafael',
       lastName: null,
       email: 'r@example.com',

@@ -46,7 +46,7 @@ public class UsersServiceTests
         var profile = await _service.GetProfileAsync(user.Id, CancellationToken.None);
 
         // Assert
-        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120, TrainingLevel.Advanced), profile);
+        Assert.Equal(new UserProfileDto(user.Id, "Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120, TrainingLevel.Advanced), profile);
     }
 
     [Fact]
