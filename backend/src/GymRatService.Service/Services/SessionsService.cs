@@ -235,7 +235,7 @@ public class SessionsService(
                 Reps = set.Reps,
                 WeightKg = set.WeightKg,
                 RepsInReserve = set.RepsInReserve,
-                TargetWeightKg = request.Target?.WeightKg,
+                TargetWeightKg = RoundWeight(request.Target?.WeightKg),
                 TargetReps = request.Target?.Reps,
                 TargetReason = request.Target?.Reason,
                 PlannedSets = snapshot?.PlannedSets,
@@ -503,7 +503,7 @@ public class SessionsService(
             relief.Sets,
             entry.RepsMin,
             entry.RepsMax,
-            target.WeightKg,
+            RoundWeight(target.WeightKg),
             target.Reps,
             target.Reason,
             target.LastWeightKg,
@@ -524,6 +524,9 @@ public class SessionsService(
             isEffortRaised ? modified.Settings.RirMax : null,
             weightStepKg);
     }
+
+    private static decimal? RoundWeight(decimal? weightKg) =>
+        weightKg is { } weight ? Math.Round(weight, 2, MidpointRounding.AwayFromZero) : null;
 
     private static ProgressionReason ReasonBeforeReadiness(ExerciseTargetDto target) =>
         target.Modifiers?.Contains(TargetModifier.ReadinessHeldWeight) == true ? ProgressionReason.IncreaseWeight : target.Reason;
@@ -553,7 +556,7 @@ public class SessionsService(
             return null;
         }
 
-        return new DeloadOfferDto(trigger, plan.Sets, plan.Target.WeightKg, plan.Target.Reps, plan.Settings.RirMin, plan.Settings.RirMax);
+        return new DeloadOfferDto(trigger, plan.Sets, RoundWeight(plan.Target.WeightKg), plan.Target.Reps, plan.Settings.RirMin, plan.Settings.RirMax);
     }
 
     public async Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken)
