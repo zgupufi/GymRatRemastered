@@ -41,11 +41,10 @@ public class ExportServiceTests
         var userId = Guid.CreateVersion7();
         var sessionId = Guid.CreateVersion7();
         _usersRepository.GetByIdAsync(userId, Arg.Any<CancellationToken>()).Returns(new User { Id = userId });
-        _exportRepository.StreamSetRows(userId).Returns(Rows(
-            new ExportSetRowDto(sessionId, new DateTimeOffset(2026, 3, 1, 9, 30, 0, TimeSpan.FromHours(2)), "Push", name, 1, 8, 60.5m, 2, 62.5m, 8, ProgressionReason.AddRep)));
+        StubRows(userId, new ExportSetRowDto(sessionId, new DateTimeOffset(2026, 3, 1, 9, 30, 0, TimeSpan.FromHours(2)), "Push", name, 1, 8, 60.5m, 2, 62.5m, 8, ProgressionReason.AddRep));
 
         // Act
-        var lines = await ReadAsync(await _service.GetSetsCsvLinesAsync(userId, CancellationToken.None));
+        var lines = await ReadAsync(await _service.GetSetsCsvLinesAsync(userId, null, CancellationToken.None));
 
         // Assert
         Assert.Equal(2, lines.Count);
@@ -59,11 +58,10 @@ public class ExportServiceTests
         var userId = Guid.CreateVersion7();
         var sessionId = Guid.CreateVersion7();
         _usersRepository.GetByIdAsync(userId, Arg.Any<CancellationToken>()).Returns(new User { Id = userId });
-        _exportRepository.StreamSetRows(userId).Returns(Rows(
-            new ExportSetRowDto(sessionId, new DateTimeOffset(2026, 3, 1, 9, 30, 0, TimeSpan.Zero), null, "Squat", 3, 5, 100m, null, null, null, null)));
+        StubRows(userId, new ExportSetRowDto(sessionId, new DateTimeOffset(2026, 3, 1, 9, 30, 0, TimeSpan.Zero), null, "Squat", 3, 5, 100m, null, null, null, null));
 
         // Act
-        var lines = await ReadAsync(await _service.GetSetsCsvLinesAsync(userId, CancellationToken.None));
+        var lines = await ReadAsync(await _service.GetSetsCsvLinesAsync(userId, null, CancellationToken.None));
 
         // Assert
         Assert.Equal($"2026-03-01 09:30:00,,Squat,3,5,100,,,,,{sessionId},false", lines[1]);
@@ -78,21 +76,56 @@ public class ExportServiceTests
 
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(
-            () => _service.GetSetsCsvLinesAsync(userId, CancellationToken.None));
+            () => _service.GetSetsCsvLinesAsync(userId, null, CancellationToken.None));
 
         // Assert
         Assert.Equal(ErrorCodes.UserNotFound, exception.Code);
-        _exportRepository.DidNotReceive().StreamSetRows(Arg.Any<Guid>());
+        await _exportRepository.DidNotReceive().GetSetRowsAsync(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
-    private static async IAsyncEnumerable<ExportSetRowDto> Rows(params ExportSetRowDto[] rows)
+    [Fact]
+    public async Task GetSetsCsvLinesAsync_ReadsEveryPageOnceWithoutGapsOrDoubles()
     {
-        foreach (var row in rows)
-        {
-            yield return row;
-        }
+        // Arrange
+        var userId = Guid.CreateVersion7();
+        _usersRepository.GetByIdAsync(userId, Arg.Any<CancellationToken>()).Returns(new User { Id = userId });
+        var all = Enumerable.Range(1, 103)
+            .Select(number => new ExportSetRowDto(Guid.CreateVersion7(), new DateTimeOffset(2026, 3, 1, 9, 30, 0, TimeSpan.Zero), "Push", $"Row {number}", 1, 8, 60m, null, null, null, null))
+            .ToList();
+        _exportRepository.GetSetRowsAsync(userId, 0, 100, Arg.Any<CancellationToken>()).Returns(all.Take(100).ToList());
+        _exportRepository.GetSetRowsAsync(userId, 100, 100, Arg.Any<CancellationToken>()).Returns(all.Skip(100).ToList());
+        _exportRepository.GetSetRowsAsync(userId, 200, 100, Arg.Any<CancellationToken>()).Returns(new List<ExportSetRowDto>());
 
-        await Task.CompletedTask;
+        // Act
+        var lines = await ReadAsync(await _service.GetSetsCsvLinesAsync(userId, null, CancellationToken.None));
+
+        // Assert
+        Assert.Equal(104, lines.Count);
+        Assert.Equal(all.Select(row => row.ExerciseName), lines.Skip(1).Select(line => line.Split(',')[2]));
+    }
+
+    [Theory]
+    [InlineData("Europe/Bucharest", "Date,", "2027-01-16 00:30:00")]
+    [InlineData(null, "Date (UTC),", "2027-01-15 22:30:00")]
+    public async Task GetSetsCsvLinesAsync_ShowsTheRequestedTimeZoneAndNamesItInTheHeading(string? timeZone, string headerStart, string expectedDate)
+    {
+        // Arrange
+        var userId = Guid.CreateVersion7();
+        _usersRepository.GetByIdAsync(userId, Arg.Any<CancellationToken>()).Returns(new User { Id = userId });
+        StubRows(userId, new ExportSetRowDto(Guid.CreateVersion7(), new DateTimeOffset(2027, 1, 15, 22, 30, 0, TimeSpan.Zero), "Push", "Squat", 1, 5, 100m, null, null, null, null));
+
+        // Act
+        var lines = await ReadAsync(await _service.GetSetsCsvLinesAsync(userId, timeZone, CancellationToken.None));
+
+        // Assert
+        Assert.StartsWith(headerStart, lines[0]);
+        Assert.StartsWith(expectedDate, lines[1]);
+    }
+
+    private void StubRows(Guid userId, params ExportSetRowDto[] rows)
+    {
+        _exportRepository.GetSetRowsAsync(userId, 0, 100, Arg.Any<CancellationToken>()).Returns(rows.ToList());
+        _exportRepository.GetSetRowsAsync(userId, 100, 100, Arg.Any<CancellationToken>()).Returns(new List<ExportSetRowDto>());
     }
 
     private static async Task<List<string>> ReadAsync(IAsyncEnumerable<string> lines)

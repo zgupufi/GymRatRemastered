@@ -31,3 +31,11 @@ textarea.custom-exercise-form__control {
 .custom-exercise-form p {
   color: var(--text-2);
 }
+
+.custom-exercise-form__restore {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+}

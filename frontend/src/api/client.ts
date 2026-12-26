@@ -11,19 +11,22 @@ export interface ApiErrorBody {
   code: string
   message: string
   errors?: FieldError[]
+  exerciseId?: string
 }
 
 export class ApiError extends Error {
   readonly status: number
   readonly code?: string
   readonly fieldErrors: FieldError[]
+  readonly exerciseId?: string
 
-  constructor(status: number, message: string, code?: string, fieldErrors: FieldError[] = []) {
+  constructor(status: number, message: string, code?: string, fieldErrors: FieldError[] = [], exerciseId?: string) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.code = code
     this.fieldErrors = fieldErrors
+    this.exerciseId = exerciseId
   }
 }
 
@@ -132,7 +135,7 @@ async function send(path: string, init?: ApiRequestInit, retried = false): Promi
     }
     const body: unknown = await response.json().catch(() => null)
     if (isApiErrorBody(body)) {
-      throw new ApiError(response.status, body.message, body.code, body.errors ?? [])
+      throw new ApiError(response.status, body.message, body.code, body.errors ?? [], body.exerciseId)
     }
     throw new ApiError(response.status, `Request failed with status ${response.status}`)
   }

@@ -60,6 +60,7 @@ describe('account endpoints', () => {
     expect(await (await downloadSetsCsv()).text()).toBe('a,b')
 
     expect(fetchMock.mock.calls[0][0]).toBe('/api/users/me/export')
-    expect(fetchMock.mock.calls[1][0]).toBe('/api/users/me/export/sets')
+    const timeZone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(fetchMock.mock.calls[1][0]).toBe(`/api/users/me/export/sets?timeZone=${timeZone}`)
   })
 })

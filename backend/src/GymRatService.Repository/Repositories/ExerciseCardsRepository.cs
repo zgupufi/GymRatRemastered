@@ -4,86 +4,70 @@ using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Extensions;
 using GymRatService.Repository.Interfaces;
+using GymRatService.Repository.Search;
 using Microsoft.EntityFrameworkCore;
 
 namespace GymRatService.Repository.Repositories;
 
 public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRepository
 {
+    private static readonly Dictionary<string, string> MuscleShortForms = new()
+    {
+        ["abs"] = nameof(MuscleGroup.Core),
+        ["pecs"] = nameof(MuscleGroup.Chest),
+        ["tris"] = nameof(MuscleGroup.Triceps),
+        ["bis"] = nameof(MuscleGroup.Biceps),
+    };
+
     public async Task<PagedResult<ExerciseCard>> GetAllAsync(Guid userId, ExerciseFilter filter, CancellationToken cancellationToken)
     {
         var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        var query = VisibleTo(userId)
+        var visible = VisibleTo(userId)
             .AsNoTracking()
-            .Include(exercise => exercise.SecondaryMuscles)
-            .Include(exercise => exercise.Translations)
-            .AsSplitQuery();
-
-        query = query.Where(exercise => exercise.ArchivedAt == null ||
-            (filter.IncludeArchived && context.SessionSets.Any(set =>
-                set.ExerciseId == exercise.Id && set.Session!.UserId == userId && set.Session.FinishedAt != null)));
-
-        if (!string.IsNullOrWhiteSpace(filter.Search.Term))
-        {
-            var term = filter.Search.Term.Trim().ToLower();
-            var muscleTerm = term.Replace(" ", string.Empty);
-
-            var matchingGroups = Enum.GetValues<MuscleGroup>()
-                .Where(group => group.ToString().Contains(muscleTerm, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            var matchingMuscles = Enum.GetValues<Muscle>()
-                .Where(muscle => muscle.ToString().Contains(muscleTerm, StringComparison.OrdinalIgnoreCase))
-                .ToList();
-
-            query = query.Where(exercise =>
-                exercise.Name.ToLower().Contains(term)
-                || exercise.Translations.Any(translation => translation.Culture == culture && translation.Name.ToLower().Contains(term))
-                || matchingGroups.Contains(exercise.MainMuscle)
-                || exercise.SecondaryMuscles.Any(secondary => matchingMuscles.Contains(secondary.Muscle)));
-        }
+            .Where(exercise => exercise.ArchivedAt == null ||
+                (filter.IncludeArchived && context.SessionSets.Any(set =>
+                    set.ExerciseId == exercise.Id && set.Session!.UserId == userId && set.Session.FinishedAt != null)));
 
         if (!string.IsNullOrWhiteSpace(filter.Muscle))
         {
-            var muscleName = filter.Muscle.Trim();
-
-            MuscleGroup? mainMuscle = Enum.GetValues<MuscleGroup>()
-                .Where(group => string.Equals(group.ToString(), muscleName, StringComparison.OrdinalIgnoreCase))
-                .Select(group => (MuscleGroup?)group)
-                .FirstOrDefault();
-
-            query = mainMuscle is { } selected
-                ? query.Where(exercise => exercise.MainMuscle == selected)
-                : query.Where(_ => false);
+            visible = ApplyMuscle(visible, filter.Muscle.Trim());
         }
 
         if (filter.Equipment is { } equipment)
         {
-            query = query.Where(exercise => exercise.Equipment == equipment);
+            visible = visible.Where(exercise => exercise.Equipment == equipment);
         }
 
         if (filter.Pattern is { } pattern)
         {
-            query = query.Where(exercise => exercise.MovementPattern == pattern);
+            visible = visible.Where(exercise => exercise.MovementPattern == pattern);
         }
 
-        var direction = filter.Sort.Direction;
+        var searchQuery = ExerciseSearchMatcher.Parse(filter.Search.Term);
+        var withDetails = (IQueryable<ExerciseCard> source) => source
+            .Include(exercise => exercise.SecondaryMuscles)
+            .Include(exercise => exercise.Translations)
+            .AsSplitQuery();
 
-        var sorted = (filter.Sort.By ?? ExerciseSortField.Name) switch
+        if (searchQuery.IsEmpty)
         {
-            ExerciseSortField.MainMuscle => query.OrderByDirection(exercise => exercise.MainMuscle, direction),
-            ExerciseSortField.Difficulty => query.OrderByDirection(exercise => exercise.Difficulty, direction),
-            _ => query.OrderByDirection(
-                exercise => exercise.Translations.Where(translation => translation.Culture == culture).Select(translation => translation.Name).FirstOrDefault()
-                    ?? exercise.Translations.Where(translation => translation.Culture == "en").Select(translation => translation.Name).FirstOrDefault()
-                    ?? exercise.Name,
-                direction),
-        };
+            return await SortAndPageAsync(withDetails(visible), filter, culture, cancellationToken);
+        }
 
-        return await sorted
-            .ThenBy(exercise => exercise.Name)
-            .ThenBy(exercise => exercise.Id)
-            .ToPagedResultAsync(filter.Pagination, cancellationToken);
+        var ranked = await RankAsync(visible, searchQuery, culture, filter.Sort.Direction, cancellationToken);
+
+        if (filter.Sort.By is not null)
+        {
+            var matchedIds = ranked.Select(entry => entry.Id).ToList();
+
+            return await SortAndPageAsync(withDetails(visible.Where(exercise => matchedIds.Contains(exercise.Id))), filter, culture, cancellationToken);
+        }
+
+        var pageIds = ranked.Skip(filter.Pagination.Skip).Take(filter.Pagination.PageSize).Select(entry => entry.Id).ToList();
+        var cards = await withDetails(visible.Where(exercise => pageIds.Contains(exercise.Id))).ToListAsync(cancellationToken);
+        var items = pageIds.Select(id => cards.First(card => card.Id == id)).ToList();
+
+        return new PagedResult<ExerciseCard>(items, filter.Pagination.Page, filter.Pagination.PageSize, ranked.Count);
     }
 
     public async Task<ExerciseCard?> GetByIdAsync(Guid userId, Guid id, CancellationToken cancellationToken)
@@ -124,6 +108,17 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
         context.Exercises.SingleOrDefaultAsync(exercise =>
             exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt == null, cancellationToken);
 
+    public Task<ExerciseCard?> GetOwnedArchivedAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
+        context.Exercises.SingleOrDefaultAsync(exercise =>
+            exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt != null, cancellationToken);
+
+    public Task<ExerciseCard?> FindOwnedByNameAsync(Guid userId, string normalizedName, CancellationToken cancellationToken) =>
+        context.Exercises.AsNoTracking().SingleOrDefaultAsync(exercise =>
+            exercise.OwnerId == userId && exercise.NormalizedName == normalizedName, cancellationToken);
+
+    public Task<int> CountOwnedAsync(Guid userId, CancellationToken cancellationToken) =>
+        context.Exercises.CountAsync(exercise => exercise.OwnerId == userId, cancellationToken);
+
     public async Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken)
     {
         if (exercise.Id == Guid.Empty)
@@ -145,6 +140,107 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
             return CustomExerciseSaveResult.DuplicateName;
         }
     }
+
+    private static IQueryable<ExerciseCard> ApplyMuscle(IQueryable<ExerciseCard> query, string muscleName)
+    {
+        var name = MuscleShortForms.GetValueOrDefault(muscleName.ToLowerInvariant(), muscleName);
+
+        MuscleGroup? mainMuscle = Enum.GetValues<MuscleGroup>()
+            .Where(group => string.Equals(group.ToString(), name, StringComparison.OrdinalIgnoreCase))
+            .Select(group => (MuscleGroup?)group)
+            .FirstOrDefault();
+
+        if (mainMuscle is { } selected)
+        {
+            return query.Where(exercise => exercise.MainMuscle == selected);
+        }
+
+        Muscle? secondaryMuscle = Enum.GetValues<Muscle>()
+            .Where(muscle => string.Equals(muscle.ToString(), name, StringComparison.OrdinalIgnoreCase))
+            .Select(muscle => (Muscle?)muscle)
+            .FirstOrDefault();
+
+        return secondaryMuscle is { } secondary
+            ? query.Where(exercise => exercise.SecondaryMuscles.Any(entry => entry.Muscle == secondary))
+            : query.Where(_ => false);
+    }
+
+    private static async Task<PagedResult<ExerciseCard>> SortAndPageAsync(
+        IQueryable<ExerciseCard> query, ExerciseFilter filter, string culture, CancellationToken cancellationToken)
+    {
+        var direction = filter.Sort.Direction;
+
+        var sorted = (filter.Sort.By ?? ExerciseSortField.Name) switch
+        {
+            ExerciseSortField.MainMuscle => query.OrderByDirection(exercise => exercise.MainMuscle, direction),
+            ExerciseSortField.Difficulty => query.OrderByDirection(exercise => exercise.Difficulty, direction),
+            _ => query.OrderByDirection(
+                exercise => exercise.Translations.Where(translation => translation.Culture == culture).Select(translation => translation.Name).FirstOrDefault()
+                    ?? exercise.Translations.Where(translation => translation.Culture == "en").Select(translation => translation.Name).FirstOrDefault()
+                    ?? exercise.Name,
+                direction),
+        };
+
+        return await sorted
+            .ThenBy(exercise => exercise.Name)
+            .ThenBy(exercise => exercise.Id)
+            .ToPagedResultAsync(filter.Pagination, cancellationToken);
+    }
+
+    private async Task<List<RankedExercise>> RankAsync(
+        IQueryable<ExerciseCard> visible,
+        ExerciseSearchQuery searchQuery,
+        string culture,
+        SortDirection direction,
+        CancellationToken cancellationToken)
+    {
+        var rows = await visible
+            .Select(exercise => new
+            {
+                exercise.Id,
+                exercise.Name,
+                exercise.Equipment,
+                exercise.MainMuscle,
+                Translations = exercise.Translations
+                    .Where(translation => translation.Culture == culture || translation.Culture == "en")
+                    .Select(translation => new { translation.Culture, translation.Name, translation.SearchTerms })
+                    .ToList(),
+                Secondary = exercise.SecondaryMuscles.Select(entry => entry.Muscle).ToList(),
+            })
+            .ToListAsync(cancellationToken);
+
+        var ranked = new List<RankedExercise>();
+
+        foreach (var row in rows)
+        {
+            var displayName = row.Translations.FirstOrDefault(translation => translation.Culture == culture)?.Name
+                ?? row.Translations.FirstOrDefault(translation => translation.Culture == "en")?.Name
+                ?? row.Name;
+            var names = row.Translations.Select(translation => translation.Name).Prepend(row.Name).Distinct().ToList();
+            var terms = row.Translations
+                .Select(translation => translation.SearchTerms)
+                .Where(terms => !string.IsNullOrWhiteSpace(terms))
+                .Select(terms => terms!)
+                .ToList();
+            var candidate = new ExerciseSearchCandidate(row.Id, names, displayName, terms, row.Equipment, row.MainMuscle, row.Secondary);
+
+            if (ExerciseSearchMatcher.Match(searchQuery, candidate) is { } rank)
+            {
+                ranked.Add(new RankedExercise(row.Id, rank, displayName, row.Name));
+            }
+        }
+
+        var ordered = ranked.OrderBy(entry => entry.Rank);
+
+        return (direction == SortDirection.Descending
+                ? ordered.ThenByDescending(entry => entry.DisplayName, StringComparer.OrdinalIgnoreCase)
+                : ordered.ThenBy(entry => entry.DisplayName, StringComparer.OrdinalIgnoreCase))
+            .ThenBy(entry => entry.Name, StringComparer.Ordinal)
+            .ThenBy(entry => entry.Id)
+            .ToList();
+    }
+
+    private sealed record RankedExercise(Guid Id, ExerciseSearchRank Rank, string DisplayName, string Name);
 
     private IQueryable<ExerciseCard> VisibleTo(Guid userId) =>
         context.Exercises.Where(exercise => exercise.OwnerId == null || exercise.OwnerId == userId);

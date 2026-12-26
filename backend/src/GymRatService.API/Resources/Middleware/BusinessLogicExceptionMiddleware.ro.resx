@@ -18,6 +18,12 @@
   <data name="BLException_ExercisesService_DuplicateCustomExerciseName" xml:space="preserve">
     <value>Ai deja un exercițiu personalizat cu acest nume.</value>
   </data>
+  <data name="BLException_ExercisesService_ArchivedCustomExerciseName" xml:space="preserve">
+    <value>Ai arhivat un exercițiu cu acest nume.</value>
+  </data>
+  <data name="BLException_ExercisesService_CustomExerciseLimitReached" xml:space="preserve">
+    <value>Ai atins limita de {0} exerciții personalizate.</value>
+  </data>
   <data name="BLException_AuthService_EmailAlreadyExists" xml:space="preserve">
     <value>Există deja un cont cu această adresă de email.</value>
   </data>

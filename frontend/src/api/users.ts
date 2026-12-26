@@ -36,6 +36,16 @@ export function downloadExport(signal?: AbortSignal): Promise<Blob> {
   return apiClient.download('/api/users/me/export', signal)
 }
 
+function localTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}
+
 export function downloadSetsCsv(signal?: AbortSignal): Promise<Blob> {
-  return apiClient.download('/api/users/me/export/sets', signal)
+  const timeZone = localTimeZone()
+  const query = timeZone ? `?timeZone=${encodeURIComponent(timeZone)}` : ''
+  return apiClient.download(`/api/users/me/export/sets${query}`, signal)
 }
