@@ -69,6 +69,7 @@ const auth: AuthApi = {
   status: 'authenticated',
   sessionExpired: false,
   user: {
+    id: 'u1',
     firstName: 'Rafael',
     lastName: null,
     email: 'r@example.com',

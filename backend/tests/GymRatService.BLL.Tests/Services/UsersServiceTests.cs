@@ -48,7 +48,7 @@ public class UsersServiceTests
         var profile = await _service.GetProfileAsync(user.Id, CancellationToken.None);
 
         // Assert
-        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120, TrainingLevel.Advanced), profile);
+        Assert.Equal(new UserProfileDto(user.Id, "Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120, TrainingLevel.Advanced), profile);
     }
 
     [Fact]
@@ -171,8 +171,8 @@ public class UsersServiceTests
 
         // Assert
         await _repository.Received(1).UpdatePasswordAndRevokeSessionsAsync(user.Id, "new-hash", "new-salt", _now, Arg.Any<CancellationToken>());
-        _loginAttemptLimiter.Received(1).RegisterAttempt("ana@example.com");
-        _loginAttemptLimiter.Received(1).Reset("ana@example.com");
+        _loginAttemptLimiter.Received(1).RegisterAttempt($"confirm:{user.Id}");
+        _loginAttemptLimiter.Received(1).Reset($"confirm:{user.Id}");
     }
 
     [Fact]

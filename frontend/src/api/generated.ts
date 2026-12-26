@@ -2364,6 +2364,8 @@ export interface components {
             deloads: components["schemas"]["ExportDeloadDto"][];
         };
         UserProfileDto: {
+            /** Format: uuid */
+            id: string;
             firstName: string;
             lastName: null | string;
             email: string;

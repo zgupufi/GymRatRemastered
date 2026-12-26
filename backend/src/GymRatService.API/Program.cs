@@ -68,6 +68,7 @@ builder.Services
             ValidateIssuerSigningKey = true,
             ValidIssuer = jwtSettings.Issuer,
             ValidAudience = jwtSettings.Audience,
+            ClockSkew = TimeSpan.FromSeconds(30),
             IssuerSigningKey = string.IsNullOrEmpty(jwtSettings.Key) ? null : new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Key)),
         };
     });
