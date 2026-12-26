@@ -136,6 +136,7 @@ export function RunningWorkout({
   const [confirmingFinish, setConfirmingFinish] = useState(false)
   const loggedVersion = useRef(0)
   const lastLog = useRef({ at: 0, edited: true })
+  const refreshing = useRef(false)
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
@@ -220,17 +221,16 @@ export function RunningWorkout({
   useEffect(() => onSessionOver((overId) => overId === sessionId && leaveEndedSession()))
 
   useEffect(() => {
-    let running = false
     const refresh = async () => {
-      if (running || document.visibilityState !== 'visible') {
+      if (refreshing.current || finishing.current || document.visibilityState !== 'visible') {
         return
       }
-      running = true
+      refreshing.current = true
       const version = loggedVersion.current
       try {
         await flushSets()
         const active = await getActiveSession()
-        if (!mounted.current || version !== loggedVersion.current) {
+        if (!mounted.current || finishing.current || version !== loggedVersion.current) {
           return
         }
         if (active.sessionId !== sessionId) {
@@ -255,7 +255,7 @@ export function RunningWorkout({
       } catch {
         return
       } finally {
-        running = false
+        refreshing.current = false
       }
     }
     const onStorage = (event: StorageEvent) => {

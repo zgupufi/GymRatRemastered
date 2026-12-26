@@ -84,12 +84,18 @@ function isPristine(draft: SetDraft): boolean {
   return draft.weight === '' && draft.reps === '' && draft.effort === null
 }
 
+function sameNumber(left: string, right: string): boolean {
+  const a = Number(left.replace(',', '.'))
+  const b = Number(right.replace(',', '.'))
+  return left === right || (left !== '' && right !== '' && Number.isFinite(a) && a === b)
+}
+
 function sameLogged(left: SetDraft[], right: SetDraft[]): boolean {
   return (
     left.length === right.length &&
     left.every(
       (draft, position) =>
-        draft.weight === right[position].weight &&
+        sameNumber(draft.weight, right[position].weight) &&
         draft.reps === right[position].reps &&
         draft.effort === right[position].effort,
     )
