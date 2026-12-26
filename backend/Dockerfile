@@ -11,9 +11,10 @@ RUN dotnet restore src/GymRatService.API/GymRatService.API.csproj
 COPY src/ src/
 RUN dotnet publish src/GymRatService.API/GymRatService.API.csproj -c Release --no-restore -p:OpenApiGenerateDocumentsOnBuild=false -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS runtime
 WORKDIR /app
 COPY --from=build /app .
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
+USER $APP_UID
 ENTRYPOINT ["dotnet", "GymRatService.API.dll"]
