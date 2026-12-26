@@ -29,9 +29,9 @@ export function WorkoutInProgress({ sessionId, workout, startedAt, saved }: Work
 
   const rows = [...workout.exercises]
     .sort((a, b) => a.order - b.order)
-    .map((entry, position) => {
+    .map((entry) => {
       const logged = saved.find((item) => item.exerciseId === entry.exercise.id)?.sets.length ?? 0
-      const target = targets.find((item) => item.order === position + 1)
+      const target = targets.find((item) => item.exerciseId === entry.exercise.id)
       return { entry, logged, planned: Math.max(suggestedSets(entry.targetSets, target), logged) }
     })
   const logged = rows.reduce((sum, row) => sum + row.logged, 0)

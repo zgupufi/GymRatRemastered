@@ -1765,7 +1765,9 @@ describe('WorkoutExecutionPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
 
     expect(
-      await screen.findByText('No connection. Your sets are kept on this phone. Finish when you are online.'),
+      await screen.findByText(
+        'Your sets are not sent yet. They are kept on this phone. Finish when they have been sent.',
+      ),
     ).toBeInTheDocument()
     expect(finishSession).not.toHaveBeenCalled()
     expect(listEntries()).toHaveLength(1)
