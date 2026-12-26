@@ -11,6 +11,8 @@ namespace GymRatService.Repository.Repositories;
 
 public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRepository
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> CreateGates = new();
+
     private static readonly Dictionary<string, string> MuscleShortForms = new()
     {
         ["abs"] = nameof(MuscleGroup.Core),
@@ -127,6 +129,21 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
             exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt == null, cancellationToken);
 
     public async Task<CustomExerciseSaveResult> CreateCustomAsync(ExerciseCard exercise, int limit, CancellationToken cancellationToken)
+    {
+        var gate = CreateGates.GetOrAdd(exercise.OwnerId!.Value, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+
+        try
+        {
+            return await CreateCustomLockedAsync(exercise, limit, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<CustomExerciseSaveResult> CreateCustomLockedAsync(ExerciseCard exercise, int limit, CancellationToken cancellationToken)
     {
         var ownerId = exercise.OwnerId;
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
