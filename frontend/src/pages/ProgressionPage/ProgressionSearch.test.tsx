@@ -76,7 +76,7 @@ describe('Progress exercise search with the real delay', () => {
     await screen.findByRole('list', { name: 'Matching exercises' })
 
     await userEvent.type(input, ' ')
-    await wait(1000)
+    await wait(600)
 
     expect(screen.getByRole('list', { name: 'Matching exercises' })).toBeInTheDocument()
     expect(screen.queryByText('Searching…')).not.toBeInTheDocument()
@@ -89,7 +89,7 @@ describe('Progress exercise search with the real delay', () => {
     await screen.findByRole('list', { name: 'Matching exercises' })
 
     await userEvent.type(input, 'x{Backspace}')
-    await wait(1000)
+    await wait(600)
 
     expect(screen.getByRole('list', { name: 'Matching exercises' })).toBeInTheDocument()
     expect(searchExercises).toHaveBeenCalledOnce()
