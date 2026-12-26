@@ -108,6 +108,17 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
         context.Exercises.SingleOrDefaultAsync(exercise =>
             exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt == null, cancellationToken);
 
+    public Task<ExerciseCard?> GetOwnedArchivedAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
+        context.Exercises.SingleOrDefaultAsync(exercise =>
+            exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt != null, cancellationToken);
+
+    public Task<ExerciseCard?> FindOwnedByNameAsync(Guid userId, string normalizedName, CancellationToken cancellationToken) =>
+        context.Exercises.AsNoTracking().SingleOrDefaultAsync(exercise =>
+            exercise.OwnerId == userId && exercise.NormalizedName == normalizedName, cancellationToken);
+
+    public Task<int> CountOwnedAsync(Guid userId, CancellationToken cancellationToken) =>
+        context.Exercises.CountAsync(exercise => exercise.OwnerId == userId, cancellationToken);
+
     public async Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken)
     {
         if (exercise.Id == Guid.Empty)

@@ -64,7 +64,11 @@ public sealed class ExercisesEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(url)).StatusCode);
         Assert.Empty((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises"))!.Items);
         Assert.True((await owner.GetFromJsonAsync<ExerciseDto>(url))!.IsArchived);
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/exercises", request with { name = "LOW cable row" })).StatusCode);
+        var archivedDuplicate = await owner.PostAsJsonAsync("/api/exercises", request with { name = "LOW cable row" });
+        Assert.Equal(HttpStatusCode.BadRequest, archivedDuplicate.StatusCode);
+        var archivedError = (await archivedDuplicate.Content.ReadFromJsonAsync<ErrorResponse>())!;
+        Assert.Equal(ErrorCodes.ArchivedCustomExerciseName, archivedError.Code);
+        Assert.Equal(exercise.Id, archivedError.ExerciseId);
         Assert.Equal(HttpStatusCode.NoContent, (await owner.PutAsJsonAsync(ownerWorkoutUrl, workoutRequest)).StatusCode);
         var newWorkoutId = await CreateWorkoutAsync(owner);
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.PutAsJsonAsync($"/api/workouts/{newWorkoutId}/exercises", workoutRequest)).StatusCode);
@@ -73,6 +77,36 @@ public sealed class ExercisesEndpointsTests : IDisposable
         var point = Assert.Single((await owner.GetFromJsonAsync<ExerciseProgressResponseDto>($"{url}/progress"))!.Points);
         Assert.Equal(25m, point.BestSet.WeightKg);
         Assert.Equal(exercise.Id, Assert.Single((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?includeArchived=true"))!.Items).Id);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await other.PostAsync($"{url}/restore", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.PostAsync($"{url}/restore", null)).StatusCode);
+        Assert.False((await owner.GetFromJsonAsync<ExerciseDto>(url))!.IsArchived);
+        Assert.Equal(exercise.Id, Assert.Single((await owner.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises"))!.Items).Id);
+        Assert.Equal(25m, Assert.Single((await owner.GetFromJsonAsync<ExerciseProgressResponseDto>($"{url}/progress"))!.Points).BestSet.WeightKg);
+        var activeDuplicate = await owner.PostAsJsonAsync("/api/exercises", request with { name = "LOW cable row" });
+        Assert.Equal(ErrorCodes.DuplicateCustomExerciseName, (await activeDuplicate.Content.ReadFromJsonAsync<ErrorResponse>())!.Code);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsync($"{url}/restore", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateCustomExercise_OffersTheArchivedExercise_WhenTheNewNameBelongsToIt()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        using var owner = _factory.CreateBearerClient(await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("rename@example.com", "password123", "Ana", null, WeightUnit.Kilograms)));
+        var archived = (await (await owner.PostAsJsonAsync("/api/exercises", new { name = "Old row", mainMuscle = "Back", equipment = "Cable" })).Content.ReadFromJsonAsync<ExerciseDto>())!;
+        var active = (await (await owner.PostAsJsonAsync("/api/exercises", new { name = "New row", mainMuscle = "Back", equipment = "Cable" })).Content.ReadFromJsonAsync<ExerciseDto>())!;
+        await owner.DeleteAsync($"/api/exercises/{archived.Id}");
+
+        // Act
+        var response = await owner.PatchAsJsonAsync($"/api/exercises/{active.Id}", new { name = "old ROW", mainMuscle = "Back", equipment = "Cable" });
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = (await response.Content.ReadFromJsonAsync<ErrorResponse>())!;
+        Assert.Equal(ErrorCodes.ArchivedCustomExerciseName, error.Code);
+        Assert.Equal(archived.Id, error.ExerciseId);
     }
 
     private static async Task<Guid> CreateWorkoutAsync(HttpClient client)

@@ -15,6 +15,12 @@ public interface IExerciseCardsRepository
 
     Task<ExerciseCard?> GetOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken);
 
+    Task<ExerciseCard?> GetOwnedArchivedAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
+    Task<ExerciseCard?> FindOwnedByNameAsync(Guid userId, string normalizedName, CancellationToken cancellationToken);
+
+    Task<int> CountOwnedAsync(Guid userId, CancellationToken cancellationToken);
+
     Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken);
 }
 

@@ -183,6 +183,37 @@ public sealed class UserExportEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetUserExport_ListsTheCustomExercisesOfTheCallerOnly()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var other = await CreateClientAsync("other@example.com");
+        await other.PostAsJsonAsync("/api/exercises", new { name = "Not mine", mainMuscle = "Chest", equipment = "Cable" });
+        var client = await CreateClientAsync("ana@example.com");
+        var used = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Used row", mainMuscle = "Back", equipment = "Cable", note = "Low pulley", youtubeLink = "https://youtu.be/dQw4w9WgXcQ" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        var unused = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Unused curl", mainMuscle = "Biceps", equipment = "Dumbbells" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        var archived = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Archived press", mainMuscle = "Shoulders", equipment = "Machine" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        await client.DeleteAsync($"/api/exercises/{archived.Id}");
+        var workoutId = await CreateWorkoutAsync(client, "Pull", used.Id);
+        var session = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, session, used.Id, new SessionSetRequest(10, 25));
+
+        // Act
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        // Assert
+        Assert.NotNull(export);
+        Assert.Equal(["Archived press", "Unused curl", "Used row"], export.CustomExercises!.Select(exercise => exercise.Name).Order());
+        var exportedUsed = export.CustomExercises!.Single(exercise => exercise.Id == used.Id);
+        Assert.Equal((MuscleGroup.Back, Equipment.Cable, "Low pulley", "https://youtu.be/dQw4w9WgXcQ", (DateTimeOffset?)null),
+            (exportedUsed.MainMuscle, exportedUsed.Equipment, exportedUsed.Note, exportedUsed.YoutubeLink, exportedUsed.ArchivedAt));
+        Assert.Null(export.CustomExercises!.Single(exercise => exercise.Id == unused.Id).Note);
+        Assert.NotNull(export.CustomExercises!.Single(exercise => exercise.Id == archived.Id).ArchivedAt);
+        Assert.NotNull(export.AccountCreatedAt);
+        Assert.NotNull(export.LastLoginAt);
+    }
+
+    [Fact]
     public async Task GetSetsCsv_ReturnsOneRowPerLoggedSetThatOpensInASpreadsheet()
     {
         // Arrange
