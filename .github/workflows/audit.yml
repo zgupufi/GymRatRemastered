@@ -1,0 +1,44 @@
+name: Audit
+
+on:
+  pull_request:
+    branches: [main, feature/workout-engine-v2]
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: audit-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  audit:
+    name: audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+
+      - name: Check NuGet packages
+        run: scripts/audit/nuget.sh
+
+      - name: Check frontend npm packages
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+      - name: Check e2e npm packages
+        if: ${{ !cancelled() }}
+        working-directory: e2e
+        run: npm audit --audit-level=high
