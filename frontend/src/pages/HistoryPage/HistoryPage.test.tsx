@@ -17,6 +17,7 @@ function authValue(weightUnit: WeightUnit): AuthApi {
     status: 'authenticated',
     sessionExpired: false,
     user: {
+      id: 'user-1',
       firstName: 'Rafael',
       lastName: null,
       email: 'r@example.com',
