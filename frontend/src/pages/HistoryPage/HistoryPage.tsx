@@ -97,7 +97,7 @@ export function HistoryPage() {
   }
 
   return (
-    <main className="history-page">
+    <main className="page history-page">
       <header className="history-page__heading">
         <h1>Workout history</h1>
         <p>Browse and correct completed sessions.</p>

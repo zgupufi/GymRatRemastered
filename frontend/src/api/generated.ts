@@ -2443,6 +2443,8 @@ export interface components {
             lastLoginAt?: null | string;
         };
         UserProfileDto: {
+            /** Format: uuid */
+            id: string;
             firstName: string;
             lastName: null | string;
             email: string;

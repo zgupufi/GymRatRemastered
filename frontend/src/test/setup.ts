@@ -1,6 +1,8 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+import { resetSaveQueue } from '../components/Execution/saveQueue'
+import { resetOutbox } from '../components/Execution/setOutbox'
 
 class TestIntersectionObserver {
   readonly root = null
@@ -20,5 +22,8 @@ if (!('IntersectionObserver' in globalThis)) {
 
 afterEach(() => {
   cleanup()
+  resetSaveQueue()
+  resetOutbox()
+  localStorage.clear()
   vi.unstubAllGlobals()
 })

@@ -6,8 +6,10 @@ using GymRatService.API.Health;
 using GymRatService.API.Middleware;
 using GymRatService.Common.Settings;
 using GymRatService.Service;
+using GymRatService.Service.Interfaces;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
 const string FrontendCorsPolicy = "Frontend";
@@ -43,6 +45,21 @@ builder.Services
         var jwtSettings = builder.Configuration.GetSection(JwtSettings.SectionName).Get<JwtSettings>() ?? new JwtSettings();
 
         options.MapInboundClaims = false;
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                var subject = context.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                var registry = context.HttpContext.RequestServices.GetRequiredService<IDeletedAccountRegistry>();
+
+                if (Guid.TryParse(subject, out var userId) && registry.Contains(userId))
+                {
+                    context.Fail("The account was deleted.");
+                }
+
+                return Task.CompletedTask;
+            },
+        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
@@ -51,6 +68,7 @@ builder.Services
             ValidateIssuerSigningKey = true,
             ValidIssuer = jwtSettings.Issuer,
             ValidAudience = jwtSettings.Audience,
+            ClockSkew = TimeSpan.FromSeconds(30),
             IssuerSigningKey = string.IsNullOrEmpty(jwtSettings.Key) ? null : new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.Key)),
         };
     });
@@ -111,10 +129,10 @@ app.UseMiddleware<BusinessLogicExceptionMiddleware>();
 
 app.UseCors(FrontendCorsPolicy);
 
-app.UseRateLimiter();
-
 app.UseAuthentication();
 app.UseAuthorization();
+
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHealthChecks("/health", new HealthCheckOptions
