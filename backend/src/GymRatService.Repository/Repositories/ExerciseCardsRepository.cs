@@ -49,6 +49,11 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
             .Include(exercise => exercise.Translations)
             .AsSplitQuery();
 
+        if (searchQuery.IsEmpty && searchQuery.HasText)
+        {
+            return new PagedResult<ExerciseCard>([], filter.Pagination.Page, filter.Pagination.PageSize, 0);
+        }
+
         if (searchQuery.IsEmpty)
         {
             return await SortAndPageAsync(withDetails(visible), filter, culture, cancellationToken);
@@ -65,7 +70,8 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
 
         var pageIds = ranked.Skip(filter.Pagination.Skip).Take(filter.Pagination.PageSize).Select(entry => entry.Id).ToList();
         var cards = await withDetails(visible.Where(exercise => pageIds.Contains(exercise.Id))).ToListAsync(cancellationToken);
-        var items = pageIds.Select(id => cards.First(card => card.Id == id)).ToList();
+        var byId = cards.ToDictionary(card => card.Id);
+        var items = pageIds.Where(byId.ContainsKey).Select(id => byId[id]).ToList();
 
         return new PagedResult<ExerciseCard>(items, filter.Pagination.Page, filter.Pagination.PageSize, ranked.Count);
     }

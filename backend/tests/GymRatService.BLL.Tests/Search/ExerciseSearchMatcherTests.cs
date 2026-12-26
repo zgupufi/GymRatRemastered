@@ -134,4 +134,26 @@ public sealed class ExerciseSearchMatcherTests
     {
         Assert.NotNull(Rank("impins", Candidate("Împins la piept")));
     }
+
+    [Theory]
+    [InlineData("bench presses", "Bench Press")]
+    [InlineData("squatting", "Squats")]
+    [InlineData("pressing", "Bench Press")]
+    [InlineData("curling", "Hammer Curls")]
+    [InlineData("flye", "Flat Dumbbell Flyes")]
+    [InlineData("squats!", "Squats")]
+    [InlineData("(pull up)", "Pull-ups")]
+    [InlineData("bench press?!", "Bench Press")]
+    public void Match_UnderstandsMorePluralsEndingsAndTrailingPunctuation(string typed, string name)
+    {
+        Assert.NotNull(Rank(typed, Candidate(name)));
+    }
+
+    [Fact]
+    public void Parse_KeepsTheTextFlagForPunctuationOnlyInput()
+    {
+        Assert.True(ExerciseSearchMatcher.Parse("(((").HasText);
+        Assert.True(ExerciseSearchMatcher.Parse("(((").IsEmpty);
+        Assert.False(ExerciseSearchMatcher.Parse("   ").HasText);
+    }
 }
