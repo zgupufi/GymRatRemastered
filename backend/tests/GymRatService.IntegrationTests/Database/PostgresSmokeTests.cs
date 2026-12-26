@@ -73,7 +73,8 @@ public sealed class PostgresSmokeTests : IDisposable
         var profile = await _factory.CreateBearerClient(accessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
 
         // Assert
-        Assert.Equal(new UserProfileDto("Ana", "Pop", email, WeightUnit.Pounds, 90, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", "Pop", email, WeightUnit.Pounds, 90, null), profile);
     }
 
     [PostgresFact]
@@ -276,6 +277,38 @@ public sealed class PostgresSmokeTests : IDisposable
         var firstId = (await first.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
         var secondId = (await second.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
         Assert.Equal(firstId, secondId);
+    }
+
+    [PostgresFact]
+    public async Task GetExercises_ReturnsADifferentCorrectDescriptionForEveryCatalogExercise()
+    {
+        // Arrange
+        var client = await CreateClientAsync();
+
+        // Act
+        var first = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?pagination.pageSize=100&pagination.page=1");
+        var second = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?pagination.pageSize=100&pagination.page=2");
+
+        // Assert
+        var exercises = first!.Items.Concat(second!.Items).Where(item => !item.IsCustom).ToList();
+        Assert.NotEmpty(exercises);
+        var descriptions = exercises.Select(item => item.Description).ToList();
+        Assert.All(descriptions, description => Assert.False(string.IsNullOrWhiteSpace(description)));
+        Assert.Equal(descriptions.Count, descriptions.Distinct().Count());
+        AssertDescription(exercises, "Hip Thrust", "glute activation");
+        AssertDescription(exercises, "Leg Extensions", "quadriceps");
+        AssertDescription(exercises, "Face Pulls", "toward your face");
+        AssertDescription(exercises, "Chest Press Machine", "isolates the chest");
+        AssertDescription(exercises, "One-Arm Dumbbell Row", "Unilateral");
+        AssertDescription(exercises, "Shoulder Shrugs", "upper trapezius");
+        AssertDescription(exercises, "Back Extensions", "erector spinae");
+        AssertDescription(exercises, "Goblet Squats", "chest height and squat");
+    }
+
+    private static void AssertDescription(IEnumerable<ExerciseDto> exercises, string name, string fragment)
+    {
+        var exercise = Assert.Single(exercises, item => item.Name == name);
+        Assert.Contains(fragment, exercise.Description);
     }
 
     private async Task<HttpClient> CreateClientAsync()
