@@ -52,7 +52,7 @@ public class AuthController(IAuthService authService, RefreshTokenCookie refresh
     [AllowAnonymous]
     [HttpPost("logout")]
     [ServiceFilter(typeof(AllowedOriginFilter))]
-    [EnableRateLimiting(RateLimitingExtensions.RefreshPolicy)]
+    [EnableRateLimiting(RateLimitingExtensions.LogoutPolicy)]
     public async Task<IActionResult> LogoutAsync(CancellationToken cancellationToken)
     {
         await authService.LogoutAsync(refreshTokenCookie.Read(Request), cancellationToken);

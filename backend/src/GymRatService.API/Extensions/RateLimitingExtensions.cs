@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.RateLimiting;
+using GymRatService.API.Cookies;
 using GymRatService.Common.Errors;
 using GymRatService.Common.Settings;
 using GymRatService.Service.Exceptions;
@@ -16,11 +19,15 @@ public static class RateLimitingExtensions
 
     public const string RefreshPolicy = "AuthRefresh";
 
+    public const string LogoutPolicy = "AuthLogout";
+
     private const string UnknownClient = "unknown";
 
     private const string InvalidSettingsMessage = "Every AuthRateLimit value must be greater than zero.";
 
     private const int Ipv6PrefixBytes = 8;
+
+    private const int IssuedTokenLength = 64;
 
     public static IServiceCollection AddAuthRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -49,10 +56,9 @@ public static class RateLimitingExtensions
                 settings => settings.RegisterPermitLimit,
                 settings => settings.RegisterWindowSeconds));
 
-            options.AddPolicy(RefreshPolicy, context => CreateClientPartition(
-                context,
-                settings => settings.RefreshPermitLimit,
-                settings => settings.RefreshWindowSeconds));
+            options.AddPolicy(RefreshPolicy, context => CreateSessionPartition(context, "refresh"));
+
+            options.AddPolicy(LogoutPolicy, context => CreateSessionPartition(context, "logout"));
         });
 
         return services;
@@ -72,6 +78,31 @@ public static class RateLimitingExtensions
             Window = TimeSpan.FromSeconds(windowSeconds(settings)),
             QueueLimit = 0,
         });
+    }
+
+    private static RateLimitPartition<string> CreateSessionPartition(HttpContext context, string scope)
+    {
+        var token = context.RequestServices.GetRequiredService<RefreshTokenCookie>().Read(context.Request);
+
+        if (!IsIssuedTokenFormat(token))
+        {
+            return RateLimitPartition.GetNoLimiter($"{scope}:none");
+        }
+
+        var settings = context.RequestServices.GetRequiredService<IOptions<AuthRateLimitSettings>>().Value;
+        var key = $"{scope}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)))}";
+
+        return RateLimitPartition.GetFixedWindowLimiter(key, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = settings.RefreshPermitLimit,
+            Window = TimeSpan.FromSeconds(settings.RefreshWindowSeconds),
+            QueueLimit = 0,
+        });
+    }
+
+    private static bool IsIssuedTokenFormat(string? token)
+    {
+        return token is { Length: IssuedTokenLength } && token.All(char.IsAsciiHexDigit);
     }
 
     private static bool HasOnlyPositiveValues(AuthRateLimitSettings settings)

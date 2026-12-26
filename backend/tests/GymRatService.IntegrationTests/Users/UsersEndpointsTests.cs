@@ -423,6 +423,44 @@ public sealed class UsersEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangePassword_Succeeds_WhenStrangersFailedToLogInAsTheUserFiveTimes()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await _factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("ana@example.com", "wrong-password"));
+        }
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/users/me/password", new ChangePasswordRequest("password123", "new-password-456"));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserProfile_ReturnsUnauthorized_WhenTheAccessTokenExpiredTwoMinutesAgo()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = GymRatApiFactory.CreateAccessToken(
+            DateTime.UtcNow.AddMinutes(-2),
+            new Claim(JwtRegisteredClaimNames.Sub, Guid.CreateVersion7().ToString()));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        // Act
+        var response = await client.GetAsync("/api/users/me");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ChangePassword_ReturnsBadRequestWithTooManyAttempts_AfterRepeatedWrongPasswords()
     {
         // Arrange

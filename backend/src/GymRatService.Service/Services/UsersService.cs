@@ -56,13 +56,15 @@ public class UsersService(
         var user = await usersRepository.GetByIdAsync(userId, cancellationToken)
             ?? throw new BusinessLogicException(ErrorCodes.UserNotFound);
 
-        loginAttemptLimiter.RegisterAttempt(user.Email);
+        var attemptKey = $"confirm:{userId}";
+
+        loginAttemptLimiter.RegisterAttempt(attemptKey);
 
         if (!passwordHasher.Verify(password, user.PasswordHash, user.PasswordSalt))
         {
             throw new BusinessLogicException(ErrorCodes.InvalidPassword);
         }
 
-        loginAttemptLimiter.Reset(user.Email);
+        loginAttemptLimiter.Reset(attemptKey);
     }
 }
