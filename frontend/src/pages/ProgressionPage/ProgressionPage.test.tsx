@@ -269,6 +269,18 @@ describe('ProgressionPage', () => {
     await expectNoA11yViolations()
   })
 
+  it('keeps the chart when the selected exercise is tapped again', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
+    await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bench Press' }))
+
+    expect(screen.getByRole('group', { name: /Estimated one rep max of Bench Press/ })).toBeInTheDocument()
+    expect(screen.queryByText('Loading progress…')).not.toBeInTheDocument()
+    expect(getExerciseProgress).toHaveBeenCalledOnce()
+  })
+
   it('explains an exercise logged only with sets above 12 reps', async () => {
     vi.mocked(getExerciseProgress).mockResolvedValue({ points: [], omittedDays: 2 })
     renderPage()
