@@ -1509,39 +1509,83 @@ describe('WorkoutExecutionPage', () => {
   })
 
   it('logs only one set when the Log button is tapped twice at once', async () => {
+    vi.mocked(getLastSession).mockResolvedValue({
+      sessionId: 's0',
+      startedAt: null,
+      durationSeconds: null,
+      exercises: [
+        {
+          exerciseId: 'e1',
+          sets: [
+            { setNumber: 1, reps: 8, weightKg: 100 },
+            { setNumber: 2, reps: 8, weightKg: 100 },
+          ],
+        },
+      ],
+    })
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
 
-    await user.click(screen.getByRole('button', { name: /^Log / }))
+    await user.click(setButton(2))
 
     expect(screen.queryByRole('button', { name: 'Undo set 2' })).not.toBeInTheDocument()
     expect(saveExerciseSets).toHaveBeenCalledTimes(1)
   })
 
   it('logs the next set after the guard time', async () => {
+    vi.mocked(getLastSession).mockResolvedValue({
+      sessionId: 's0',
+      startedAt: null,
+      durationSeconds: null,
+      exercises: [
+        {
+          exerciseId: 'e1',
+          sets: [
+            { setNumber: 1, reps: 8, weightKg: 100 },
+            { setNumber: 2, reps: 8, weightKg: 100 },
+          ],
+        },
+      ],
+    })
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
     await new Promise((resolve) => setTimeout(resolve, 450))
 
-    await user.click(screen.getByRole('button', { name: /^Log / }))
+    await user.click(setButton(2))
 
-    expect(await screen.findByRole('button', { name: 'Undo set 2' })).toBeInTheDocument()
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
   })
 
   it('logs the next set at once when a value was changed in between', async () => {
+    vi.mocked(getLastSession).mockResolvedValue({
+      sessionId: 's0',
+      startedAt: null,
+      durationSeconds: null,
+      exercises: [
+        {
+          exerciseId: 'e1',
+          sets: [
+            { setNumber: 1, reps: 8, weightKg: 100 },
+            { setNumber: 2, reps: 8, weightKg: 100 },
+          ],
+        },
+      ],
+    })
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
 
-    await user.type(screen.getByLabelText('Set 2 weight'), '62')
-    await user.click(screen.getByRole('button', { name: /^Log / }))
+    await user.click(screen.getByRole('button', { name: 'Increase set 2 reps' }))
+    await user.click(setButton(2))
 
-    expect(await screen.findByRole('button', { name: 'Undo set 2' })).toBeInTheDocument()
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
   })
 
   it('undoes a set right after logging it', async () => {
