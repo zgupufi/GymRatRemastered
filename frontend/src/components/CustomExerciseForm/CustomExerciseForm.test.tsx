@@ -25,6 +25,12 @@ const restored: Exercise = {
   mainMuscle: 'Back',
   secondaryMuscles: [],
   equipment: 'Cable',
+  difficulty: null,
+  movementPattern: null,
+  description: null,
+  setup: null,
+  execution: null,
+  youtubeLink: null,
   isCustom: true,
   isArchived: false,
 }
