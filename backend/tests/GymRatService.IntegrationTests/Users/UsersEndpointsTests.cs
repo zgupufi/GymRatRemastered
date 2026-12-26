@@ -67,7 +67,9 @@ public sealed class UsersEndpointsTests : IDisposable
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var profile = await response.Content.ReadFromJsonAsync<UserProfileDto>();
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Pounds, 90, null), profile);
+        Assert.NotNull(profile);
+        Assert.NotEqual(Guid.Empty, profile.Id);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Pounds, 90, null), profile);
     }
 
     [Theory]
@@ -141,9 +143,11 @@ public sealed class UsersEndpointsTests : IDisposable
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Pounds, 150, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Pounds, 150, null), profile);
         var otherProfile = await _factory.CreateBearerClient(otherAccessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Other", null, "other@example.com", WeightUnit.Kilograms, 90, null), otherProfile);
+        Assert.NotNull(otherProfile);
+        Assert.Equal(new UserProfileDto(otherProfile.Id, "Other", null, "other@example.com", WeightUnit.Kilograms, 90, null), otherProfile);
     }
 
     [Theory]
@@ -169,7 +173,8 @@ public sealed class UsersEndpointsTests : IDisposable
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", expectedWeightUnit, expectedDefaultRestTimeSeconds, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", expectedWeightUnit, expectedDefaultRestTimeSeconds, null), profile);
     }
 
     [Theory]
@@ -196,7 +201,8 @@ public sealed class UsersEndpointsTests : IDisposable
         var body = await client.GetStringAsync("/api/users/me");
         Assert.Contains($"\"trainingLevel\":\"{level}\"", body);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 120, expected), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Kilograms, 120, expected), profile);
         var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
         Assert.Equal(expected, export?.Profile.TrainingLevel);
     }
@@ -223,7 +229,8 @@ public sealed class UsersEndpointsTests : IDisposable
         var validationError = Assert.Single(error.Errors!);
         Assert.Equal(new ValidationError("TrainingLevel", "'Training Level' has a range of values which does not include '7'."), validationError);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
     }
 
     [Fact]
@@ -273,7 +280,8 @@ public sealed class UsersEndpointsTests : IDisposable
             new ValidationError("DefaultRestTimeSeconds", "'Default Rest Time Seconds' must be between 30 and 600. You entered 601."),
         ], error.Errors);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
     }
 
     [Fact]

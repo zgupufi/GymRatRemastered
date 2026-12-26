@@ -76,7 +76,8 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
         var refreshed = await response.Content.ReadFromJsonAsync<LoginResponse>();
         Assert.NotNull(refreshed);
         var profile = await _factory.CreateBearerClient(refreshed.AccessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, Email, WeightUnit.Kilograms, 90, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, Email, WeightUnit.Kilograms, 90, null), profile);
         var rotated = ReadCookie(response);
         Assert.NotEqual(loginCookie.Value, rotated.Value);
         Assert.Contains("httponly", rotated.Attributes, StringComparison.OrdinalIgnoreCase);
