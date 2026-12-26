@@ -26,6 +26,7 @@ public static partial class ExerciseSearchMatcher
         ["flys"] = "fly",
         ["flyes"] = "fly",
         ["flies"] = "fly",
+        ["flye"] = "fly",
         ["abs"] = "core",
         ["pecs"] = "chest",
         ["tris"] = "tricep",
@@ -42,7 +43,7 @@ public static partial class ExerciseSearchMatcher
             .Select(Stem)
             .ToList();
 
-        return new ExerciseSearchQuery(words, canonical);
+        return new ExerciseSearchQuery(words, canonical, !string.IsNullOrWhiteSpace(term));
     }
 
     public static ExerciseSearchRank? Match(ExerciseSearchQuery query, ExerciseSearchCandidate candidate)
@@ -125,10 +126,24 @@ public static partial class ExerciseSearchMatcher
     private static IEnumerable<string> Words(string text) =>
         CamelCase().Replace(text, "$1 $2").ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
-    private static string Stem(string word) =>
-        word.Length >= MinimumStemLength && word.EndsWith('s') && !word.EndsWith("ss", StringComparison.Ordinal) && !KeptPlurals.Contains(word)
+    private static string Stem(string word)
+    {
+        if (word.Length >= MinimumStemLength + 2 && word.EndsWith("ing", StringComparison.Ordinal))
+        {
+            var stem = word[..^3];
+
+            return stem.Length > 3 && stem[^1] == stem[^2] && !stem.EndsWith("ss", StringComparison.Ordinal) ? stem[..^1] : stem;
+        }
+
+        if (word.Length >= MinimumStemLength + 1 && word.EndsWith("sses", StringComparison.Ordinal))
+        {
+            return word[..^2];
+        }
+
+        return word.Length >= MinimumStemLength && word.EndsWith('s') && !word.EndsWith("ss", StringComparison.Ordinal) && !KeptPlurals.Contains(word)
             ? word[..^1]
             : word;
+    }
 
     private static string Canonicalize(string? text)
     {
@@ -167,7 +182,7 @@ public static partial class ExerciseSearchMatcher
                 continue;
             }
 
-            builder.Append(character is '-' or '/' or '(' or ')' or '\'' or '.' or ',' ? ' ' : character);
+            builder.Append(char.IsLetterOrDigit(character) ? character : ' ');
         }
 
         return MultipleSpaces().Replace(builder.ToString(), " ").Trim();

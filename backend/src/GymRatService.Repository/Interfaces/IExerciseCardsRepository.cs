@@ -19,7 +19,9 @@ public interface IExerciseCardsRepository
 
     Task<ExerciseCard?> FindOwnedByNameAsync(Guid userId, string normalizedName, CancellationToken cancellationToken);
 
-    Task<int> CountOwnedAsync(Guid userId, CancellationToken cancellationToken);
+    Task<bool> IsOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
+    Task<CustomExerciseSaveResult> CreateCustomAsync(ExerciseCard exercise, int limit, CancellationToken cancellationToken);
 
     Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken);
 }
@@ -29,4 +31,5 @@ public enum CustomExerciseSaveResult
     Saved,
     DuplicateName,
     Archived,
+    LimitReached,
 }
