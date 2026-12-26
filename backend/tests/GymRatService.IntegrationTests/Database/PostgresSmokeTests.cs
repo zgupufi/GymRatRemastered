@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using GymRatService.API.Health;
 using GymRatService.Common.DTOs.Auth;
 using GymRatService.Common.DTOs.Deloads;
 using GymRatService.Common.DTOs.Exercises;
@@ -11,6 +12,7 @@ using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
 using GymRatService.Service.Interfaces;
 using GymRatService.Service.Progression;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Npgsql;
@@ -32,6 +34,32 @@ public sealed class PostgresSmokeTests : IDisposable
         using var response = await client.GetAsync("/health");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Health_ReturnsServiceUnavailable_WhenTheNewestChangesetIsNotApplied()
+    {
+        using var notMigrated = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton(new SchemaReadiness("999-not-applied"))));
+        using var client = notMigrated.CreateClient();
+
+        using var response = await client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task Health_ReturnsOk_WhenTheNewestChangesetIsApplied()
+    {
+        var readiness = new SchemaReadiness(SchemaVersion.NewestChangeset);
+        using var migrated = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            services.AddSingleton(readiness)));
+        using var client = migrated.CreateClient();
+
+        using var response = await client.GetAsync("/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.True(readiness.Confirmed);
     }
 
     [PostgresFact]
