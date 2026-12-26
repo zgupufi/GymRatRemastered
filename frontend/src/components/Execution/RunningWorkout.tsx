@@ -26,6 +26,7 @@ import { useToast } from '../ui/ToastContext'
 import { EndDeloadModal } from '../Deload/EndDeloadModal'
 import { ReadinessPrompt } from './ReadinessPrompt'
 import { RestTimerPill } from './RestTimerPill'
+import { forgetDrafts, restoreDrafts, saveDrafts } from './draftStore'
 import { forgetPosition, recallPosition, rememberPosition } from './resumePosition'
 import { enqueueSave, waitForPendingSaves, waitForReadinessSave } from './saveQueue'
 import {
@@ -127,12 +128,16 @@ export function RunningWorkout({
   const userId = user?.id ?? null
   const [targets, setTargets] = useState(initialTargets)
   const [drafts, setDrafts] = useState(() =>
-    initialDrafts(
-      workout,
-      targets,
+    restoreDrafts(
+      sessionId,
       unit,
-      resume,
-      Object.fromEntries(entriesForSession(sessionId, userId).map((entry) => [entry.exerciseId, entry.sets])),
+      initialDrafts(
+        workout,
+        targets,
+        unit,
+        resume,
+        Object.fromEntries(entriesForSession(sessionId, userId).map((entry) => [entry.exerciseId, entry.sets])),
+      ),
     ),
   )
   const [deloadBusy, setDeloadBusy] = useState(false)
@@ -146,6 +151,7 @@ export function RunningWorkout({
   const [targetsFailed, setTargetsFailed] = useState(initialTargetsFailed)
   const [retryingTargets, setRetryingTargets] = useState(false)
   const finishLost = useRef(false)
+  const workoutOver = useRef(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const shownIndex = useRef(index)
   const retrying = useRef(false)
@@ -217,6 +223,12 @@ export function RunningWorkout({
     headingRef.current?.focus({ preventScroll: true })
   }, [index])
 
+  useEffect(() => {
+    if (!workoutOver.current) {
+      saveDrafts(sessionId, unit, drafts)
+    }
+  }, [sessionId, unit, drafts])
+
   const total = workout.exercises.length
   const exercise = workout.exercises[index].exercise
   const isLast = index === total - 1
@@ -240,6 +252,8 @@ export function RunningWorkout({
     }
     sessionOver.current = true
     forgetPosition()
+    workoutOver.current = true
+    forgetDrafts(sessionId)
     rest.skip()
     showToast('error', 'This workout was already finished. Check your history.')
     if (mounted.current) {
@@ -378,6 +392,8 @@ export function RunningWorkout({
 
   const complete = () => {
     forgetPosition()
+    workoutOver.current = true
+    forgetDrafts(sessionId)
     workoutFinishedHaptic()
     rest.skip()
     onFinished(
