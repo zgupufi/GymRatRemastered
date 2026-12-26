@@ -170,6 +170,94 @@ public sealed class ExercisesEndpointsTests : IDisposable
         Assert.Equal(expectedNames, page!.Items.Select(exercise => exercise.Name));
     }
 
+    [Theory]
+    [InlineData("?muscle=Glutes", new[] { "Squat" })]
+    [InlineData("?muscle=glutes", new[] { "Squat" })]
+    [InlineData("?muscle=Calves", new[] { "Squat" })]
+    [InlineData("?muscle=abs", new[] { "Plank" })]
+    [InlineData("?muscle=Chest", new[] { "Bench Press" })]
+    [InlineData("?muscle=Quadriceps%2CGlutes", new string[0])]
+    public async Task GetExercises_FiltersBySecondaryMuscleNamesAndShortForms(string query, string[] expectedNames)
+    {
+        // Arrange
+        await _factory.SeedAsync(context => context.Exercises.AddRange(
+            new ExerciseCard
+            {
+                Name = "Squat",
+                MainMuscle = MuscleGroup.Legs,
+                SecondaryMuscles = [new ExerciseSecondaryMuscle { Muscle = Muscle.Glutes }, new ExerciseSecondaryMuscle { Muscle = Muscle.Calves }],
+            },
+            new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest },
+            new ExerciseCard { Name = "Plank", MainMuscle = MuscleGroup.Core }));
+        var client = _factory.CreateAuthenticatedClient();
+
+        // Act
+        var page = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>($"/api/exercises{query}");
+
+        // Assert
+        Assert.Equal(expectedNames, page!.Items.Select(exercise => exercise.Name));
+    }
+
+    [Theory]
+    [InlineData("?search.term=pull%20up", new[] { "Pull-ups", "Assisted Pull-ups" })]
+    [InlineData("?search.term=pullups", new[] { "Pull-ups", "Assisted Pull-ups" })]
+    [InlineData("?search.term=triceps", new[] { "Triceps Kickbacks", "Close-Grip Bench Press", "Bench Press" })]
+    [InlineData("?search.term=db%20press&sort.by=name", new[] { "Flat Dumbbell Press" })]
+    [InlineData("?search.term=pull%20up&sort.direction=descending", new[] { "Pull-ups", "Assisted Pull-ups" })]
+    [InlineData("?search.term=press&pagination.pageSize=1&pagination.page=2", new[] { "Close-Grip Bench Press" })]
+    [InlineData("?search.term=quads", new[] { "Squat" })]
+    [InlineData("?search.term=roman&equipment=Dumbbells", new string[0])]
+    public async Task GetExercises_RanksSearchResultsByRelevance(string query, string[] expectedNames)
+    {
+        // Arrange
+        await _factory.SeedAsync(context => context.Exercises.AddRange(
+            new ExerciseCard { Name = "Assisted Pull-ups", MainMuscle = MuscleGroup.Back, Equipment = Equipment.Machine },
+            new ExerciseCard { Name = "Pull-ups", MainMuscle = MuscleGroup.Back, Equipment = Equipment.Bodyweight },
+            new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest, SecondaryMuscles = [new ExerciseSecondaryMuscle { Muscle = Muscle.Triceps }] },
+            new ExerciseCard { Name = "Close-Grip Bench Press", MainMuscle = MuscleGroup.Triceps },
+            new ExerciseCard { Name = "Triceps Kickbacks", MainMuscle = MuscleGroup.Triceps },
+            new ExerciseCard
+            {
+                Name = "Squat",
+                MainMuscle = MuscleGroup.Legs,
+                SecondaryMuscles = [new ExerciseSecondaryMuscle { Muscle = Muscle.Quadriceps }],
+            },
+            new ExerciseCard
+            {
+                Name = "Flat Dumbbell Press",
+                MainMuscle = MuscleGroup.Chest,
+                Equipment = Equipment.Dumbbells,
+                Translations = [new ExerciseTranslation { Culture = "en", Name = "Flat Dumbbell Press", Setup = "s", Execution = "e" }],
+            }));
+        var client = _factory.CreateAuthenticatedClient();
+
+        // Act
+        var page = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>($"/api/exercises{query}");
+
+        // Assert
+        Assert.Equal(expectedNames, page!.Items.Select(exercise => exercise.Name).Take(expectedNames.Length));
+    }
+
+    [Fact]
+    public async Task GetExercises_FindsAnExerciseBySearchTermsStoredWithItsTranslation()
+    {
+        // Arrange
+        await _factory.SeedAsync(context => context.Exercises.Add(new ExerciseCard
+        {
+            Name = "Overhead Press",
+            MainMuscle = MuscleGroup.Shoulders,
+            Translations = [new ExerciseTranslation { Culture = "en", Name = "Overhead Press", Setup = "s", Execution = "e", SearchTerms = "military press ohp" }],
+        }));
+        var client = _factory.CreateAuthenticatedClient();
+
+        // Act
+        var page = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?search.term=military%20press");
+
+        // Assert
+        Assert.Equal("Overhead Press", Assert.Single(page!.Items).Name);
+        Assert.Equal(1, page.TotalCount);
+    }
+
     [Fact]
     public async Task GetExercises_ReturnsThePageTogetherWithTheTotalNumberOfMatches()
     {
