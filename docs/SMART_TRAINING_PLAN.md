@@ -165,7 +165,7 @@ Mockup `docs/mockups/GR-ENG-06-set-load-advice.png`. After a done set, the next 
 - Session clamp: advice never moves more than `maximumSessionChangeFraction` (15 percent) from the weight of the first done set (the served target weight when there is none), so accepted changes cannot compound across sets; a band narrower than one step still allows one step. The change is worked out again after every set from the weight just lifted.
 - Deploy the backend before the frontend: an older API does not send the fit fields.
 - Without effort there is no change, and the screen says the advice has low confidence.
-- Early limit: a too hard set at RIR 0 among the first `earlySetCount` sets (every planned set but the last) flags the exercise for this session. The flag is worked out from the sets each time, including after resume, and is also stored. The server works it out when sets are saved (`EarlyLimitCalculator`, `SessionsService`) and stores it with the planned sets, minimum reps and minimum effort of that day (changeset `025-session-early-limit.xml`). The screen still works it out by itself for display. The weight step is not stored, so a past session must not be judged from current workout settings.
+- Early limit: a too hard set at RIR 0 among the first `earlySetCount` sets (every planned set but the last) flags the exercise for this session. The server works it out when sets are saved (`EarlyLimitCalculator`, `SessionsService`) and stores it with the planned sets, minimum reps and minimum effort of that day (changeset `025-session-early-limit.xml`). The screen still works it out by itself for display. The weight step is not stored, so a past session must not be judged from current workout settings.
 - Nothing changes without a tap. A tap fills the open sets only. "Use" and "Keep" are not saved or exported, and the served target sent with the sets stays the one in the banner.
 - The coach's `get_targets` tool leaves `setAdjustment` out to save tokens (see "Coach engine state").
 
@@ -181,7 +181,7 @@ Same migration: `WorkoutExercises.RepsMin integer not null default 8`, `RepsMax 
 
 - `GET /api/workouts/{id}/targets` returns one `ExerciseTargetDto { order, exerciseId, sets, repsMin, repsMax, weightKg, reps, reason, lastWeightKg, lastReps, confidence, estimateBasis, confidenceReasons, reasonDetails, setAdjustment, plannedSets, reliefEndsAt, deload, deloadOffer, modifiers, adjustedRirMin, adjustedRirMax, weightStepKg }` per position. `sets` is the suggested count and `plannedSets` the saved one. `reason`: `NoHistory | Hold | Stalled | IncreaseWeight | AddRep | ReducedVolume | ReducedLoadAndVolume | Deload`. Missing or foreign workout: `BLException_WorkoutsService_WorkoutNotFound`.
 - `GET /api/deloads`: waiting and running deloads, standard filter and `PagedResult`. `POST /api/deloads` and `POST /api/deloads/decline` take `{ workoutId, exerciseId }` and need a current offer (`BLException_DeloadsService_DeloadNotOffered`); accepting returns 201 with the id. `POST /api/deloads/{id}/end` returns 204. Errors: `BLException_DeloadsService_DeloadNotFound` (missing or foreign), `BLException_DeloadsService_DeloadNotActive`.
-- `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise at the same occurrence index are kept; for a new exercise the defaults (with the equipment step) are used.
+- `PUT /api/workouts/{id}/exercises`: `WorkoutExerciseRequest` gains optional `repsMin`, `repsMax`, `weightStepKg`. When omitted, the values of the same exercise are kept; for a new exercise the defaults (with the equipment step) are used.
 - `WorkoutExerciseDto` gains `repsMin`, `repsMax`, `weightStepKg`.
 - Validator: `RepsMin` and `RepsMax` 1 to 30, `RepsMax >= RepsMin`, `WeightStepKg` one of 0.5, 1, 1.25, 2, 2.5, 5 (see `WeightSteps.cs`).
 
@@ -320,4 +320,4 @@ Changeset `023-coach-patterns.xml`: `CoachSuggestions` gains nullable `RirMin`, 
 | Tool reliability | Tests for malformed and duplicate arguments |
 | Paging | Kept, required by conventions |
 | Tests | Golden tables and invariant grid; no e2e framework, manual browser check |
-| Duplicates | Matched by occurrence index |
+| Duplicates | Not allowed; a workout holds an exercise once |
