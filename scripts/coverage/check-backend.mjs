@@ -35,6 +35,11 @@ for (const report of findReports(resultsDir)) {
   }
 }
 
+if (lines.size === 0) {
+  console.error(`No backend coverage report with executable lines was found in ${resultsDir}.`)
+  process.exit(1)
+}
+
 const lineTotal = lines.size
 const lineCovered = [...lines.values()].filter((hits) => hits > 0).length
 const branchTotal = [...branches.values()].reduce((sum, b) => sum + b.total, 0)

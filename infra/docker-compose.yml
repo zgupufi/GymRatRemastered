@@ -6,7 +6,7 @@ services:
       POSTGRES_USER: gymrat
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gymrat-dev}
     ports:
-      - "${DB_PORT:-5432}:5432"
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -43,9 +43,7 @@ services:
       AiCoach__ApiKey: ${AI_COACH_API_KEY:-}
       ForwardedHeaders__TrustedNetworks__0: ${PROXY_IP:-172.28.0.10}/32
     ports:
-      - "${API_PORT:-8080}:8080"
-    volumes:
-      - data-protection-keys:/root/.aspnet/DataProtection-Keys
+      - "127.0.0.1:${API_PORT:-8080}:8080"
 
   frontend:
     build: ../frontend
@@ -65,4 +63,3 @@ networks:
 
 volumes:
   postgres-data:
-  data-protection-keys:

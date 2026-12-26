@@ -22,7 +22,10 @@ check_frontend() {
 case "$target" in
   backend) check_backend ;;
   frontend) check_frontend ;;
-  all) check_backend && check_frontend ;;
+  all)
+    check_backend
+    check_frontend
+    ;;
   *) echo "Usage: check.sh [backend|frontend|all]" >&2; exit 2 ;;
 esac
 
