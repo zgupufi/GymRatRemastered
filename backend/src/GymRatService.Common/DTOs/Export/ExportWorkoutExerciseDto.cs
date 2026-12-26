@@ -9,4 +9,5 @@ public sealed record ExportWorkoutExerciseDto(
     int RepsMax,
     int RirMin,
     int RirMax,
-    decimal WeightStepKg);
+    decimal WeightStepKg,
+    DateTimeOffset? WeightStepChosenAt = null);

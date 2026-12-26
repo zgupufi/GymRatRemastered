@@ -264,7 +264,7 @@ public sealed class PlatformEndpointsTests
         public Task<UserExportDto> GetExportAsync(Guid userId, CancellationToken cancellationToken) =>
             throw new NotSupportedException();
 
-        public Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, CancellationToken cancellationToken) =>
+        public Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, string? timeZone, CancellationToken cancellationToken) =>
             Task.FromResult(FailAfterHeadersAsync(releaseFailure.WaitAsync(cancellationToken), diagnostic));
 
         private static async IAsyncEnumerable<string> FailAfterHeadersAsync(Task releaseFailure, string diagnostic)

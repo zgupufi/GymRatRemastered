@@ -92,4 +92,97 @@ public class ExercisesServiceTests
         Assert.Equal(ErrorCodes.ExerciseNotFound, exception.Code);
         Assert.Equal(id, Assert.Single(exception.Arguments));
     }
+
+    private static SaveCustomExerciseRequest CustomRequest(string name) => new(name, MuscleGroup.Back, Equipment.Cable, null, null);
+
+    [Theory]
+    [InlineData(299, true)]
+    [InlineData(300, false)]
+    [InlineData(301, false)]
+    public async Task CreateCustomAsync_AcceptsTheThreeHundredthExerciseAndRefusesTheNext(int owned, bool accepted)
+    {
+        // Arrange
+        var userId = Guid.CreateVersion7();
+        _repository.CountOwnedAsync(userId, Arg.Any<CancellationToken>()).Returns(owned);
+        _repository.SaveCustomAsync(Arg.Any<ExerciseCard>(), Arg.Any<CancellationToken>()).Returns(CustomExerciseSaveResult.Saved);
+
+        // Act
+        var create = () => _service.CreateCustomAsync(userId, CustomRequest("Row"), CancellationToken.None);
+
+        // Assert
+        if (accepted)
+        {
+            Assert.Equal("Row", (await create()).Name);
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<BusinessLogicException>(create);
+            Assert.Equal(ErrorCodes.CustomExerciseLimitReached, exception.Code);
+            Assert.Equal(300, Assert.Single(exception.Arguments));
+            await _repository.DidNotReceive().SaveCustomAsync(Arg.Any<ExerciseCard>(), Arg.Any<CancellationToken>());
+        }
+    }
+
+    [Fact]
+    public async Task RestoreCustomAsync_ClearsTheArchiveDate_EvenWhenTheUserIsAtTheLimit()
+    {
+        // Arrange
+        var userId = Guid.CreateVersion7();
+        var exercise = new ExerciseCard { Id = Guid.CreateVersion7(), OwnerId = userId, ArchivedAt = DateTimeOffset.UtcNow };
+        _repository.GetOwnedArchivedAsync(userId, exercise.Id, Arg.Any<CancellationToken>()).Returns(exercise);
+        _repository.CountOwnedAsync(userId, Arg.Any<CancellationToken>()).Returns(300);
+        _repository.SaveCustomAsync(exercise, Arg.Any<CancellationToken>()).Returns(CustomExerciseSaveResult.Saved);
+
+        // Act
+        await _service.RestoreCustomAsync(userId, exercise.Id, CancellationToken.None);
+
+        // Assert
+        Assert.Null(exercise.ArchivedAt);
+        await _repository.Received(1).SaveCustomAsync(exercise, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RestoreCustomAsync_ThrowsExerciseNotFound_WhenThereIsNoArchivedExerciseOfTheCaller()
+    {
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.RestoreCustomAsync(Guid.CreateVersion7(), Guid.CreateVersion7(), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.ExerciseNotFound, exception.Code);
+    }
+
+    [Fact]
+    public async Task CreateCustomAsync_OffersTheArchivedExercise_WhenTheNameBelongsToIt()
+    {
+        // Arrange
+        var userId = Guid.CreateVersion7();
+        var archived = new ExerciseCard { Id = Guid.CreateVersion7(), OwnerId = userId, ArchivedAt = DateTimeOffset.UtcNow };
+        _repository.SaveCustomAsync(Arg.Any<ExerciseCard>(), Arg.Any<CancellationToken>()).Returns(CustomExerciseSaveResult.DuplicateName);
+        _repository.FindOwnedByNameAsync(userId, "ROW", Arg.Any<CancellationToken>()).Returns(archived);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<ArchivedCustomExerciseNameException>(
+            () => _service.CreateCustomAsync(userId, CustomRequest("Row"), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.ArchivedCustomExerciseName, exception.Code);
+        Assert.Equal(archived.Id, exception.ExerciseId);
+    }
+
+    [Fact]
+    public async Task CreateCustomAsync_ThrowsDuplicateName_WhenTheNameBelongsToAnActiveExercise()
+    {
+        // Arrange
+        var userId = Guid.CreateVersion7();
+        _repository.SaveCustomAsync(Arg.Any<ExerciseCard>(), Arg.Any<CancellationToken>()).Returns(CustomExerciseSaveResult.DuplicateName);
+        _repository.FindOwnedByNameAsync(userId, "ROW", Arg.Any<CancellationToken>()).Returns(new ExerciseCard { OwnerId = userId });
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.CreateCustomAsync(userId, CustomRequest("Row"), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.DuplicateCustomExerciseName, exception.Code);
+    }
 }

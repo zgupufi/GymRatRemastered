@@ -199,4 +199,21 @@ public sealed partial class LiquibaseChangelogTests
 
     [GeneratedRegex("^\"([0-9a-f-]{36})\",\"((?:[^\"]|\"\")*)\"", RegexOptions.Multiline)]
     private static partial Regex SeedRowRegex();
+
+    [Theory]
+    [InlineData("exercise-catalog.csv", "e0efcb90d2e518af92c5afbb17a72b5613cf6c0905b3421b70e7bed5803fdb48")]
+    [InlineData("exercise-instructions.csv", "59b16c4eb4a8970491e217d907dd84d5bae9642bf3ed50c9fb60494e8980d12c")]
+    public void SeedFile_IsUnchangedBecauseItsChangesetWasAlreadyApplied(string file, string expectedHash)
+    {
+        // Arrange
+        var text = File.ReadAllText(Path.Combine(ChangelogDirectory, "data", file)).Replace("\r\n", "\n");
+
+        // Act
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+
+        // Assert
+        Assert.True(
+            expectedHash == hash,
+            $"{file} changed. It was applied by an earlier database change, so add a new changeset that corrects the data instead of editing the file.");
+    }
 }

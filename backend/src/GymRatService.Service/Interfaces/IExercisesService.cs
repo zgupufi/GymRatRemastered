@@ -14,4 +14,6 @@ public interface IExercisesService
     Task<ExerciseDto> UpdateCustomAsync(Guid userId, Guid id, SaveCustomExerciseRequest request, CancellationToken cancellationToken);
 
     Task ArchiveCustomAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
+    Task RestoreCustomAsync(Guid userId, Guid id, CancellationToken cancellationToken);
 }

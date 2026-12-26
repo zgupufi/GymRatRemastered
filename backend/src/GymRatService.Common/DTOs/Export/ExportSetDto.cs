@@ -12,4 +12,7 @@ public sealed record ExportSetDto(
     decimal? TargetWeightKg,
     int? TargetReps,
     ProgressionReason? TargetReason,
-    bool HitLimitEarly = false);
+    bool HitLimitEarly = false,
+    int? PlannedSets = null,
+    int? PlannedRepsMin = null,
+    int? PlannedRirMin = null);
