@@ -1,4 +1,5 @@
 using System.Text;
+using GymRatService.API.Commands;
 using GymRatService.API.Cookies;
 using GymRatService.API.Extensions;
 using GymRatService.API.Filters;
@@ -95,6 +96,11 @@ builder.Services.AddHealthChecks()
 
 var app = builder.Build();
 
+if (args is [CreateResetLinkCommand.Name, var resetEmail])
+{
+    return await CreateResetLinkCommand.RunAsync(app.Services, resetEmail, Console.Out, Console.Error);
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -144,3 +150,5 @@ app.MapHealthChecks("/health", new HealthCheckOptions
     .ExcludeFromDescription();
 
 app.Run();
+
+return 0;

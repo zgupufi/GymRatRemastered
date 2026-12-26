@@ -12,7 +12,7 @@ namespace GymRatService.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public class AuthController(IAuthService authService, RefreshTokenCookie refreshTokenCookie) : ControllerBase
+public class AuthController(IAuthService authService, IPasswordResetService passwordResetService, RefreshTokenCookie refreshTokenCookie) : ControllerBase
 {
     [AllowAnonymous]
     [HttpPost("register")]
@@ -34,6 +34,16 @@ public class AuthController(IAuthService authService, RefreshTokenCookie refresh
         refreshTokenCookie.Write(Response, response);
 
         return Ok(response.Login);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimitingExtensions.LoginPolicy)]
+    public async Task<IActionResult> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        await passwordResetService.ResetPasswordAsync(request, cancellationToken);
+
+        return NoContent();
     }
 
     [AllowAnonymous]

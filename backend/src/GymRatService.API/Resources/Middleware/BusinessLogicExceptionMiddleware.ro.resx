@@ -27,6 +27,9 @@
   <data name="BLException_AuthService_InvalidRefreshToken" xml:space="preserve">
     <value>Sesiunea a expirat. Te rugăm să te autentifici din nou.</value>
   </data>
+  <data name="BLException_AuthService_InvalidResetToken" xml:space="preserve">
+    <value>Linkul de resetare nu este valid sau a expirat. Cere unul nou.</value>
+  </data>
   <data name="BLException_AuthService_OriginNotAllowed" xml:space="preserve">
     <value>Cererea nu provine dintr-o origine permisă.</value>
   </data>

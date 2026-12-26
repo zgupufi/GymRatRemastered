@@ -12,6 +12,8 @@ public static class ErrorCodes
 
     public const string InvalidRefreshToken = "BLException_AuthService_InvalidRefreshToken";
 
+    public const string InvalidResetToken = "BLException_AuthService_InvalidResetToken";
+
     public const string OriginNotAllowed = "BLException_AuthService_OriginNotAllowed";
 
     public const string TooManyAttempts = "BLException_AuthService_TooManyAttempts";
