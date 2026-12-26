@@ -334,6 +334,36 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task LoginAndRefresh_SetAScriptReadableSessionMarkerNextToTheRefreshCookie_AndLogoutDeletesIt()
+    {
+        // Arrange
+        await RegisterAsync(_factory);
+        var client = CreateClient(_factory);
+
+        // Act
+        var login = await LoginAsync(client);
+        var token = ReadCookie(login).Value;
+        var refresh = await RefreshAsync(client, token);
+        var logout = await SendWithCookieAsync(client, "/api/auth/logout", ReadCookie(refresh).Value);
+
+        // Assert
+        foreach (var response in new[] { login, refresh })
+        {
+            var marker = ReadMarker(response);
+            Assert.StartsWith("gymrat_session=1", marker, StringComparison.Ordinal);
+            Assert.Contains("path=/", marker, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("path=/api", marker, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("httponly", marker, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("samesite=strict", marker, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("expires=", marker, StringComparison.OrdinalIgnoreCase);
+        }
+
+        var deleted = ReadMarker(logout);
+        Assert.StartsWith("gymrat_session=;", deleted, StringComparison.Ordinal);
+        Assert.Contains("path=/", deleted, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task Logout_LeavesTheOtherDevicesSessionUsable()
     {
         // Arrange
@@ -504,6 +534,11 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
         Assert.Equal(ErrorCodes.InvalidRefreshToken, error?.Code);
+    }
+
+    private static string ReadMarker(HttpResponseMessage response)
+    {
+        return Assert.Single(response.Headers.GetValues("Set-Cookie"), value => value.StartsWith("gymrat_session=", StringComparison.Ordinal));
     }
 
     private static (string Value, string Attributes) ReadCookie(HttpResponseMessage response)

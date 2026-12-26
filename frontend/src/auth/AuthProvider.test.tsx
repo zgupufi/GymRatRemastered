@@ -127,6 +127,16 @@ describe('AuthProvider', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('restores the session when only the server cookie is left', async () => {
+    document.cookie = 'gymrat_session=1; path=/'
+    stubRefresh(() => refreshed())
+
+    renderProvider()
+
+    expect(await screen.findByText('status:authenticated')).toBeInTheDocument()
+    document.cookie = 'gymrat_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+  })
+
   it('does not call the server when no session was ever started', () => {
     const fetchMock = stubRefresh(() => refreshed())
 

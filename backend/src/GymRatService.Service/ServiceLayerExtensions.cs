@@ -21,6 +21,7 @@ public static class ServiceLayerExtensions
         services.AddScoped<IChatUsageLimiter, ChatUsageLimiter>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ILoginAttemptLimiter, LoginAttemptLimiter>();
+        services.AddSingleton<IDeletedAccountRegistry, DeletedAccountRegistry>();
 
         services.AddScoped<IExercisesService, ExercisesService>();
         services.AddScoped<IAuthService, AuthService>();

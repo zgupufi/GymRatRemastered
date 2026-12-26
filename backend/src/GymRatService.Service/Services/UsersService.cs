@@ -12,6 +12,7 @@ public class UsersService(
     IUsersRepository usersRepository,
     IPasswordHasher passwordHasher,
     ILoginAttemptLimiter loginAttemptLimiter,
+    IDeletedAccountRegistry deletedAccountRegistry,
     TimeProvider timeProvider) : IUsersService
 {
     public async Task<UserProfileDto> GetProfileAsync(Guid userId, CancellationToken cancellationToken)
@@ -49,6 +50,8 @@ public class UsersService(
         await ConfirmPasswordAsync(userId, request.Password, cancellationToken);
 
         await usersRepository.DeleteAsync(userId, cancellationToken);
+
+        deletedAccountRegistry.Add(userId);
     }
 
     private async Task ConfirmPasswordAsync(Guid userId, string password, CancellationToken cancellationToken)
