@@ -89,6 +89,8 @@ Add a new XML changeset under `database/changelog/changes`, include it in `db.ch
 - Per sign-in cookie: `RefreshPermitLimit` (30) per `RefreshWindowSeconds` (60), counted separately for `POST /api/auth/refresh` and `POST /api/auth/logout`. The key is a hash of the cookie, so one visitor cannot use up the limit of another. Requests without a cookie are not counted, because they are refused before the database is touched.
 - Per email, from any IP: `FailedLoginLimit` (5) login attempts per `FailedLoginWindowSeconds` (900). A successful login clears the count for that email.
 
+- Per signed-in user: `UserRequestLimit` (120) per `UserRequestWindowSeconds` (60) for all requests, `ExportPermitLimit` (5) per `ExportWindowSeconds` (3600) for the two export endpoints together with only one export running at a time, and `AccountChangePermitLimit` (5) per `AccountChangeWindowSeconds` (900) for password change and account deletion together, successful ones included.
+
 The counters are kept in memory, so they reset when the API restarts.
 
 Behind a reverse proxy the API only sees the proxy's address, so every user would share one limit. List the proxy in `ForwardedHeaders:TrustedNetworks` (CIDR notation, for example `ForwardedHeaders__TrustedNetworks__0=10.0.0.5/32`) and the API takes the client address from the last `X-Forwarded-For` entry of requests that come from those networks. The list is empty by default, which ignores the header. Docker Compose gives the web container a fixed address and trusts only that one; if `172.28.0.0/24` is taken on your machine, or you run a second copy of the stack, set `NETWORK_SUBNET` and `PROXY_IP` in `infra/.env`.
