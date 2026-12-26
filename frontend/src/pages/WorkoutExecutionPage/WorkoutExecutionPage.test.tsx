@@ -13,6 +13,7 @@ import {
   saveExerciseSets,
   startSession,
   getPendingRating,
+  type SessionSetEntry,
 } from '../../api/sessions'
 import { noPendingRating } from '../../test/pendingRating'
 import { getSplit } from '../../api/split'
@@ -23,6 +24,7 @@ import { ApiError } from '../../api/client'
 import { WorkoutExecutionPage } from './WorkoutExecutionPage'
 import { expectNoA11yViolations } from '../../test/a11y'
 import { setButton } from '../../test/setButton'
+import { listEntries } from '../../components/Execution/setOutbox'
 
 vi.mock('../../api/sessions')
 vi.mock('../../api/split')
@@ -82,6 +84,7 @@ function authValue(weightUnit: WeightUnit): AuthApi {
     status: 'authenticated',
     sessionExpired: false,
     user: {
+      id: 'u1',
       firstName: 'Rafael',
       lastName: null,
       email: 'r@example.com',
@@ -157,6 +160,39 @@ async function startFirstPullUps() {
   renderPage()
   await startToday(user)
   return user
+}
+
+function fakeServer() {
+  const server = {
+    online: true,
+    open: false,
+    dropAnswers: false,
+    sets: {} as Record<string, SessionSetEntry[]>,
+  }
+  vi.mocked(startSession).mockImplementation(async () => {
+    server.open = true
+    return { id: 's1' }
+  })
+  vi.mocked(getActiveSession).mockImplementation(async () => ({
+    sessionId: server.open ? 's1' : null,
+    workoutId: server.open ? 'w1' : null,
+    startedAt: server.open ? new Date().toISOString() : null,
+    readiness: null,
+    exercises: Object.entries(server.sets).map(([exerciseId, sets]) => ({
+      exerciseId,
+      sets: sets.map((set, index) => ({ setNumber: index + 1, ...set })),
+    })),
+  }))
+  vi.mocked(saveExerciseSets).mockImplementation(async (_, exerciseId, sets) => {
+    if (!server.online) {
+      throw new ApiError(0, 'Network request failed')
+    }
+    server.sets[exerciseId] = sets
+    if (server.dropAnswers) {
+      throw new ApiError(0, 'Network request failed')
+    }
+  })
+  return server
 }
 
 describe('WorkoutExecutionPage', () => {
@@ -569,7 +605,7 @@ describe('WorkoutExecutionPage', () => {
 
     await screen.findByText('Exercise 1 of 2')
     expect(screen.getByLabelText('Set 1 weight')).toHaveValue('60')
-    expect(saveExerciseSets).toHaveBeenCalledTimes(2)
+    expect(saveExerciseSets).toHaveBeenCalledTimes(1)
   })
 
   it('saves a set as soon as it is ticked and again when it is undone', async () => {
@@ -838,7 +874,7 @@ describe('WorkoutExecutionPage', () => {
     )
   })
 
-  it('changes exercise at once and sends its save after the save still in progress', async () => {
+  it('changes exercise at once and sends the next save after the save still in progress', async () => {
     let completeSave!: () => void
     vi.mocked(saveExerciseSets).mockReturnValueOnce(
       new Promise<void>((resolve) => {
@@ -852,12 +888,13 @@ describe('WorkoutExecutionPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+    await fillSet(user, 1, '20', '12')
     expect(saveExerciseSets).toHaveBeenCalledTimes(1)
     await act(async () => completeSave())
 
     await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
+    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e2', [{ reps: 12, weightKg: 20 }])
   })
-
   it('leaves the workout active when opening exercise details after saving a set', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -885,15 +922,22 @@ describe('WorkoutExecutionPage', () => {
     expect(finishSession).toHaveBeenCalledTimes(1)
   })
 
-  it('warns before the page is closed while a workout is running', async () => {
+  it('warns before the page is closed only while sets are waiting', async () => {
+    const server = fakeServer()
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
 
-    const event = new Event('beforeunload', { cancelable: true })
-    window.dispatchEvent(event)
+    const quiet = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(quiet)
+    expect(quiet.defaultPrevented).toBe(false)
 
-    expect(event.defaultPrevented).toBe(true)
+    server.online = false
+    await fillSet(user, 1, '60', '8')
+    const waiting = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(waiting)
+
+    expect(waiting.defaultPrevented).toBe(true)
   })
 
   it.each(['SessionAlreadyFinished', 'SessionNotFound'])(
@@ -912,7 +956,7 @@ describe('WorkoutExecutionPage', () => {
     },
   )
 
-  it('says the workout is over when minimizing a finished session', async () => {
+  it('says the workout is over when a save finds the session finished', async () => {
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
@@ -921,13 +965,11 @@ describe('WorkoutExecutionPage', () => {
       new ApiError(409, 'Over', 'BLException_SessionsService_SessionAlreadyFinished'),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+    await fillSet(user, 2, '60', '7')
 
     expect(await screen.findByText('This workout was already finished. Check your history.')).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
-    expect(screen.queryByText('Could not save your sets. They will be sent again.')).not.toBeInTheDocument()
   })
-
   it('moves on when saving fails and sends the unsaved sets again when finishing', async () => {
     vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
@@ -938,19 +980,19 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(await screen.findAllByText('Could not save your sets. They will be sent again.')).not.toHaveLength(0)
+    expect(await screen.findByText('1 set not sent yet. They are kept on this phone.')).toBeInTheDocument()
 
     vi.mocked(saveExerciseSets).mockReset()
     vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
     await fillSet(user, 1, '20', '12')
     await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
     expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e2', [{ reps: 12, weightKg: 20 }])
     expect(finishSession).toHaveBeenCalledWith('s1')
   })
-
   it('advances at once after the last set of an exercise', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -974,9 +1016,8 @@ describe('WorkoutExecutionPage', () => {
     await fillSet(user, 2, '60', '7')
 
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(await screen.findAllByText('Could not save your sets. They will be sent again.')).not.toHaveLength(0)
+    expect(await screen.findByText('2 sets not sent yet. They are kept on this phone.')).toBeInTheDocument()
   })
-
   it('sends unsaved sets again when moving to another exercise', async () => {
     vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
@@ -984,7 +1025,7 @@ describe('WorkoutExecutionPage', () => {
     await startToday(user)
     await fillSet(user, 1, '60', '8')
     await user.click(screen.getByRole('button', { name: 'Next' }))
-    await screen.findAllByText('Could not save your sets. They will be sent again.')
+    await screen.findByText('1 set not sent yet. They are kept on this phone.')
 
     vi.mocked(saveExerciseSets).mockReset()
     vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
@@ -992,53 +1033,36 @@ describe('WorkoutExecutionPage', () => {
 
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
     await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
-  })
-
-  it('waits on minimize for a save of an earlier exercise that is still in progress', async () => {
-    let failSave!: () => void
-    const user = userEvent.setup()
-    renderPage()
-    await startToday(user)
-    vi.mocked(saveExerciseSets).mockReturnValueOnce(
-      new Promise<void>((_, reject) => {
-        failSave = () => reject(new Error('boom'))
-      }),
+    await waitFor(() =>
+      expect(screen.queryByText('1 set not sent yet. They are kept on this phone.')).not.toBeInTheDocument(),
     )
-    await fillSet(user, 1, '60', '8')
-    await user.click(screen.getByRole('button', { name: 'Next' }))
-    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
-
-    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
-    await act(async () => failSave())
-
-    expect(await screen.findByText('Could not save your sets. Try again.')).toBeInTheDocument()
-    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument()
   })
-
-  it('stays on the workout when unsaved sets still cannot be sent on minimize', async () => {
-    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
+  it('goes Home at once on minimize while a save of an earlier exercise is still in progress', async () => {
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
+    vi.mocked(saveExerciseSets).mockReturnValueOnce(new Promise<void>(() => undefined))
     await fillSet(user, 1, '60', '8')
     await user.click(screen.getByRole('button', { name: 'Next' }))
-    await screen.findAllByText('Could not save your sets. They will be sent again.')
 
-    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
-
-    expect(await screen.findByText('Could not save your sets. Try again.')).toBeInTheDocument()
-    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument()
-
-    vi.mocked(saveExerciseSets).mockReset()
-    vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
     await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
   })
+  it('goes Home at once on minimize and keeps sets that still cannot be sent', async () => {
+    vi.mocked(saveExerciseSets).mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await screen.findByText('1 set not sent yet. They are kept on this phone.')
 
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
+    expect(listEntries().map((entry) => entry.sets)).toEqual([[{ reps: 8, weightKg: 60 }]])
+  })
   it('does not auto advance past the last exercise', async () => {
     const user = userEvent.setup()
     renderPage()
@@ -1066,6 +1090,7 @@ describe('WorkoutExecutionPage', () => {
     vibrate.mockClear()
 
     await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
     expect(vibrate).toHaveBeenCalledExactlyOnceWith([100, 80, 100, 80, 300])
@@ -1137,6 +1162,7 @@ describe('WorkoutExecutionPage', () => {
 
     await fillSet(user, 1, '60', '8')
     expect(setButton(2)).toBeEnabled()
+    await new Promise((resolve) => setTimeout(resolve, 450))
     await user.click(setButton(2))
     await user.click(screen.getByRole('button', { name: 'Previous' }))
 
@@ -1288,6 +1314,285 @@ describe('WorkoutExecutionPage', () => {
     await startToday(user)
 
     expect(screen.getByLabelText('Set 1 weight')).toHaveAttribute('placeholder', '-')
+  })
+
+  it.each([
+    ['online', 'button', 'Minimize workout'],
+    ['offline', 'button', 'Minimize workout'],
+    ['offline', 'link', 'Bench Press'],
+  ])('keeps a set logged %s after leaving with the %s "%s"', async (connection, role, name) => {
+    const server = fakeServer()
+    const user = userEvent.setup()
+    const first = renderPage()
+    await startToday(user)
+    server.online = connection === 'online'
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole(role, { name }))
+    await waitFor(() => expect(screen.queryByText('Exercise 1 of 2')).not.toBeInTheDocument())
+    first.unmount()
+
+    server.online = true
+    renderPage()
+
+    expect(await screen.findByText('Exercise 1 of 2')).toBeInTheDocument()
+    await waitFor(() => expect(server.sets.e1).toEqual([{ reps: 8, weightKg: 60 }]))
+    expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+  })
+
+  it('shows a stored set again when the workout opens without a connection', async () => {
+    const server = fakeServer()
+    const user = userEvent.setup()
+    const first = renderPage()
+    await startToday(user)
+    server.online = false
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+    first.unmount()
+
+    renderPage()
+
+    expect(await screen.findByText('Exercise 1 of 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('60')
+    expect(server.sets.e1).toBeUndefined()
+  })
+
+  it('does not send sets again when only moving between exercises', async () => {
+    const server = fakeServer()
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await waitFor(() => expect(server.sets.e1).toHaveLength(1))
+    server.sets.e1 = [
+      { reps: 8, weightKg: 60 },
+      { reps: 7, weightKg: 60 },
+      { reps: 6, weightKg: 60 },
+    ]
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Previous' }))
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+
+    expect(saveExerciseSets).toHaveBeenCalledTimes(1)
+    expect(server.sets.e1).toHaveLength(3)
+  })
+
+  it('keeps saying that sets are not sent for longer than a toast lasts, until they are sent', async () => {
+    const server = fakeServer()
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    server.online = false
+    await fillSet(user, 1, '60', '8')
+
+    expect(await screen.findByText('1 set not sent yet. They are kept on this phone.')).toBeInTheDocument()
+    await new Promise((resolve) => setTimeout(resolve, 3200))
+    expect(screen.getByText('1 set not sent yet. They are kept on this phone.')).toBeInTheDocument()
+    expect(screen.queryByText('Could not save your sets. They will be sent again.')).not.toBeInTheDocument()
+
+    server.online = true
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+
+    await waitFor(() =>
+      expect(screen.queryByText('1 set not sent yet. They are kept on this phone.')).not.toBeInTheDocument(),
+    )
+    expect(server.sets.e1).toEqual([{ reps: 8, weightKg: 60 }])
+  }, 15_000)
+
+  it('does not show a status line while sets are sent normally', async () => {
+    fakeServer()
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await fillSet(user, 1, '60', '8')
+
+    expect(screen.queryByText(/not sent yet/)).not.toBeInTheDocument()
+  })
+
+  it('removes a set from the server after Undo even when the answer to its first save was lost', async () => {
+    const server = fakeServer()
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    server.dropAnswers = true
+    await fillSet(user, 1, '60', '8')
+    await waitFor(() => expect(server.sets.e1).toHaveLength(1))
+
+    server.dropAnswers = false
+    await user.click(screen.getByRole('button', { name: 'Undo set 1' }))
+
+    await waitFor(() => expect(server.sets.e1).toEqual([]))
+  })
+
+  it('keeps a set of an exercise the server refuses while the others are still sent', async () => {
+    const server = fakeServer()
+    vi.mocked(saveExerciseSets).mockImplementation(async (_, exerciseId, sets) => {
+      if (exerciseId === 'e1') {
+        throw new ApiError(400, 'This exercise was removed.', 'BLException_Other')
+      }
+      server.sets[exerciseId] = sets
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await fillSet(user, 1, '20', '12')
+
+    await waitFor(() => expect(server.sets.e2).toEqual([{ reps: 12, weightKg: 20 }]))
+    expect(await screen.findByText('1 set could not be saved. They are kept on this phone.')).toBeInTheDocument()
+  })
+
+  it('does not finish the workout when Next is tapped twice on the second to last exercise', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await user.dblClick(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Finish workout?' })).toBeInTheDocument()
+    expect(finishSession).not.toHaveBeenCalled()
+  })
+
+  it('asks once before finishing with sets not logged, and can be dismissed', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Finish workout?' })
+    expect(within(dialog).getByText('4 sets are not logged yet.')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Keep going' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(finishSession).not.toHaveBeenCalled()
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+  })
+
+  it('says "1 set is" when a single set is open', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await fillSet(user, 2, '60', '7')
+    for (const set of [1, 2]) {
+      await fillSet(user, set, '20', '12')
+    }
+
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+
+    expect(await screen.findByText('1 set is not logged yet.')).toBeInTheDocument()
+  })
+
+  it('finishes at once when every set is logged', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await fillSet(user, 2, '60', '7')
+    for (const set of [1, 2, 3]) {
+      await fillSet(user, set, '20', '12')
+    }
+
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('logs only one set when the Log button is tapped twice at once', async () => {
+    vi.mocked(getLastSession).mockResolvedValue({
+      sessionId: 's0',
+      startedAt: null,
+      durationSeconds: null,
+      exercises: [
+        {
+          exerciseId: 'e1',
+          sets: [
+            { setNumber: 1, reps: 8, weightKg: 100 },
+            { setNumber: 2, reps: 8, weightKg: 100 },
+          ],
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await user.click(setButton(2))
+
+    expect(screen.queryByRole('button', { name: 'Undo set 2' })).not.toBeInTheDocument()
+    expect(saveExerciseSets).toHaveBeenCalledTimes(1)
+  })
+
+  it('logs the next set after the guard time', async () => {
+    vi.mocked(getLastSession).mockResolvedValue({
+      sessionId: 's0',
+      startedAt: null,
+      durationSeconds: null,
+      exercises: [
+        {
+          exerciseId: 'e1',
+          sets: [
+            { setNumber: 1, reps: 8, weightKg: 100 },
+            { setNumber: 2, reps: 8, weightKg: 100 },
+          ],
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await new Promise((resolve) => setTimeout(resolve, 450))
+
+    await user.click(setButton(2))
+
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+  })
+
+  it('logs the next set at once when a value was changed in between', async () => {
+    vi.mocked(getLastSession).mockResolvedValue({
+      sessionId: 's0',
+      startedAt: null,
+      durationSeconds: null,
+      exercises: [
+        {
+          exerciseId: 'e1',
+          sets: [
+            { setNumber: 1, reps: 8, weightKg: 100 },
+            { setNumber: 2, reps: 8, weightKg: 100 },
+          ],
+        },
+      ],
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await user.click(screen.getByRole('button', { name: 'Increase set 2 reps' }))
+    await user.click(setButton(2))
+
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+  })
+
+  it('undoes a set right after logging it', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await user.click(screen.getByRole('button', { name: 'Undo set 1' }))
+
+    expect(screen.queryByRole('button', { name: 'Undo set 1' })).not.toBeInTheDocument()
   })
 })
 

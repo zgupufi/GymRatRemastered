@@ -54,6 +54,7 @@ function authValue(weightUnit: WeightUnit): AuthApi {
     status: 'authenticated',
     sessionExpired: false,
     user: {
+      id: 'u1',
       firstName: 'Rafael',
       lastName: null,
       email: 'r@example.com',
@@ -267,6 +268,18 @@ describe('ProgressionPage', () => {
     await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })
 
     await expectNoA11yViolations()
+  })
+
+  it('keeps the chart when the selected exercise is tapped again', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
+    await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Bench Press' }))
+
+    expect(screen.getByRole('group', { name: /Estimated one rep max of Bench Press/ })).toBeInTheDocument()
+    expect(screen.queryByText('Loading progress…')).not.toBeInTheDocument()
+    expect(getExerciseProgress).toHaveBeenCalledOnce()
   })
 
   it('explains an exercise logged only with sets above 12 reps', async () => {
