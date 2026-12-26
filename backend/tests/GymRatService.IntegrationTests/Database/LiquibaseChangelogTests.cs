@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using GymRatService.API.Health;
 using GymRatService.Common.Enums;
 using GymRatService.Repository;
 using GymRatService.Repository.Entities;
@@ -25,6 +26,21 @@ public sealed partial class LiquibaseChangelogTests
             .Order()
             .ToList();
         Assert.Equal(onDisk, included);
+    }
+
+    [Fact]
+    public void SchemaVersion_NamesTheNewestChangesetOfTheMasterChangelog()
+    {
+        // Arrange
+        var master = File.ReadAllText(Path.Combine(ChangelogDirectory, "db.changelog-master.xml"));
+        var lastFile = IncludedFileRegex().Matches(master).Select(match => match.Groups[1].Value).Last();
+        var changes = File.ReadAllText(Path.Combine(ChangelogDirectory, lastFile));
+
+        // Act
+        var newest = ChangeSetIdRegex().Matches(changes).Select(match => match.Groups[1].Value).Last();
+
+        // Assert
+        Assert.Equal(SchemaVersion.NewestChangeset, newest);
     }
 
     [Fact]
@@ -187,6 +203,9 @@ public sealed partial class LiquibaseChangelogTests
 
         return directory?.FullName ?? throw new InvalidOperationException("infra directory was not found above the test output directory.");
     }
+
+    [GeneratedRegex("<changeSet\\s+id=\"([^\"]+)\"")]
+    private static partial Regex ChangeSetIdRegex();
 
     [GeneratedRegex("<include file=\"([^\"]+)\"")]
     private static partial Regex IncludedFileRegex();
