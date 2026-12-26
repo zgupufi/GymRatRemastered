@@ -22,3 +22,9 @@ export function logout(): Promise<void> {
 export function register(request: RegisterRequest): Promise<void> {
   return apiClient.post('/api/auth/register', request)
 }
+
+export type ResetPasswordRequest = Schema<'ResetPasswordRequest'>
+
+export function resetPassword(request: ResetPasswordRequest): Promise<void> {
+  return apiClient.post('/api/auth/reset-password', request)
+}

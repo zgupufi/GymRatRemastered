@@ -220,7 +220,7 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task Refresh_LeavesOneLiveSuccessor_WhenTwoLateRequestsWithTheSameTokenArriveAtOnce()
+    public async Task Refresh_KeepsBothNewCookiesUsable_WhenTwoLateRequestsWithTheSameTokenArriveAtOnce()
     {
         // Arrange
         await RegisterAsync(_factory);
@@ -233,12 +233,12 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
         var responses = await Task.WhenAll(RefreshAsync(client, original.Value), RefreshAsync(client, original.Value));
 
         // Assert
-        Assert.Contains(responses, response => response.StatusCode == HttpStatusCode.OK);
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<GymRatDbContext>();
-        var parent = await context.RefreshTokens.SingleAsync(token => token.TokenHash == new RefreshTokenGenerator().Hash(original.Value));
-        var live = await context.RefreshTokens.CountAsync(token => token.ParentId == parent.Id && token.SupersededAt == null && token.RevokedAt == null);
-        Assert.Equal(1, live);
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        foreach (var response in responses)
+        {
+            var next = await RefreshAsync(client, ReadCookie(response).Value);
+            Assert.Equal(HttpStatusCode.OK, next.StatusCode);
+        }
     }
 
     [Fact]

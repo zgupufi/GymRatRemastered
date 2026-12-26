@@ -46,7 +46,7 @@ public class RefreshTokensRepository(GymRatDbContext context) : IRefreshTokensRe
         return true;
     }
 
-    public async Task<SupersedeOutcome> TrySupersedeAndRotateAsync(Guid parentId, RefreshToken successor, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<SupersedeOutcome> TrySupersedeAndRotateAsync(Guid parentId, RefreshToken successor, DateTimeOffset now, DateTimeOffset supersedeCreatedBefore, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
@@ -80,7 +80,7 @@ public class RefreshTokensRepository(GymRatDbContext context) : IRefreshTokensRe
         }
 
         await context.RefreshTokens
-            .Where(token => token.ParentId == parentId && token.SupersededAt == null && token.RotationCount == 0)
+            .Where(token => token.ParentId == parentId && token.SupersededAt == null && token.RotationCount == 0 && token.CreatedAt <= supersedeCreatedBefore)
             .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.SupersededAt, now), cancellationToken);
 
         var exchangedMeanwhile = await context.RefreshTokens

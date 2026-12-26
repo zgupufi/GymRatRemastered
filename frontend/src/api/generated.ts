@@ -86,6 +86,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Auth/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ResetPasswordRequest"];
+                    "text/json": components["schemas"]["ResetPasswordRequest"];
+                    "application/*+json": components["schemas"]["ResetPasswordRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Auth/refresh": {
         parameters: {
             query?: never;
@@ -2239,6 +2278,10 @@ export interface components {
         };
         ReplaceWorkoutExercisesRequest: {
             exercises: components["schemas"]["WorkoutExerciseRequest"][];
+        };
+        ResetPasswordRequest: {
+            token: string;
+            newPassword: string;
         };
         SaveCustomExerciseRequest: {
             name: null | string;

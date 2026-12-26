@@ -89,6 +89,8 @@ Add a new XML changeset under `database/changelog/changes`, include it in `db.ch
 
 - Per signed-in user: `UserRequestLimit` (120) per `UserRequestWindowSeconds` (60) for all requests, `ExportPermitLimit` (5) per `ExportWindowSeconds` (3600) for the two export endpoints together with only one export running at a time, and `AccountChangePermitLimit` (5) per `AccountChangeWindowSeconds` (900) for password change and account deletion together, successful ones included.
 
+`POST /api/auth/reset-password` shares the login limit. Reset links are created by the owner with `dotnet GymRatService.API.dll create-reset-link <email>`; see [account recovery](docs/ACCOUNT_RECOVERY.md).
+
 The counters are kept in memory, so they reset when the API restarts.
 
 Behind a reverse proxy the API only sees the proxy's address, so every user would share one limit. List the proxy in `ForwardedHeaders:TrustedNetworks` (CIDR notation, for example `ForwardedHeaders__TrustedNetworks__0=10.0.0.5/32`) and the API takes the client address from the last `X-Forwarded-For` entry of requests that come from those networks. The list is empty by default, which ignores the header. Docker Compose gives the web container a fixed address and trusts only that one; if `172.28.0.0/24` is taken on your machine, or you run a second copy of the stack, set `NETWORK_SUBNET` and `PROXY_IP` in `infra/.env`.

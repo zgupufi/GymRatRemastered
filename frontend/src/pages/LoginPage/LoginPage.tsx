@@ -22,6 +22,7 @@ export function LoginPage() {
   const [touched, setTouched] = useState<Record<Field, boolean>>({ email: false, password: false })
   const [loading, setLoading] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
+  const supportEmail = (import.meta.env.VITE_SUPPORT_EMAIL as string | undefined)?.trim()
 
   if (status === 'authenticated') {
     return <Navigate to={destination} replace />
@@ -87,6 +88,12 @@ export function LoginPage() {
             onBlur={() => touch('password')}
           />
         </fieldset>
+        {supportEmail ? (
+          <p className="auth__help">
+            Forgot your password? Write to <a href={`mailto:${supportEmail}`}>{supportEmail}</a> and we will send you a
+            link.
+          </p>
+        ) : null}
         <Button type="submit" size="lg" fullWidth loading={loading} className="auth__submit">
           {loading ? null : <LogIn size={20} aria-hidden="true" />}
           {loading ? 'Logging in…' : 'Log in'}

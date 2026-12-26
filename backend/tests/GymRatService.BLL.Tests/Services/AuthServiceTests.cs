@@ -307,7 +307,7 @@ public class AuthServiceTests
         stored.RotatedAt = Now;
         _refreshTokens.GetByHashAsync("old-hash", Arg.Any<CancellationToken>()).Returns(stored);
         _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
-        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.SuccessorUsed);
+        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.SuccessorUsed);
         _time.Advance(TimeSpan.FromSeconds(121));
 
         // Act
@@ -328,7 +328,7 @@ public class AuthServiceTests
         stored.RotatedAt = Now;
         _refreshTokens.GetByHashAsync("old-hash", Arg.Any<CancellationToken>()).Returns(stored);
         _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
-        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.NoSuccessors);
+        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.NoSuccessors);
         _time.Advance(TimeSpan.FromSeconds(121));
 
         // Act
@@ -349,7 +349,7 @@ public class AuthServiceTests
         _refreshTokens.GetByHashAsync("old-hash", Arg.Any<CancellationToken>()).Returns(stored);
         _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
         _tokenGenerator.Generate(user).Returns(new LoginResponse("access-token", Now.AddMinutes(15)));
-        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.Superseded);
+        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.Superseded);
         _time.Advance(TimeSpan.FromDays(3));
 
         // Act
@@ -360,6 +360,7 @@ public class AuthServiceTests
         await _refreshTokens.Received(1).TrySupersedeAndRotateAsync(
             stored.Id,
             Arg.Is<RefreshToken>(token => token.ParentId == stored.Id && token.TokenHash == "new-hash"),
+            Arg.Any<DateTimeOffset>(),
             Arg.Any<DateTimeOffset>(),
             Arg.Any<CancellationToken>());
         await _refreshTokens.DidNotReceive().RevokeFamilyAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());

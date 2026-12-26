@@ -121,7 +121,7 @@ public class AuthService(
 
         if (lateByTime || lateByCount)
         {
-            var outcome = await refreshTokensRepository.TrySupersedeAndRotateAsync(stored.Id, successor, now, cancellationToken);
+            var outcome = await refreshTokensRepository.TrySupersedeAndRotateAsync(stored.Id, successor, now, now - reuseGrace, cancellationToken);
 
             if (outcome != SupersedeOutcome.Superseded)
             {
