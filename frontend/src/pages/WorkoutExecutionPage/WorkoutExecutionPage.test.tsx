@@ -1598,6 +1598,164 @@ describe('WorkoutExecutionPage', () => {
 
     expect(screen.queryByRole('button', { name: 'Undo set 1' })).not.toBeInTheDocument()
   })
+
+  it('shows the sets already logged on another device when Start finds the same open session', async () => {
+    const server = fakeServer()
+    server.sets.e1 = [{ reps: 8, weightKg: 60 }]
+    const user = userEvent.setup()
+    renderPage()
+
+    await startToday(user)
+
+    expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+    expect(screen.getByLabelText('Set 1 weight')).toHaveValue('60')
+  })
+
+  it('reads the targets and the last session only after the start request has answered', async () => {
+    let answerStart!: (value: { id: string }) => void
+    vi.mocked(startSession).mockReturnValue(
+      new Promise((resolve) => {
+        answerStart = resolve
+      }),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Start workout' }))
+
+    await new Promise((resolve) => setTimeout(resolve, 30))
+    expect(getTargets).not.toHaveBeenCalled()
+    expect(getLastSession).not.toHaveBeenCalled()
+
+    await act(async () => answerStart({ id: 's1' }))
+
+    expect(await screen.findByText('Exercise 1 of 2')).toBeInTheDocument()
+    expect(getTargets).toHaveBeenCalled()
+  })
+
+  it('offers to add exercises instead of starting an empty workout', async () => {
+    vi.mocked(getSplit).mockResolvedValue(todayDays({ ...push, exerciseCount: 0 }))
+    renderPage()
+
+    expect(await screen.findByRole('link', { name: 'Add exercises first' })).toHaveAttribute('href', '/workouts')
+    expect(screen.queryByRole('button', { name: 'Start workout' })).not.toBeInTheDocument()
+  })
+
+  it('does not start a workout that turns out to have no exercises', async () => {
+    vi.mocked(getWorkout).mockResolvedValue({ ...workout, exercises: [] })
+    const user = userEvent.setup()
+    renderPage()
+
+    await user.click(await screen.findByRole('button', { name: 'Start workout' }))
+
+    expect(await screen.findByText('Add exercises to this workout first.')).toBeInTheDocument()
+    expect(startSession).not.toHaveBeenCalled()
+  })
+
+  describe('an open workout screen', () => {
+    function becomeVisible() {
+      return act(async () => document.dispatchEvent(new Event('visibilitychange')))
+    }
+
+    it('shows sets logged on another device when the page becomes visible, and keeps typed values', async () => {
+      const server = fakeServer()
+      const user = userEvent.setup()
+      renderPage()
+      await startToday(user)
+      await user.type(screen.getByLabelText('Set 1 weight'), '70')
+      server.sets.e1 = [{ reps: 8, weightKg: 60 }]
+
+      await becomeVisible()
+
+      expect(await screen.findByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+      expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
+      expect(screen.getByLabelText('Set 2 weight')).toHaveValue('70')
+    })
+
+    it('does not replace a set that still waits to be sent', async () => {
+      const server = fakeServer()
+      const user = userEvent.setup()
+      renderPage()
+      await startToday(user)
+      server.online = false
+      await fillSet(user, 1, '60', '8')
+      server.sets.e1 = [
+        { reps: 5, weightKg: 40 },
+        { reps: 5, weightKg: 40 },
+      ]
+
+      await becomeVisible()
+
+      expect(screen.getByLabelText('Set 1 weight')).toHaveValue('60')
+      expect(screen.queryByRole('button', { name: 'Undo set 2' })).not.toBeInTheDocument()
+    })
+
+    it('changes nothing when the session cannot be read', async () => {
+      fakeServer()
+      const user = userEvent.setup()
+      renderPage()
+      await startToday(user)
+      await fillSet(user, 1, '60', '8')
+      vi.mocked(getActiveSession).mockRejectedValue(new ApiError(0, 'Network request failed'))
+
+      await becomeVisible()
+
+      expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+      expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
+    })
+
+    it('leaves the workout when it was ended elsewhere', async () => {
+      const server = fakeServer()
+      const user = userEvent.setup()
+      renderPage()
+      await startToday(user)
+      server.open = false
+
+      await becomeVisible()
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
+    })
+
+    it('refreshes when another tab changes the stored sets', async () => {
+      const server = fakeServer()
+      const user = userEvent.setup()
+      renderPage()
+      await startToday(user)
+      server.sets.e1 = [{ reps: 8, weightKg: 60 }]
+
+      await act(async () => window.dispatchEvent(new StorageEvent('storage', { key: 'gymrat_sets:s1:e1' })))
+
+      expect(await screen.findByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+    })
+
+    it('ignores an answer that arrives after the user logged a set', async () => {
+      const server = fakeServer()
+      const user = userEvent.setup()
+      renderPage()
+      await startToday(user)
+      let release!: () => void
+      vi.mocked(getActiveSession).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            release = () =>
+              resolve({
+                sessionId: 's1',
+                workoutId: 'w1',
+                startedAt: null,
+                readiness: null,
+                exercises: [],
+              })
+          }),
+      )
+      await becomeVisible()
+      await fillSet(user, 1, '60', '8')
+      expect(server.sets.e1).toBeDefined()
+
+      await act(async () => release())
+
+      expect(screen.getByLabelText('Set 1 weight')).toHaveValue('60')
+      expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
+    })
+  })
 })
 
 describe('WorkoutExecutionPage picker', () => {

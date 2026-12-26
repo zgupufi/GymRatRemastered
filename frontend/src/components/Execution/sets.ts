@@ -57,21 +57,59 @@ export function restoreSets(drafts: SetDraft[], count: number): SetDraft[] {
   return restored
 }
 
-export function draftsFromSaved(targetSets: number, saved: SessionSet[] | undefined, unit: WeightUnit): SetDraft[] {
-  const drafts = emptyDrafts(targetSets)
-  const sets = [...(saved ?? [])].sort((a, b) => a.setNumber - b.setNumber)
-  while (drafts.length < sets.length) {
-    drafts.push(emptyDraft())
-  }
-  sets.forEach((set, position) => {
-    drafts[position] = {
+function loggedDrafts(saved: SessionSet[], unit: WeightUnit): SetDraft[] {
+  return [...saved]
+    .sort((a, b) => a.setNumber - b.setNumber)
+    .map((set) => ({
       weight: String(restoredWeight(set.weightKg, unit)),
       reps: String(set.reps),
       done: true,
       effort: set.repsInReserve ?? null,
-    }
+    }))
+}
+
+export function draftsFromSaved(targetSets: number, saved: SessionSet[] | undefined, unit: WeightUnit): SetDraft[] {
+  const drafts = emptyDrafts(targetSets)
+  const logged = loggedDrafts(saved ?? [], unit)
+  while (drafts.length < logged.length) {
+    drafts.push(emptyDraft())
+  }
+  logged.forEach((draft, position) => {
+    drafts[position] = draft
   })
   return drafts
+}
+
+function isPristine(draft: SetDraft): boolean {
+  return draft.weight === '' && draft.reps === '' && draft.effort === null
+}
+
+function sameLogged(left: SetDraft[], right: SetDraft[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (draft, position) =>
+        draft.weight === right[position].weight &&
+        draft.reps === right[position].reps &&
+        draft.effort === right[position].effort,
+    )
+  )
+}
+
+export function mergeServerSets(drafts: SetDraft[], saved: SessionSet[], unit: WeightUnit): SetDraft[] {
+  const logged = loggedDrafts(saved, unit)
+  const local = drafts.filter((draft) => draft.done)
+  if (sameLogged(local, logged)) {
+    return drafts
+  }
+  const merged = [...logged, ...drafts.filter((draft) => !draft.done)]
+  while (merged.length > Math.max(drafts.length, logged.length + 1) && isPristine(merged[merged.length - 1])) {
+    merged.pop()
+  }
+  while (merged.length < drafts.length || merged.length === logged.length) {
+    merged.push(emptyDraft())
+  }
+  return merged
 }
 
 export function addDraft(drafts: SetDraft[]): SetDraft[] {
