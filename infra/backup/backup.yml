@@ -26,7 +26,7 @@ jobs:
         env:
           BACKUP_DUMP_URL: ${{ secrets.BACKUP_DUMP_URL }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
-        run: scripts/backup/backup.sh "gymrat-$(date -u +%Y%m%d).dump.gpg"
+        run: bash scripts/backup/backup.sh "gymrat-$(date -u +%Y%m%d).dump.gpg"
 
       - uses: actions/upload-artifact@v5
         with:

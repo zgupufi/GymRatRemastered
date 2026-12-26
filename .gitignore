@@ -487,3 +487,5 @@ $RECYCLE.BIN/
 
 coverage-results/
 frontend/coverage/
+*.dump
+*.dump.gpg

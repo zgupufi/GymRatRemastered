@@ -255,11 +255,18 @@ jobs:
           psql --host localhost --username gymrat --dbname gymrat --command 'CREATE DATABASE gymrat_restored'
           scripts/backup/backup.sh "$RUNNER_TEMP/ci.dump.gpg"
           scripts/backup/restore.sh "$RUNNER_TEMP/ci.dump.gpg"
-          original=$(psql --host localhost --username gymrat --dbname gymrat --tuples-only --no-align --command 'SELECT count(*) FROM "Exercises"')
-          restored=$(psql --host localhost --username gymrat --dbname gymrat_restored --tuples-only --no-align --command 'SELECT count(*) FROM "Exercises"')
-          echo "Exercises: $original original, $restored restored"
-          if [ "$original" != "$restored" ] || [ "$original" -lt 1 ]; then
-            echo "::error::The restored database does not match the original."
+          count() { psql --host localhost --username gymrat --dbname "$1" --tuples-only --no-align --command "SELECT count(*) FROM $2"; }
+          for table in '"Exercises"' '"Users"' databasechangelog; do
+            original=$(count gymrat "$table")
+            restored=$(count gymrat_restored "$table")
+            echo "$table: $original original, $restored restored"
+            if [ "$original" != "$restored" ] || [ "$original" -lt 1 ]; then
+              echo "::error::The restored database does not match the original in $table."
+              exit 1
+            fi
+          done
+          if BACKUP_DUMP_URL= scripts/backup/restore.sh "$RUNNER_TEMP/ci.dump.gpg"; then
+            echo "::error::A restore into a database that already has tables must be refused."
             exit 1
           fi
 

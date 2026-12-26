@@ -20,15 +20,16 @@ Railway's own backups need the Pro plan. Until then this nightly backup is the o
 
 ### Manual backup
 
-From a computer with Docker and `gpg`, in a shell where the address and passphrase are set without echoing them (do not type them into a chat):
+Needs Docker and `gpg`; in WSL both work. The commands ask for the address and the passphrase without showing them and without saving them in the shell history. Never paste them into a chat.
 
 ```bash
-export BACKUP_DUMP_URL='<DATABASE_PUBLIC_URL from Railway>'
-export BACKUP_PASSPHRASE='<long random text, also in your password manager>'
-scripts/backup/backup.sh gymrat-manual.dump.gpg
+read -rsp 'Database address (DATABASE_PUBLIC_URL from Railway): ' BACKUP_DUMP_URL; echo; export BACKUP_DUMP_URL
+read -rsp 'Passphrase for the backup (also save it in your password manager): ' BACKUP_PASSPHRASE; echo; export BACKUP_PASSPHRASE
+bash scripts/backup/backup.sh gymrat-manual.dump.gpg
+unset BACKUP_DUMP_URL BACKUP_PASSPHRASE
 ```
 
-Without `gpg`, the plain dump is `docker run --rm -e BACKUP_DUMP_URL postgres:18-alpine sh -c 'pg_dump --format=custom --no-owner --no-privileges "$BACKUP_DUMP_URL"' > gymrat.dump`. Keep that file private and delete it after you have made an encrypted copy.
+The script fails, and leaves no file, when the database cannot be read, when the result cannot be decrypted, or when it holds no `Exercises` or `databasechangelog`. Copy `gymrat-manual.dump.gpg` somewhere outside Railway.
 
 Limits to know:
 - Scheduled workflows are disabled by GitHub after 60 days without activity in a public repository only; a private one keeps running. If runs are missing, check the Actions tab.
@@ -36,12 +37,17 @@ Limits to know:
 
 ### Restore drill
 
-Run this once after the first backup and again after any change to the schema tooling. It restores into an empty database; never restore over the live one.
+Run this once after the first backup and again after any change to the schema tooling. It restores into an empty database; the script refuses a target that has tables or that is the backup source.
 
-1. Download the newest `gymrat-backup` artifact from the Actions tab of the private repository and unzip it.
-2. Start an empty target: `docker run --rm -d --name restore -e POSTGRES_PASSWORD=test -e POSTGRES_DB=gymrat -p 5433:5432 postgres:18-alpine`.
-3. Restore: `BACKUP_RESTORE_URL='postgresql://postgres:test@host.docker.internal:5433/gymrat' BACKUP_PASSPHRASE='<passphrase>' scripts/backup/restore.sh gymrat-YYYYMMDD.dump.gpg` (on Linux add `BACKUP_DOCKER_NETWORK=host` and use `localhost`).
-4. Check it: `select count(*) from "Users";`, `select count(*) from "Workouts";` and `select max(dateexecuted) from databasechangelog;`. Counts should match what the app showed on the backup date.
+1. Download the newest `gymrat-backup` artifact from the Actions tab of the private repository and unzip it (or use the manual file).
+2. Start an empty target: `docker run --rm -d --name restore --network host -e POSTGRES_PASSWORD=test -e POSTGRES_DB=gymrat postgres:18-alpine`
+3. Restore:
+   ```bash
+   read -rsp 'Passphrase: ' BACKUP_PASSPHRASE; echo; export BACKUP_PASSPHRASE
+   BACKUP_DOCKER_NETWORK=host BACKUP_RESTORE_URL='postgresql://postgres:test@localhost:5432/gymrat' bash scripts/backup/restore.sh gymrat-YYYYMMDD.dump.gpg
+   unset BACKUP_PASSPHRASE
+   ```
+4. Check it: `docker exec restore psql -U postgres gymrat -c 'select count(*) from "Users"'`, the same for `"Workouts"`, and `select max(dateexecuted) from databasechangelog`. Counts should match what the app showed on the backup date.
 5. Stop the container (`docker stop restore`) and delete the downloaded and decrypted files.
 
 Write the date and result of each drill at the bottom of this file.
