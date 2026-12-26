@@ -25,6 +25,7 @@ public class ExportService(
         var sessions = await exportRepository.GetSessionsAsync(userId, cancellationToken);
         var coachSuggestions = await exportRepository.GetCoachSuggestionsAsync(userId, cancellationToken);
         var deloads = await exportRepository.GetDeloadsAsync(userId, cancellationToken);
+        var customExercises = await exportRepository.GetCustomExercisesAsync(userId, cancellationToken);
         var jointAches = (await exportRepository.GetJointAchesAsync(userId, cancellationToken)).ToLookup(ache => ache.SessionId);
         var splitDays = await splitRepository.GetByUserAsync(userId, cancellationToken);
 
@@ -64,7 +65,8 @@ public class ExportService(
                         entry.RepsMax,
                         entry.RirMin,
                         entry.RirMax,
-                        entry.WeightStepKg))])),
+                        entry.WeightStepKg,
+                        entry.WeightStepChosenAt))])),
             ],
             [.. splitDays.Select(splitDay => new ExportSplitDayDto(
                 splitDay.Day,
@@ -94,7 +96,10 @@ public class ExportService(
                         set.TargetWeightKg,
                         set.TargetReps,
                         set.TargetReason,
-                        set.HitLimitEarly))],
+                        set.HitLimitEarly,
+                        set.PlannedSets,
+                        set.PlannedRepsMin,
+                        set.PlannedRirMin))],
                 [.. jointAches[session.Id].Select(ache => new ExportJointAcheDto(ache.ExerciseId, NameOf(ache.ExerciseId), ache.RecordedAt))]))],
             [.. coachSuggestions.Select(suggestion => new ExportCoachSuggestionDto(
                 suggestion.Id,
@@ -124,7 +129,10 @@ public class ExportService(
                 suggestion.Basis,
                 suggestion.Pattern,
                 CoachEvidenceSerializer.Deserialize(suggestion.Evidence),
-                suggestion.UserMessage))],
+                suggestion.UserMessage,
+                SuggestionSnapshots.Deserialize(suggestion.BeforeExercises),
+                SuggestionSnapshots.Deserialize(suggestion.AfterExercises),
+                suggestion.BeforeEffectiveWeightStepKg))],
             [.. deloads.Select(deload => new ExportDeloadDto(
                 deload.Id,
                 deload.ExerciseId,
@@ -135,7 +143,17 @@ public class ExportService(
                 deload.AvailableFrom,
                 deload.StartsAt,
                 deload.EndsAt,
-                deload.ResolvedAt))]);
+                deload.ResolvedAt))],
+            [.. customExercises.Select(exercise => new ExportCustomExerciseDto(
+                exercise.Id,
+                exercise.Name,
+                exercise.MainMuscle,
+                exercise.Equipment,
+                exercise.Note,
+                exercise.YoutubeLink,
+                exercise.ArchivedAt))],
+            user.CreatedAt,
+            user.LastLoginAt);
     }
 
     public async Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, CancellationToken cancellationToken)
