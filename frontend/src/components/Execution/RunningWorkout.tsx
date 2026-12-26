@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import type { WeightUnit } from '../../api/auth'
 import {
   finishSession,
+  getActiveSession,
   getTargets,
   type ActiveSession,
   type SessionSetEntry,
@@ -33,6 +34,7 @@ import {
   changesPrescription,
   draftsFromSaved,
   emptyDrafts,
+  mergeServerSets,
   removeLastDraft,
   restoreSets,
   suggestedSets,
@@ -132,7 +134,9 @@ export function RunningWorkout({
   const [busy, setBusy] = useState(false)
   const [confirmingEnd, setConfirmingEnd] = useState(false)
   const [confirmingFinish, setConfirmingFinish] = useState(false)
+  const loggedVersion = useRef(0)
   const lastLog = useRef({ at: 0, edited: true })
+  const refreshing = useRef(false)
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
@@ -216,7 +220,59 @@ export function RunningWorkout({
 
   useEffect(() => onSessionOver((overId) => overId === sessionId && leaveEndedSession()))
 
+  useEffect(() => {
+    const refresh = async () => {
+      if (refreshing.current || finishing.current || document.visibilityState !== 'visible') {
+        return
+      }
+      refreshing.current = true
+      const version = loggedVersion.current
+      try {
+        await flushSets()
+        const active = await getActiveSession()
+        if (!mounted.current || finishing.current || version !== loggedVersion.current) {
+          return
+        }
+        if (active.sessionId !== sessionId) {
+          leaveEndedSession()
+          return
+        }
+        const waiting = new Set(entriesForSession(sessionId, userId).map((entry) => entry.exerciseId))
+        setDrafts((current) => {
+          const next = { ...current }
+          for (const entry of workout.exercises) {
+            const id = entry.exercise.id
+            if (waiting.has(id)) {
+              continue
+            }
+            const saved = active.exercises.find((item) => item.exerciseId === id)?.sets ?? []
+            next[id] = mergeServerSets(current[id], saved, unit)
+          }
+          return workout.exercises.every((entry) => next[entry.exercise.id] === current[entry.exercise.id])
+            ? current
+            : next
+        })
+      } catch {
+        return
+      } finally {
+        refreshing.current = false
+      }
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key.startsWith('gymrat_sets:')) {
+        void refresh()
+      }
+    }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('storage', onStorage)
+    }
+  })
+
   const storeSets = (position: number, current: Record<string, SetDraft[]>) => {
+    loggedVersion.current += 1
     const entry = workout.exercises[position]
     const entries = toEntries(current[entry.exercise.id], unit)
     const served = targets.find((item) => item.order === position + 1)
