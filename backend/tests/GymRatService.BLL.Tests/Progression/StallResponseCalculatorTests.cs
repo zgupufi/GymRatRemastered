@@ -525,6 +525,33 @@ public class StallResponseCalculatorTests
             .ToList(),
         StrengthStateSettings.Default);
 
+    [Fact]
+    public void Apply_DoesNotStartALighterDay_WhenTheLifterGetsStrongerAtFailure()
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec(Sets(60, 0, 13, 13, 12)));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.NotEqual(ProgressionReason.ReducedLoadAndVolume, plan.Target.Reason);
+        Assert.Equal((62.5m, 3), (plan.Target.WeightKg, plan.Sets));
+    }
+
+    [Fact]
+    public void Apply_DoesNotStartALighterDay_WhenOnlyTheLastSetGoesToFailureTwice()
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec([new(12, 60, 2), new(12, 60, 2), new(14, 60, 0)]));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((ProgressionReason.IncreaseWeight, 3), (plan.Target.Reason, plan.Sets));
+    }
+
     private static ReliefPlan Apply(int plannedSets, DateTimeOffset now, params SessionSpec[] history) =>
         Apply(Settings, plannedSets, now, history);
 
