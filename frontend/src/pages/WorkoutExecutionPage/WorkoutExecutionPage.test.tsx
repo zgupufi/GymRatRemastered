@@ -1752,6 +1752,82 @@ describe('WorkoutExecutionPage', () => {
       expect(screen.getByRole('button', { name: 'Undo set 1' })).toBeInTheDocument()
     })
   })
+  it('does not finish while sets wait for a connection and says so', async () => {
+    const server = fakeServer()
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    server.online = false
+    await fillSet(user, 1, '60', '8')
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
+
+    expect(
+      await screen.findByText('No connection. Your sets are kept on this phone. Finish when you are online.'),
+    ).toBeInTheDocument()
+    expect(finishSession).not.toHaveBeenCalled()
+    expect(listEntries()).toHaveLength(1)
+  })
+
+  it('finishes through a dialog when the server refused the sets of one exercise', async () => {
+    const server = fakeServer()
+    vi.mocked(saveExerciseSets).mockImplementation(async (_, exerciseId, sets) => {
+      if (exerciseId === 'e1') {
+        throw new ApiError(400, 'This exercise was removed.', 'BLException_Other')
+      }
+      server.sets[exerciseId] = sets
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await fillSet(user, 1, '20', '12')
+
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Some sets could not be saved' })
+    expect(finishSession).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole('button', { name: 'Finish without these sets' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
+    expect(server.sets.e2).toEqual([{ reps: 12, weightKg: 20 }])
+    expect(listEntries()).toHaveLength(1)
+  })
+
+  it('shows the summary when the answer to Finish was lost and the next try finds it finished', async () => {
+    vi.mocked(finishSession)
+      .mockRejectedValueOnce(new ApiError(0, 'Network request failed'))
+      .mockRejectedValueOnce(new ApiError(400, 'Finished', 'BLException_SessionsService_SessionAlreadyFinished'))
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
+    expect(await screen.findByText('Could not finish the workout. Try again.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
+  })
+
+  it('offers to load the targets again when they could not be loaded', async () => {
+    vi.mocked(getTargets).mockRejectedValueOnce(new ApiError(0, 'Network request failed'))
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    expect(await screen.findByText('Targets could not be loaded.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Try again' }))
+
+    await waitFor(() => expect(screen.queryByText('Targets could not be loaded.')).not.toBeInTheDocument())
+    expect(getTargets).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('WorkoutExecutionPage picker', () => {

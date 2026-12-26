@@ -325,8 +325,11 @@ export function RunningWorkout({
         changed = true
         await waitForReadinessSave()
       })
-      targetsVersion.current += 1
+      const version = ++targetsVersion.current
       const fresh = await getTargets(workout.id)
+      if (version !== targetsVersion.current) {
+        return
+      }
       setTargets(fresh)
       setTargetsFailed(false)
       const next = targetIn(fresh)
