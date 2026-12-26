@@ -8,12 +8,20 @@ public class PasswordResetTokensRepository(GymRatDbContext context) : IPasswordR
 {
     public async Task AddAsync(PasswordResetToken token, CancellationToken cancellationToken)
     {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        await context.PasswordResetTokens
+            .Where(existing => existing.UserId == token.UserId && existing.UsedAt == null)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(existing => existing.UsedAt, token.CreatedAt), cancellationToken);
+
         context.PasswordResetTokens.Add(token);
 
         await context.SaveChangesAsync(cancellationToken);
+
+        await transaction.CommitAsync(cancellationToken);
     }
 
-    public async Task<bool> TryResetPasswordAsync(string tokenHash, string passwordHash, string passwordSalt, DateTimeOffset now, CancellationToken cancellationToken)
+    public async Task<Guid?> TryResetPasswordAsync(string tokenHash, string passwordHash, string passwordSalt, DateTimeOffset now, CancellationToken cancellationToken)
     {
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
@@ -23,7 +31,7 @@ public class PasswordResetTokensRepository(GymRatDbContext context) : IPasswordR
 
         if (claimed == 0)
         {
-            return false;
+            return null;
         }
 
         var userId = await context.PasswordResetTokens
@@ -49,6 +57,6 @@ public class PasswordResetTokensRepository(GymRatDbContext context) : IPasswordR
 
         await transaction.CommitAsync(cancellationToken);
 
-        return true;
+        return userId;
     }
 }

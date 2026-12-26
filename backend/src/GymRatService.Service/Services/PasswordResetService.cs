@@ -14,6 +14,7 @@ public class PasswordResetService(
     IPasswordResetTokensRepository passwordResetTokensRepository,
     IPasswordHasher passwordHasher,
     IRefreshTokenGenerator tokenGenerator,
+    ILoginAttemptLimiter loginAttemptLimiter,
     TimeProvider timeProvider) : IPasswordResetService
 {
     private static readonly TimeSpan TokenLifetime = TimeSpan.FromHours(24);
@@ -43,16 +44,23 @@ public class PasswordResetService(
     {
         var hashedPassword = passwordHasher.Hash(request.NewPassword);
 
-        var reset = await passwordResetTokensRepository.TryResetPasswordAsync(
+        var userId = await passwordResetTokensRepository.TryResetPasswordAsync(
             tokenGenerator.Hash(request.Token),
             hashedPassword.Hash,
             hashedPassword.Salt,
             timeProvider.GetUtcNow(),
             cancellationToken);
 
-        if (!reset)
+        if (userId is null)
         {
             throw new BusinessLogicException(ErrorCodes.InvalidResetToken);
+        }
+
+        var user = await usersRepository.GetByIdAsync(userId.Value, cancellationToken);
+
+        if (user is not null)
+        {
+            loginAttemptLimiter.Reset($"login:{user.Email.NormalizeEmail()}");
         }
     }
 }

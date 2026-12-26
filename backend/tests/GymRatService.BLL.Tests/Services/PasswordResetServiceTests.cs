@@ -3,6 +3,7 @@ using GymRatService.Common.Errors;
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
 using GymRatService.Service.Exceptions;
+using GymRatService.Service.Interfaces;
 using GymRatService.Service.Security;
 using GymRatService.Service.Services;
 using NSubstitute;
@@ -15,12 +16,13 @@ public class PasswordResetServiceTests
     private readonly IPasswordResetTokensRepository _tokens = Substitute.For<IPasswordResetTokensRepository>();
     private readonly IPasswordHasher _hasher = Substitute.For<IPasswordHasher>();
     private readonly IRefreshTokenGenerator _generator = Substitute.For<IRefreshTokenGenerator>();
+    private readonly ILoginAttemptLimiter _limiter = Substitute.For<ILoginAttemptLimiter>();
     private readonly AdjustableTimeProvider _time = new(new DateTimeOffset(2026, 12, 26, 12, 0, 0, TimeSpan.Zero));
     private readonly PasswordResetService _service;
 
     public PasswordResetServiceTests()
     {
-        _service = new PasswordResetService(_users, _tokens, _hasher, _generator, _time);
+        _service = new PasswordResetService(_users, _tokens, _hasher, _generator, _limiter, _time);
     }
 
     [Fact]
@@ -60,15 +62,18 @@ public class PasswordResetServiceTests
     public async Task ResetPasswordAsync_StoresTheNewHash_WhenTheTokenIsValid()
     {
         // Arrange
+        var userId = Guid.CreateVersion7();
+        _users.GetByIdAsync(userId, Arg.Any<CancellationToken>()).Returns(new User { Id = userId, Email = "Ana@example.com" });
         _generator.Hash("raw-token").Returns("hashed-token");
         _hasher.Hash("new-password").Returns(new HashedPassword("new-hash", "new-salt"));
-        _tokens.TryResetPasswordAsync("hashed-token", "new-hash", "new-salt", _time.GetUtcNow(), Arg.Any<CancellationToken>()).Returns(true);
+        _tokens.TryResetPasswordAsync("hashed-token", "new-hash", "new-salt", _time.GetUtcNow(), Arg.Any<CancellationToken>()).Returns(userId);
 
         // Act
         await _service.ResetPasswordAsync(new ResetPasswordRequest("raw-token", "new-password"), CancellationToken.None);
 
         // Assert
         await _tokens.Received(1).TryResetPasswordAsync("hashed-token", "new-hash", "new-salt", _time.GetUtcNow(), Arg.Any<CancellationToken>());
+        _limiter.Received(1).Reset("login:ana@example.com");
     }
 
     [Fact]

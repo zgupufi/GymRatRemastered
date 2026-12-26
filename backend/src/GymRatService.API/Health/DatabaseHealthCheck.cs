@@ -20,11 +20,11 @@ public sealed class DatabaseHealthCheck(GymRatDbContext database, SchemaReadines
             return HealthCheckResult.Healthy();
         }
 
-        var required = schema.RequiredChangeset;
+        var required = schema.RequiredChangesets.ToArray();
         var applied = await database.Database
-            .SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM databasechangelog WHERE id = {required}")
+            .SqlQuery<int>($"SELECT count(DISTINCT id)::int AS \"Value\" FROM databasechangelog WHERE id = ANY({required})")
             .SingleAsync(cancellationToken);
-        if (applied == 0)
+        if (applied < required.Length)
         {
             return HealthCheckResult.Unhealthy();
         }

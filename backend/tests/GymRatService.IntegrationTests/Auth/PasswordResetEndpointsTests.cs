@@ -121,19 +121,44 @@ public sealed class PasswordResetEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task ResetPassword_VoidsTheOtherOpenLinksOfTheUser()
+    public async Task CreatingANewLink_EndsTheOlderOpenLinksOfTheUser()
     {
         // Arrange
         var client = await RegisterAsync();
         var first = await CreateTokenAsync();
         var second = await CreateTokenAsync();
-        await client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest(first, NewPassword));
-
+        
         // Act
-        var response = await client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest(second, "another-password"));
+        var older = await client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest(first, NewPassword));
+        var newer = await client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest(second, "another-password"));
 
         // Assert
-        await AssertInvalidResetTokenAsync(response);
+        await AssertInvalidResetTokenAsync(older);
+        Assert.Equal(HttpStatusCode.NoContent, newer.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResetPassword_ClearsTheLoginLockoutOfTheAccount()
+    {
+        // Arrange
+        var client = await RegisterAsync();
+        var token = await CreateTokenAsync();
+        ErrorResponse? lockedOut = null;
+
+        for (var attempt = 0; attempt < 20 && lockedOut?.Code != ErrorCodes.TooManyAttempts; attempt++)
+        {
+            var failed = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(Email, "wrong-password"));
+            lockedOut = await failed.Content.ReadFromJsonAsync<ErrorResponse>();
+        }
+
+        // Act
+        var reset = await client.PostAsJsonAsync("/api/auth/reset-password", new ResetPasswordRequest(token, NewPassword));
+        var login = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(Email, NewPassword));
+
+        // Assert
+        Assert.Equal(ErrorCodes.TooManyAttempts, lockedOut?.Code);
+        Assert.Equal(HttpStatusCode.NoContent, reset.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, login.StatusCode);
     }
 
     [Fact]
