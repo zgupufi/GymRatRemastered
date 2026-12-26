@@ -456,7 +456,7 @@ public class StallResponseCalculatorTests
     public void Apply_CutsOnlySets_WhenOneStepIsTooLargeADrop(int planned, int sets, ProgressionReason reason)
     {
         // Arrange
-        var history = Repeat(2, new SessionSpec(Sets(5, 0, 9, 9, 9)));
+        var history = Repeat(2, new SessionSpec(Sets(5, 0, 8, 8, 8)));
 
         // Act
         var plan = Apply(planned, DayAfter(history), history);
