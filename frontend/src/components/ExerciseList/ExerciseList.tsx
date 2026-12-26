@@ -3,6 +3,7 @@ import { Search } from 'lucide-react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { friendlyErrorMessage } from '../../api/errors'
 import { MUSCLE_GROUPS, searchExercises, type Exercise } from '../../api/exercises'
+import type { PagedResult } from '../../api/pagination'
 import { AddToWorkoutModal } from '../AddToWorkoutModal/AddToWorkoutModal'
 import { CustomExerciseForm } from '../CustomExerciseForm/CustomExerciseForm'
 import { ExerciseCard } from '../ExerciseCard/ExerciseCard'
@@ -111,10 +112,10 @@ export function ExerciseList() {
   )
 
   useEffect(() => {
-    if (input === term) {
+    if (input.trim() === term) {
       return
     }
-    const timer = setTimeout(() => updateParams({ q: input, pages: '1' }), SEARCH_DELAY_MS)
+    const timer = setTimeout(() => updateParams({ q: input.trim(), pages: '1' }), SEARCH_DELAY_MS)
     return () => clearTimeout(timer)
   }, [input, term, updateParams])
 
@@ -122,19 +123,29 @@ export function ExerciseList() {
     const request = new AbortController()
     controller.current = request
     const pages = pagesRef.current
-    Promise.all(
+    Promise.allSettled(
       Array.from({ length: pages }, (_, index) =>
         searchExercises({ term, muscle, sortBy: 'MainMuscle', page: index + 1, pageSize: PAGE_SIZE }, request.signal),
       ),
     )
-      .then((results) =>
+      .then((outcomes) => {
+        const results: PagedResult<Exercise>[] = []
+        for (const outcome of outcomes) {
+          if (outcome.status === 'rejected') {
+            if (results.length === 0) {
+              throw outcome.reason
+            }
+            break
+          }
+          results.push(outcome.value)
+        }
         setLoaded({
           key: queryKey,
           items: results.flatMap((result) => result.items),
           total: results[0].totalCount,
-          page: pages,
-        }),
-      )
+          page: results.length,
+        })
+      })
       .catch((error: unknown) => {
         if (!request.signal.aborted) {
           setFailure({ key: queryKey, message: friendlyErrorMessage(error) })

@@ -283,6 +283,19 @@ describe('ExerciseList', () => {
     expect(screen.getByLabelText('address')).toHaveTextContent('/exercises')
   })
 
+  it('shows the pages that loaded when a later page fails', async () => {
+    vi.mocked(searchExercises).mockImplementation((query) =>
+      query.page === 2
+        ? Promise.reject(new ApiError(0, 'down'))
+        : Promise.resolve(page([exercise(String(query.page), `Row ${query.page}`, 'Legs')], 60, query.page)),
+    )
+
+    renderAt('/exercises?pages=2')
+
+    expect(await screen.findByText('Row 1')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
   it('puts the typed search in the address and leaves the page it came from one step back', async () => {
     vi.mocked(searchExercises).mockResolvedValue(page([exercise('1', 'Curl', 'Biceps')]))
     renderAt('/exercises')
