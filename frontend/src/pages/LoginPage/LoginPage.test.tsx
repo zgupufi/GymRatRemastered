@@ -49,6 +49,7 @@ describe('LoginPage', () => {
   beforeEach(() => {
     vi.mocked(login).mockResolvedValue({ accessToken: 'token', expiresAt: '2999-01-01T00:00:00Z' })
     vi.mocked(getUserProfile).mockResolvedValue({
+      id: 'u1',
       firstName: 'Rafael',
       lastName: null,
       email: 'rafael@example.com',

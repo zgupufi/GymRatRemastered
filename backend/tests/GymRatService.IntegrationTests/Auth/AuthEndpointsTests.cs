@@ -37,7 +37,8 @@ public sealed class AuthEndpointsTests : IDisposable
         Assert.Equal(7, Guid.Parse(token.Subject).Version);
 
         var profile = await _factory.CreateBearerClient(login.AccessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 90, TrainingLevel.Beginner), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 90, TrainingLevel.Beginner), profile);
     }
 
     [Fact]
@@ -59,7 +60,8 @@ public sealed class AuthEndpointsTests : IDisposable
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
         Assert.NotNull(login);
         var profile = await _factory.CreateBearerClient(login.AccessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
     }
 
     [Theory]
@@ -198,7 +200,8 @@ public sealed class AuthEndpointsTests : IDisposable
         Assert.InRange(login.ExpiresAt, DateTimeOffset.UtcNow.AddMinutes(14), DateTimeOffset.UtcNow.AddMinutes(16));
 
         var profile = await _factory.CreateBearerClient(login.AccessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 90, null), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 90, null), profile);
     }
 
     [Theory]
