@@ -30,5 +30,7 @@
     <include file="changes/024-learned-weight-steps.xml" relativeToChangelogFile="true" />
     <include file="changes/025-session-early-limit.xml" relativeToChangelogFile="true" />
     <include file="changes/026-joint-ache.xml" relativeToChangelogFile="true" />
+    <include file="changes/032-1-catalogue-descriptions.xml" relativeToChangelogFile="true" />
+    <include file="changes/032-2-exercise-search.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

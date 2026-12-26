@@ -53,19 +53,25 @@ erDiagram
     Users ||--o{ RefreshTokens : "signs in with"
     Users ||--o| CoachUsages : "is limited by"
     Users ||--o{ CoachSuggestions : receives
+    Users ||--o{ ExerciseCards : "creates private"
+    Users ||--o{ Deloads : "is offered"
+    Users ||--o{ SessionJointAches : reports
     Workouts ||--o{ WorkoutExercises : contains
     Workouts ||--o{ SplitDays : "is scheduled on"
     Workouts ||--o{ CoachSuggestions : "is target of"
     Workouts o|--o{ WorkoutSessions : "is performed as"
     WorkoutSessions ||--o{ SessionSets : has
-    Exercises ||--o{ WorkoutExercises : "is used in"
-    Exercises ||--o{ SessionSets : "is logged as"
-    Exercises o|--o{ CoachSuggestions : "may concern"
-    Exercises ||--o{ ExerciseSecondaryMuscles : trains
-    Exercises ||--o{ ExerciseTranslations : "is described by"
+    ExerciseCards ||--o{ WorkoutExercises : "is used in"
+    ExerciseCards ||--o{ SessionSets : "is logged as"
+    ExerciseCards o|--o{ CoachSuggestions : "may concern"
+    ExerciseCards ||--o{ ExerciseSecondaryMuscles : trains
+    ExerciseCards ||--o{ ExerciseTranslations : "is described by"
+    ExerciseCards ||--o{ Deloads : "is deloaded in"
+    WorkoutSessions ||--o{ SessionJointAches : has
+    ExerciseCards ||--o{ SessionJointAches : "is felt in"
 ```
 
-- `Exercises` (entity `ExerciseCard`), `ExerciseSecondaryMuscles` and `ExerciseTranslations` are the shared catalog, filled by Liquibase. The other tables hold user data, owned directly or through a parent row, and it is deleted with the account.
+- `ExerciseCards` holds the shared catalogue (no owner, filled by Liquibase) and the private exercises of users (`OwnerId` set, deleted with the account). `Exercises` is only a database view of the shared rows: point foreign keys at `ExerciseCards`. In EF the set is still called `Exercises` and contains private rows, so read it through `ExerciseCardsRepository`. `ExerciseSecondaryMuscles` and `ExerciseTranslations` belong to the catalogue. The other tables hold user data, owned directly or through a parent row, and it is deleted with the account.
 - Deleting a workout keeps its sessions and their sets: `WorkoutSessions.WorkoutId` becomes null.
 - A user has at most one unfinished session (a partial unique index) and at most one workout per split day.
 - Ids are UUID v7 ([008](decisions/008-uuid-v7-ids.md)) and weights are kilograms ([004](decisions/004-weights-in-kilograms.md)). The two exercise child tables are keyed by the exercise and a value instead of an id.

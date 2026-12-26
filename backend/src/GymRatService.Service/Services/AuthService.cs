@@ -58,7 +58,7 @@ public class AuthService(
     {
         var email = request.Email.NormalizeEmail();
 
-        loginAttemptLimiter.RegisterAttempt(email);
+        loginAttemptLimiter.RegisterAttempt($"login:{email}");
 
         var user = await usersRepository.GetByEmailAsync(email, cancellationToken);
 
@@ -67,7 +67,7 @@ public class AuthService(
             throw new BusinessLogicException(ErrorCodes.InvalidCredentials);
         }
 
-        loginAttemptLimiter.Reset(email);
+        loginAttemptLimiter.Reset($"login:{email}");
 
         var now = timeProvider.GetUtcNow();
 

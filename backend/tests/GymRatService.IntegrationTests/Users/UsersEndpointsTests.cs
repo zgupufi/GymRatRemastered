@@ -431,6 +431,44 @@ public sealed class UsersEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangePassword_Succeeds_WhenStrangersFailedToLogInAsTheUserFiveTimes()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await _factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("ana@example.com", "wrong-password"));
+        }
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/users/me/password", new ChangePasswordRequest("password123", "new-password-456"));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserProfile_ReturnsUnauthorized_WhenTheAccessTokenExpiredTwoMinutesAgo()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = GymRatApiFactory.CreateAccessToken(
+            DateTime.UtcNow.AddMinutes(-2),
+            new Claim(JwtRegisteredClaimNames.Sub, Guid.CreateVersion7().ToString()));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        // Act
+        var response = await client.GetAsync("/api/users/me");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ChangePassword_ReturnsBadRequestWithTooManyAttempts_AfterRepeatedWrongPasswords()
     {
         // Arrange
@@ -450,6 +488,36 @@ public sealed class UsersEndpointsTests : IDisposable
         Assert.NotNull(response);
         var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
         Assert.Equal(ErrorCodes.TooManyAttempts, error?.Code);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_MakesTheAccessTokenUnusableAtOnce_AndLeavesOtherUsersAlone()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var otherToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("bogdan@example.com", "password123", "Bogdan", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+        var other = _factory.CreateBearerClient(otherToken);
+
+        // Act
+        var deleted = await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/users/me")
+        {
+            Content = JsonContent.Create(new DeleteAccountRequest("password123")),
+        });
+        var profile = await client.GetAsync("/api/users/me");
+        var workouts = await client.GetAsync("/api/workouts");
+        var created = await client.PostAsJsonAsync("/api/workouts", new { });
+        var otherProfile = await other.GetAsync("/api/users/me");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, profile.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, workouts.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, created.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, otherProfile.StatusCode);
     }
 
     [Fact]
@@ -521,17 +589,16 @@ public sealed class UsersEndpointsTests : IDisposable
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var profile = await client.GetAsync("/api/users/me");
-        var profileError = await profile.Content.ReadFromJsonAsync<ErrorResponse>();
-        Assert.Equal(ErrorCodes.UserNotFound, profileError?.Code);
+        Assert.Equal(HttpStatusCode.Unauthorized, profile.StatusCode);
         var login = await _factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("ana@example.com", "password123"));
         var loginError = await login.Content.ReadFromJsonAsync<ErrorResponse>();
         Assert.Equal(ErrorCodes.InvalidCredentials, loginError?.Code);
         var otherWorkouts = await otherClient.GetFromJsonAsync<PagedResult<WorkoutSummaryDto>>("/api/workouts");
         Assert.Equal("Other Day", Assert.Single(otherWorkouts!.Items).Name);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync($"/api/exercises/{customExercise.Id}")).StatusCode);
         var reRegistered = await _factory.RegisterAndLoginAsync(
             new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
         var freshClient = _factory.CreateBearerClient(reRegistered);
+        Assert.Equal(HttpStatusCode.BadRequest, (await freshClient.GetAsync($"/api/exercises/{customExercise.Id}")).StatusCode);
         var freshWorkouts = await freshClient.GetFromJsonAsync<PagedResult<WorkoutSummaryDto>>("/api/workouts");
         Assert.Empty(freshWorkouts!.Items);
         var freshSplit = await freshClient.GetFromJsonAsync<List<SplitDayDto>>("/api/split");
