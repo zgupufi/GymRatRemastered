@@ -6,6 +6,7 @@ namespace GymRatService.Service.Mapping;
 internal static class UserMappings
 {
     public static UserProfileDto ToProfileDto(this User user) => new(
+        user.Id,
         user.FirstName,
         user.LastName,
         user.Email,
