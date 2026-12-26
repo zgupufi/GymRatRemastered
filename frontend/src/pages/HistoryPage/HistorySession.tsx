@@ -10,8 +10,8 @@ import {
 } from '../../api/sessionHistory'
 import { emptyDraft, isValidDraft, MAX_REPS, MAX_WEIGHT_KG, parseWeight } from '../../components/Execution/sets'
 import { Button } from '../../components/ui/Button'
-import { NumberInput } from '../../components/ui/NumberInput'
 import { Modal } from '../../components/ui/Modal'
+import { NumberInput } from '../../components/ui/NumberInput'
 import { useToast } from '../../components/ui/ToastContext'
 import { restoredWeight, toKilograms, unitLabel } from '../../lib/weight'
 import { detailDateLabel, sessionDate } from './historyDates'
@@ -315,7 +315,16 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
           </>
         )}
         {detail && mode === 'edit' && (
-          <form noValidate onSubmit={(event) => void save(event)}>
+          <form
+            noValidate
+            onChange={() => {
+              if (invalid) {
+                setInvalid(undefined)
+                setError(undefined)
+              }
+            }}
+            onSubmit={(event) => void save(event)}
+          >
             <fieldset disabled={busy}>
               <SessionSets exercises={detail.exercises} unit={unit} editing invalid={invalid} />
             </fieldset>

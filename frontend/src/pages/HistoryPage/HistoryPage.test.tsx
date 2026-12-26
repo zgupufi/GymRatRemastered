@@ -125,6 +125,30 @@ describe('HistoryPage corrections', () => {
     expect(reps).toHaveFocus()
   })
 
+  it('clears the message once the field is fixed', async () => {
+    const user = await openEditor()
+    const weight = screen.getByRole('textbox', { name: 'Bench Press set 1 weight in kg' })
+    await user.clear(weight)
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(await screen.findByText(/Check set 1 of Bench Press/)).toBeInTheDocument()
+
+    await user.type(weight, '80')
+
+    expect(screen.queryByText(/Check set 1 of Bench Press/)).not.toBeInTheDocument()
+    expect(weight).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('names the limit in pounds for a pounds user', async () => {
+    const user = await openEditor(WeightUnit.Pounds, 82.5)
+    const weight = screen.getByRole('textbox', { name: 'Bench Press set 1 weight in lbs' })
+    await user.clear(weight)
+    await user.type(weight, '4500')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    expect(await screen.findByText(/Check set 1 of Bench Press: .* up to \d+(\.\d+)? lbs,/)).toBeInTheDocument()
+    expect(correctSession).not.toHaveBeenCalled()
+  })
+
   it('keeps the stored kilograms of a pounds user who changes only the reps', async () => {
     const user = await openEditor(WeightUnit.Pounds, 82.5)
     const reps = screen.getByRole('spinbutton', { name: 'Bench Press set 1 reps' })
