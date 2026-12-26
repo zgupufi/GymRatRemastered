@@ -21,7 +21,6 @@ public class ServedTargetRequestValidator : AbstractValidator<ServedTargetReques
 
         RuleFor(request => request.WeightKg)
             .InclusiveBetween(MinimumWeightKg, MaximumWeightKg)
-            .PrecisionScale(7, 2, false)
             .When(request => request.WeightKg is not null);
 
         RuleFor(request => request.RirMin)

@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
 using GymRatService.Common.DTOs.Exercises;
+using GymRatService.Common.DTOs.Export;
 using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.DTOs.Targets;
 using GymRatService.Common.DTOs.Workouts;
@@ -688,7 +689,60 @@ public sealed class TargetsEndpointsTests : IDisposable
 
         // Assert
         var target = Assert.Single(targets!);
-        Assert.Equal((63.498m, 61.23m), (target.WeightKg, target.LastWeightKg));
+        Assert.Equal((63.5m, 61.23m), (target.WeightKg, target.LastWeightKg));
+    }
+
+    [Fact]
+    public async Task SaveSets_WithTheServedTargetOfAPoundsUser_StoresTheSets()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest("lb2@example.com", "password123", "Lb", null, WeightUnit.Pounds));
+        var client = _factory.CreateBearerClient(accessToken);
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 1));
+        await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(12, 61.23m)] });
+        var target = Assert.Single((await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets"))!);
+        var sessionId = await StartSessionAsync(client, workoutId);
+
+        // Act
+        var response = await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{bench.Id}/sets",
+            new SaveExerciseSetsRequest([new SessionSetRequest(8, 63.5m)], new ServedTargetRequest(target.WeightKg, target.Reps, target.Reason)));
+        var finish = await client.PostAsync($"/api/sessions/{sessionId}/finish", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, finish.StatusCode);
+        var stored = await StoredSetsAsync(client, sessionId);
+        var set = Assert.Single(stored);
+        Assert.Equal((8, 63.5m, 63.5m, target.Reason), (set.Reps, set.WeightKg, set.TargetWeightKg, set.TargetReason));
+    }
+
+    [Fact]
+    public async Task SaveSets_WithAnUnroundedServedTarget_RoundsItWhenStoringIt()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("unrounded@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 1));
+        var sessionId = await StartSessionAsync(client, workoutId);
+
+        // Act
+        var response = await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{bench.Id}/sets",
+            new SaveExerciseSetsRequest([new SessionSetRequest(8, 63.5m)], new ServedTargetRequest(63.498m, 8, ProgressionReason.IncreaseWeight)));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var set = Assert.Single(await StoredSetsAsync(client, sessionId));
+        Assert.Equal(63.5m, set.TargetWeightKg);
+    }
+
+    private static async Task<IReadOnlyList<ExportSetDto>> StoredSetsAsync(HttpClient client, Guid sessionId)
+    {
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        return Assert.Single(export!.Sessions, session => session.Id == sessionId).Sets;
     }
 
     private static async Task AssertBadRequestAsync(HttpResponseMessage response, string code)

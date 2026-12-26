@@ -42,6 +42,39 @@ public class SmartTrainingValidatorsTests
     }
 
     [Theory]
+    [InlineData(63.498)]
+    [InlineData(0)]
+    [InlineData(2000)]
+    public async Task SaveExerciseSetsRequestValidator_AcceptsAServedTargetWeightWithAnyPrecisionInRange(double weightKg)
+    {
+        // Arrange
+        var validator = new SaveExerciseSetsRequestValidator();
+        var request = new SaveExerciseSetsRequest([], new ServedTargetRequest((decimal)weightKg, 8, ProgressionReason.IncreaseWeight));
+
+        // Act
+        var result = await validator.ValidateAsync(request);
+
+        // Assert
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(2000.01)]
+    public async Task SaveExerciseSetsRequestValidator_RefusesAServedTargetWeightOutOfRange(double weightKg)
+    {
+        // Arrange
+        var validator = new SaveExerciseSetsRequestValidator();
+        var request = new SaveExerciseSetsRequest([], new ServedTargetRequest((decimal)weightKg, 8, ProgressionReason.IncreaseWeight));
+
+        // Act
+        var result = await validator.ValidateAsync(request);
+
+        // Assert
+        Assert.Equal(["Target.WeightKg"], result.Errors.Select(error => error.PropertyName));
+    }
+
+    [Theory]
     [InlineData(null, null, null, true)]
     [InlineData(6, 10, 1.25, true)]
     [InlineData(1, 30, 5.0, true)]

@@ -81,6 +81,24 @@ public sealed class DeloadsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task DeloadOfferAndAcceptedDeload_ForAPoundsUser_ServeWeightsWithAtMostTwoDecimals()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("lb@example.com", WeightUnit.Pounds, 61.23m);
+
+        // Act
+        var offered = await GetSingleTargetAsync(client, workoutId);
+        (await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(workoutId, bench))).EnsureSuccessStatusCode();
+        var accepted = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.NotNull(offered.DeloadOffer?.WeightKg);
+        Assert.Equal(offered.DeloadOffer.WeightKg, Math.Round(offered.DeloadOffer.WeightKg.Value, 2));
+        Assert.NotNull(accepted.WeightKg);
+        Assert.Equal(accepted.WeightKg, Math.Round(accepted.WeightKg.Value, 2));
+    }
+
+    [Fact]
     public async Task AcceptedDeload_RunsForAWeekFromItsFirstSession_AndLeavesTheEstimateAndTheTrendAlone()
     {
         // Arrange
@@ -695,16 +713,16 @@ public sealed class DeloadsEndpointsTests : IDisposable
         response.EnsureSuccessStatusCode();
     }
 
-    private static SessionSetRequest[] Sets(int reps, int repsInReserve, int count) =>
-        Enumerable.Repeat(new SessionSetRequest(reps, 100, repsInReserve), count).ToArray();
+    private static SessionSetRequest[] Sets(int reps, int repsInReserve, int count, decimal weightKg = 100) =>
+        Enumerable.Repeat(new SessionSetRequest(reps, weightKg, repsInReserve), count).ToArray();
 
-    private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeDeclinesAsync(string email)
+    private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeDeclinesAsync(string email, WeightUnit unit = WeightUnit.Kilograms, decimal weightKg = 100)
     {
-        var arranged = await ArrangeWorkoutAsync(email);
+        var arranged = await ArrangeWorkoutAsync(email, unit);
 
         foreach (var (reps, repsInReserve) in new[] { (10, 2), (10, 2), (10, 2), (9, 1), (8, 1) })
         {
-            await CompleteSessionAsync(arranged.Client, arranged.WorkoutId, arranged.ExerciseId, Sets(reps, repsInReserve, 3));
+            await CompleteSessionAsync(arranged.Client, arranged.WorkoutId, arranged.ExerciseId, Sets(reps, repsInReserve, 3, weightKg));
         }
 
         _factory.Time.Advance(TimeSpan.FromHours(1));
@@ -712,11 +730,11 @@ public sealed class DeloadsEndpointsTests : IDisposable
         return arranged;
     }
 
-    private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeWorkoutAsync(string email)
+    private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeWorkoutAsync(string email, WeightUnit unit = WeightUnit.Kilograms)
     {
         var bench = new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest, Equipment = Equipment.Barbell };
         await _factory.SeedAsync(context => context.Exercises.Add(bench));
-        var client = await CreateClientAsync(email);
+        var client = await CreateClientAsync(email, unit);
         var response = await client.PostAsJsonAsync("/api/workouts", new CreateWorkoutRequest("Push"));
         var created = await response.Content.ReadFromJsonAsync<CreateWorkoutResponse>();
         var workoutId = created?.Id ?? throw new InvalidOperationException("Create workout did not return an id.");
@@ -727,9 +745,9 @@ public sealed class DeloadsEndpointsTests : IDisposable
         return (client, workoutId, bench.Id);
     }
 
-    private async Task<HttpClient> CreateClientAsync(string email)
+    private async Task<HttpClient> CreateClientAsync(string email, WeightUnit unit = WeightUnit.Kilograms)
     {
-        var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest(email, "password123", "Ana", null, WeightUnit.Kilograms));
+        var accessToken = await _factory.RegisterAndLoginAsync(new RegisterRequest(email, "password123", "Ana", null, unit));
 
         return _factory.CreateBearerClient(accessToken);
     }
