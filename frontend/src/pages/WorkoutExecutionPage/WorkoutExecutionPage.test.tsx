@@ -1478,10 +1478,8 @@ describe('WorkoutExecutionPage', () => {
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
-    await new Promise((resolve) => setTimeout(resolve, 450))
     await fillSet(user, 2, '60', '7')
     for (const set of [1, 2]) {
-      await new Promise((resolve) => setTimeout(resolve, 450))
       await fillSet(user, set, '20', '12')
     }
 
@@ -1495,10 +1493,8 @@ describe('WorkoutExecutionPage', () => {
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
-    await new Promise((resolve) => setTimeout(resolve, 450))
     await fillSet(user, 2, '60', '7')
     for (const set of [1, 2, 3]) {
-      await new Promise((resolve) => setTimeout(resolve, 450))
       await fillSet(user, set, '20', '12')
     }
 
