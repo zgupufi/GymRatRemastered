@@ -31,14 +31,10 @@ public class ExercisesService(
 
     public async Task<ExerciseDto> CreateCustomAsync(Guid userId, SaveCustomExerciseRequest request, CancellationToken cancellationToken)
     {
-        if (await exerciseCardsRepository.CountOwnedAsync(userId, cancellationToken) >= MaxCustomExercises)
-        {
-            throw new BusinessLogicException(ErrorCodes.CustomExerciseLimitReached, MaxCustomExercises);
-        }
-
         var exercise = new ExerciseCard { OwnerId = userId, Difficulty = null, MovementPattern = null };
         ApplyCustomFields(exercise, request);
-        await SaveCustomAsync(exercise, cancellationToken);
+        var result = await exerciseCardsRepository.CreateCustomAsync(exercise, MaxCustomExercises, cancellationToken);
+        await ThrowIfFailedAsync(result, exercise, cancellationToken);
         return exercise.ToDto();
     }
 
@@ -59,10 +55,27 @@ public class ExercisesService(
 
     public async Task RestoreCustomAsync(Guid userId, Guid id, CancellationToken cancellationToken)
     {
-        var exercise = await exerciseCardsRepository.GetOwnedArchivedAsync(userId, id, cancellationToken)
-            ?? throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, id);
+        var exercise = await exerciseCardsRepository.GetOwnedArchivedAsync(userId, id, cancellationToken);
+
+        if (exercise is null)
+        {
+            if (await exerciseCardsRepository.IsOwnedActiveAsync(userId, id, cancellationToken))
+            {
+                return;
+            }
+
+            throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, id);
+        }
+
         exercise.ArchivedAt = null;
-        await SaveCustomAsync(exercise, cancellationToken);
+        var result = await exerciseCardsRepository.SaveCustomAsync(exercise, cancellationToken);
+
+        if (result == CustomExerciseSaveResult.Archived && await exerciseCardsRepository.IsOwnedActiveAsync(userId, id, cancellationToken))
+        {
+            return;
+        }
+
+        await ThrowIfFailedAsync(result, exercise, cancellationToken);
     }
 
     private async Task<ExerciseCard> GetOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
@@ -72,8 +85,15 @@ public class ExercisesService(
     private async Task SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken)
     {
         var result = await exerciseCardsRepository.SaveCustomAsync(exercise, cancellationToken);
+        await ThrowIfFailedAsync(result, exercise, cancellationToken);
+    }
+
+    private async Task ThrowIfFailedAsync(CustomExerciseSaveResult result, ExerciseCard exercise, CancellationToken cancellationToken)
+    {
         switch (result)
         {
+            case CustomExerciseSaveResult.LimitReached:
+                throw new BusinessLogicException(ErrorCodes.CustomExerciseLimitReached, MaxCustomExercises);
             case CustomExerciseSaveResult.DuplicateName:
                 await ThrowDuplicateNameAsync(exercise, cancellationToken);
                 break;
