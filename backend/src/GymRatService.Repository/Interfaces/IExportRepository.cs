@@ -19,5 +19,5 @@ public interface IExportRepository
 
     Task<IReadOnlyList<ExerciseCard>> GetCustomExercisesAsync(Guid userId, CancellationToken cancellationToken);
 
-    IAsyncEnumerable<ExportSetRowDto> StreamSetRows(Guid userId);
+    Task<IReadOnlyList<ExportSetRowDto>> GetSetRowsAsync(Guid userId, int skipSessions, int sessionCount, CancellationToken cancellationToken);
 }

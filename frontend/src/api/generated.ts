@@ -1389,7 +1389,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    TimeZone?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;

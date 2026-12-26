@@ -71,11 +71,25 @@ public class ExportRepository(GymRatDbContext context) : IExportRepository
             .ToListAsync(cancellationToken);
     }
 
-    public IAsyncEnumerable<ExportSetRowDto> StreamSetRows(Guid userId)
+    public async Task<IReadOnlyList<ExportSetRowDto>> GetSetRowsAsync(Guid userId, int skipSessions, int sessionCount, CancellationToken cancellationToken)
     {
-        return context.SessionSets
+        var sessionIds = await context.WorkoutSessions
             .AsNoTracking()
-            .Where(set => set.Session!.UserId == userId)
+            .Where(session => session.UserId == userId && session.Sets.Any())
+            .OrderBy(session => session.Id)
+            .Skip(skipSessions)
+            .Take(sessionCount)
+            .Select(session => session.Id)
+            .ToListAsync(cancellationToken);
+
+        if (sessionIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.SessionSets
+            .AsNoTracking()
+            .Where(set => sessionIds.Contains(set.SessionId))
             .Join(context.Exercises, set => set.ExerciseId, exercise => exercise.Id, (set, exercise) => new { Set = set, ExerciseName = exercise.Name })
             .OrderBy(entry => entry.Set.SessionId)
             .ThenBy(entry => entry.ExerciseName)
@@ -94,6 +108,6 @@ public class ExportRepository(GymRatDbContext context) : IExportRepository
                 entry.Set.TargetReps,
                 entry.Set.TargetReason,
                 entry.Set.HitLimitEarly))
-            .AsAsyncEnumerable();
+            .ToListAsync(cancellationToken);
     }
 }

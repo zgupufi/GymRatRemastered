@@ -14,7 +14,13 @@ public class ExportService(
     ISplitRepository splitRepository,
     IExportRepository exportRepository) : IExportService
 {
-    private const string CsvHeader = "Date,Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
+    private const int SessionPageSize = 100;
+
+    private const string CsvHeaderTail = "Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
+
+    private const string DateHeaderUtc = "Date (UTC)";
+
+    private const string DateHeaderLocal = "Date";
 
     public async Task<UserExportDto> GetExportAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -156,38 +162,55 @@ public class ExportService(
             user.LastLoginAt);
     }
 
-    public async Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, CancellationToken cancellationToken)
+    public async Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, string? timeZone, CancellationToken cancellationToken)
     {
         _ = await usersRepository.GetByIdAsync(userId, cancellationToken)
             ?? throw new BusinessLogicException(ErrorCodes.UserNotFound);
 
-        return EnumerateSetsCsvLinesAsync(userId, cancellationToken);
+        return EnumerateSetsCsvLinesAsync(userId, timeZone, cancellationToken);
     }
 
-    private async IAsyncEnumerable<string> EnumerateSetsCsvLinesAsync(Guid userId, [EnumeratorCancellation] CancellationToken cancellationToken)
+    private async IAsyncEnumerable<string> EnumerateSetsCsvLinesAsync(Guid userId, string? timeZone, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        yield return CsvHeader;
+        var zone = string.IsNullOrEmpty(timeZone) ? TimeZoneInfo.Utc : TimeZoneInfo.FindSystemTimeZoneById(timeZone);
 
-        await foreach (var row in exportRepository.StreamSetRows(userId).WithCancellation(cancellationToken))
+        yield return $"{(string.IsNullOrEmpty(timeZone) ? DateHeaderUtc : DateHeaderLocal)},{CsvHeaderTail}";
+
+        for (var skipSessions = 0; ; skipSessions += SessionPageSize)
         {
-            string[] fields =
-            [
-                row.StartedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
-                row.WorkoutName ?? string.Empty,
-                row.ExerciseName,
-                row.SetNumber.ToString(CultureInfo.InvariantCulture),
-                row.Reps.ToString(CultureInfo.InvariantCulture),
-                FormatDecimal(row.WeightKg),
-                row.RepsInReserve?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                row.TargetWeightKg is { } targetWeight ? FormatDecimal(targetWeight) : string.Empty,
-                row.TargetReps?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
-                row.TargetReason?.ToString() ?? string.Empty,
-                row.SessionId.ToString(),
-                row.HitLimitEarly ? "true" : "false",
-            ];
+            var rows = await exportRepository.GetSetRowsAsync(userId, skipSessions, SessionPageSize, cancellationToken);
 
-            yield return string.Join(',', fields.Select(EscapeCsv));
+            if (rows.Count == 0)
+            {
+                yield break;
+            }
+
+            foreach (var row in rows)
+            {
+                yield return ToCsvLine(row, zone);
+            }
         }
+    }
+
+    private static string ToCsvLine(ExportSetRowDto row, TimeZoneInfo zone)
+    {
+        string[] fields =
+        [
+            TimeZoneInfo.ConvertTime(row.StartedAt, zone).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture),
+            row.WorkoutName ?? string.Empty,
+            row.ExerciseName,
+            row.SetNumber.ToString(CultureInfo.InvariantCulture),
+            row.Reps.ToString(CultureInfo.InvariantCulture),
+            FormatDecimal(row.WeightKg),
+            row.RepsInReserve?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            row.TargetWeightKg is { } targetWeight ? FormatDecimal(targetWeight) : string.Empty,
+            row.TargetReps?.ToString(CultureInfo.InvariantCulture) ?? string.Empty,
+            row.TargetReason?.ToString() ?? string.Empty,
+            row.SessionId.ToString(),
+            row.HitLimitEarly ? "true" : "false",
+        ];
+
+        return string.Join(',', fields.Select(EscapeCsv));
     }
 
     private static string FormatDecimal(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
