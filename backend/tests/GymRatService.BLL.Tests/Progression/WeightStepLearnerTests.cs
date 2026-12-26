@@ -279,6 +279,72 @@ public class WeightStepLearnerTests
         Assert.Equal(2.2680m, step);
     }
 
+    [Fact]
+    public void Learn_IgnoresWarmUpsLoggedBeforeTheWorkingSets_ForABarbell()
+    {
+        // Arrange
+        ExerciseSession[] sessions = [Session(FirstDay, 20, 40, 60, 60, 60)];
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Barbell, WeightUnit.Kilograms, sessions, null, Settings);
+
+        // Assert
+        Assert.Equal(2.5m, step);
+    }
+
+    [Fact]
+    public void Learn_IgnoresWarmUpsLoggedBeforeTheWorkingSets_ForDumbbells()
+    {
+        // Arrange
+        ExerciseSession[] sessions = [Session(FirstDay, 10, 15, 20, 20, 20)];
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Dumbbells, WeightUnit.Kilograms, sessions, null, Settings);
+
+        // Assert
+        Assert.Equal(2m, step);
+    }
+
+    [Fact]
+    public void Learn_KeepsTheChosenStep_WhenOneSessionHasAWarmUpRamp()
+    {
+        // Arrange
+        ExerciseSession[] sessions = [Session(FirstDay, 40, 60, 80, 100, 100, 100)];
+        var chosen = new ChosenWeightStep(1.25m, Settings.LearnFrom);
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Barbell, WeightUnit.Kilograms, sessions, chosen, Settings);
+
+        // Assert
+        Assert.Equal(1.25m, step);
+    }
+
+    [Fact]
+    public void Learn_KeepsTheDefault_WhenAHeavyAndALightDayAlternate()
+    {
+        // Arrange
+        var sessions = Sessions(100, 80, 100, 80, 100);
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Barbell, WeightUnit.Kilograms, sessions, null, Settings);
+
+        // Assert
+        Assert.Equal(2.5m, step);
+    }
+
+    [Fact]
+    public void Learn_StillLearnsFiveKilograms_FromSteadyJumpsOfFive()
+    {
+        // Arrange
+        var sessions = Sessions(60, 65, 70);
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Barbell, WeightUnit.Kilograms, sessions, null, Settings);
+
+        // Assert
+        Assert.Equal(5m, step);
+    }
+
     private static decimal Kilograms(decimal pounds) => Math.Round(pounds / WeightStepSettings.PoundsPerKilogram / 0.25m) * 0.25m;
 
     private static ExerciseSession[] Sessions(params decimal[] topWeights) =>

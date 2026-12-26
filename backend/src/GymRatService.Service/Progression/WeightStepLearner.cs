@@ -42,24 +42,40 @@ public static class WeightStepLearner
             .Select(weightKg => ToUnit(weightKg, unit, settings))
             .FirstOrDefault();
 
-    private static List<decimal> Changes(IReadOnlyList<List<decimal>> sessions)
+    private static List<(decimal Change, bool IsBetweenSessions)> Changes(IReadOnlyList<List<decimal>> sessions)
     {
-        var withinSessions = sessions.SelectMany(weights => weights.Zip(weights.Skip(1), (first, second) => second - first));
+        var withinSessions = sessions
+            .SelectMany(weights => weights.Zip(weights.Skip(1), (first, second) => second - first))
+            .Select(change => (Math.Abs(change), false));
         var tops = sessions.Select(weights => weights.Max()).ToList();
-        var betweenSessions = tops.Zip(tops.Skip(1), (first, second) => second - first);
+        var betweenSessions = tops
+            .Zip(tops.Skip(1), (first, second) => second - first)
+            .Select(change => (Math.Abs(change), true));
 
-        return withinSessions.Concat(betweenSessions).Select(Math.Abs).Where(change => change > 0).ToList();
+        return withinSessions.Concat(betweenSessions).Where(change => change.Item1 > 0).ToList();
     }
 
-    private static decimal Pick(List<decimal> changes, decimal seed, bool isChosen, WeightUnit unit, WeightStepSettings settings)
+    private static decimal Pick(List<(decimal Change, bool IsBetweenSessions)> allChanges, decimal seed, bool isChosen, WeightUnit unit, WeightStepSettings settings)
     {
-        if (changes.Count == 0)
+        if (allChanges.Count == 0)
         {
             return seed;
         }
 
         foreach (var candidate in settings.CandidatesFor(unit))
         {
+            var changes = allChanges
+                .Where(entry => candidate > seed
+                    ? entry.IsBetweenSessions && entry.Change <= settings.MaximumChangeInSteps * candidate
+                    : entry.Change <= settings.MaximumChangeInSteps * seed)
+                .Select(entry => entry.Change)
+                .ToList();
+
+            if (changes.Count == 0)
+            {
+                continue;
+            }
+
             var covered = changes.Count(change => IsMultiple(change, candidate, settings.Tolerance));
             var votes = candidate < seed
                 ? changes.Count(change => IsMultiple(change, candidate, settings.Tolerance) && !IsMultiple(change, seed, settings.Tolerance))
