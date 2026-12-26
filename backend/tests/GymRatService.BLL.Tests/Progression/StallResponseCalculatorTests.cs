@@ -278,11 +278,12 @@ public class StallResponseCalculatorTests
     }
 
     [Theory]
-    [InlineData(0, ProgressionReason.Stalled)]
-    [InlineData(1, ProgressionReason.Stalled)]
-    [InlineData(2, ProgressionReason.Stalled)]
-    [InlineData(3, ProgressionReason.ReducedVolume)]
-    public void Apply_WaitsForThreeNormalSessions_BeforeAnotherLighterWeek(int normalSessions, ProgressionReason reason)
+    [InlineData(0, 7, ProgressionReason.Stalled)]
+    [InlineData(1, 7, ProgressionReason.Stalled)]
+    [InlineData(2, 7, ProgressionReason.Stalled)]
+    [InlineData(3, 7, ProgressionReason.Stalled)]
+    [InlineData(3, 29, ProgressionReason.ReducedVolume)]
+    public void Apply_WaitsForThreeNormalSessionsAndFourWeeks_BeforeAnotherLighterWeek(int normalSessions, int daysAfterTheLighterWeek, ProgressionReason reason)
     {
         // Arrange
         SessionSpec[] history =
@@ -291,7 +292,7 @@ public class StallResponseCalculatorTests
             new(Sets(100, 2, 10, 10), ProgressionReason.ReducedVolume),
             .. Repeat(normalSessions, Flat()),
         ];
-        var now = StartOf(5).AddDays(7);
+        var now = StartOf(5).AddDays(daysAfterTheLighterWeek);
 
         // Act
         var plan = Apply(3, now, history);
@@ -524,6 +525,47 @@ public class StallResponseCalculatorTests
                 FirstDay.AddDays(session.Day ?? index), session.Sets, session.ServedReason))
             .ToList(),
         StrengthStateSettings.Default);
+
+    [Theory]
+    [InlineData(new[] { 0 })]
+    [InlineData(new[] { 0, 3 })]
+    [InlineData(new[] { 0, 2, 4 })]
+    [InlineData(new[] { 0, 1, 3, 4 })]
+    [InlineData(new[] { 0, 1, 2, 3, 4 })]
+    [InlineData(new[] { 0, 1, 2, 3, 4, 5, 6 })]
+    public void Replay_LeavesFourWeeksBetweenLighterWeeks_AndStillReachesTheDeloadOffer(int[] weekdays)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        var rules = ProgressionRules.Default;
+        var firstDay = new DateTimeOffset(2026, 1, 5, 18, 0, 0, TimeSpan.Zero);
+        static LoggedSet[] Sets(int count) => [.. Enumerable.Repeat(new LoggedSet(10, 100, 2), count)];
+        List<ExerciseSession> history = [new(firstDay, Sets(3), ProgressionReason.NoHistory)];
+        List<int> lighterDays = [];
+        var offers = 0;
+
+        // Act
+        foreach (var day in Enumerable.Range(0, 16).SelectMany(week => weekdays.Select(weekday => (week * 7) + weekday)).Skip(1))
+        {
+            var now = firstDay.AddDays(day);
+            var state = StrengthStateCalculator.Calculate(history, StrengthStateSettings.Default);
+            var normal = ProgressionCalculator.Calculate(settings, state, rules);
+            var plan = StallResponseCalculator.Apply(settings, 3, state, normal, now, rules);
+            offers += DeloadCalculator.Offer(settings, state, normal, null, now, null, rules, false) is null ? 0 : 1;
+            if (plan.Target.Reason == ProgressionReason.ReducedVolume)
+            {
+                lighterDays.Add(day);
+            }
+
+            history.Add(new(now, Sets(plan.Sets), plan.Target.Reason));
+        }
+
+        // Assert
+        var starts = lighterDays.Aggregate(new List<int>(), (found, day) => found.Count == 0 || day >= found[^1] + 7 ? [.. found, day] : found);
+        Assert.All(starts.Zip(starts.Skip(1)), pair => Assert.InRange(pair.Second - pair.First, 28, int.MaxValue));
+        Assert.InRange(lighterDays.Count, 1, history.Count / 4);
+        Assert.NotEqual(0, offers);
+    }
 
     private static ReliefPlan Apply(int plannedSets, DateTimeOffset now, params SessionSpec[] history) =>
         Apply(Settings, plannedSets, now, history);

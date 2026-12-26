@@ -454,6 +454,30 @@ public class DeloadCalculatorTests
         Assert.Null(DeloadCalculator.Offer(Settings, state, target, null, StartOf(history, 3).AddDays(60), hasRepeatedJointAche: true));
     }
 
+    [Theory]
+    [InlineData("60x10@1,60x10@1,60x9@1,60x9@1", false)]
+    [InlineData("60x10@1,60x10@1,60x9@1,60x8@1", true)]
+    [InlineData("60x10@1,60x10@1,60x8@0,60x8@0", true)]
+    [InlineData("60x10@1,60x10@1,60x8@1,60x8@1", true)]
+    public void Offer_NeedsAMeaningfulDecline_NotOneRepFewer(string sessions, bool offers)
+    {
+        // Arrange
+        var history = sessions.Split(',')
+            .Select(text =>
+            {
+                var parts = text.Split('x', '@');
+
+                return new SessionSpec(Sets(decimal.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), int.Parse(parts[2], System.Globalization.CultureInfo.InvariantCulture), Enumerable.Repeat(int.Parse(parts[1], System.Globalization.CultureInfo.InvariantCulture), 3).ToArray()));
+            })
+            .ToArray();
+
+        // Act
+        var trigger = Offer(history);
+
+        // Assert
+        Assert.Equal(offers, trigger == DeloadTrigger.RepeatedDeclines);
+    }
+
     private static SessionSpec Flat() => new(Sets(100, 2, 10, 10, 10));
 
     private static SessionSpec Served() => new(Sets(100, 2, 10, 10), ProgressionReason.ReducedVolume);
