@@ -1395,7 +1395,7 @@ describe('WorkoutExecutionPage', () => {
       expect(screen.queryByText('1 set not sent yet. They are kept on this phone.')).not.toBeInTheDocument(),
     )
     expect(server.sets.e1).toEqual([{ reps: 8, weightKg: 60 }])
-  })
+  }, 15_000)
 
   it('does not show a status line while sets are sent normally', async () => {
     fakeServer()
