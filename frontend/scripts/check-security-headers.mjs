@@ -13,7 +13,9 @@ const fromNginx = new Map(
 const problems = []
 for (const key of new Set([...fromVercel.keys(), ...fromNginx.keys()])) {
   if (fromVercel.get(key) !== fromNginx.get(key)) {
-    problems.push(`${key} differs.\n  vercel.json:           ${fromVercel.get(key)}\n  security-headers.conf: ${fromNginx.get(key)}`)
+    problems.push(
+      `${key} differs.\n  vercel.json:           ${fromVercel.get(key)}\n  security-headers.conf: ${fromNginx.get(key)}`,
+    )
   }
 }
 
