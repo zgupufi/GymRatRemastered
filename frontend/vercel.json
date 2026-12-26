@@ -19,7 +19,7 @@
       ]
     },
     {
-      "source": "/api/(.*)",
+      "source": "/(api/.*|health)",
       "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "0" }]
     },
     {
@@ -34,12 +34,12 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "has": [{ "type": "host", "value": "gym-rat-remastered.vercel.app" }],
+      "has": [{ "type": "host", "value": { "eq": "gym-rat-remastered.vercel.app" } }],
       "destination": "https://backend-production-f61e0326.up.railway.app/api/:path*"
     },
     {
       "source": "/health",
-      "has": [{ "type": "host", "value": "gym-rat-remastered.vercel.app" }],
+      "has": [{ "type": "host", "value": { "eq": "gym-rat-remastered.vercel.app" } }],
       "destination": "https://backend-production-f61e0326.up.railway.app/health"
     },
     { "source": "/((?!api/|assets/|health$).*)", "destination": "/index.html" }
