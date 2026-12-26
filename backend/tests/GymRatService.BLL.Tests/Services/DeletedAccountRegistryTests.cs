@@ -38,7 +38,7 @@ public class DeletedAccountRegistryTests
         _registry.Add(deleted);
 
         // Act
-        _timeProvider.Advance(TimeSpan.FromMinutes(21));
+        _timeProvider.Advance(TimeSpan.FromMinutes(18));
 
         // Assert
         Assert.False(_registry.Contains(deleted));
@@ -52,7 +52,7 @@ public class DeletedAccountRegistryTests
         _registry.Add(deleted);
 
         // Act
-        _timeProvider.Advance(TimeSpan.FromMinutes(19));
+        _timeProvider.Advance(TimeSpan.FromMinutes(16));
 
         // Assert
         Assert.True(_registry.Contains(deleted));

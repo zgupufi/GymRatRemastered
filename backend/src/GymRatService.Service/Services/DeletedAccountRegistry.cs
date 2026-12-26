@@ -6,7 +6,7 @@ namespace GymRatService.Service.Services;
 
 public class DeletedAccountRegistry(IOptions<JwtSettings> options, TimeProvider timeProvider) : IDeletedAccountRegistry
 {
-    private const int ToleranceMinutes = 5;
+    private const int ToleranceMinutes = 2;
 
     private readonly Dictionary<Guid, DateTimeOffset> _deleted = [];
 
@@ -18,7 +18,11 @@ public class DeletedAccountRegistry(IOptions<JwtSettings> options, TimeProvider 
 
         lock (_lock)
         {
-            RemoveExpired(now);
+            foreach (var (id, _) in _deleted.Where(entry => entry.Value <= now).ToList())
+            {
+                _deleted.Remove(id);
+            }
+
             _deleted[userId] = now.AddMinutes(options.Value.ExpiryMinutes + ToleranceMinutes);
         }
     }
@@ -29,17 +33,7 @@ public class DeletedAccountRegistry(IOptions<JwtSettings> options, TimeProvider 
 
         lock (_lock)
         {
-            RemoveExpired(now);
-
-            return _deleted.ContainsKey(userId);
-        }
-    }
-
-    private void RemoveExpired(DateTimeOffset now)
-    {
-        foreach (var (userId, expiresAt) in _deleted.Where(entry => entry.Value <= now).ToList())
-        {
-            _deleted.Remove(userId);
+            return _deleted.TryGetValue(userId, out var expiresAt) && expiresAt > now;
         }
     }
 }
