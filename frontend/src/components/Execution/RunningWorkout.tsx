@@ -100,6 +100,8 @@ function resumeIndex(workout: Workout, drafts: Record<string, SetDraft[]>, sessi
   return index === -1 ? initialIndex(workout, drafts) : index
 }
 
+const LOG_GUARD_MS = 400
+
 export function RunningWorkout({
   workout,
   sessionId,
@@ -129,6 +131,8 @@ export function RunningWorkout({
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [confirmingEnd, setConfirmingEnd] = useState(false)
+  const [confirmingFinish, setConfirmingFinish] = useState(false)
+  const lastLog = useRef({ at: 0, edited: true })
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
@@ -315,12 +319,26 @@ export function RunningWorkout({
     }
   }
 
+  const openSets = workout.exercises.reduce(
+    (count, entry) => count + drafts[entry.exercise.id].filter((draft) => !draft.done).length,
+    0,
+  )
+
+  const requestFinish = () => {
+    if (openSets > 0) {
+      setConfirmingFinish(true)
+      return
+    }
+    void finish()
+  }
+
   const minimize = () => {
     void flushSets()
     void navigate('/')
   }
 
   const updateDrafts = (change: (current: SetDraft[]) => SetDraft[]) => {
+    lastLog.current.edited = true
     setDrafts((current) => ({ ...current, [exercise.id]: change(current[exercise.id]) }))
   }
 
@@ -335,6 +353,7 @@ export function RunningWorkout({
     if (finishing.current) {
       return
     }
+    lastLog.current.edited = true
     patchSet(row, patch.effort === undefined ? patch : { ...patch, adviceAnswered: false })
     const current = drafts[exercise.id]
     if (patch.effort !== undefined && current[row].done) {
@@ -351,6 +370,13 @@ export function RunningWorkout({
     }
     const current = drafts[exercise.id]
     const completing = !current[row].done
+    if (completing) {
+      const now = Date.now()
+      if (!lastLog.current.edited && now - lastLog.current.at < LOG_GUARD_MS) {
+        return false
+      }
+      lastLog.current = { at: now, edited: false }
+    }
     patchSet(row, { ...values, done: completing, adviceAnswered: false })
     if (!completing) {
       storeSets(index, {
@@ -486,7 +512,7 @@ export function RunningWorkout({
             </Button>
           ) : null}
           {isLast ? (
-            <Button variant={advanceVariant} className="execution__next" loading={busy} onClick={finish}>
+            <Button variant={advanceVariant} className="execution__next" loading={busy} onClick={requestFinish}>
               Finish
               <Check size={18} aria-hidden="true" />
             </Button>
@@ -514,6 +540,28 @@ export function RunningWorkout({
           }
         }}
       />
+      <Modal open={confirmingFinish} title="Finish workout?" onClose={() => setConfirmingFinish(false)}>
+        <p className="execution__muted">
+          {openSets} {openSets === 1 ? 'set is' : 'sets are'} not logged yet.
+        </p>
+        <div className="execution__confirm">
+          <Button size="lg" fullWidth onClick={() => setConfirmingFinish(false)}>
+            Keep going
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            fullWidth
+            loading={busy}
+            onClick={() => {
+              setConfirmingFinish(false)
+              void finish()
+            }}
+          >
+            Finish anyway
+          </Button>
+        </div>
+      </Modal>
       <Modal open={confirmingEnd} title="End this workout?" onClose={() => setConfirmingEnd(false)}>
         <p className="execution__muted">
           {startedCount} of {total} {total === 1 ? 'exercise' : 'exercises'} started. Sets you logged will be saved.

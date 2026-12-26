@@ -979,6 +979,7 @@ describe('WorkoutExecutionPage', () => {
     vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
     await fillSet(user, 1, '20', '12')
     await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
@@ -1082,6 +1083,7 @@ describe('WorkoutExecutionPage', () => {
     vibrate.mockClear()
 
     await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
     expect(vibrate).toHaveBeenCalledExactlyOnceWith([100, 80, 100, 80, 300])
@@ -1153,6 +1155,7 @@ describe('WorkoutExecutionPage', () => {
 
     await fillSet(user, 1, '60', '8')
     expect(setButton(2)).toBeEnabled()
+    await new Promise((resolve) => setTimeout(resolve, 450))
     await user.click(setButton(2))
     await user.click(screen.getByRole('button', { name: 'Previous' }))
 
@@ -1433,6 +1436,116 @@ describe('WorkoutExecutionPage', () => {
 
     await waitFor(() => expect(server.sets.e2).toEqual([{ reps: 12, weightKg: 20 }]))
     expect(await screen.findByText('1 set could not be saved. They are kept on this phone.')).toBeInTheDocument()
+  })
+
+  it('does not finish the workout when Next is tapped twice on the second to last exercise', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+
+    await user.dblClick(screen.getByRole('button', { name: 'Next' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Finish workout?' })).toBeInTheDocument()
+    expect(finishSession).not.toHaveBeenCalled()
+  })
+
+  it('asks once before finishing with sets not logged, and can be dismissed', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+
+    const dialog = await screen.findByRole('dialog', { name: 'Finish workout?' })
+    expect(within(dialog).getByText('4 sets are not logged yet.')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Keep going' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(finishSession).not.toHaveBeenCalled()
+    expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
+  })
+
+  it('says "1 set is" when a single set is open', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    await fillSet(user, 2, '60', '7')
+    for (const set of [1, 2]) {
+      await new Promise((resolve) => setTimeout(resolve, 450))
+      await fillSet(user, set, '20', '12')
+    }
+
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+
+    expect(await screen.findByText('1 set is not logged yet.')).toBeInTheDocument()
+  })
+
+  it('finishes at once when every set is logged', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await new Promise((resolve) => setTimeout(resolve, 450))
+    await fillSet(user, 2, '60', '7')
+    for (const set of [1, 2, 3]) {
+      await new Promise((resolve) => setTimeout(resolve, 450))
+      await fillSet(user, set, '20', '12')
+    }
+
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('logs only one set when the Log button is tapped twice at once', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await user.click(screen.getByRole('button', { name: /^Log / }))
+
+    expect(screen.queryByRole('button', { name: 'Undo set 2' })).not.toBeInTheDocument()
+    expect(saveExerciseSets).toHaveBeenCalledTimes(1)
+  })
+
+  it('logs the next set after the guard time', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await new Promise((resolve) => setTimeout(resolve, 450))
+
+    await user.click(screen.getByRole('button', { name: /^Log / }))
+
+    expect(await screen.findByRole('button', { name: 'Undo set 2' })).toBeInTheDocument()
+  })
+
+  it('logs the next set at once when a value was changed in between', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await user.type(screen.getByLabelText('Set 2 weight'), '62')
+    await user.click(screen.getByRole('button', { name: /^Log / }))
+
+    expect(await screen.findByRole('button', { name: 'Undo set 2' })).toBeInTheDocument()
+  })
+
+  it('undoes a set right after logging it', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+
+    await user.click(screen.getByRole('button', { name: 'Undo set 1' }))
+
+    expect(screen.queryByRole('button', { name: 'Undo set 1' })).not.toBeInTheDocument()
   })
 })
 

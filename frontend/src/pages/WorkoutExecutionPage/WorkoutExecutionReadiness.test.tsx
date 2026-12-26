@@ -468,6 +468,7 @@ describe('WorkoutExecutionPage readiness', () => {
     await startToday(user)
     await user.click(option('4 of 5, Good'))
     await user.click(screen.getByRole('button', { name: 'Finish' }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(finishSession).not.toHaveBeenCalled()
 
@@ -490,6 +491,7 @@ describe('WorkoutExecutionPage readiness', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
 
     await user.click(screen.getByRole('button', { name: 'Finish' }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
     await act(async () => vi.advanceTimersByTimeAsync(4_000))
 
     await waitFor(() => expect(finishSession).toHaveBeenCalledWith('s1'))
