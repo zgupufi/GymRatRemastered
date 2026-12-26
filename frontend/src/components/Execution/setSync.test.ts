@@ -101,6 +101,18 @@ describe('setSync', () => {
     expect(readEntry('s1', 'e1')?.state).toBe('waiting')
   })
 
+  it('treats the request limit answer as a reason to try again later', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(
+      new ApiError(400, 'Too many requests', 'BLException_AuthService_TooManyAttempts'),
+    )
+    write()
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')?.state).toBe('waiting')
+  })
+
   it('treats a timeout as a reason to try again later', async () => {
     configureSetSync(true, 'ana')
     vi.mocked(saveExerciseSets).mockRejectedValueOnce(new DOMException('Timed out', 'TimeoutError'))

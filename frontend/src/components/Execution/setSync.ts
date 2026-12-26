@@ -19,6 +19,7 @@ export const SESSION_OVER_CODES = [
   'BLException_SessionsService_SessionNotFound',
 ]
 
+const TOO_MANY_REQUESTS_CODE = 'BLException_AuthService_TooManyAttempts'
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000]
 const LOOKUP_TIMEOUT_MS = 15_000
 
@@ -50,6 +51,9 @@ export function onSessionOver(listener: (sessionId: string) => void): () => void
 function classify(error: unknown): Outcome {
   if (isSessionOver(error)) {
     return 'over'
+  }
+  if (error instanceof ApiError && error.code === TOO_MANY_REQUESTS_CODE) {
+    return 'later'
   }
   if (
     error instanceof ApiError &&
