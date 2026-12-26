@@ -565,6 +565,7 @@ public class StallResponseCalculatorTests
         Assert.All(starts.Zip(starts.Skip(1)), pair => Assert.InRange(pair.Second - pair.First, 28, int.MaxValue));
         Assert.InRange(lighterDays.Count, 1, history.Count / 4);
         Assert.NotEqual(0, offers);
+    }
 
     [Fact]
     public void Apply_DoesNotStartALighterDay_WhenTheLifterGetsStrongerAtFailure()
@@ -591,6 +592,50 @@ public class StallResponseCalculatorTests
 
         // Assert
         Assert.Equal((ProgressionReason.IncreaseWeight, 3), (plan.Target.Reason, plan.Sets));
+    }
+
+    [Fact]
+    public void State_KeepsTheNewestEightNormalSessionsAndTheLighterOnesBetweenThem()
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(10, Flat()),
+            .. Repeat(3, new SessionSpec(Sets(100, 2, 10, 10), ProgressionReason.ReducedVolume)),
+            .. Repeat(2, Flat()),
+        ];
+        var plain = Repeat(15, Flat());
+
+        // Act
+        var state = State(history);
+        var plainState = State(plain);
+
+        // Assert
+        Assert.Equal(8, state.PointsOldestFirst.Count);
+        Assert.Equal(11, state.TrendPointsOldestFirst.Count);
+        Assert.Equal(3, state.TrendPointsOldestFirst.Count(point => point.IsRelief));
+        Assert.Equal(8, plainState.TrendPointsOldestFirst.Count);
+    }
+
+    [Theory]
+    [InlineData(-30, ProgressionReason.ReducedVolume)]
+    [InlineData(-20, ProgressionReason.Stalled)]
+    [InlineData(0, ProgressionReason.Stalled)]
+    public void Apply_WaitsFourWeeksAfterTheStartOfADeload_BeforeALighterWeek(int deloadStartedDaysBefore, ProgressionReason reason)
+    {
+        // Arrange
+        var history = Repeat(5, Flat());
+        var restartsAt = StartOf(0).AddDays(deloadStartedDaysBefore);
+        var state = StrengthStateCalculator.Calculate(
+            history.Select((session, index) => new ExerciseSession(StartOf(index), session.Sets, session.ServedReason)).ToList(),
+            StrengthStateSettings.Default,
+            restartsAt);
+
+        // Act
+        var plan = StallResponseCalculator.Apply(Settings, 3, state, ProgressionCalculator.Calculate(Settings, state), DayAfter(history));
+
+        // Assert
+        Assert.Equal(reason, plan.Target.Reason);
     }
 
     private static ReliefPlan Apply(int plannedSets, DateTimeOffset now, params SessionSpec[] history) =>

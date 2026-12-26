@@ -459,6 +459,8 @@ public class DeloadCalculatorTests
     [InlineData("60x10@1,60x10@1,60x9@1,60x8@1", true)]
     [InlineData("60x10@1,60x10@1,60x8@0,60x8@0", true)]
     [InlineData("60x10@1,60x10@1,60x8@1,60x8@1", true)]
+    [InlineData("60x10@1,60x10@1,60x10@0,60x10@0", false)]
+    [InlineData("60x10@1,60x10@1,60x9@0,60x9@0", true)]
     public void Offer_NeedsAMeaningfulDecline_NotOneRepFewer(string sessions, bool offers)
     {
         // Arrange
