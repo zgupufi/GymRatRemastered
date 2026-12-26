@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -185,6 +185,8 @@ jobs:
             --env PGHOST=localhost --env PGPORT=5432 --env PGDATABASE=gymrat_empty \
             --env PGUSER=gymrat --env PGPASSWORD=gymrat-ci \
             gymrat-database:ci
+          PGPASSWORD=gymrat-ci psql --host localhost --username gymrat --dbname gymrat_empty \
+            --set ON_ERROR_STOP=1 --file database/ci/seed.sql
 
       - name: Apply the changelog of the base commit, add sample data, then apply this change
         if: steps.changes.outputs.run == 'true'
@@ -236,7 +238,7 @@ jobs:
           executed=$(echo "$counters" | sed -n 's/.* executed="\([0-9]*\)".*/\1/p')
           not_executed=$(echo "$counters" | sed -n 's/.* notExecuted="\([0-9]*\)".*/\1/p')
           if [ -z "$executed" ] || [ "$executed" -lt 13 ] || [ "${not_executed:-0}" -ne 0 ]; then
-            echo "::error::Expected at least 13 Postgres tests to run with none skipped."
+            echo "::error::Expected at least 13 Postgres tests to run with none skipped. If you added Postgres tests, raise the number 13 in .github/workflows/ci.yml."
             exit 1
           fi
 
