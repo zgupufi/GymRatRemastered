@@ -131,6 +131,16 @@ describe('AppRoutes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
   })
 
+  it.each(['/exercises', '/workouts', '/split', '/progress', '/history', '/settings'])(
+    'gives the page of %s the shared page class',
+    async (path) => {
+      const { container } = renderAt(path)
+      await screen.findByRole('heading', { level: 1 })
+
+      expect(container.querySelector('main')).toHaveClass('page')
+    },
+  )
+
   describe('workout history', () => {
     const date = new Date(2026, 10, 18, 18, 0)
     const entry = { id: 'session', workoutName: 'Upper Body A', startedAt: date.toISOString(), durationSeconds: 3240 }
