@@ -36,6 +36,7 @@ public class SaveCustomExerciseRequestValidator : AbstractValidator<SaveCustomEx
             {
                 "/watch" => QueryHelpers.ParseQuery(uri.Query).GetValueOrDefault("v").ToString(),
                 var path when path.StartsWith("/embed/", StringComparison.Ordinal) => path[7..],
+                var path when path.StartsWith("/shorts/", StringComparison.Ordinal) => path[8..],
                 _ => null,
             },
             _ => null,

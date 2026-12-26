@@ -173,7 +173,11 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
         var sorted = (filter.Sort.By ?? ExerciseSortField.Name) switch
         {
             ExerciseSortField.MainMuscle => query.OrderByDirection(exercise => exercise.MainMuscle, direction),
-            ExerciseSortField.Difficulty => query.OrderByDirection(exercise => exercise.Difficulty, direction),
+            ExerciseSortField.Difficulty => query
+                .OrderBy(exercise => exercise.Difficulty == null)
+                .ThenByDirection(
+                    exercise => exercise.Difficulty == Difficulty.Beginner ? 0 : exercise.Difficulty == Difficulty.Intermediate ? 1 : 2,
+                    direction),
             _ => query.OrderByDirection(
                 exercise => exercise.Translations.Where(translation => translation.Culture == culture).Select(translation => translation.Name).FirstOrDefault()
                     ?? exercise.Translations.Where(translation => translation.Culture == "en").Select(translation => translation.Name).FirstOrDefault()

@@ -535,4 +535,26 @@ public sealed class ExercisesEndpointsTests : IDisposable
             new ErrorResponse(ErrorCodes.ExerciseNotFound, string.Format(expectedMessageFormat, missingId)),
             error);
     }
+
+    [Theory]
+    [InlineData("?sort.by=Difficulty", new[] { "Plank", "Squat", "Bench Press", "Deadlift", "Custom" })]
+    [InlineData("?sort.by=Difficulty&sort.direction=descending", new[] { "Deadlift", "Bench Press", "Plank", "Squat", "Custom" })]
+    public async Task GetExercises_SortsByDifficultyFromEasiestToHardestWithNoLevelLast(string query, string[] expectedNames)
+    {
+        // Arrange
+        await _factory.SeedAsync(context => context.Exercises.AddRange(
+            new ExerciseCard { Name = "Deadlift", MainMuscle = MuscleGroup.Back, Difficulty = Difficulty.Advanced },
+            new ExerciseCard { Name = "Plank", MainMuscle = MuscleGroup.Core, Difficulty = Difficulty.Beginner },
+            new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest, Difficulty = Difficulty.Intermediate },
+            new ExerciseCard { Name = "Squat", MainMuscle = MuscleGroup.Legs, Difficulty = Difficulty.Beginner }));
+        var client = _factory.CreateBearerClient(await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("sorter@example.com", "password123", "Ana", null, WeightUnit.Kilograms)));
+        await client.PostAsJsonAsync("/api/exercises", new { name = "Custom", mainMuscle = "Legs", equipment = "Cable" });
+
+        // Act
+        var page = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>($"/api/exercises{query}");
+
+        // Assert
+        Assert.Equal(expectedNames, page!.Items.Select(exercise => exercise.Name));
+    }
 }

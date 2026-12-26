@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="032-3-catalogue-tags" author="gymrat">
+        <sql>
+            UPDATE "ExerciseCards" SET "Equipment" = 'Bodyweight'
+            WHERE "OwnerId" IS NULL AND "Equipment" = 'Bench' AND "Name" IN ('Back Extensions', 'Decline Sit-ups');
+
+            UPDATE "ExerciseCards" SET "Difficulty" = 'Intermediate'
+            WHERE "OwnerId" IS NULL AND "Difficulty" = 'Beginner' AND "Name" = 'Pull-ups';
+
+            UPDATE "ExerciseCards" SET "Equipment" = 'Barbell'
+            WHERE "OwnerId" IS NULL AND "Equipment" = 'Machine' AND "Name" = 'T-Bar Row';
+        </sql>
+        <rollback>
+            <sql>
+                UPDATE "ExerciseCards" SET "Equipment" = 'Bench'
+                WHERE "OwnerId" IS NULL AND "Equipment" = 'Bodyweight' AND "Name" IN ('Back Extensions', 'Decline Sit-ups');
+
+                UPDATE "ExerciseCards" SET "Difficulty" = 'Beginner'
+                WHERE "OwnerId" IS NULL AND "Difficulty" = 'Intermediate' AND "Name" = 'Pull-ups';
+
+                UPDATE "ExerciseCards" SET "Equipment" = 'Machine'
+                WHERE "OwnerId" IS NULL AND "Equipment" = 'Barbell' AND "Name" = 'T-Bar Row';
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
