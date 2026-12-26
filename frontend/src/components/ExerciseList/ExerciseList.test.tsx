@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
 import { searchExercises, type Exercise } from '../../api/exercises'
@@ -39,6 +39,40 @@ function renderList() {
   return render(
     <MemoryRouter>
       <ExerciseList />
+    </MemoryRouter>,
+  )
+}
+
+function GoBack() {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => void navigate(-1)}>
+      Back
+    </button>
+  )
+}
+
+function Where() {
+  const location = useLocation()
+  return <output aria-label="address">{location.pathname + location.search}</output>
+}
+
+function renderAt(path: string) {
+  return render(
+    <MemoryRouter initialEntries={['/other', path]} initialIndex={1}>
+      <Routes>
+        <Route
+          path="/exercises"
+          element={
+            <>
+              <ExerciseList />
+              <Where />
+            </>
+          }
+        />
+        <Route path="/exercises/:id" element={<GoBack />} />
+        <Route path="/other" element={<p>Other page</p>} />
+      </Routes>
     </MemoryRouter>,
   )
 }
@@ -203,6 +237,78 @@ describe('ExerciseList', () => {
     await userEvent.click(screen.getByRole('button', { name: 'All' }))
 
     expect(await screen.findByRole('button', { name: 'Load more' })).toBeEnabled()
+  })
+
+  it('opens with the search, filter and pages from the address', async () => {
+    vi.mocked(searchExercises).mockImplementation((query) =>
+      Promise.resolve(page([exercise(String(query.page), `Curl ${query.page}`, 'Biceps')], 60, query.page)),
+    )
+
+    renderAt('/exercises?q=curl&muscle=Biceps&pages=2')
+
+    expect(await screen.findByText('Curl 2')).toBeInTheDocument()
+    expect(screen.getByText('Curl 1')).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Search exercises' })).toHaveValue('curl')
+    expect(screen.getByRole('button', { name: 'Biceps' })).toHaveAttribute('aria-pressed', 'true')
+    expect(searchExercises).toHaveBeenCalledTimes(2)
+  })
+
+  it('ignores a muscle and a page count that make no sense', async () => {
+    vi.mocked(searchExercises).mockResolvedValue(page([exercise('1', 'Bench Press', 'Chest')]))
+
+    renderAt('/exercises?muscle=Nothing&pages=99')
+
+    await screen.findByText('Bench Press')
+    expect(searchExercises).toHaveBeenCalledOnce()
+    expect(vi.mocked(searchExercises).mock.calls[0][0]).toMatchObject({ muscle: '', page: 1 })
+  })
+
+  it('writes the filter and the loaded pages to the address without new history entries', async () => {
+    vi.mocked(searchExercises).mockImplementation((query) =>
+      Promise.resolve(page([exercise(String(query.page), `Row ${query.page}`, 'Legs')], 60, query.page)),
+    )
+    renderAt('/exercises')
+    await screen.findByText('Row 1')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Legs' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
+    await screen.findByText('Row 2')
+
+    expect(screen.getByLabelText('address')).toHaveTextContent('/exercises?muscle=Legs&pages=2')
+    await userEvent.click(screen.getByRole('button', { name: 'Chest' }))
+    await userEvent.click(screen.getByRole('button', { name: 'All' }))
+    await userEvent.click(await screen.findByRole('link', { name: /Row 1/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Back' }))
+    expect(await screen.findByText('Row 1')).toBeInTheDocument()
+    expect(screen.getByLabelText('address')).toHaveTextContent('/exercises')
+  })
+
+  it('puts the typed search in the address and leaves the page it came from one step back', async () => {
+    vi.mocked(searchExercises).mockResolvedValue(page([exercise('1', 'Curl', 'Biceps')]))
+    renderAt('/exercises')
+    await screen.findByText('Curl')
+
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search exercises' }), 'curl')
+
+    await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('/exercises?q=curl'))
+  })
+
+  it('shows the same list after opening an exercise and going back', async () => {
+    vi.mocked(searchExercises).mockImplementation((query) =>
+      Promise.resolve(page([exercise(String(query.page), `Row ${query.page}`, 'Legs')], 60, query.page)),
+    )
+    window.scrollTo = vi.fn()
+    Object.defineProperty(window, 'scrollY', { value: 640, configurable: true })
+    sessionStorage.clear()
+    renderAt('/exercises?muscle=Legs&pages=2')
+    await screen.findByText('Row 2')
+
+    await userEvent.click(screen.getByRole('link', { name: /Row 1/ }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Back' }))
+
+    expect(await screen.findByText('Row 2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Legs' })).toHaveAttribute('aria-pressed', 'true')
+    expect(window.scrollTo).toHaveBeenCalledWith({ top: 640, left: 0, behavior: 'instant' })
   })
 
   it('shows no error when the request is aborted by unmounting', async () => {
