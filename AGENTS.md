@@ -5,12 +5,12 @@ Read `docs/ARCHITECTURE.md` first. The reasons for larger choices are in `docs/d
 ## Branches
 - Branch from `main` and open the pull request against `main`. Title: task id, colon, what changes. Example: `FIX-23: Keep the joint-ache swap card usable`.
 - Never work in a checkout that holds someone else's uncommitted changes. Use your own clone or worktree.
-- Ask rafael about open product or design questions. Do not pick silently.
-- Merge your own pull request only when `main` enforces required checks, those checks are green and the review has nothing left. A merge goes live within minutes.
+- Ask the owner about open product or design questions. Do not pick silently.
+- Merge your own pull request only when `main` enforces required checks (see `gh api repos/{owner}/{repo}/branches/main/protection`; without protection the owner decides about every merge), the review has nothing left, and the branch is up to date with `main` with a full green run on that exact commit. Two pull requests that are green alone can break `main` together, and a merge goes live within minutes.
 
 ## Backend
 - Calls go controller, service, repository. Controllers return DTOs, never entities.
-- Every controller has `[Authorize]`. Only the sign-in actions opt out.
+- Every controller has `[Authorize]`. Only the sign-in actions and the health endpoint opt out.
 - An action reads `User.GetUserId()`, passes it to the service, puts the result in `response` and returns it. The service checks ownership. Someone else's item gives the same "not found" error as a missing one.
 - Business errors: throw `BusinessLogicException` with a code from `ErrorCodes`. Add the text to both resource files, English and Romanian. All of them answer 400.
 - Every request body and filter needs a validator in `API/Validators`. It is registered automatically. Coach tools call `IInputValidator` themselves.
@@ -32,7 +32,7 @@ Read `docs/ARCHITECTURE.md` first. The reasons for larger choices are in `docs/d
 - After a change to a DTO, an enum or a controller signature: `dotnet build` in `backend`, then `npm run generate:api` in `frontend`. Commit both generated files.
 
 ## Checks before a pull request
-- Backend: `dotnet test backend/GymRatService.sln`
+- Backend: `dotnet test backend/GymRatService.sln`. The PostgreSQL tests are skipped unless `GYMRAT_TEST_POSTGRES` holds a connection string; CI runs them.
 - Frontend, in `frontend`: `npm run lint`, `npm run format:check`, `npm test`, `npm run build`
 - CI also asks for 90 percent coverage on both sides.
 - Run `scripts/hooks/install.sh` once per clone to switch on the git hooks.
