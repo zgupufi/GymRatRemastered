@@ -87,7 +87,11 @@ export function ExerciseList() {
           setFailure({ key: queryKey, message: friendlyErrorMessage(error) })
         }
       })
-    return () => controller.current?.abort()
+    return () => {
+      controller.current?.abort()
+      setFailure(null)
+      setMore(null)
+    }
   }, [term, muscle, queryKey])
 
   const loadMore = useCallback(() => {
