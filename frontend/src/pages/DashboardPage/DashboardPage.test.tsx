@@ -98,6 +98,7 @@ function mockWorkouts(total: number) {
 }
 
 const PROFILE: UserProfile = {
+  id: 'u1',
   firstName: 'Rafael',
   lastName: 'Foica',
   email: 'rafael@example.com',

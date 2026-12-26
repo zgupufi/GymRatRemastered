@@ -16,6 +16,8 @@ import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } fr
 import { useAuth } from '../../auth/AuthContext'
 import { RunningWorkout } from '../../components/Execution/RunningWorkout'
 import { waitForPendingSaves, waitForReadinessSave } from '../../components/Execution/saveQueue'
+import { flushSets } from '../../components/Execution/setSync'
+import { useSetSyncIdentity } from '../../components/Execution/useSetSyncIdentity'
 import { WorkoutPickerModal } from '../../components/Execution/WorkoutPickerModal'
 import { PendingRatingPrompt } from '../../components/SessionRating/PendingRatingPrompt'
 import { BackButton } from '../../components/ui/BackButton'
@@ -53,6 +55,7 @@ function todayNumber(): number {
 
 export function WorkoutExecutionPage() {
   const { user } = useAuth()
+  useSetSyncIdentity()
   const { showToast } = useToast()
   const unit = user?.weightUnit ?? WeightUnit.Kilograms
   const restSeconds = user?.defaultRestTimeSeconds ?? DEFAULT_REST_SECONDS
@@ -76,6 +79,7 @@ export function WorkoutExecutionPage() {
   useEffect(() => {
     const controller = new AbortController()
     const resumeActive = async (): Promise<Phase | null> => {
+      void flushSets()
       await Promise.all([waitForPendingSaves(), waitForReadinessSave()])
       const active = await getActiveSession(controller.signal)
       if (!active.sessionId || !active.workoutId) {
