@@ -52,4 +52,26 @@ describe('sessionHint', () => {
     expect(() => markSessionActive()).not.toThrow()
     expect(() => clearSessionHint()).not.toThrow()
   })
+
+  describe('session cookie set by the server', () => {
+    afterEach(() => {
+      document.cookie = 'gymrat_session=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT'
+    })
+
+    it('counts as a hint when the local flag was removed', () => {
+      document.cookie = 'gymrat_session=1; path=/'
+
+      expect(localStorage.getItem('gymrat.signedIn')).toBeNull()
+      expect(hasSessionHint()).toBe(true)
+    })
+
+    it('is removed together with the flag', () => {
+      document.cookie = 'gymrat_session=1; path=/'
+      markSessionActive()
+
+      clearSessionHint()
+
+      expect(hasSessionHint()).toBe(false)
+    })
+  })
 })
