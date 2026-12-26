@@ -21,5 +21,7 @@ public class ExerciseTranslationConfiguration : IEntityTypeConfiguration<Exercis
         builder.Property(translation => translation.Setup).HasMaxLength(1000).IsRequired();
 
         builder.Property(translation => translation.Execution).HasMaxLength(1500).IsRequired();
+
+        builder.Property(translation => translation.SearchTerms).HasMaxLength(300);
     }
 }

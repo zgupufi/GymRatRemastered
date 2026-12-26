@@ -201,6 +201,28 @@ describe('ui components', () => {
     expect(screen.queryByText('Saved')).not.toBeInTheDocument()
   })
 
+  it('keeps an error toast for six seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(
+      <ToastProvider>
+        <ToastTrigger />
+      </ToastProvider>,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'fail' }))
+    expect(await screen.findByText('Failed')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(screen.getByText('Failed')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500)
+    })
+    expect(screen.queryByText('Failed')).not.toBeInTheDocument()
+  })
+
   it('replaces the current toast with a newer one', async () => {
     render(
       <ToastProvider>

@@ -31,4 +31,7 @@ public sealed record ExportCoachSuggestionDto(
     CoachProposalBasis? Basis,
     CoachPattern? Pattern,
     CoachEvidenceDto? Evidence,
-    string? UserMessage);
+    string? UserMessage,
+    IReadOnlyList<SuggestionExerciseSnapshot>? BeforeExercises = null,
+    IReadOnlyList<SuggestionExerciseSnapshot>? AfterExercises = null,
+    decimal? BeforeEffectiveWeightStepKg = null);

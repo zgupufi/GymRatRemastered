@@ -62,6 +62,15 @@ public class ExportRepository(GymRatDbContext context) : IExportRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<ExerciseCard>> GetCustomExercisesAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return await context.Exercises
+            .AsNoTracking()
+            .Where(exercise => exercise.OwnerId == userId)
+            .OrderBy(exercise => exercise.Id)
+            .ToListAsync(cancellationToken);
+    }
+
     public IAsyncEnumerable<ExportSetRowDto> StreamSetRows(Guid userId)
     {
         return context.SessionSets
