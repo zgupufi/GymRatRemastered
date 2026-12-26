@@ -146,6 +146,8 @@ export function RunningWorkout({
   const [targetsFailed, setTargetsFailed] = useState(initialTargetsFailed)
   const [retryingTargets, setRetryingTargets] = useState(false)
   const finishLost = useRef(false)
+  const headingRef = useRef<HTMLHeadingElement>(null)
+  const shownIndex = useRef(index)
   const loggedVersion = useRef(0)
   const lastLog = useRef({ at: 0, edited: true })
   const refreshing = useRef(false)
@@ -205,12 +207,26 @@ export function RunningWorkout({
     return () => window.removeEventListener('beforeunload', warn)
   }, [sessionId, userId])
 
+  useEffect(() => {
+    if (shownIndex.current === index) {
+      return
+    }
+    shownIndex.current = index
+    window.scrollTo({ top: 0 })
+    headingRef.current?.focus({ preventScroll: true })
+  }, [index])
+
   const total = workout.exercises.length
   const exercise = workout.exercises[index].exercise
   const isLast = index === total - 1
   const allDone = drafts[exercise.id].every((draft) => draft.done)
   const advanceVariant = allDone ? 'primary' : 'secondary'
   const previous = last.exercises.find((item) => item.exerciseId === exercise.id)?.sets
+  const allSets = workout.exercises.reduce((sum, entry) => sum + drafts[entry.exercise.id].length, 0)
+  const loggedSets = workout.exercises.reduce(
+    (sum, entry) => sum + drafts[entry.exercise.id].filter((draft) => draft.done).length,
+    0,
+  )
   const startedCount = workout.exercises.filter((entry) => drafts[entry.exercise.id].some((draft) => draft.done)).length
   const lastTime = previous && previous.length > 0 ? [...previous].sort((a, b) => a.setNumber - b.setNumber) : null
   const bodyweight = exercise.equipment === 'Bodyweight'
@@ -538,10 +554,11 @@ export function RunningWorkout({
         role="progressbar"
         aria-label="Workout progress"
         aria-valuemin={0}
-        aria-valuemax={total}
-        aria-valuenow={index + 1}
+        aria-valuemax={allSets}
+        aria-valuenow={loggedSets}
+        aria-valuetext={`${loggedSets} of ${allSets} sets logged`}
       >
-        <i style={{ width: `${((index + 1) / total) * 100}%` }} />
+        <i style={{ width: `${(loggedSets / allSets) * 100}%` }} />
       </div>
       <header className="execution__top">
         <button
@@ -563,7 +580,7 @@ export function RunningWorkout({
           >
             {rest.soundEnabled ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
           </button>
-          <span className="execution__clock" aria-label="Elapsed time">
+          <span className="execution__clock" role="timer" aria-label="Elapsed time">
             {formatClock(elapsed)}
           </span>
         </div>
@@ -576,7 +593,7 @@ export function RunningWorkout({
       <p className="execution__eyebrow">
         Exercise {index + 1} of {total}
       </p>
-      <h2 className="execution__exercise">
+      <h2 className="execution__exercise" ref={headingRef} tabIndex={-1}>
         <Link to={`/exercises/${exercise.id}`}>{exercise.name}</Link>
       </h2>
       {detail ? <p className="execution__detail">{detail}</p> : null}
