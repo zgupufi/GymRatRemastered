@@ -15,6 +15,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
 using Microsoft.Extensions.Options;
 using System.Collections.Concurrent;
+using System.Data.Common;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
@@ -165,11 +166,44 @@ public sealed class PlatformEndpointsTests
         Assert.True(Assert.IsType<double>(request.Fields["DurationMs"]) >= 0);
         Assert.Contains(logs.Entries, entry =>
             entry.Level == LogLevel.Error && Equals(traceId, entry.Fields.GetValueOrDefault("TraceId")));
+        var failure = Assert.Single(logs.Entries, entry =>
+            entry.Level == LogLevel.Error && entry.Fields.ContainsKey("StackTrace"));
+        Assert.Contains(nameof(GetExercise_ReturnsLocalizedCorrelatedError_AndLogsSafeRequestFields_InProduction), (string)failure.Fields["StackTrace"]!);
+        Assert.DoesNotContain(email, (string)failure.Fields["StackTrace"]!);
         Assert.All(logs.Entries, entry =>
         {
             Assert.DoesNotContain(email, entry.Message);
             Assert.DoesNotContain(token, entry.Message);
         });
+    }
+
+    [Fact]
+    public async Task UnexpectedDatabaseError_LogsTheSqlStateAndNotTheMessage()
+    {
+        const string secret = "private-value-in-message";
+        using var factory = new GymRatApiFactory();
+        using var logs = new CapturedLogProvider();
+        using var host = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        {
+            services.AddSingleton<ILoggerProvider>(logs);
+            services.RemoveAll<IExercisesService>();
+            services.AddScoped<IExercisesService>(_ => throw new InvalidOperationException("wrapper", new FakeDatabaseException(secret)));
+        }));
+        using var client = host.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", host.Services.GetRequiredService<ITokenGenerator>().Generate(new User { Id = Guid.NewGuid(), Email = "a@example.test" }).AccessToken);
+
+        using var response = await client.GetAsync($"/api/exercises/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        var failure = Assert.Single(logs.Entries, entry => entry.Level == LogLevel.Error && entry.Fields.ContainsKey("SqlState"));
+        Assert.Equal("23505", failure.Fields["SqlState"]);
+        Assert.DoesNotContain(secret, failure.Message);
+        Assert.DoesNotContain("wrapper", failure.Message);
+    }
+
+    private sealed class FakeDatabaseException(string message) : DbException(message)
+    {
+        public override string SqlState => "23505";
     }
 
     [Fact]
