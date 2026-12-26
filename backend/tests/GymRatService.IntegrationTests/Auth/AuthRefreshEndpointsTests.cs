@@ -371,22 +371,73 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task Refresh_RefusesRequestsOverTheLimitOfOneIp()
+    public async Task Refresh_RefusesRequestsOverTheLimitOfOneSessionCookie()
     {
         // Arrange
         _factory.Settings["AuthRateLimit:RefreshPermitLimit"] = "2";
         await _factory.SeedAsync(_ => { });
         var client = CreateClient(_factory);
-        await client.PostAsync("/api/auth/refresh", null);
-        await client.PostAsync("/api/auth/refresh", null);
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        await RefreshAsync(client, token);
+        await RefreshAsync(client, token);
 
         // Act
-        var response = await client.PostAsync("/api/auth/refresh", null);
+        var response = await RefreshAsync(client, token);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
         Assert.Equal(ErrorCodes.TooManyAttempts, error?.Code);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("100.64.0.0/10")]
+    public async Task Refresh_StillWorksForAUser_WhenAnotherVisitorSentManyRequestsThroughTheSameProxies(string? trustedNetwork)
+    {
+        // Arrange
+        if (trustedNetwork is not null)
+        {
+            _factory.Settings["ForwardedHeaders:TrustedNetworks:0"] = trustedNetwork;
+        }
+
+        await RegisterAsync(_factory);
+        var visitor = CreateProxiedClient();
+        var user = CreateProxiedClient();
+        var session = await user.LoginWithRefreshAsync(Email, Password);
+
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            await visitor.PostAsync("/api/auth/refresh", null);
+            await RefreshAsync(visitor, Convert.ToHexString(RandomNumberGenerator.GetBytes(32)));
+        }
+
+        // Act
+        var response = await user.SendRefreshAsync(session.RefreshToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Logout_StillWorks_WhenTheRefreshLimitOfTheSessionIsUsedUp()
+    {
+        // Arrange
+        _factory.Settings["AuthRateLimit:RefreshPermitLimit"] = "1";
+        await RegisterAsync(_factory);
+        var client = CreateClient(_factory);
+        var session = await client.LoginWithRefreshAsync(Email, Password);
+        await RefreshAsync(client, session.RefreshToken);
+        var blocked = await RefreshAsync(client, session.RefreshToken);
+
+        // Act
+        var response = await SendWithCookieAsync(client, "/api/auth/logout", session.RefreshToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, blocked.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var afterLogout = await client.SendRefreshAsync(session.RefreshToken);
+        Assert.Equal(HttpStatusCode.BadRequest, afterLogout.StatusCode);
     }
 
     [Fact]
@@ -463,6 +514,15 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
         // Assert
         var failure = Assert.Single(exception.Failures);
         Assert.Contains(expectedName, failure);
+    }
+
+    private HttpClient CreateProxiedClient()
+    {
+        var client = _factory.CreateCookielessClient();
+        client.DefaultRequestHeaders.Add(ClientIpStartupFilter.HeaderName, "100.64.0.2");
+        client.DefaultRequestHeaders.Add("X-Forwarded-For", "192.0.2.50");
+
+        return client;
     }
 
     private static HttpClient CreateClient(GymRatApiFactory factory)

@@ -2,7 +2,7 @@ namespace GymRatService.Service.Interfaces;
 
 public interface ILoginAttemptLimiter
 {
-    void RegisterAttempt(string email);
+    void RegisterAttempt(string key);
 
-    void Reset(string email);
+    void Reset(string key);
 }

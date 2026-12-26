@@ -151,12 +151,18 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
 
     public static string CreateAccessToken(params Claim[] claims)
     {
+        return CreateAccessToken(DateTime.UtcNow.AddMinutes(5), claims);
+    }
+
+    public static string CreateAccessToken(DateTime expires, params Claim[] claims)
+    {
         var descriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
             Issuer = "GymRatService",
             Audience = "GymRatClient",
-            Expires = DateTime.UtcNow.AddMinutes(5),
+            NotBefore = expires.AddMinutes(-15),
+            Expires = expires,
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(JwtKey)),
                 SecurityAlgorithms.HmacSha256),
