@@ -6,6 +6,10 @@ using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
 using GymRatService.Common.DTOs.Users;
 using Microsoft.AspNetCore.Mvc.Testing;
+using GymRatService.Repository;
+using GymRatService.Service.Security;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
 
 namespace GymRatService.IntegrationTests.Auth;
@@ -153,23 +157,88 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
         await AssertInvalidRefreshTokenAsync(response);
     }
 
-    [Fact]
-    public async Task Refresh_RevokesTheWholeFamily_WhenARotatedTokenIsReusedAfterTheGracePeriod()
+    [Theory]
+    [InlineData(180)]
+    [InlineData(3 * 24 * 3600)]
+    public async Task Refresh_AcceptsALateOriginalToken_WhenItsSuccessorWasNeverUsed(int lateSeconds)
     {
         // Arrange
         await RegisterAsync(_factory);
         var client = CreateClient(_factory);
         var original = ReadCookie(await LoginAsync(client));
-        var rotated = ReadCookie(await RefreshAsync(client, original.Value));
-        _factory.Time.Advance(TimeSpan.FromSeconds(121));
+        var lost = ReadCookie(await RefreshAsync(client, original.Value));
+        _factory.Time.Advance(TimeSpan.FromSeconds(lateSeconds));
 
         // Act
-        var reuse = await RefreshAsync(client, original.Value);
-        var afterReuse = await RefreshAsync(client, rotated.Value);
+        var late = await RefreshAsync(client, original.Value);
 
         // Assert
-        await AssertInvalidRefreshTokenAsync(reuse);
-        await AssertInvalidRefreshTokenAsync(afterReuse);
+        Assert.Equal(HttpStatusCode.OK, late.StatusCode);
+        var replacement = ReadCookie(late);
+        Assert.NotEqual(lost.Value, replacement.Value);
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(client, replacement.Value)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Refresh_EndsTheSessionForBoth_WhenTheSupersededSuccessorIsPresentedAfterALateOriginal()
+    {
+        // Arrange
+        await RegisterAsync(_factory);
+        var client = CreateClient(_factory);
+        var original = ReadCookie(await LoginAsync(client));
+        var superseded = ReadCookie(await RefreshAsync(client, original.Value));
+        _factory.Time.Advance(TimeSpan.FromSeconds(180));
+        var replacement = ReadCookie(await RefreshAsync(client, original.Value));
+
+        // Act
+        var presentedSuperseded = await RefreshAsync(client, superseded.Value);
+        var presentedReplacement = await RefreshAsync(client, replacement.Value);
+
+        // Assert
+        await AssertInvalidRefreshTokenAsync(presentedSuperseded);
+        await AssertInvalidRefreshTokenAsync(presentedReplacement);
+    }
+
+    [Fact]
+    public async Task Refresh_RevokesTheWholeFamily_WhenALateOriginalIsPresentedAfterItsSuccessorWasUsed()
+    {
+        // Arrange
+        await RegisterAsync(_factory);
+        var client = CreateClient(_factory);
+        var original = ReadCookie(await LoginAsync(client));
+        var successor = ReadCookie(await RefreshAsync(client, original.Value));
+        var next = ReadCookie(await RefreshAsync(client, successor.Value));
+        _factory.Time.Advance(TimeSpan.FromSeconds(180));
+
+        // Act
+        var late = await RefreshAsync(client, original.Value);
+        var afterLate = await RefreshAsync(client, next.Value);
+
+        // Assert
+        await AssertInvalidRefreshTokenAsync(late);
+        await AssertInvalidRefreshTokenAsync(afterLate);
+    }
+
+    [Fact]
+    public async Task Refresh_LeavesOneLiveSuccessor_WhenTwoLateRequestsWithTheSameTokenArriveAtOnce()
+    {
+        // Arrange
+        await RegisterAsync(_factory);
+        var client = CreateClient(_factory);
+        var original = ReadCookie(await LoginAsync(client));
+        await RefreshAsync(client, original.Value);
+        _factory.Time.Advance(TimeSpan.FromSeconds(180));
+
+        // Act
+        var responses = await Task.WhenAll(RefreshAsync(client, original.Value), RefreshAsync(client, original.Value));
+
+        // Assert
+        Assert.Contains(responses, response => response.StatusCode == HttpStatusCode.OK);
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<GymRatDbContext>();
+        var parent = await context.RefreshTokens.SingleAsync(token => token.TokenHash == new RefreshTokenGenerator().Hash(original.Value));
+        var live = await context.RefreshTokens.CountAsync(token => token.ParentId == parent.Id && token.SupersededAt == null && token.RevokedAt == null);
+        Assert.Equal(1, live);
     }
 
     [Fact]
@@ -192,7 +261,7 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task Refresh_IssuesAtMostTwoSuccessorsPerToken_WhenTheSameTokenIsPresentedRepeatedlyWithinTheGracePeriod()
+    public async Task Refresh_SupersedesTheUnusedSuccessors_WhenTheSameTokenIsPresentedForTheThirdTimeWithinTheGracePeriod()
     {
         // Arrange
         await RegisterAsync(_factory);
@@ -208,8 +277,8 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         Assert.Equal(HttpStatusCode.OK, second.StatusCode);
         Assert.NotEqual(ReadCookie(first).Value, ReadCookie(second).Value);
-        await AssertInvalidRefreshTokenAsync(third);
-        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(client, ReadCookie(second).Value)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, third.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await RefreshAsync(client, ReadCookie(third).Value)).StatusCode);
     }
 
     [Fact]

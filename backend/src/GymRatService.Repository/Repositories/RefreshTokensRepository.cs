@@ -27,7 +27,7 @@ public class RefreshTokensRepository(GymRatDbContext context) : IRefreshTokensRe
         await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
 
         var claimed = await context.RefreshTokens
-            .Where(token => token.Id == id && token.RevokedAt == null && token.RotationCount < maxRotations)
+            .Where(token => token.Id == id && token.RevokedAt == null && token.SupersededAt == null && token.RotationCount < maxRotations)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(token => token.RotatedAt, token => token.RotatedAt ?? rotatedAt)
@@ -44,6 +44,58 @@ public class RefreshTokensRepository(GymRatDbContext context) : IRefreshTokensRe
         await transaction.CommitAsync(cancellationToken);
 
         return true;
+    }
+
+    public async Task<SupersedeOutcome> TrySupersedeAndRotateAsync(Guid parentId, RefreshToken successor, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        var claimed = await context.RefreshTokens
+            .Where(token => token.Id == parentId && token.RevokedAt == null)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(token => token.RotatedAt, token => token.RotatedAt ?? now)
+                    .SetProperty(token => token.RotationCount, token => token.RotationCount + 1),
+                cancellationToken);
+
+        if (claimed == 0)
+        {
+            return SupersedeOutcome.SuccessorUsed;
+        }
+
+        var successors = await context.RefreshTokens
+            .AsNoTracking()
+            .Where(token => token.ParentId == parentId)
+            .Select(token => new { token.RotationCount, token.SupersededAt })
+            .ToListAsync(cancellationToken);
+
+        if (successors.Count == 0)
+        {
+            return SupersedeOutcome.NoSuccessors;
+        }
+
+        if (successors.Any(token => token.RotationCount > 0))
+        {
+            return SupersedeOutcome.SuccessorUsed;
+        }
+
+        await context.RefreshTokens
+            .Where(token => token.ParentId == parentId && token.SupersededAt == null && token.RotationCount == 0)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.SupersededAt, now), cancellationToken);
+
+        var exchangedMeanwhile = await context.RefreshTokens
+            .AnyAsync(token => token.ParentId == parentId && token.RotationCount > 0, cancellationToken);
+
+        if (exchangedMeanwhile)
+        {
+            return SupersedeOutcome.SuccessorUsed;
+        }
+
+        context.RefreshTokens.Add(successor);
+        await context.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+
+        return SupersedeOutcome.Superseded;
     }
 
     public async Task<bool> IsFamilyRevokedAsync(Guid familyId, CancellationToken cancellationToken)
