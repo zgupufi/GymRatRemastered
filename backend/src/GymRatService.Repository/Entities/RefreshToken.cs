@@ -21,4 +21,8 @@ public class RefreshToken
     public int RotationCount { get; set; }
 
     public DateTimeOffset? RevokedAt { get; set; }
+
+    public Guid? ParentId { get; set; }
+
+    public DateTimeOffset? SupersededAt { get; set; }
 }
