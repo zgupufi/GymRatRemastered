@@ -72,6 +72,9 @@ jobs:
       - name: Check formatting
         run: npm run format:check
 
+      - name: Check the security headers of Vercel and nginx agree
+        run: npm run check:headers
+
       - name: Lint
         run: npm run lint
 

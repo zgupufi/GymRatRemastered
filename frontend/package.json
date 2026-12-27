@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "check:bundle": "node scripts/check-bundle-size.mjs",
+    "check:headers": "node scripts/check-security-headers.mjs",
     "lint": "oxlint --type-aware --deny-warnings",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
