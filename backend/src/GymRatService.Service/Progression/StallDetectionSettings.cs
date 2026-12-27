@@ -32,6 +32,10 @@ public sealed record StallDetectionSettings
 
     public int MinimumRepChange { get; init; } = 1;
 
+    public decimal MeaningfulDeclineFraction { get; init; } = 0.03m;
+
+    public int MeaningfulDeclineRepsWithoutWeight { get; init; } = 2;
+
     public decimal MinimumEffortSetShare { get; init; } = 0.5m;
 
     public int EarlierStalledReadingsForAFlatRun { get; init; }

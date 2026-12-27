@@ -9,12 +9,16 @@ public static class StrengthStateCalculator
         StrengthStateSettings settings,
         DateTimeOffset? trendRestartsAt = null)
     {
-        var newestFirst = sessions
+        var ordered = sessions
             .Where(session => session.SetsInPerformedOrder.Count > 0)
             .OrderByDescending(session => session.StartedAt)
+            .ToList();
+        var newestFirst = ordered
             .Take(settings.SessionWindow)
             .Select(session => Point(session, settings))
             .ToList();
+        var trendWindow = TrendWindow(ordered, newestFirst, settings);
+        var served = Enumerable.Reverse(ordered).Select(session => new ServedSession(session.StartedAt, session.ServedReason)).ToList();
 
         var maximumEffortSets = newestFirst.Sum(point => point.MaximumEffortSetCount);
         var pointsOldestFirst = Enumerable.Reverse(newestFirst).ToList();
@@ -22,7 +26,7 @@ public static class StrengthStateCalculator
 
         if (estimable.Count == 0)
         {
-            return new StrengthState(null, StrengthConfidence.Low, [StrengthConfidenceReason.NoEstimate], pointsOldestFirst, newestFirst.Count, maximumEffortSets, trendRestartsAt);
+            return new StrengthState(null, StrengthConfidence.Low, [StrengthConfidenceReason.NoEstimate], pointsOldestFirst, newestFirst.Count, maximumEffortSets, trendRestartsAt, trendWindow, served);
         }
 
         var (basis, rolling, isInconsistent) = SelectRolling(newestFirst, estimable, settings);
@@ -35,7 +39,34 @@ public static class StrengthStateCalculator
             pointsOldestFirst,
             newestFirst.Count,
             maximumEffortSets,
-            trendRestartsAt);
+            trendRestartsAt,
+            trendWindow,
+            served);
+    }
+
+    private static List<SessionStrengthPoint>? TrendWindow(
+        IReadOnlyList<ExerciseSession> orderedNewestFirst,
+        IReadOnlyList<SessionStrengthPoint> newestFirst,
+        StrengthStateSettings settings)
+    {
+        if (orderedNewestFirst.Count <= settings.SessionWindow || !orderedNewestFirst.Any(session => ReliefReasons.Contains(session.ServedReason)))
+        {
+            return null;
+        }
+
+        var window = new List<SessionStrengthPoint>();
+        var normalSessions = 0;
+
+        for (var index = 0; index < orderedNewestFirst.Count && normalSessions < settings.SessionWindow; index++)
+        {
+            var point = index < newestFirst.Count ? newestFirst[index] : Point(orderedNewestFirst[index], settings);
+            window.Add(point);
+            normalSessions += point.IsRelief ? 0 : 1;
+        }
+
+        window.Reverse();
+
+        return window;
     }
 
     private static SessionStrengthPoint Point(ExerciseSession session, StrengthStateSettings settings)
