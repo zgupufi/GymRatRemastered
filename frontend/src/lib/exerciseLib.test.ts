@@ -21,16 +21,22 @@ describe('youtubeEmbedUrl', () => {
     ['https://youtu.be/abc123', 'https://www.youtube.com/embed/abc123'],
     ['https://m.youtube.com/watch?v=abc123', 'https://www.youtube.com/embed/abc123'],
     ['https://www.youtube.com/embed/abc123', 'https://www.youtube.com/embed/abc123'],
+    ['https://youtube.com/shorts/dQw4w9WgXcQ', 'https://www.youtube.com/embed/dQw4w9WgXcQ'],
+    ['https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share', 'https://www.youtube.com/embed/dQw4w9WgXcQ'],
   ])('converts %s', (link, expected) => {
     expect(youtubeEmbedUrl(link)).toBe(expected)
   })
 
-  it.each([[null], [''], ['not a url'], ['https://example.com/watch?v=abc'], ['https://www.youtube.com/watch']])(
-    'returns null for %s',
-    (link) => {
-      expect(youtubeEmbedUrl(link)).toBeNull()
-    },
-  )
+  it.each([
+    [null],
+    [''],
+    ['not a url'],
+    ['https://example.com/watch?v=abc'],
+    ['https://www.youtube.com/watch'],
+    ['https://youtube.com/shorts/short'],
+  ])('returns null for %s', (link) => {
+    expect(youtubeEmbedUrl(link)).toBeNull()
+  })
 })
 
 describe('muscleLabel', () => {
