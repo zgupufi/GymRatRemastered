@@ -6,6 +6,10 @@ public static class ErrorCodes
 
     public const string DuplicateCustomExerciseName = "BLException_ExercisesService_DuplicateCustomExerciseName";
 
+    public const string ArchivedCustomExerciseName = "BLException_ExercisesService_ArchivedCustomExerciseName";
+
+    public const string CustomExerciseLimitReached = "BLException_ExercisesService_CustomExerciseLimitReached";
+
     public const string EmailAlreadyExists = "BLException_AuthService_EmailAlreadyExists";
 
     public const string InvalidCredentials = "BLException_AuthService_InvalidCredentials";

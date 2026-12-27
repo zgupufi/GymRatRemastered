@@ -456,7 +456,7 @@ public class StallResponseCalculatorTests
     public void Apply_CutsOnlySets_WhenOneStepIsTooLargeADrop(int planned, int sets, ProgressionReason reason)
     {
         // Arrange
-        var history = Repeat(2, new SessionSpec(Sets(5, 0, 9, 9, 9)));
+        var history = Repeat(2, new SessionSpec(Sets(5, 0, 8, 8, 8)));
 
         // Act
         var plan = Apply(planned, DayAfter(history), history);
@@ -524,6 +524,33 @@ public class StallResponseCalculatorTests
                 FirstDay.AddDays(session.Day ?? index), session.Sets, session.ServedReason))
             .ToList(),
         StrengthStateSettings.Default);
+
+    [Fact]
+    public void Apply_DoesNotStartALighterDay_WhenTheLifterGetsStrongerAtFailure()
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec(Sets(60, 0, 13, 13, 12)));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.NotEqual(ProgressionReason.ReducedLoadAndVolume, plan.Target.Reason);
+        Assert.Equal((62.5m, 3), (plan.Target.WeightKg, plan.Sets));
+    }
+
+    [Fact]
+    public void Apply_DoesNotStartALighterDay_WhenOnlyTheLastSetGoesToFailureTwice()
+    {
+        // Arrange
+        var history = Repeat(2, new SessionSpec([new(12, 60, 2), new(12, 60, 2), new(14, 60, 0)]));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((ProgressionReason.IncreaseWeight, 3), (plan.Target.Reason, plan.Sets));
+    }
 
     private static ReliefPlan Apply(int plannedSets, DateTimeOffset now, params SessionSpec[] history) =>
         Apply(Settings, plannedSets, now, history);

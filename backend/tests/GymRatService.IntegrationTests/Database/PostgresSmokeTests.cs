@@ -305,6 +305,50 @@ public sealed class PostgresSmokeTests : IDisposable
         AssertDescription(exercises, "Goblet Squats", "chest height and squat");
     }
 
+    [PostgresFact]
+    public async Task CreateCustomExercise_NeverPassesTheLimit_WhenManyRequestsArriveAtOnce()
+    {
+        // Arrange
+        var client = await CreateClientAsync();
+        for (var index = 0; index < 295; index++)
+        {
+            Assert.Equal(HttpStatusCode.Created, (await client.PostAsJsonAsync("/api/exercises", new { name = $"Custom {index}", mainMuscle = "Back", equipment = "Cable" })).StatusCode);
+        }
+
+        // Act
+        var responses = await Task.WhenAll(Enumerable.Range(0, 20)
+            .Select(index => client.PostAsJsonAsync("/api/exercises", new { name = $"Parallel {index}", mainMuscle = "Back", equipment = "Cable" })));
+
+        // Assert
+        Assert.Equal(5, responses.Count(response => response.StatusCode == HttpStatusCode.Created));
+        Assert.Equal(15, responses.Count(response => response.StatusCode == HttpStatusCode.BadRequest));
+        var customCount = 0;
+        for (var page = 1; page <= 6; page++)
+        {
+            var result = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>($"/api/exercises?pagination.pageSize=100&pagination.page={page}&includeArchived=true");
+            customCount += result!.Items.Count(item => item.IsCustom);
+        }
+
+        Assert.Equal(300, customCount);
+    }
+
+    [PostgresFact]
+    public async Task RestoreCustomExercise_Succeeds_WhenRestoredSeveralTimesAtOnce()
+    {
+        // Arrange
+        var client = await CreateClientAsync();
+        var created = await client.PostAsJsonAsync("/api/exercises", new { name = "Restore me", mainMuscle = "Back", equipment = "Cable" });
+        var id = (await created.Content.ReadFromJsonAsync<ExerciseDto>())!.Id;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/exercises/{id}")).StatusCode);
+
+        // Act
+        var responses = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => client.PostAsync($"/api/exercises/{id}/restore", null)));
+
+        // Assert
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.NoContent, response.StatusCode));
+        Assert.False((await client.GetFromJsonAsync<ExerciseDto>($"/api/exercises/{id}"))!.IsArchived);
+    }
+
     private static void AssertDescription(IEnumerable<ExerciseDto> exercises, string name, string fragment)
     {
         var exercise = Assert.Single(exercises, item => item.Name == name);

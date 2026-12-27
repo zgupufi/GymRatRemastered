@@ -1,4 +1,4 @@
-import { apiClient } from './client'
+import { ApiError, apiClient } from './client'
 import type { Schema } from './schema'
 
 export type UserProfile = Schema<'UserProfileDto'>
@@ -36,6 +36,25 @@ export function downloadExport(signal?: AbortSignal): Promise<Blob> {
   return apiClient.download('/api/users/me/export', signal)
 }
 
-export function downloadSetsCsv(signal?: AbortSignal): Promise<Blob> {
-  return apiClient.download('/api/users/me/export/sets', signal)
+function localTimeZone(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined
+  } catch {
+    return undefined
+  }
+}
+
+export async function downloadSetsCsv(signal?: AbortSignal): Promise<Blob> {
+  const timeZone = localTimeZone()
+  if (!timeZone) {
+    return apiClient.download('/api/users/me/export/sets', signal)
+  }
+  try {
+    return await apiClient.download(`/api/users/me/export/sets?timeZone=${encodeURIComponent(timeZone)}`, signal)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 400) {
+      return apiClient.download('/api/users/me/export/sets', signal)
+    }
+    throw error
+  }
 }

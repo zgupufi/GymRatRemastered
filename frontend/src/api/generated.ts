@@ -659,6 +659,41 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/Exercises/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Exercises/{id}/progress": {
         parameters: {
             query?: never;
@@ -1393,7 +1428,9 @@ export interface paths {
         };
         get: {
             parameters: {
-                query?: never;
+                query?: {
+                    TimeZone?: string;
+                };
                 header?: never;
                 path?: never;
                 cookie?: never;
@@ -2016,6 +2053,21 @@ export interface components {
             pattern: null | components["schemas"]["CoachPattern"];
             evidence: null | components["schemas"]["CoachEvidenceDto"];
             userMessage: null | string;
+            beforeExercises?: null | components["schemas"]["SuggestionExerciseSnapshot"][];
+            afterExercises?: null | components["schemas"]["SuggestionExerciseSnapshot"][];
+            /** Format: double */
+            beforeEffectiveWeightStepKg?: null | number;
+        };
+        ExportCustomExerciseDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            mainMuscle: components["schemas"]["MuscleGroup"];
+            equipment: components["schemas"]["Equipment"];
+            note: null | string;
+            youtubeLink: null | string;
+            /** Format: date-time */
+            archivedAt: null | string;
         };
         ExportDeloadDto: {
             /** Format: uuid */
@@ -2085,6 +2137,12 @@ export interface components {
             targetReason: null | components["schemas"]["ProgressionReason"];
             /** @default false */
             hitLimitEarly: boolean;
+            /** Format: int32 */
+            plannedSets?: null | number;
+            /** Format: int32 */
+            plannedRepsMin?: null | number;
+            /** Format: int32 */
+            plannedRirMin?: null | number;
         };
         ExportSplitDayDto: {
             /** Format: int32 */
@@ -2119,6 +2177,8 @@ export interface components {
             rirMax: number;
             /** Format: double */
             weightStepKg: number;
+            /** Format: date-time */
+            weightStepChosenAt?: null | string;
         };
         LastSessionDto: {
             /** Format: uuid */
@@ -2380,6 +2440,22 @@ export interface components {
         StrengthEstimateBasis: "RirAdjusted" | "RepsAndLoad" | null;
         /** @enum {unknown} */
         SuggestionExerciseChange: "Kept" | "Removed" | "Added";
+        SuggestionExerciseSnapshot: {
+            /** Format: uuid */
+            exerciseId: string;
+            /** Format: int32 */
+            targetSets: number;
+            /** Format: int32 */
+            repsMin: null | number;
+            /** Format: int32 */
+            repsMax: null | number;
+            /** Format: double */
+            weightStepKg: null | number;
+            /** Format: int32 */
+            rirMin?: null | number;
+            /** Format: int32 */
+            rirMax?: null | number;
+        };
         /** @enum {unknown} */
         SuggestionKind: "ExerciseChange" | "ReplaceExercises" | "DeleteWorkout" | "SwapExercise" | "Deload";
         /** @enum {unknown} */
@@ -2405,6 +2481,11 @@ export interface components {
             sessions: components["schemas"]["ExportSessionDto"][];
             coachSuggestions: components["schemas"]["ExportCoachSuggestionDto"][];
             deloads: components["schemas"]["ExportDeloadDto"][];
+            customExercises?: null | components["schemas"]["ExportCustomExerciseDto"][];
+            /** Format: date-time */
+            accountCreatedAt?: null | string;
+            /** Format: date-time */
+            lastLoginAt?: null | string;
         };
         UserProfileDto: {
             /** Format: uuid */

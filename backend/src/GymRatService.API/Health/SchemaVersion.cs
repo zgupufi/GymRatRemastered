@@ -2,7 +2,7 @@ namespace GymRatService.API.Health;
 
 public static class SchemaVersion
 {
-    public const string NewestChangeset = "032-1-catalogue-descriptions";
+    public const string NewestChangeset = "032-2-exercise-search-muscles";
 
     public static readonly string[] RequiredChangesets =
     [

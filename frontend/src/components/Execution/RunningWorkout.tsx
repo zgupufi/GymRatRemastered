@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, Check, ChevronDown, Volume2, VolumeX } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { WeightUnit } from '../../api/auth'
+import type { ApiError } from '../../api/client'
 import {
   finishSession,
+  getActiveSession,
   getTargets,
   type ActiveSession,
   type SessionSetEntry,
@@ -33,6 +35,8 @@ import {
   changesPrescription,
   draftsFromSaved,
   emptyDrafts,
+  isUntouched,
+  mergeServerSets,
   removeLastDraft,
   restoreSets,
   suggestedSets,
@@ -47,13 +51,16 @@ import { SetsCard } from './SetsCard'
 import {
   entriesForSession,
   entriesFromServer,
-  pendingCount,
   rememberConfirmed,
   setsToSession,
+  waitingCount,
   writeSets,
+  type OutboxEntry,
 } from './setOutbox'
 import { flushSets, flushSetsInQueue, isSessionOver, onSessionOver } from './setSync'
 import { TargetBanner } from './TargetBanner'
+import { TargetsNotice } from './TargetsNotice'
+import { withTimeLimit } from './timeLimit'
 import { useReadiness } from './useReadiness'
 
 interface RunningWorkoutProps {
@@ -64,6 +71,7 @@ interface RunningWorkoutProps {
   unit: WeightUnit
   restSeconds: number
   resume?: ActiveSession
+  targetsFailed?: boolean
   onFinished: (seconds: number, result: WorkoutResult) => void
 }
 
@@ -75,14 +83,14 @@ function initialDrafts(
   stored: Record<string, SessionSetEntry[]>,
 ): Record<string, SetDraft[]> {
   const drafts: Record<string, SetDraft[]> = {}
-  for (const [position, entry] of workout.exercises.entries()) {
+  for (const entry of workout.exercises) {
     const waiting = stored[entry.exercise.id]
     const saved = waiting
       ? setsToSession(waiting)
       : resume?.exercises.find((item) => item.exerciseId === entry.exercise.id)?.sets
     const count = suggestedSets(
       entry.targetSets,
-      targets.find((item) => item.order === position + 1),
+      targets.find((item) => item.exerciseId === entry.exercise.id),
     )
     drafts[entry.exercise.id] = saved ? draftsFromSaved(count, saved, unit) : emptyDrafts(count)
   }
@@ -101,6 +109,7 @@ function resumeIndex(workout: Workout, drafts: Record<string, SetDraft[]>, sessi
 }
 
 const LOG_GUARD_MS = 400
+const CHANGE_LIMIT_MS = 15_000
 
 export function RunningWorkout({
   workout,
@@ -110,6 +119,7 @@ export function RunningWorkout({
   unit,
   restSeconds,
   resume,
+  targetsFailed: initialTargetsFailed = false,
   onFinished,
 }: RunningWorkoutProps) {
   const { showToast } = useToast()
@@ -132,7 +142,14 @@ export function RunningWorkout({
   const [busy, setBusy] = useState(false)
   const [confirmingEnd, setConfirmingEnd] = useState(false)
   const [confirmingFinish, setConfirmingFinish] = useState(false)
+  const [refusedLeft, setRefusedLeft] = useState<OutboxEntry[] | null>(null)
+  const [targetsFailed, setTargetsFailed] = useState(initialTargetsFailed)
+  const [retryingTargets, setRetryingTargets] = useState(false)
+  const finishLost = useRef(false)
+  const retrying = useRef(false)
+  const loggedVersion = useRef(0)
   const lastLog = useRef({ at: 0, edited: true })
+  const refreshing = useRef(false)
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
@@ -181,7 +198,7 @@ export function RunningWorkout({
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (pendingCount(sessionId, userId) > 0) {
+      if (waitingCount(sessionId, userId) > 0) {
         event.preventDefault()
       }
     }
@@ -199,7 +216,7 @@ export function RunningWorkout({
   const lastTime = previous && previous.length > 0 ? [...previous].sort((a, b) => a.setNumber - b.setNumber) : null
   const bodyweight = exercise.equipment === 'Bodyweight'
   const detail = [exercise.mainMuscle, exercise.equipment].filter(Boolean).join(' · ')
-  const target = targets.find((item) => item.order === index + 1)
+  const target = targets.find((item) => item.exerciseId === exercise.id)
 
   const leaveEndedSession = () => {
     if (sessionOver.current) {
@@ -216,10 +233,62 @@ export function RunningWorkout({
 
   useEffect(() => onSessionOver((overId) => overId === sessionId && leaveEndedSession()))
 
+  useEffect(() => {
+    const refresh = async () => {
+      if (refreshing.current || finishing.current || document.visibilityState !== 'visible') {
+        return
+      }
+      refreshing.current = true
+      const version = loggedVersion.current
+      try {
+        await flushSets()
+        const active = await getActiveSession()
+        if (!mounted.current || finishing.current || version !== loggedVersion.current) {
+          return
+        }
+        if (active.sessionId !== sessionId) {
+          leaveEndedSession()
+          return
+        }
+        const waiting = new Set(entriesForSession(sessionId, userId).map((entry) => entry.exerciseId))
+        setDrafts((current) => {
+          const next = { ...current }
+          for (const entry of workout.exercises) {
+            const id = entry.exercise.id
+            if (waiting.has(id)) {
+              continue
+            }
+            const saved = active.exercises.find((item) => item.exerciseId === id)?.sets ?? []
+            next[id] = mergeServerSets(current[id], saved, unit)
+          }
+          return workout.exercises.every((entry) => next[entry.exercise.id] === current[entry.exercise.id])
+            ? current
+            : next
+        })
+      } catch {
+        return
+      } finally {
+        refreshing.current = false
+      }
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === null || event.key.startsWith('gymrat_sets:')) {
+        void refresh()
+      }
+    }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('storage', onStorage)
+    }
+  })
+
   const storeSets = (position: number, current: Record<string, SetDraft[]>) => {
+    loggedVersion.current += 1
     const entry = workout.exercises[position]
     const entries = toEntries(current[entry.exercise.id], unit)
-    const served = targets.find((item) => item.order === position + 1)
+    const served = targets.find((item) => item.exerciseId === entry.exercise.id)
     writeSets({
       owner: userId,
       sessionId,
@@ -244,23 +313,25 @@ export function RunningWorkout({
     setBusy(true)
     setDeloadBusy(true)
     const entry = workout.exercises[position]
-    const targetIn = (list: ExerciseTarget[]) => list.find((item) => item.order === position + 1)
+    const targetIn = (list: ExerciseTarget[]) => list.find((item) => item.exerciseId === entry.exercise.id)
     const previous = targetIn(targets)
     let changed = false
     try {
-      let fresh: ExerciseTarget[] = []
       await enqueueSave(async () => {
         await flushSetsInQueue()
-        if (pendingCount(sessionId, userId) > 0) {
+        if (waitingCount(sessionId, userId) > 0) {
           throw new Error('Sets are still waiting to be sent')
         }
-        await change()
+        await withTimeLimit(change(), CHANGE_LIMIT_MS)
         changed = true
         await waitForReadinessSave()
-        targetsVersion.current += 1
-        fresh = await getTargets(workout.id)
       })
-      setTargets(fresh)
+      const version = ++targetsVersion.current
+      const fresh = await getTargets(workout.id)
+      if (version === targetsVersion.current) {
+        setTargets(fresh)
+        setTargetsFailed(false)
+      }
       const next = targetIn(fresh)
       if (changesPrescription(previous, next)) {
         const count = suggestedSets(entry.targetSets, next)
@@ -289,39 +360,107 @@ export function RunningWorkout({
     setIndex(target)
   }
 
-  const finish = async () => {
+  const complete = () => {
+    forgetPosition()
+    workoutFinishedHaptic()
+    rest.skip()
+    onFinished(
+      elapsed,
+      summarize(
+        workout.exercises.map((entry) => entry.exercise),
+        drafts,
+        unit,
+      ),
+    )
+  }
+
+  const finish = async (skipRefused = false) => {
     finishing.current = true
     setBusy(true)
+    const earlierAnswerLost = finishLost.current
     try {
       await flushSets()
-      if (pendingCount(sessionId, userId) > 0) {
-        throw new Error('Sets are still waiting to be sent')
+      const left = entriesForSession(sessionId, userId)
+      if (left.some((entry) => entry.state === 'waiting')) {
+        finishing.current = false
+        setBusy(false)
+        showToast('error', 'Your sets are not sent yet. They are kept on this phone. Finish when they have been sent.')
+        return
+      }
+      if (left.length > 0 && !skipRefused) {
+        finishing.current = false
+        setBusy(false)
+        setRefusedLeft(left)
+        return
       }
       await enqueueSave(async () => {
         await waitForReadinessSave()
         await finishSession(sessionId)
       })
-      forgetPosition()
-      workoutFinishedHaptic()
-      rest.skip()
-      onFinished(
-        elapsed,
-        summarize(
+      complete()
+    } catch (error) {
+      if (isSessionOver(error)) {
+        const code = (error as ApiError).code
+        const setsLogged = summarize(
           workout.exercises.map((entry) => entry.exercise),
           drafts,
           unit,
-        ),
-      )
-    } catch (error) {
-      if (isSessionOver(error)) {
+        ).sets
+        if (earlierAnswerLost && (code === 'BLException_SessionsService_SessionAlreadyFinished' || setsLogged === 0)) {
+          complete()
+          return
+        }
         leaveEndedSession()
         return
       }
+      finishLost.current = true
       finishing.current = false
       showToast('error', 'Could not finish the workout. Try again.')
       setBusy(false)
     }
   }
+
+  const retryTargets = async () => {
+    if (retrying.current) {
+      return
+    }
+    retrying.current = true
+    setRetryingTargets(true)
+    try {
+      const version = ++targetsVersion.current
+      const fresh = await getTargets(workout.id)
+      if (version !== targetsVersion.current || !mounted.current) {
+        return
+      }
+      setTargets(fresh)
+      setTargetsFailed(false)
+      setDrafts((current) => {
+        const next = { ...current }
+        for (const entry of workout.exercises) {
+          const id = entry.exercise.id
+          const served = fresh.find((item) => item.exerciseId === id)
+          if (isUntouched(current[id])) {
+            next[id] = emptyDrafts(suggestedSets(entry.targetSets, served))
+          }
+        }
+        return next
+      })
+    } catch {
+      showToast('error', 'Targets could not be loaded. Try again.')
+    } finally {
+      retrying.current = false
+      setRetryingTargets(false)
+    }
+  }
+
+  useEffect(() => {
+    if (!targetsFailed) {
+      return
+    }
+    const reconnect = () => void retryTargets()
+    window.addEventListener('online', reconnect)
+    return () => window.removeEventListener('online', reconnect)
+  })
 
   const openSets = workout.exercises.reduce(
     (count, entry) => count + drafts[entry.exercise.id].filter((draft) => !draft.done).length,
@@ -438,6 +577,7 @@ export function RunningWorkout({
         </div>
       </header>
       <SaveStatus sessionId={sessionId} userId={userId} />
+      {targetsFailed ? <TargetsNotice busy={retryingTargets} onRetry={() => void retryTargets()} /> : null}
       {readiness.hidden ? null : (
         <ReadinessPrompt value={readiness.value} onSelect={readiness.select} onSkip={readiness.dismiss} />
       )}
@@ -563,6 +703,35 @@ export function RunningWorkout({
             }}
           >
             Finish anyway
+          </Button>
+        </div>
+      </Modal>
+      <Modal open={refusedLeft !== null} title="Some sets could not be saved" onClose={() => setRefusedLeft(null)}>
+        <ul className="execution__muted">
+          {(refusedLeft ?? []).map((entry) => (
+            <li key={entry.exerciseId}>
+              {entry.exerciseName}: {entry.message ?? 'The server refused these sets.'}
+            </li>
+          ))}
+        </ul>
+        <p className="execution__muted">
+          If you finish without them, they stay stored on this phone but are not shown here again.
+        </p>
+        <div className="execution__confirm">
+          <Button size="lg" fullWidth onClick={() => setRefusedLeft(null)}>
+            Keep going
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            fullWidth
+            loading={busy}
+            onClick={() => {
+              setRefusedLeft(null)
+              void finish(true)
+            }}
+          >
+            Finish without these sets
           </Button>
         </div>
       </Modal>
