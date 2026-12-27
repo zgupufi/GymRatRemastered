@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="028-refresh-token-successors" author="gymrat">
+        <addColumn tableName="RefreshTokens">
+            <column name="ParentId" type="uuid" />
+            <column name="SupersededAt" type="timestamp with time zone" />
+        </addColumn>
+
+        <createIndex tableName="RefreshTokens" indexName="IX_RefreshTokens_ParentId">
+            <column name="ParentId" />
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>
