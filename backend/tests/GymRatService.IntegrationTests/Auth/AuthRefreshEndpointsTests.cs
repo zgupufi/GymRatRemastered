@@ -242,6 +242,31 @@ public sealed class AuthRefreshEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Refresh_KeepsAtMostFiveLiveSiblings_WhenTheSameLateTokenIsPresentedManyTimes()
+    {
+        // Arrange
+        await RegisterAsync(_factory);
+        var client = CreateClient(_factory);
+        var original = ReadCookie(await LoginAsync(client));
+        await RefreshAsync(client, original.Value);
+        _factory.Time.Advance(TimeSpan.FromSeconds(180));
+
+        // Act
+        for (var attempt = 0; attempt < 8; attempt++)
+        {
+            var response = await RefreshAsync(client, original.Value);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        // Assert
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<GymRatDbContext>();
+        var parent = await context.RefreshTokens.SingleAsync(token => token.TokenHash == new RefreshTokenGenerator().Hash(original.Value));
+        var live = await context.RefreshTokens.CountAsync(token => token.ParentId == parent.Id && token.SupersededAt == null && token.RevokedAt == null);
+        Assert.Equal(5, live);
+    }
+
+    [Fact]
     public async Task Refresh_AcceptsARotatedTokenAgain_WhenTwoRequestsRaceWithinTheGracePeriod()
     {
         // Arrange

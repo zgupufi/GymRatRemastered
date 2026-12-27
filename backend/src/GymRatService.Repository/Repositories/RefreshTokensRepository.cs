@@ -7,6 +7,7 @@ namespace GymRatService.Repository.Repositories;
 public class RefreshTokensRepository(GymRatDbContext context) : IRefreshTokensRepository
 {
     private const int RevokePasses = 2;
+    private const int MaxLiveSiblings = 5;
 
     public async Task AddAsync(RefreshToken token, CancellationToken cancellationToken)
     {
@@ -82,6 +83,21 @@ public class RefreshTokensRepository(GymRatDbContext context) : IRefreshTokensRe
         await context.RefreshTokens
             .Where(token => token.ParentId == parentId && token.SupersededAt == null && token.RotationCount == 0 && token.CreatedAt <= supersedeCreatedBefore)
             .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.SupersededAt, now), cancellationToken);
+
+        var liveSiblings = await context.RefreshTokens
+            .Where(token => token.ParentId == parentId && token.SupersededAt == null && token.RevokedAt == null && token.RotationCount == 0)
+            .OrderByDescending(token => token.CreatedAt)
+            .Select(token => token.Id)
+            .ToListAsync(cancellationToken);
+
+        var excess = liveSiblings.Skip(MaxLiveSiblings - 1).ToList();
+
+        if (excess.Count > 0)
+        {
+            await context.RefreshTokens
+                .Where(token => excess.Contains(token.Id))
+                .ExecuteUpdateAsync(setters => setters.SetProperty(token => token.SupersededAt, now), cancellationToken);
+        }
 
         var exchangedMeanwhile = await context.RefreshTokens
             .AnyAsync(token => token.ParentId == parentId && token.RotationCount > 0, cancellationToken);
