@@ -144,4 +144,28 @@ public class FilterValidatorsTests
         Assert.Equal(2, mapped.PageSize);
         Assert.Equal(5, mapped.TotalCount);
     }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("Europe/Bucharest", true)]
+    [InlineData("Mars/Base", false)]
+    public async Task Validate_AcceptsOnlyAKnownTimeZone_ForTheSetsExport(string? timeZone, bool expected)
+    {
+        // Act
+        var result = await new SetsExportFilterValidator().ValidateAsync(new SetsExportFilter { TimeZone = timeZone });
+
+        // Assert
+        Assert.Equal(expected, result.IsValid);
+    }
+
+    [Fact]
+    public async Task Validate_RejectsATooLongTimeZone_ForTheSetsExport()
+    {
+        // Act
+        var result = await new SetsExportFilterValidator().ValidateAsync(new SetsExportFilter { TimeZone = new string('z', 101) });
+
+        // Assert
+        Assert.False(result.IsValid);
+    }
 }
