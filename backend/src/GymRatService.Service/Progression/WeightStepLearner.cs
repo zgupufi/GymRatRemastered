@@ -46,13 +46,13 @@ public static class WeightStepLearner
     {
         var withinSessions = sessions
             .SelectMany(weights => weights.Zip(weights.Skip(1), (first, second) => second - first))
-            .Select(change => (Math.Abs(change), false));
+            .Select(change => (change, false));
         var tops = sessions.Select(weights => weights.Max()).ToList();
         var betweenSessions = tops
             .Zip(tops.Skip(1), (first, second) => second - first)
-            .Select(change => (Math.Abs(change), true));
+            .Select(change => (change, true));
 
-        return withinSessions.Concat(betweenSessions).Where(change => change.Item1 > 0).ToList();
+        return withinSessions.Concat(betweenSessions).Where(change => change.Item1 != 0).ToList();
     }
 
     private static decimal Pick(List<(decimal Change, bool IsBetweenSessions)> allChanges, decimal seed, bool isChosen, WeightUnit unit, WeightStepSettings settings)
@@ -66,9 +66,9 @@ public static class WeightStepLearner
         {
             var changes = allChanges
                 .Where(entry => candidate > seed
-                    ? entry.IsBetweenSessions && entry.Change <= settings.MaximumChangeInSteps * candidate
-                    : entry.Change <= settings.MaximumChangeInSteps * seed)
-                .Select(entry => entry.Change)
+                    ? entry.IsBetweenSessions && entry.Change > 0 && entry.Change <= settings.MaximumLargerStepChangeInSteps * candidate
+                    : Math.Abs(entry.Change) <= settings.MaximumChangeInSteps * seed)
+                .Select(entry => Math.Abs(entry.Change))
                 .ToList();
 
             if (changes.Count == 0)

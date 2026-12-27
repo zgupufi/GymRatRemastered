@@ -24,6 +24,8 @@ public sealed record WeightStepSettings
 
     public int MaximumChangeInSteps { get; init; } = 2;
 
+    public int MaximumLargerStepChangeInSteps { get; init; } = 1;
+
     public IReadOnlyList<decimal> KilogramCandidates { get; init; } = [5m, 2.5m, 2m, 1.25m, 1m, 0.5m];
 
     public IReadOnlyList<decimal> PoundCandidates { get; init; } = [10m, 5m, 2.5m, 1m];
