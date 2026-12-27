@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -42,6 +42,27 @@ function DecimalHarness() {
 }
 
 describe('ui components', () => {
+  it('lets a whole-number field give up the focus on the mouse wheel and keeps its value', async () => {
+    render(<NumberHarness />)
+    const field = screen.getByRole('spinbutton', { name: 'Weight' })
+    await userEvent.type(field, '4')
+
+    fireEvent.wheel(field, { deltaY: 100 })
+
+    expect(field).not.toHaveFocus()
+    expect(field).toHaveValue(4)
+  })
+
+  it('keeps the focus of a decimal field on the mouse wheel', async () => {
+    render(<DecimalHarness />)
+    const field = screen.getByRole('textbox', { name: 'Weight' })
+    await userEvent.type(field, '4')
+
+    fireEvent.wheel(field, { deltaY: 100 })
+
+    expect(field).toHaveFocus()
+  })
+
   beforeAll(() => {
     MotionGlobalConfig.skipAnimations = true
   })
