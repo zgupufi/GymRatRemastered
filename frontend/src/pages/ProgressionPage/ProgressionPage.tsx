@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { Activity, ChartNoAxesColumn, Search } from 'lucide-react'
+import { ApiError } from '../../api/client'
 import { getExercise, searchExercises, type Exercise } from '../../api/exercises'
 import { WeightUnit } from '../../api/auth'
 import { getExerciseProgress, type ProgressPoint, type ProgressRange } from '../../api/progress'
@@ -47,7 +48,7 @@ interface Choice {
 type SuggestionState =
   { status: 'error'; term: string } | { status: 'loaded'; term: string; items: Exercise[]; total: number }
 
-type NameState = { id: string; choice: Choice | null }
+type NameState = { id: string; choice: Choice | null; failed?: boolean }
 
 interface Quick {
   heading: string
@@ -78,7 +79,8 @@ export function ProgressionPage() {
   const debouncedTerm = useDebouncedValue(term.trim(), SEARCH_DELAY_MS)
   const selected = exerciseId && named?.id === exerciseId ? named.choice : null
   const nameLoading = exerciseId !== '' && named?.id !== exerciseId
-  const notFound = exerciseId !== '' && named?.id === exerciseId && named.choice === null
+  const nameFailed = exerciseId !== '' && named?.id === exerciseId && named.failed === true
+  const notFound = exerciseId !== '' && named?.id === exerciseId && named.choice === null && !named.failed
   const progressKey = `${exerciseId}|${range}|${reloadKey}`
 
   useEffect(() => {
@@ -146,16 +148,18 @@ export function ProgressionPage() {
           choice: { id: exercise.id, name: exercise.name, isArchived: exercise.isArchived },
         }),
       )
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!controller.signal.aborted) {
-          setNamed({ id: exerciseId, choice: null })
+          setNamed({ id: exerciseId, choice: null, failed: !(error instanceof ApiError && error.status === 404) })
         }
       })
     return () => controller.abort()
   }, [exerciseId, named?.id])
 
+  const nameReady = selected !== null
+
   useEffect(() => {
-    if (!exerciseId) {
+    if (!exerciseId || !nameReady) {
       return
     }
     const controller = new AbortController()
@@ -168,12 +172,12 @@ export function ProgressionPage() {
         }
       })
     return () => controller.abort()
-  }, [exerciseId, range, reloadKey])
+  }, [exerciseId, nameReady, range, reloadKey])
 
   const changeTerm = (value: string) => {
     setTerm(value)
     if (exerciseId) {
-      setParams(range === 'OneYear' ? {} : { range }, { replace: true })
+      setParams(range === 'OneYear' ? {} : { range })
     }
   }
 
@@ -272,6 +276,16 @@ export function ProgressionPage() {
       ) : null}
 
       {nameLoading ? <Spinner label="Loading exercise…" /> : null}
+
+      {nameFailed ? (
+        <div className="progression-page__empty" role="alert">
+          <strong>Could not load this exercise</strong>
+          <p>Check your connection and try again.</p>
+          <Button size="sm" variant="secondary" onClick={() => setNamed(null)}>
+            Try again
+          </Button>
+        </div>
+      ) : null}
 
       {notFound ? (
         <p className="progression-page__hint" role="alert">

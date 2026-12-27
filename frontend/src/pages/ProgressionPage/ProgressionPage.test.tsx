@@ -2,6 +2,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../../api/client'
 import { getExercise, searchExercises, type Exercise } from '../../api/exercises'
 import { getExerciseProgress, type ProgressPoint } from '../../api/progress'
 import { getSessionDetail, getSessionHistory } from '../../api/sessionHistory'
@@ -285,12 +286,35 @@ describe('ProgressionPage', () => {
   })
 
   it('shows Exercise not found for an unknown id instead of a spinner', async () => {
-    vi.mocked(getExercise).mockRejectedValue(new Error('missing'))
+    vi.mocked(getExercise).mockRejectedValue(new ApiError(404, 'missing'))
 
     renderPage(WeightUnit.Kilograms, '/progress?exercise=nope')
 
     expect(await screen.findByText('Exercise not found.')).toBeInTheDocument()
     expect(screen.queryByText('Loading progress…')).not.toBeInTheDocument()
+    expect(getExerciseProgress).not.toHaveBeenCalled()
+  })
+
+  it('offers Try again when the exercise cannot be loaded for another reason', async () => {
+    vi.mocked(getExercise).mockRejectedValueOnce(new ApiError(0, 'Network request failed')).mockResolvedValue(bench)
+
+    renderPage(WeightUnit.Kilograms, '/progress?exercise=e1')
+    expect(await screen.findByText('Could not load this exercise')).toBeInTheDocument()
+    expect(screen.queryByText('Exercise not found.')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })).toBeInTheDocument()
+  })
+
+  it('keeps the open chart one step back when the search text is changed', async () => {
+    vi.mocked(getExercise).mockResolvedValue(bench)
+    renderPage(WeightUnit.Kilograms, '/progress?exercise=e1')
+    await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })
+
+    await userEvent.type(screen.getByLabelText('Exercise'), 'x')
+    await userEvent.click(screen.getByRole('button', { name: 'History back' }))
+
+    expect(await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })).toBeInTheDocument()
   })
 
   it('puts the choice and the period in the address', async () => {
