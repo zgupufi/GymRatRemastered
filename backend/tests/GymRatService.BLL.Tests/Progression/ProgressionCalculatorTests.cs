@@ -469,6 +469,21 @@ public class ProgressionCalculatorTests
         Assert.Equal([TargetReasonDetail.StepTooLarge], second.Details);
     }
 
+    [Theory]
+    [InlineData(15, ProgressionReason.AddRep)]
+    [InlineData(16, ProgressionReason.IncreaseWeight)]
+    public void Calculate_StopsAskingForMoreReps_WhenEverySetIsFarAboveTheRange(int reps, ProgressionReason expected)
+    {
+        // Arrange
+        var cable = new ProgressionSettings(8, 12, 5m);
+
+        // Act
+        var target = Calculate(cable, [Set(reps, 10, 2), Set(reps, 10, 2), Set(reps, 10, 2)]);
+
+        // Assert
+        Assert.Equal(expected, target.Reason);
+    }
+
     [Fact]
     public void Calculate_GoesBackToTheLastWeightThatWorked_WhenABigJumpFailsTwice()
     {

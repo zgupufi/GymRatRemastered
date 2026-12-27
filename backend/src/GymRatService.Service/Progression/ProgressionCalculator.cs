@@ -310,7 +310,8 @@ public static class ProgressionCalculator
 
         if (mayIncrease && last.Sets.All(set => set.Reps >= settings.RepsMax))
         {
-            if (!IsRealisticRaise(settings, last, previous, increasedKg, rules))
+            if (!IsRealisticRaise(settings, last, previous, increasedKg, rules)
+                && !last.Sets.All(set => set.Reps >= settings.RepsMax + rules.RepsAboveRangeToRaiseAnyway))
             {
                 return Target(
                     last.WeightKg,
