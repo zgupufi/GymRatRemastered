@@ -17,7 +17,7 @@ namespace GymRatService.IntegrationTests.Chat;
 
 public sealed class ChatUsageLimitsEndpointsTests : IDisposable
 {
-    private const int MaximumOutputTokens = 600;
+    private const int MaximumOutputTokens = 1200;
 
     private static readonly ChatMessageRequest Message = new("Hi", null);
 

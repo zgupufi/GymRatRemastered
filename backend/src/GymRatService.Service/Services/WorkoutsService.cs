@@ -50,10 +50,33 @@ public class WorkoutsService(
         await workoutsRepository.RenameAsync(id, request.Name.Trim(), cancellationToken);
     }
 
+    public async Task<CreateWorkoutResponse> CreateWorkoutWithExercisesAsync(Guid userId, CreateWorkoutRequest request, ReplaceWorkoutExercisesRequest exercises, CancellationToken cancellationToken)
+    {
+        var workout = new Workout
+        {
+            UserId = userId,
+            Name = request.Name.Trim(),
+            CreatedAt = timeProvider.GetUtcNow(),
+        };
+
+        workout.Exercises = await BuildEntriesAsync(userId, workout, default, exercises, cancellationToken);
+
+        await workoutsRepository.AddAsync(workout, cancellationToken);
+
+        return new CreateWorkoutResponse(workout.Id);
+    }
+
     public async Task ReplaceWorkoutExercisesAsync(Guid userId, Guid id, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, id, cancellationToken);
 
+        var entries = await BuildEntriesAsync(userId, workout, id, request, cancellationToken);
+
+        await workoutsRepository.ReplaceExercisesAsync(id, entries, cancellationToken);
+    }
+
+    private async Task<List<WorkoutExercise>> BuildEntriesAsync(Guid userId, Workout workout, Guid workoutId, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)
+    {
         var requestedIds = request.Exercises.Select(entry => entry.ExerciseId).ToList();
         var exerciseIds = requestedIds.Distinct().ToList();
 
@@ -72,7 +95,7 @@ public class WorkoutsService(
         var occurrences = new Dictionary<Guid, int>();
         var now = timeProvider.GetUtcNow();
 
-        var entries = request.Exercises
+        return request.Exercises
             .Select((entry, index) =>
             {
                 var occurrence = occurrences.GetValueOrDefault(entry.ExerciseId);
@@ -83,7 +106,7 @@ public class WorkoutsService(
 
                 return new WorkoutExercise
                 {
-                    WorkoutId = id,
+                    WorkoutId = workoutId,
                     ExerciseId = entry.ExerciseId,
                     Position = index + 1,
                     TargetSets = entry.TargetSets,
@@ -96,8 +119,6 @@ public class WorkoutsService(
                 };
             })
             .ToList();
-
-        await workoutsRepository.ReplaceExercisesAsync(id, entries, cancellationToken);
     }
 
     public async Task DeleteWorkoutAsync(Guid userId, Guid id, CancellationToken cancellationToken)

@@ -201,15 +201,20 @@ public sealed class ChatTools(
         var createRequest = new CreateWorkoutRequest(name);
         await inputValidator.ValidateAsync(createRequest, cancellationToken);
 
-        var created = await workoutsService.CreateWorkoutAsync(userId, createRequest, cancellationToken);
-        WorkoutsChanged = true;
+        CreateWorkoutResponse created;
 
         if (exercises is { Count: > 0 })
         {
             var replaceRequest = new ReplaceWorkoutExercisesRequest(exercises);
             await inputValidator.ValidateAsync(replaceRequest, cancellationToken);
-            await workoutsService.ReplaceWorkoutExercisesAsync(userId, created.Id, replaceRequest, cancellationToken);
+            created = await workoutsService.CreateWorkoutWithExercisesAsync(userId, createRequest, replaceRequest, cancellationToken);
         }
+        else
+        {
+            created = await workoutsService.CreateWorkoutAsync(userId, createRequest, cancellationToken);
+        }
+
+        WorkoutsChanged = true;
 
         return created;
     });
