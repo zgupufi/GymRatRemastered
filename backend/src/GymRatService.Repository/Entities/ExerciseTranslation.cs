@@ -13,4 +13,6 @@ public class ExerciseTranslation
     public string Setup { get; set; } = string.Empty;
 
     public string Execution { get; set; } = string.Empty;
+
+    public string? SearchTerms { get; set; }
 }

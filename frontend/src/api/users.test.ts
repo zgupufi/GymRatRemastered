@@ -60,6 +60,24 @@ describe('account endpoints', () => {
     expect(await (await downloadSetsCsv()).text()).toBe('a,b')
 
     expect(fetchMock.mock.calls[0][0]).toBe('/api/users/me/export')
+    const timeZone = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)
+    expect(fetchMock.mock.calls[1][0]).toBe(`/api/users/me/export/sets?timeZone=${timeZone}`)
+  })
+
+  it('downloads the sets CSV in UTC when the server does not know the time zone', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: 'ValidationError', message: 'bad zone' }), {
+          status: 400,
+          headers: { 'Content-Type': 'application/json' },
+        }),
+      )
+      .mockResolvedValueOnce(new Response('a,b'))
+    vi.stubGlobal('fetch', fetchMock)
+
+    expect(await (await downloadSetsCsv()).text()).toBe('a,b')
+
     expect(fetchMock.mock.calls[1][0]).toBe('/api/users/me/export/sets')
   })
 })

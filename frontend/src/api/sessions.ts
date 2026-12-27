@@ -21,15 +21,34 @@ export type PendingRating = Schema<'PendingRatingDto'>
 
 const WRITE_TIMEOUT_MS = 15_000
 const READINESS_TIMEOUT_MS = 4_000
+const READ_TIMEOUT_MS = 15_000
+
+async function getWithLimit<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), READ_TIMEOUT_MS)
+  const cancel = () => controller.abort(signal?.reason)
+  if (signal?.aborted) {
+    cancel()
+  }
+  signal?.addEventListener('abort', cancel, { once: true })
+  try {
+    return await apiClient.get<T>(path, controller.signal)
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener('abort', cancel)
+  }
+}
 
 export function startSession(workoutId: string): Promise<Schema<'StartSessionResponse'>> {
-  return apiClient.post<Schema<'StartSessionResponse'>>('/api/sessions', {
-    workoutId,
-  } satisfies Schema<'StartSessionRequest'>)
+  return apiClient.post<Schema<'StartSessionResponse'>>(
+    '/api/sessions',
+    { workoutId } satisfies Schema<'StartSessionRequest'>,
+    AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  )
 }
 
 export function getActiveSession(signal?: AbortSignal): Promise<ActiveSession> {
-  return apiClient.get<ActiveSession>('/api/sessions/active', signal)
+  return getWithLimit<ActiveSession>('/api/sessions/active', signal)
 }
 
 export function saveReadiness(sessionId: string, readiness: number): Promise<void> {
@@ -81,9 +100,9 @@ export function finishSession(sessionId: string): Promise<void> {
 }
 
 export function getLastSession(workoutId: string, signal?: AbortSignal): Promise<LastSession> {
-  return apiClient.get<LastSession>(`/api/workouts/${workoutId}/last-session`, signal)
+  return getWithLimit<LastSession>(`/api/workouts/${workoutId}/last-session`, signal)
 }
 
 export function getTargets(workoutId: string, signal?: AbortSignal): Promise<ExerciseTarget[]> {
-  return apiClient.get<ExerciseTarget[]>(`/api/workouts/${workoutId}/targets`, signal)
+  return getWithLimit<ExerciseTarget[]>(`/api/workouts/${workoutId}/targets`, signal)
 }

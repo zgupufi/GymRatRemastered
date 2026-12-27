@@ -1,18 +1,23 @@
 .toast-region {
   position: fixed;
   top: calc(4.25rem + env(safe-area-inset-top));
-  left: 50%;
+  inset-inline: 1rem;
   z-index: var(--z-toast);
-  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   pointer-events: none;
 }
 
 .toast {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 0.625rem;
   padding: 0.75rem 1.125rem 0.75rem 0.875rem;
-  border-radius: var(--radius-pill);
+  max-width: 100%;
+  border-radius: var(--radius-lg);
+  text-align: center;
   background: var(--material-strong);
   -webkit-backdrop-filter: var(--blur);
   backdrop-filter: var(--blur);
@@ -23,6 +28,7 @@
 }
 
 .toast__icon {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -1,5 +1,7 @@
 # Workout engine redesign: task backlog
 
+Finished in December 2026 and kept for its reasoning. Do not follow the rules or the task list below. The current rules are in `AGENTS.md`, the current behaviour is in `docs/SMART_TRAINING_PLAN.md`.
+
 **Sources.** The Consensus report "Phased Redesign of the Gym Progression Engine" (called "the report" below), `docs/WORKOUT_ENGINE_AND_AI_COACH.md` in the project library, and the code on `main` at `54612b1` (2026-11-30).
 
 **About the evidence.** The "Basis" lines repeat the report's claims and citations. The cited papers were not checked independently. The report says its evidence supports the direction more strongly than any exact number, so treat every threshold here as a tunable default. Several citations are indirect for a gym app (soccer, taekwondo, futsal), one is a preprint (Marzagao, 2026), and one has no author (2003).
