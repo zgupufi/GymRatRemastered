@@ -206,3 +206,14 @@
     transform: none;
   }
 }
+
+.auth__help {
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+
+.auth__help a {
+  font-weight: 600;
+  color: var(--accent);
+  overflow-wrap: anywhere;
+}
