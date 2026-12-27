@@ -1563,6 +1563,15 @@
         "tags": [
           "Users"
         ],
+        "parameters": [
+          {
+            "name": "TimeZone",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK"
