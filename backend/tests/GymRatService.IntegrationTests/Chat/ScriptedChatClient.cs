@@ -34,13 +34,20 @@ public sealed class ScriptedChatClient : IChatClient
     public static JsonElement LastToolResult(IEnumerable<ChatMessage> messages) =>
         JsonSerializer.SerializeToElement(ToolResults(messages).Last());
 
-    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    public TimeSpan Delay { get; set; }
+
+    public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
         var snapshot = messages.ToList();
         Calls.Add(snapshot);
         Options.Add(options);
 
-        return Task.FromResult(Script(snapshot, options));
+        if (Delay > TimeSpan.Zero)
+        {
+            await Task.Delay(Delay, cancellationToken);
+        }
+
+        return Script(snapshot, options);
     }
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>

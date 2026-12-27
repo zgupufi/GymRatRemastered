@@ -172,6 +172,48 @@ public sealed class ChatFailoverEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task SendMessage_StartsWithTheFallbackModelForTheRestOfTheMessage_WhenThePrimaryFailed()
+    {
+        // Arrange
+        _chat.Script = (messages, options) => options?.ModelId == Primary
+            ? throw new HttpRequestException("bad gateway", null, HttpStatusCode.BadGateway)
+            : ScriptedChatClient.ToolResults(messages).Count() switch
+            {
+                0 => ScriptedChatClient.CallTool("list_workouts"),
+                1 => ScriptedChatClient.CallTool("read_split"),
+                _ => ScriptedChatClient.Reply("Done."),
+            };
+        var client = await CreateClientAsync();
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal([Primary, Fallback, Fallback, Fallback], _chat.Options.Select(options => options?.ModelId));
+    }
+
+    [Fact]
+    public async Task SendMessage_StopsAtTheTotalTimeLimit_WhenTheModelKeepsWaiting()
+    {
+        // Arrange
+        _factory.Settings["AiCoach:TotalTimeoutSeconds"] = "1";
+        _factory.Settings["AiCoach:FallbackModel"] = "";
+        _chat.Delay = TimeSpan.FromSeconds(30);
+        var client = await CreateClientAsync();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        watch.Stop();
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ErrorCodes.ChatProviderUnavailable, (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Code);
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(10));
+    }
+
+    [Fact]
     public async Task SendMessage_ReturnsInvalidReply_WhenNoFallbackIsConfiguredAndTheReplyIsEmpty()
     {
         // Arrange
