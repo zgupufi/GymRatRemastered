@@ -141,7 +141,7 @@ public class LoginAttemptLimiterTests
         _limiter.RegisterAttempt("elena@example.com");
 
         // Assert
-        Assert.Equal(2, _limiter.TrackedEmails);
+        Assert.Equal(2, _limiter.TrackedKeys);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public class LoginAttemptLimiterTests
 
         // Assert
         Assert.IsType<RateLimitedException>(exception);
-        Assert.Equal(1, _limiter.TrackedEmails);
+        Assert.Equal(1, _limiter.TrackedKeys);
     }
 
     [Fact]

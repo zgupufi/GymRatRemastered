@@ -4880,6 +4880,7 @@
       },
       "UserProfileDto": {
         "required": [
+          "id",
           "firstName",
           "lastName",
           "email",
@@ -4889,6 +4890,10 @@
         ],
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
           "firstName": {
             "type": "string"
           },

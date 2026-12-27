@@ -1,9 +1,10 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { SessionHistory } from '../../api/sessionHistory'
 import { Button } from '../../components/ui/Button'
+import { DATE_LOCALE } from '../../lib/dateLocale'
 import { dateKey, dayLabel, monthLabel, sameMonthDay, startOfMonth } from './historyDates'
 
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short' })
+const weekday = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: 'short' })
 
 interface HistoryCalendarProps {
   month: Date

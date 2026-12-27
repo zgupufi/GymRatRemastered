@@ -9,6 +9,7 @@ import { ActiveWorkoutProvider } from '../ActiveWorkout/ActiveWorkoutProvider'
 import { WorkoutBar } from '../ActiveWorkout/WorkoutBar'
 import { clearChatEntries } from '../Chat/chatStorage'
 import { ChatErrorBoundary } from '../Chat/ChatErrorBoundary'
+import { SetSync } from '../Execution/SetSyncListeners'
 import { ToastProvider } from '../ui/Toast'
 import { AppNav } from './AppNav'
 import { PageErrorBoundary } from './PageErrorBoundary'
@@ -46,6 +47,7 @@ function ShellLayout() {
     <MotionConfig reducedMotion="user">
       <ToastProvider>
         <ScrollToTop />
+        <SetSync />
         <div
           className={`app-shell${pathname === '/register' ? ' app-shell--mirrored' : ''}${showNav ? ' app-shell--nav' : ''}${activeWorkout.status === 'active' ? ' app-shell--workout-bar' : ''}`}
         >
