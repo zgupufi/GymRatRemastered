@@ -52,6 +52,9 @@ function repsBelowRangeAction(target: ExerciseTarget): string {
 }
 
 function addRepWhy(target: ExerciseTarget): string {
+  if (target.reasonDetails?.includes('StepTooLarge')) {
+    return 'The next weight is a big jump. Add reps first.'
+  }
   if (target.weightKg === 0) {
     return 'Aim for one more rep than your typical set.'
   }

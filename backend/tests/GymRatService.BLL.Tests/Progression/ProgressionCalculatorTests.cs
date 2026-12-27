@@ -81,7 +81,8 @@ public class ProgressionCalculatorTests
             [Set(13, 60, 0), Set(13, 60, 0), Set(12, 60, 0)]);
 
         // Assert
-        Assert.All([first, second, third], target => Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason)));
+        Assert.All([first, second], target => Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason)));
+        Assert.Equal((62.5m, 9, ProgressionReason.IncreaseWeight), (third.WeightKg, third.Reps, third.Reason));
     }
 
     [Fact]
@@ -97,19 +98,20 @@ public class ProgressionCalculatorTests
             [Set(12, 60, 2), Set(12, 60, 2), Set(13, 60, 0)]);
 
         // Assert
-        Assert.All([first, second, third], target => Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason)));
+        Assert.All([first, second], target => Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason)));
+        Assert.Equal((62.5m, 9, ProgressionReason.IncreaseWeight), (third.WeightKg, third.Reps, third.Reason));
     }
 
     [Theory]
-    [InlineData(0, 0)]
-    [InlineData(0, 1)]
-    public void Calculate_RaisesTheWeight_WhenTheZoneAllowsFailureAndEverySetReachedTheTop(int rirMin, int rirMax)
+    [InlineData(0, 0, 9)]
+    [InlineData(0, 1, 8)]
+    public void Calculate_RaisesTheWeight_WhenTheZoneAllowsFailureAndEverySetReachedTheTop(int rirMin, int rirMax, int reps)
     {
         // Act
         var target = Calculate(new ProgressionSettings(8, 12, 2.5m, rirMin, rirMax), [Set(12, 60, 0), Set(12, 60, 0), Set(12, 60, 0)]);
 
         // Assert
-        Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason));
+        Assert.Equal((62.5m, reps, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason));
     }
 
     [Theory]
@@ -443,12 +445,119 @@ public class ProgressionCalculatorTests
                         Assert.True(target.Reps >= 1);
                         if (weight > 0)
                         {
-                            Assert.InRange(target.Reps, repsMin, repsMax);
+                            Assert.InRange(target.Reps, repsMin, target.Details.Contains(TargetReasonDetail.StepTooLarge) ? int.MaxValue : repsMax);
                         }
                     }
                 }
             }
         }
+    }
+
+    [Fact]
+    public void Calculate_AsksForMoreRepsFirst_WhenTheNextWeightIsABigJump()
+    {
+        // Arrange
+        var cable = new ProgressionSettings(8, 12, 5m);
+
+        // Act
+        var first = Calculate(cable, [Set(10, 10, 2), Set(10, 10, 2), Set(10, 10, 2)]);
+        var second = Calculate(cable, [Set(12, 10, 2), Set(12, 10, 2), Set(12, 10, 2)], [Set(10, 10, 2), Set(10, 10, 2), Set(10, 10, 2)]);
+
+        // Assert
+        Assert.Equal((10m, 11, ProgressionReason.AddRep), (first.WeightKg, first.Reps, first.Reason));
+        Assert.Equal((10m, 13, ProgressionReason.AddRep), (second.WeightKg, second.Reps, second.Reason));
+        Assert.Equal([TargetReasonDetail.StepTooLarge], second.Details);
+    }
+
+    [Fact]
+    public void Calculate_GoesBackToTheLastWeightThatWorked_WhenABigJumpFailsTwice()
+    {
+        // Arrange
+        var cable = new ProgressionSettings(8, 12, 5m);
+        LoggedSet[] failed = [Set(4, 15, 0), Set(4, 15, 0), Set(3, 15, 0)];
+        LoggedSet[] worked = [Set(12, 10, 2), Set(12, 10, 2), Set(12, 10, 2)];
+
+        // Act
+        var once = Calculate(cable, failed, worked);
+        var twice = Calculate(cable, failed, failed, worked);
+
+        // Assert
+        Assert.Equal((15m, 8, ProgressionReason.Hold), (once.WeightKg, once.Reps, once.Reason));
+        Assert.Equal((10m, 12, ProgressionReason.Hold), (twice.WeightKg, twice.Reps, twice.Reason));
+        Assert.Contains(TargetReasonDetail.LoadReduced, twice.Details);
+    }
+
+    [Theory]
+    [InlineData(10, 12, 0)]
+    [InlineData(20, 12, 0)]
+    public void Calculate_DoesNotRaiseALightExercise_WhenTheSetsWentToFailureAtTheTop(int weightKg, int reps, int repsInReserve)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(reps, weightKg, repsInReserve), Set(reps, weightKg, repsInReserve), Set(reps, weightKg, repsInReserve)]);
+
+        // Assert
+        Assert.Equal((ProgressionReason.AddRep, weightKg), (target.Reason, (int)target.WeightKg!.Value));
+        Assert.Contains(TargetReasonDetail.StepTooLarge, target.Details);
+    }
+
+    [Fact]
+    public void Calculate_AsksForMoreRepsFirst_WhenUnratedSetsFaceAStepAboveFivePercent()
+    {
+        // Act
+        var target = Calculate(new ProgressionSettings(8, 12, 1m), [Set(12, 4), Set(12, 4), Set(12, 4)]);
+
+        // Assert
+        Assert.Equal((4m, 13, ProgressionReason.AddRep), (target.WeightKg, target.Reps, target.Reason));
+    }
+
+    [Fact]
+    public void Calculate_RaisesAfterTwoEasySessions_WhenTheRangeIsASingleNumber()
+    {
+        // Arrange
+        var machine = new ProgressionSettings(5, 5, 5m);
+
+        // Act
+        var first = Calculate(machine, [Set(5, 55, 3), Set(5, 55, 3), Set(5, 55, 3)]);
+        var second = Calculate(machine, [Set(6, 55, 3), Set(6, 55, 3), Set(6, 55, 3)], [Set(5, 55, 3), Set(5, 55, 3), Set(5, 55, 3)]);
+        var barbell = Calculate(new ProgressionSettings(5, 5, 2.5m), [Set(5, 100, 2), Set(5, 100, 2), Set(5, 100, 2)]);
+
+        // Assert
+        Assert.Equal((55m, 6, ProgressionReason.AddRep), (first.WeightKg, first.Reps, first.Reason));
+        Assert.Equal((60m, 5, ProgressionReason.IncreaseWeight), (second.WeightKg, second.Reps, second.Reason));
+        Assert.Equal((102.5m, 5, ProgressionReason.IncreaseWeight), (barbell.WeightKg, barbell.Reps, barbell.Reason));
+    }
+
+    [Theory]
+    [InlineData(8, 12, 12, 62.5, 8)]
+    [InlineData(8, 20, 20, 62.5, 15)]
+    public void Calculate_AsksForRepsThatFitTheNewWeight_AfterARaise(int repsMin, int repsMax, int reps, double expectedKg, int expectedReps)
+    {
+        // Act
+        var target = Calculate(new ProgressionSettings(repsMin, repsMax, 2.5m), [Set(reps, 60, 2), Set(reps, 60, 2), Set(reps, 60, 2)]);
+
+        // Assert
+        Assert.Equal(((decimal)expectedKg, expectedReps, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason));
+    }
+
+    [Theory]
+    [InlineData(5, 12, 2, 6.25, ProgressionReason.IncreaseWeight)]
+    [InlineData(10, 5, 0, 8.75, ProgressionReason.Hold)]
+    [InlineData(2.5, 5, 0, 1.25, ProgressionReason.Hold)]
+    [InlineData(1.25, 5, 0, 0, ProgressionReason.Hold)]
+    public void Calculate_MovesAddedWeightOneStep_ForABodyweightExercise(double plateKg, int reps, int repsInReserve, double expectedKg, ProgressionReason reason)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 1.25m, 1, 3, true);
+        var plate = (decimal)plateKg;
+
+        // Act
+        var target = Calculate(settings, [Set(reps, plate, repsInReserve), Set(reps, plate, repsInReserve), Set(reps, plate, repsInReserve)]);
+
+        // Assert
+        Assert.Equal(((decimal)expectedKg, 8, reason), (target.WeightKg, target.Reps, target.Reason));
     }
 
     private static ProgressionTarget Calculate(ProgressionSettings settings, params LoggedSet[][] newestFirst)
