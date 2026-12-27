@@ -25,7 +25,9 @@ public class BusinessLogicExceptionMiddleware(
                 context.Response.Headers.RetryAfter = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
             }
 
-            await WriteBadRequestAsync(context, new ErrorResponse(exception.Code, localizer[exception.Code, [.. exception.Arguments]]));
+            var exerciseId = (exception as ArchivedCustomExerciseNameException)?.ExerciseId;
+
+            await WriteBadRequestAsync(context, new ErrorResponse(exception.Code, localizer[exception.Code, [.. exception.Arguments]], null, exerciseId));
         }
         catch (ValidationException exception)
         {
