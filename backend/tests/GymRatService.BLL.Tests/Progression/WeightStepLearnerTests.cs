@@ -358,6 +358,19 @@ public class WeightStepLearnerTests
         Assert.Equal(2.5m, step);
     }
 
+    [Fact]
+    public void Learn_KeepsTheDefaultInPounds_WhenAHeavyAndALightDayAreFortyPoundsApart()
+    {
+        // Arrange
+        var sessions = Sessions(Kilograms(225), Kilograms(185), Kilograms(225), Kilograms(185));
+
+        // Act
+        var step = WeightStepLearner.Learn(Equipment.Barbell, WeightUnit.Pounds, sessions, null, Settings);
+
+        // Assert
+        Assert.Equal(Math.Round(5m / WeightStepSettings.PoundsPerKilogram, 4), step);
+    }
+
     private static decimal Kilograms(decimal pounds) => Math.Round(pounds / WeightStepSettings.PoundsPerKilogram / 0.25m) * 0.25m;
 
     private static ExerciseSession[] Sessions(params decimal[] topWeights) =>
