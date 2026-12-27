@@ -11,6 +11,8 @@ namespace GymRatService.Repository.Repositories;
 
 public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRepository
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Guid, SemaphoreSlim> CreateGates = new();
+
     private static readonly Dictionary<string, string> MuscleShortForms = new()
     {
         ["abs"] = nameof(MuscleGroup.Core),
@@ -113,6 +115,62 @@ public class ExerciseCardsRepository(GymRatDbContext context) : IExerciseCardsRe
     public Task<ExerciseCard?> GetOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
         context.Exercises.SingleOrDefaultAsync(exercise =>
             exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt == null, cancellationToken);
+
+    public Task<ExerciseCard?> GetOwnedArchivedAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
+        context.Exercises.SingleOrDefaultAsync(exercise =>
+            exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt != null, cancellationToken);
+
+    public Task<ExerciseCard?> FindOwnedByNameAsync(Guid userId, string normalizedName, CancellationToken cancellationToken) =>
+        context.Exercises.AsNoTracking().SingleOrDefaultAsync(exercise =>
+            exercise.OwnerId == userId && exercise.NormalizedName == normalizedName, cancellationToken);
+
+    public Task<bool> IsOwnedActiveAsync(Guid userId, Guid id, CancellationToken cancellationToken) =>
+        context.Exercises.AsNoTracking().AnyAsync(exercise =>
+            exercise.Id == id && exercise.OwnerId == userId && exercise.ArchivedAt == null, cancellationToken);
+
+    public async Task<CustomExerciseSaveResult> CreateCustomAsync(ExerciseCard exercise, int limit, CancellationToken cancellationToken)
+    {
+        var gate = CreateGates.GetOrAdd(exercise.OwnerId!.Value, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+
+        try
+        {
+            return await CreateCustomLockedAsync(exercise, limit, cancellationToken);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<CustomExerciseSaveResult> CreateCustomLockedAsync(ExerciseCard exercise, int limit, CancellationToken cancellationToken)
+    {
+        var ownerId = exercise.OwnerId;
+        await using var transaction = await context.Database.BeginTransactionAsync(cancellationToken);
+
+        await context.Users
+            .Where(user => user.Id == ownerId)
+            .ExecuteUpdateAsync(update => update.SetProperty(user => user.Email, user => user.Email), cancellationToken);
+
+        if (await context.Exercises.CountAsync(owned => owned.OwnerId == ownerId, cancellationToken) >= limit)
+        {
+            return CustomExerciseSaveResult.LimitReached;
+        }
+
+        context.Exercises.Add(exercise);
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
+        {
+            return CustomExerciseSaveResult.DuplicateName;
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return CustomExerciseSaveResult.Saved;
+    }
 
     public async Task<CustomExerciseSaveResult> SaveCustomAsync(ExerciseCard exercise, CancellationToken cancellationToken)
     {

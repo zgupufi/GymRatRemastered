@@ -5,6 +5,7 @@ import {
   getActiveSession,
   getLastSession,
   getPendingRating,
+  getTargets,
   saveExerciseSets,
   saveReadiness,
   saveSessionRating,
@@ -20,6 +21,67 @@ function stubFetch(response: Response) {
 describe('sessions api', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  function hangingFetch() {
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(
+      (_, init) =>
+        new Promise((_resolve, reject) => {
+          if (init?.signal?.aborted) {
+            reject(init.signal.reason)
+          }
+          init?.signal?.addEventListener('abort', () => reject(init.signal?.reason))
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+  }
+
+  it.each([
+    ['loads the active session', () => getActiveSession()],
+    ['loads the last session', () => getLastSession('w1')],
+    ['loads the targets', () => getTargets('w1')],
+  ])('gives up after 15 seconds when it %s and nothing answers', async (_name, call) => {
+    vi.useFakeTimers()
+    hangingFetch()
+    const result = call().then(
+      () => 'answered',
+      (error: unknown) => error,
+    )
+
+    await vi.advanceTimersByTimeAsync(15_000)
+
+    expect(await result).toMatchObject({ status: 0 })
+  })
+
+  it('gives up on starting a session after 15 seconds', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    stubFetch(Response.json({ id: 's1' }, { status: 201 }))
+
+    await startSession('w1')
+
+    expect(timeout).toHaveBeenCalledWith(15_000)
+    timeout.mockRestore()
+  })
+
+  it('passes on a cancel from the caller as a cancel', async () => {
+    hangingFetch()
+    const controller = new AbortController()
+    const result = getActiveSession(controller.signal).catch((error: unknown) => error)
+
+    controller.abort(new DOMException('Cancelled', 'AbortError'))
+
+    expect(await result).toMatchObject({ name: 'AbortError' })
+  })
+
+  it('cancels at once when the caller has already cancelled', async () => {
+    hangingFetch()
+    const controller = new AbortController()
+    controller.abort(new DOMException('Cancelled', 'AbortError'))
+
+    expect(await getTargets('w1', controller.signal).catch((error: unknown) => error)).toMatchObject({
+      name: 'AbortError',
+    })
   })
 
   it('starts a session', async () => {

@@ -54,6 +54,12 @@ export function updateCustomExercise(id: string, request: SaveCustomExerciseRequ
   return apiClient.patch<Exercise>(`/api/exercises/${encodeURIComponent(id)}`, request)
 }
 
+export const ARCHIVED_CUSTOM_EXERCISE_NAME_CODE = 'BLException_ExercisesService_ArchivedCustomExerciseName'
+
+export function restoreCustomExercise(id: string): Promise<void> {
+  return apiClient.post(`/api/exercises/${encodeURIComponent(id)}/restore`, {})
+}
+
 export function archiveCustomExercise(id: string): Promise<void> {
   return apiClient.delete(`/api/exercises/${encodeURIComponent(id)}`)
 }

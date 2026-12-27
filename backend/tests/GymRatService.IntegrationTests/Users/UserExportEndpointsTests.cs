@@ -21,7 +21,7 @@ namespace GymRatService.IntegrationTests.Users;
 
 public sealed class UserExportEndpointsTests : IDisposable
 {
-    private const string CsvHeader = "Date,Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
+    private const string CsvHeader = "Date (UTC),Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
 
     private readonly GymRatApiFactory _factory = new();
     private readonly ScriptedChatClient _chat = new();
@@ -180,6 +180,91 @@ public sealed class UserExportEndpointsTests : IDisposable
             (card.Id, pushId, "Push", bench.Id, "Bench Press", (int?)2, (decimal?)5m, 3, 8, 12, 2.5m, "Stalled.", SuggestionStatus.Pending),
             (suggestion.Id, suggestion.WorkoutId, suggestion.WorkoutName, suggestion.ExerciseId, suggestion.ExerciseName, suggestion.TargetSets, suggestion.WeightStepKg, suggestion.BeforeTargetSets, suggestion.BeforeRepsMin, suggestion.BeforeRepsMax, suggestion.BeforeWeightStepKg, suggestion.Rationale, suggestion.Status));
         Assert.Null(suggestion.ResolvedAt);
+    }
+
+    [Fact]
+    public async Task GetUserExport_ListsTheCustomExercisesOfTheCallerOnly()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var other = await CreateClientAsync("other@example.com");
+        await other.PostAsJsonAsync("/api/exercises", new { name = "Not mine", mainMuscle = "Chest", equipment = "Cable" });
+        var client = await CreateClientAsync("ana@example.com");
+        var used = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Used row", mainMuscle = "Back", equipment = "Cable", note = "Low pulley", youtubeLink = "https://youtu.be/dQw4w9WgXcQ" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        var unused = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Unused curl", mainMuscle = "Biceps", equipment = "Dumbbells" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        var archived = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Archived press", mainMuscle = "Shoulders", equipment = "Machine" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        await client.DeleteAsync($"/api/exercises/{archived.Id}");
+        var workoutId = await CreateWorkoutAsync(client, "Pull", used.Id);
+        var session = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, session, used.Id, new SessionSetRequest(10, 25));
+
+        // Act
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        // Assert
+        Assert.NotNull(export);
+        Assert.Equal(["Archived press", "Unused curl", "Used row"], export.CustomExercises!.Select(exercise => exercise.Name).Order());
+        var exportedUsed = export.CustomExercises!.Single(exercise => exercise.Id == used.Id);
+        Assert.Equal((MuscleGroup.Back, Equipment.Cable, "Low pulley", "https://youtu.be/dQw4w9WgXcQ", (DateTimeOffset?)null),
+            (exportedUsed.MainMuscle, exportedUsed.Equipment, exportedUsed.Note, exportedUsed.YoutubeLink, exportedUsed.ArchivedAt));
+        Assert.Null(export.CustomExercises!.Single(exercise => exercise.Id == unused.Id).Note);
+        Assert.NotNull(export.CustomExercises!.Single(exercise => exercise.Id == archived.Id).ArchivedAt);
+        Assert.NotNull(export.AccountCreatedAt);
+        Assert.NotNull(export.LastLoginAt);
+    }
+
+    [Fact]
+    public async Task GetSetsCsv_ShowsTheRequestedTimeZone_AndRefusesAnUnknownOne()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
+        _factory.Time.Advance(new DateTimeOffset(2027, 1, 15, 22, 30, 0, TimeSpan.Zero) - DateTimeOffset.UtcNow);
+        var session = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, session, bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var local = await client.GetStringAsync("/api/users/me/export/sets?timeZone=Europe/Bucharest");
+        var utc = await client.GetStringAsync("/api/users/me/export/sets");
+        var unknown = await client.GetAsync("/api/users/me/export/sets?timeZone=Mars/Base");
+
+        // Assert
+        var localLines = local.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Date,Workout,", localLines[0]);
+        Assert.StartsWith("2027-01-16 00:30:00,Push,Bench Press,1,8,60", localLines[1]);
+        var utcLines = utc.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Date (UTC),Workout,", utcLines[0]);
+        Assert.StartsWith("2027-01-15 22:30:00,Push,Bench Press,1,8,60", utcLines[1]);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Equal("TimeZone", Assert.Single((await unknown.Content.ReadFromJsonAsync<ErrorResponse>())!.Errors!).Property);
+    }
+
+    [Fact]
+    public async Task GetSetsCsv_ReturnsEverySetOnceWhenTheSessionsFillSeveralPages()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
+        var sessions = new List<Guid>();
+
+        for (var number = 0; number < 105; number++)
+        {
+            var session = await StartSessionAsync(client, workoutId);
+            await SaveSetsAsync(client, session, bench.Id, new SessionSetRequest(number + 1, 60));
+            await client.PostAsync($"/api/sessions/{session}/finish", null);
+            sessions.Add(session);
+        }
+
+        // Act
+        var csv = await client.GetStringAsync("/api/users/me/export/sets");
+
+        // Assert
+        var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split(',')).ToList();
+        Assert.Equal(105, rows.Count);
+        Assert.Equal(sessions.Select(id => id.ToString()).Order(), rows.Select(row => row[10]).Order());
+        Assert.Equal(Enumerable.Range(1, 105).Select(number => number.ToString()).Order(), rows.Select(row => row[4]).Order());
     }
 
     [Fact]

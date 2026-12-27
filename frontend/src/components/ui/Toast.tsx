@@ -11,7 +11,7 @@ interface ToastItem {
   message: string
 }
 
-const TOAST_DURATION_MS = 3000
+const TOAST_DURATION_MS: Record<ToastKind, number> = { success: 3000, error: 6000 }
 
 function ToastBubble({ toast }: { toast: ToastItem | null }) {
   return (
@@ -48,7 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     clearTimeout(timer.current)
     nextId.current += 1
     setToast({ id: nextId.current, kind, message })
-    timer.current = setTimeout(() => setToast(null), TOAST_DURATION_MS)
+    timer.current = setTimeout(() => setToast(null), TOAST_DURATION_MS[kind])
   }, [])
 
   useEffect(() => () => clearTimeout(timer.current), [])
