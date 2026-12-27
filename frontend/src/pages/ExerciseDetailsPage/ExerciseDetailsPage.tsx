@@ -7,6 +7,7 @@ import { AddToWorkoutModal } from '../../components/AddToWorkoutModal/AddToWorko
 import { CustomExerciseForm } from '../../components/CustomExerciseForm/CustomExerciseForm'
 import { BackButton } from '../../components/ui/BackButton'
 import { Button } from '../../components/ui/Button'
+import { ButtonLink } from '../../components/ui/ButtonLink'
 import { DifficultyChip } from '../../components/ui/DifficultyChip'
 import { Modal } from '../../components/ui/Modal'
 import { Spinner } from '../../components/ui/Spinner'
@@ -103,6 +104,9 @@ function ExerciseDetails({ id }: { id: string }) {
             <DifficultyChip difficulty={exercise.difficulty} />
           )}
           <h1>{exercise.name}</h1>
+          <ButtonLink to={`/progress?exercise=${exercise.id}`} variant="secondary" size="sm">
+            View progress
+          </ButtonLink>
         </div>
         {!exercise.isArchived ? (
           <div className="custom-exercise-actions">
