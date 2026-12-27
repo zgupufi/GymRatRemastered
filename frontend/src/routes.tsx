@@ -6,6 +6,7 @@ import { PlaceholderPage } from './pages/PlaceholderPage'
 import { HomePage } from './pages/HomePage'
 import { LoginPage } from './pages/LoginPage/LoginPage'
 import { RegisterPage } from './pages/RegisterPage/RegisterPage'
+import { ResetPasswordPage } from './pages/ResetPasswordPage/ResetPasswordPage'
 
 const ExercisesPage = lazy(async () => ({
   default: (await import('./pages/ExercisesPage/ExercisesPage')).ExercisesPage,
@@ -39,6 +40,7 @@ export function AppRoutes() {
         <Route index element={<HomePage />} />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
+        <Route path="reset-password" element={<ResetPasswordPage />} />
         <Route element={<RequireAuth />}>
           <Route path="exercises" element={<ExercisesPage />} />
           <Route path="exercises/:id" element={<ExerciseDetailsPage />} />

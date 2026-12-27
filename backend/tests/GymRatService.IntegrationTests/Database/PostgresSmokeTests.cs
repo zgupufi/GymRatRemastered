@@ -51,7 +51,7 @@ public sealed class PostgresSmokeTests : IDisposable
     [PostgresFact]
     public async Task Health_ReturnsOk_WhenTheNewestChangesetIsApplied()
     {
-        var readiness = new SchemaReadiness(SchemaVersion.NewestChangeset);
+        var readiness = new SchemaReadiness(SchemaVersion.RequiredChangesets);
         using var migrated = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.AddSingleton(readiness)));
         using var client = migrated.CreateClient();
