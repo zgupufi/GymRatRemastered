@@ -47,14 +47,81 @@ public class ProgressionCalculatorTests
     }
 
     [Fact]
-    public void Calculate_Holds_WhenTheTypicalEffortWasHarderThanTheZone()
+    public void Calculate_IncreasesTheWeight_WhenEverySetReachedTheTopAtTheEdgeOfTheZone()
     {
         // Act
         var target = Calculate(Range, [Set(12, 60, 1), Set(12, 60, 0)]);
 
         // Assert
-        Assert.Equal((60m, 12, ProgressionReason.Hold), (target.WeightKg, target.Reps, target.Reason));
+        Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason));
+        Assert.DoesNotContain(TargetReasonDetail.HarderThanTargetEffort, target.Details);
+    }
+
+    [Fact]
+    public void Calculate_HoldsInsideTheRange_WhenSetsAtFailureDidNotReachTheTop()
+    {
+        // Act
+        var target = Calculate(Range, [Set(10, 60, 0), Set(9, 60, 0), Set(9, 60, 0)]);
+
+        // Assert
+        Assert.Equal((60m, 9, ProgressionReason.Hold), (target.WeightKg, target.Reps, target.Reason));
         Assert.Equal([TargetReasonDetail.HarderThanTargetEffort], target.Details);
+    }
+
+    [Fact]
+    public void Calculate_RaisesTheWeightEverySession_WhenALifterGetsStrongerAndEverySetGoesToFailure()
+    {
+        // Act
+        var first = Calculate(Range, [Set(13, 60, 0), Set(13, 60, 0), Set(12, 60, 0)]);
+        var second = Calculate(Range, [Set(14, 60, 0), Set(14, 60, 0), Set(13, 60, 0)], [Set(13, 60, 0), Set(13, 60, 0), Set(12, 60, 0)]);
+        var third = Calculate(
+            Range,
+            [Set(15, 60, 0), Set(15, 60, 0), Set(14, 60, 0)],
+            [Set(14, 60, 0), Set(14, 60, 0), Set(13, 60, 0)],
+            [Set(13, 60, 0), Set(13, 60, 0), Set(12, 60, 0)]);
+
+        // Assert
+        Assert.All([first, second, third], target => Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason)));
+    }
+
+    [Fact]
+    public void Calculate_RaisesTheWeightEverySession_WhenOnlyTheLastSetGoesToFailure()
+    {
+        // Act
+        var first = Calculate(Range, [Set(12, 60, 2), Set(12, 60, 2), Set(13, 60, 0)]);
+        var second = Calculate(Range, [Set(12, 60, 2), Set(12, 60, 2), Set(14, 60, 0)], [Set(12, 60, 2), Set(12, 60, 2), Set(13, 60, 0)]);
+        var third = Calculate(
+            Range,
+            [Set(12, 60, 3), Set(12, 60, 3), Set(15, 60, 0)],
+            [Set(12, 60, 2), Set(12, 60, 2), Set(14, 60, 0)],
+            [Set(12, 60, 2), Set(12, 60, 2), Set(13, 60, 0)]);
+
+        // Assert
+        Assert.All([first, second, third], target => Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason)));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 1)]
+    public void Calculate_RaisesTheWeight_WhenTheZoneAllowsFailureAndEverySetReachedTheTop(int rirMin, int rirMax)
+    {
+        // Act
+        var target = Calculate(new ProgressionSettings(8, 12, 2.5m, rirMin, rirMax), [Set(12, 60, 0), Set(12, 60, 0), Set(12, 60, 0)]);
+
+        // Assert
+        Assert.Equal((62.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg, target.Reps, target.Reason));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(0, 1)]
+    public void Calculate_Holds_WhenTheZoneAllowsFailureAndTheSetsMissedTheRange(int rirMin, int rirMax)
+    {
+        // Act
+        var target = Calculate(new ProgressionSettings(8, 12, 2.5m, rirMin, rirMax), [Set(7, 60, 0), Set(7, 60, 0), Set(6, 60, 0)]);
+
+        // Assert
+        Assert.Equal((60m, 8, ProgressionReason.Hold), (target.WeightKg, target.Reps, target.Reason));
     }
 
     [Fact]
@@ -65,17 +132,6 @@ public class ProgressionCalculatorTests
 
         // Assert
         Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
-    }
-
-    [Fact]
-    public void Calculate_Holds_WhenTwoSetsWereAtFailureEvenInsideTheZone()
-    {
-        // Act
-        var target = Calculate(new ProgressionSettings(8, 12, 2.5m, 0, 1), [Set(12, 60, 0), Set(12, 60, 0)]);
-
-        // Assert
-        Assert.Equal((60m, 12, ProgressionReason.Hold), (target.WeightKg, target.Reps, target.Reason));
-        Assert.Equal([TargetReasonDetail.RepeatedLimitSets], target.Details);
     }
 
     [Fact]
@@ -374,7 +430,11 @@ public class ProgressionCalculatorTests
                         var weightKg = Assert.IsType<decimal>(target.WeightKg);
                         Assert.InRange(weightKg, Math.Max(0, weight - 2 * step), weight == 0 ? 0 : weight + step);
                         Assert.Equal(target.Reason == ProgressionReason.IncreaseWeight, weightKg > weight);
-                        if (effort == 0)
+                        if (effort == 0 && weight > 0 && reps >= repsMax)
+                        {
+                            Assert.Contains(target.Reason, new[] { ProgressionReason.Hold, ProgressionReason.Stalled, ProgressionReason.IncreaseWeight });
+                        }
+                        else if (effort == 0)
                         {
                             Assert.True(weightKg <= weight);
                             Assert.Contains(target.Reason, new[] { ProgressionReason.Hold, ProgressionReason.Stalled });

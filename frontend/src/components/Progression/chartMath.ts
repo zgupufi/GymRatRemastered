@@ -29,7 +29,7 @@ export function niceDomain(values: number[], tickCount = 4): Domain {
   const step = [1, 2, 5, 10].map((factor) => factor * magnitude).find((candidate) => candidate >= rough) ?? magnitude
   const min = Math.max(0, Math.floor((low - span * 0.1) / step) * step)
   const ticks: number[] = []
-  for (let tick = min; ticks.length < tickCount || tick < high; tick += step) {
+  for (let tick = min; ticks.length < tickCount || ticks[ticks.length - 1] < high; tick += step) {
     ticks.push(tick)
   }
   return { min, max: ticks[ticks.length - 1], ticks }
@@ -47,7 +47,14 @@ export function smoothPath(points: Point[]): string {
     if (index === points.length - 1) {
       return slopes[slopes.length - 1]
     }
-    return slopes[index - 1] * slopes[index] <= 0 ? 0 : (slopes[index - 1] + slopes[index]) / 2
+    const before = slopes[index - 1]
+    const after = slopes[index]
+    if (before * after <= 0) {
+      return 0
+    }
+    const average = (before + after) / 2
+    const limit = 3 * Math.min(Math.abs(before), Math.abs(after))
+    return Math.sign(average) * Math.min(Math.abs(average), limit)
   })
   let path = `M${points[0].x},${points[0].y}`
   for (let index = 1; index < points.length; index++) {

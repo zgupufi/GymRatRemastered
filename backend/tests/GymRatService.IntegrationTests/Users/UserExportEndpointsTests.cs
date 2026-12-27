@@ -21,7 +21,7 @@ namespace GymRatService.IntegrationTests.Users;
 
 public sealed class UserExportEndpointsTests : IDisposable
 {
-    private const string CsvHeader = "Date,Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
+    private const string CsvHeader = "Date (UTC),Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
 
     private readonly GymRatApiFactory _factory = new();
     private readonly ScriptedChatClient _chat = new();
@@ -211,6 +211,60 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.NotNull(export.CustomExercises!.Single(exercise => exercise.Id == archived.Id).ArchivedAt);
         Assert.NotNull(export.AccountCreatedAt);
         Assert.NotNull(export.LastLoginAt);
+    }
+
+    [Fact]
+    public async Task GetSetsCsv_ShowsTheRequestedTimeZone_AndRefusesAnUnknownOne()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
+        _factory.Time.Advance(new DateTimeOffset(2027, 1, 15, 22, 30, 0, TimeSpan.Zero) - DateTimeOffset.UtcNow);
+        var session = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, session, bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var local = await client.GetStringAsync("/api/users/me/export/sets?timeZone=Europe/Bucharest");
+        var utc = await client.GetStringAsync("/api/users/me/export/sets");
+        var unknown = await client.GetAsync("/api/users/me/export/sets?timeZone=Mars/Base");
+
+        // Assert
+        var localLines = local.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Date,Workout,", localLines[0]);
+        Assert.StartsWith("2027-01-16 00:30:00,Push,Bench Press,1,8,60", localLines[1]);
+        var utcLines = utc.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Date (UTC),Workout,", utcLines[0]);
+        Assert.StartsWith("2027-01-15 22:30:00,Push,Bench Press,1,8,60", utcLines[1]);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Equal("TimeZone", Assert.Single((await unknown.Content.ReadFromJsonAsync<ErrorResponse>())!.Errors!).Property);
+    }
+
+    [Fact]
+    public async Task GetSetsCsv_ReturnsEverySetOnceWhenTheSessionsFillSeveralPages()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
+        var sessions = new List<Guid>();
+
+        for (var number = 0; number < 105; number++)
+        {
+            var session = await StartSessionAsync(client, workoutId);
+            await SaveSetsAsync(client, session, bench.Id, new SessionSetRequest(number + 1, 60));
+            await client.PostAsync($"/api/sessions/{session}/finish", null);
+            sessions.Add(session);
+        }
+
+        // Act
+        var csv = await client.GetStringAsync("/api/users/me/export/sets");
+
+        // Assert
+        var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split(',')).ToList();
+        Assert.Equal(105, rows.Count);
+        Assert.Equal(sessions.Select(id => id.ToString()).Order(), rows.Select(row => row[10]).Order());
+        Assert.Equal(Enumerable.Range(1, 105).Select(number => number.ToString()).Order(), rows.Select(row => row[4]).Order());
     }
 
     [Fact]

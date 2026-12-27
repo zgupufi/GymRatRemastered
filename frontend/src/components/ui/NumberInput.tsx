@@ -47,6 +47,12 @@ export function NumberInput({ value, onValueChange, decimal = false, className, 
       onChange={handleChange}
       onBlur={handleBlur}
       onFocus={(event) => event.target.select()}
+      onWheel={(event) => {
+        rest.onWheel?.(event)
+        if (!decimal) {
+          event.currentTarget.blur()
+        }
+      }}
     />
   )
 }
