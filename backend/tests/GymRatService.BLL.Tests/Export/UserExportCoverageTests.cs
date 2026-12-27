@@ -38,7 +38,7 @@ public sealed class UserExportCoverageTests
         [typeof(CoachUsage)] = ([], ["Id", "UserId", "Day", "RequestCount", "TokensUsed", "RecentRequests", "Version"]),
         [typeof(RefreshToken)] = (
             [],
-            ["Id", "UserId", "FamilyId", "TokenHash", "SessionStartedAt", "CreatedAt", "ExpiresAt", "RotatedAt", "RotationCount", "RevokedAt"]),
+            ["Id", "UserId", "FamilyId", "TokenHash", "SessionStartedAt", "CreatedAt", "ExpiresAt", "RotatedAt", "RotationCount", "RevokedAt", "ParentId", "SupersededAt"]),
     };
 
     [Fact]

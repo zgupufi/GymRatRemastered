@@ -1,0 +1,58 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--bg:#05070d;--surface:#111725;--text:#f5f7fb;--text-2:#b4bccc;--text-3:#8b95a9;--emerald:#22c58b;--hair:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0}
+body{background:#000;color:var(--text);font-family:-apple-system,'Segoe UI',system-ui,sans-serif;padding:28px;width:1500px}
+.title{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin-bottom:10px}
+.row{display:flex;gap:24px;align-items:flex-start}
+.phone{background:var(--bg);border:1px solid var(--hair);border-radius:28px;width:375px;height:760px;padding:24px 16px;flex:none;overflow:hidden}
+.desk{background:var(--bg);border:1px solid var(--hair);border-radius:20px;width:640px;height:760px;padding:32px;flex:none}
+h1{font-size:28px;letter-spacing:-.03em}
+.sub{color:var(--text-2);margin:4px 0 16px;font-size:14px}
+.card{background:var(--surface);border:1px solid var(--hair);border-radius:20px;padding:16px;margin-bottom:14px}
+.input{height:44px;border-radius:12px;border:1px solid var(--hair);background:rgba(0,0,0,.25);display:flex;align-items:center;padding:0 12px;color:var(--text-2)}
+.pills{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.pill{padding:8px 14px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid var(--hair);font-size:13px}
+.pill.on{border-color:var(--emerald);color:var(--emerald)}
+h3{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--text-3);margin-top:14px}
+.seg{display:flex;background:rgba(255,255,255,.05);border-radius:12px;padding:3px;margin:12px 0}
+.seg b{flex:1;text-align:center;padding:9px 0;border-radius:9px;font-weight:500;font-size:14px;color:var(--text-2)}
+.seg b.on{background:var(--surface);color:var(--text);box-shadow:0 0 0 1px var(--hair)}
+.big{font-size:24px;font-weight:700}
+.gain{color:var(--emerald);font-weight:600}
+.empty{text-align:center;padding:32px 8px;color:var(--text-2)}
+.empty strong{display:block;color:var(--text);margin-bottom:12px}
+.btn{display:inline-block;padding:9px 16px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid var(--hair);font-size:14px}
+.note{margin-top:10px;color:var(--text-3);font-size:13px}
+svg{width:100%;height:150px;display:block}
+.list{border:1px solid var(--hair);border-radius:12px;margin-top:8px;overflow:hidden}
+.list div{padding:12px 14px;display:flex;justify-content:space-between;font-size:14px}
+.list div+div{border-top:1px solid var(--hair)}
+.list small{color:var(--text-3);text-transform:uppercase;letter-spacing:.05em;font-size:11px}
+</style></head><body>
+<div class="row">
+<div><div class="title">Phone: chosen exercise, period control, date-true chart</div><div class="phone">
+<h1>Progress</h1><div class="sub">Track your evolution and break plateaus.</div>
+<div class="card"><div class="input">Bench Press</div>
+<h3>From your last workout</h3><div class="pills"><span class="pill on">Bench Press</span><span class="pill">Cable Fly</span><span class="pill">Triceps Pushdown</span></div></div>
+<div class="card"><div class="big">Bench Press</div><div class="sub" style="margin:2px 0">Estimated 1 rep max, kg</div>
+<div class="seg"><b>3 months</b><b class="on">1 year</b><b>All</b></div>
+<div class="sub" style="display:flex;justify-content:space-between"><span><span class="big">108 kg</span><br>Current</span><span style="text-align:right"><span class="gain">+12 kg</span><br>Since 14 Jan 2026</span></div>
+<svg viewBox="0 0 330 150"><path d="M10,120 L40,112 L70,104 L100,98 L300,40" fill="none" stroke="#22c58b" stroke-width="2.5"/><g fill="#22c58b"><circle cx="10" cy="120" r="4"/><circle cx="40" cy="112" r="4"/><circle cx="70" cy="104" r="4"/><circle cx="100" cy="98" r="4"/><circle cx="300" cy="40" r="6"/></g><text x="10" y="145" fill="#8b95a9" font-size="11">14 Jan</text><text x="300" y="145" fill="#8b95a9" font-size="11" text-anchor="end">23 Apr</text></svg>
+<div class="note">A three-month break is drawn as a long gap, not one week.</div></div>
+</div></div>
+<div><div class="title">Phone: empty period</div><div class="phone">
+<h1>Progress</h1><div class="sub">Track your evolution and break plateaus.</div>
+<div class="card"><div class="input">Bench Press</div></div>
+<div class="card"><div class="big">Bench Press</div><div class="sub" style="margin:2px 0">Estimated 1 rep max, kg</div>
+<div class="seg"><b class="on">3 months</b><b>1 year</b><b>All</b></div>
+<div class="empty"><strong>No sessions in this period</strong><span class="btn">Show all</span></div></div>
+<div class="sub">Only an empty "All" says "No data yet".</div></div></div>
+<div><div class="title">Desktop: search with count</div><div class="desk">
+<h1>Progress</h1><div class="sub">Track your evolution and break plateaus.</div>
+<div class="card"><div class="input">press</div>
+<div class="list"><div>Bench Press<small>Chest</small></div><div>Overhead Press<small>Shoulders</small></div><div>Leg Press<small>Legs</small></div><div>Incline Press<small>Chest</small></div><div>Chest Press<small>Chest</small></div><div>Floor Press<small>Chest</small></div>
+<div style="color:var(--text-3)">6 of 22 shown. Keep typing to narrow it down.</div></div></div>
+<div class="sub">The exercise page gets a "View progress" button that opens /progress?exercise=&lt;id&gt;.</div></div></div>
+</div></body></html>

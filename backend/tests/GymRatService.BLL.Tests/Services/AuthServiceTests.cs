@@ -299,12 +299,15 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public async Task RefreshAsync_RevokesTheFamily_WhenARotatedTokenIsPresentedAfterTheGracePeriod()
+    public async Task RefreshAsync_RevokesTheFamily_WhenALateTokenHasASuccessorThatWasUsed()
     {
         // Arrange
-        var stored = StoredToken(Guid.CreateVersion7());
+        var user = new User { Id = Guid.CreateVersion7(), Email = "ana@example.com" };
+        var stored = StoredToken(user.Id);
         stored.RotatedAt = Now;
         _refreshTokens.GetByHashAsync("old-hash", Arg.Any<CancellationToken>()).Returns(stored);
+        _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.SuccessorUsed);
         _time.Advance(TimeSpan.FromSeconds(121));
 
         // Act
@@ -314,6 +317,69 @@ public class AuthServiceTests
         Assert.Equal(ErrorCodes.InvalidRefreshToken, exception.Code);
         await _refreshTokens.Received(1).RevokeFamilyAsync(stored.FamilyId, Now.AddSeconds(121), Arg.Any<CancellationToken>());
         await _refreshTokens.DidNotReceive().TryRotateAsync(Arg.Any<Guid>(), Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RefreshAsync_KeepsTodaysBehaviour_WhenALateTokenHasNoRecordedSuccessor()
+    {
+        // Arrange
+        var user = new User { Id = Guid.CreateVersion7(), Email = "ana@example.com" };
+        var stored = StoredToken(user.Id);
+        stored.RotatedAt = Now;
+        _refreshTokens.GetByHashAsync("old-hash", Arg.Any<CancellationToken>()).Returns(stored);
+        _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.NoSuccessors);
+        _time.Advance(TimeSpan.FromSeconds(121));
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(() => _service.RefreshAsync("old-token", CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.InvalidRefreshToken, exception.Code);
+        await _refreshTokens.Received(1).RevokeFamilyAsync(stored.FamilyId, Now.AddSeconds(121), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RefreshAsync_IssuesAReplacementLinkedToTheLateToken_WhenItsSuccessorsWereNeverUsed()
+    {
+        // Arrange
+        var user = new User { Id = Guid.CreateVersion7(), Email = "ana@example.com" };
+        var stored = StoredToken(user.Id);
+        stored.RotatedAt = Now;
+        _refreshTokens.GetByHashAsync("old-hash", Arg.Any<CancellationToken>()).Returns(stored);
+        _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+        _tokenGenerator.Generate(user).Returns(new LoginResponse("access-token", Now.AddMinutes(15)));
+        _refreshTokens.TrySupersedeAndRotateAsync(stored.Id, Arg.Any<RefreshToken>(), Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>()).Returns(SupersedeOutcome.Superseded);
+        _time.Advance(TimeSpan.FromDays(3));
+
+        // Act
+        var session = await _service.RefreshAsync("old-token", CancellationToken.None);
+
+        // Assert
+        Assert.Equal("new-token", session.RefreshToken);
+        await _refreshTokens.Received(1).TrySupersedeAndRotateAsync(
+            stored.Id,
+            Arg.Is<RefreshToken>(token => token.ParentId == stored.Id && token.TokenHash == "new-hash"),
+            Arg.Any<DateTimeOffset>(),
+            Arg.Any<DateTimeOffset>(),
+            Arg.Any<CancellationToken>());
+        await _refreshTokens.DidNotReceive().RevokeFamilyAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RefreshAsync_RevokesTheFamily_WhenASupersededTokenIsPresented()
+    {
+        // Arrange
+        var stored = StoredToken(Guid.CreateVersion7());
+        stored.SupersededAt = Now;
+        _refreshTokens.GetByHashAsync("old-hash", Arg.Any<CancellationToken>()).Returns(stored);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(() => _service.RefreshAsync("old-token", CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.InvalidRefreshToken, exception.Code);
+        await _refreshTokens.Received(1).RevokeFamilyAsync(stored.FamilyId, Now, Arg.Any<CancellationToken>());
     }
 
     [Fact]

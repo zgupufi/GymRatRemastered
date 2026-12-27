@@ -30,18 +30,41 @@ describe('ProgressChart', () => {
     expect(screen.getByText('70 kg × 8 reps')).toBeInTheDocument()
   })
 
-  it('selects a session with Enter or Space and ignores other keys', () => {
+  it('is one tab stop and moves between sessions with the arrow keys, Home and End', () => {
     render(<ProgressChart exerciseName="Bench Press" points={points} />)
     const buttons = screen.getAllByRole('button')
+    expect(buttons.map((button) => button.getAttribute('tabindex'))).toEqual(['-1', '-1', '0'])
 
-    fireEvent.keyDown(buttons[0], { key: 'Enter' })
+    fireEvent.keyDown(buttons[2], { key: 'ArrowLeft' })
+    expect(screen.getByText('10 Oct 2026')).toBeInTheDocument()
+    expect(buttons[1]).toHaveFocus()
+
+    fireEvent.keyDown(buttons[1], { key: 'Home' })
     expect(screen.getByText('12 Sep 2026')).toBeInTheDocument()
 
-    fireEvent.keyDown(buttons[1], { key: ' ' })
-    expect(screen.getByText('10 Oct 2026')).toBeInTheDocument()
+    fireEvent.keyDown(buttons[0], { key: 'ArrowLeft' })
+    expect(screen.getByText('12 Sep 2026')).toBeInTheDocument()
+
+    fireEvent.keyDown(buttons[0], { key: 'End' })
+    expect(screen.getByText('7 Nov 2026')).toBeInTheDocument()
 
     fireEvent.keyDown(buttons[2], { key: 'a' })
-    expect(screen.getByText('10 Oct 2026')).toBeInTheDocument()
+    expect(screen.getByText('7 Nov 2026')).toBeInTheDocument()
+  })
+
+  it('places sessions by date, so a long break looks long', () => {
+    const dated = ['2026-09-01', '2026-09-08', '2026-09-15', '2026-12-14'].map((date, index) => ({
+      date,
+      bestSet: { reps: 6, weightKg: 80 + index },
+      estimatedOneRepMax: 96 + index,
+      isLowConfidence: false,
+    }))
+    const { container } = render(<ProgressChart exerciseName="Bench Press" points={dated} />)
+    const xs = [...container.querySelectorAll('.progress-chart__focus')].map((circle) =>
+      Number(circle.getAttribute('cx')),
+    )
+
+    expect((xs[3] - xs[2]) / (xs[1] - xs[0])).toBeCloseTo(90 / 7, 5)
   })
 
   it('follows the pointer across the plot', () => {
