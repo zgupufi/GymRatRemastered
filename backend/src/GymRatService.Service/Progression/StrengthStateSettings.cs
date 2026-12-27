@@ -46,6 +46,8 @@ public sealed record StrengthStateSettings
 
     public int MinimumSessionsForOutlierLimit { get; init; } = 3;
 
+    public int LoadedSessions { get; init; } = 32;
+
     public int RecentSessionsForRirBasis { get; init; } = 3;
 
     public int MinimumSessionsForMediumConfidence { get; init; } = 3;

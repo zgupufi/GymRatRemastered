@@ -48,7 +48,7 @@ public class SessionsServiceTests
             .ToList();
         IReadOnlyList<SessionSet> history = [.. sessions.Select(session =>
             new SessionSet { ExerciseId = _exerciseId, SessionId = session.Id, Session = session, SetNumber = 1, Reps = 8, WeightKg = 100m, RepsInReserve = 2 })];
-        _sessions.GetRecentSetsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), 8, CancellationToken.None).Returns(history);
+        _sessions.GetRecentSetsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), 32, CancellationToken.None).Returns(history);
         _sessions.GetJointAchesAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None)
             .Returns([.. sessions.Take(2).Select(session => new SessionJointAche { SessionId = session.Id, ExerciseId = _exerciseId })]);
         _deloads.GetByExercisesAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None)
@@ -87,7 +87,7 @@ public class SessionsServiceTests
         IReadOnlyList<SessionSet> history = [
             new() { ExerciseId = _exerciseId, SessionId = session.Id, Session = session, SetNumber = 1, Reps = 5, WeightKg = 100m, RepsInReserve = 0 },
         ];
-        _sessions.GetRecentSetsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), 8, CancellationToken.None).Returns(history);
+        _sessions.GetRecentSetsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), 32, CancellationToken.None).Returns(history);
 
         var states = await _service.GetWorkoutStrengthStatesAsync(_userId, _workoutId, CancellationToken.None);
 
@@ -97,7 +97,7 @@ public class SessionsServiceTests
         Assert.Empty(states[otherExercise].PointsOldestFirst);
         await _sessions.Received(1).GetRecentSetsAsync(_userId,
             Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 2 && ids.Contains(_exerciseId) && ids.Contains(otherExercise)),
-            8, CancellationToken.None);
+            32, CancellationToken.None);
     }
 
     [Fact]
