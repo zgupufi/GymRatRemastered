@@ -124,6 +124,19 @@ describe('ExerciseDetailsPage', () => {
     expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument()
   })
 
+  it('shows the reason when restoring is refused because the name is taken', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
+    vi.mocked(restoreCustomExercise).mockRejectedValue(
+      new ApiError(409, 'You already have an exercise with this name.', 'BLException_ExercisesService_NameTaken'),
+    )
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+
+    expect(await screen.findByText('You already have an exercise with this name.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled()
+  })
+
   it('never offers Restore on a catalogue exercise', async () => {
     vi.mocked(getExercise).mockResolvedValue(benchPress)
     renderPage()

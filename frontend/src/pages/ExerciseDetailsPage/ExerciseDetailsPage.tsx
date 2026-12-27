@@ -125,7 +125,7 @@ function ExerciseDetails({ id }: { id: string }) {
         </div>
         {exercise.isCustom && exercise.isArchived ? (
           <div className="custom-exercise-actions">
-            <Button variant="secondary" loading={restoring} onClick={() => void restore()}>
+            <Button loading={restoring} onClick={() => void restore()}>
               Restore
             </Button>
           </div>
