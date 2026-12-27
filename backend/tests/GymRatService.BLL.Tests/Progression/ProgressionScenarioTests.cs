@@ -22,7 +22,7 @@ public class ProgressionScenarioTests
         { "one collapse to failure after exact estimates", "100 x 8 Hold", "100 x 8 Hold" },
         { "two collapses to failure after exact estimates", "100 x 8 Stalled", "97.5 x 8 Stalled LoadReduced" },
         { "collapse after lower-bound estimates", "100 x 8 Hold", "100 x 8 Hold" },
-        { "every set at failure at the top", "60 x 12 Hold", "60 x 12 Hold" },
+        { "every set at failure at the top", "60 x 12 Hold", "62.5 x 8 IncreaseWeight" },
         { "one set at failure among sets in the zone", "60 x 12 Hold", "62.5 x 8 IncreaseWeight" },
         { "typing mistake of 600 kg", "60 x 11 AddRep", "60 x 11 AddRep" },
         { "easier than a 0 to 2 zone", "100 x 11 AddRep", "102.5 x 8 IncreaseWeight" },
@@ -75,7 +75,7 @@ public class ProgressionScenarioTests
         { "same reps rated easy, six times", "100 x 11 AddRep", "100 x 11 AddRep" },
         { "same reps without effort, six times", "100 x 11 AddRep", "100 x 11 AddRep" },
         { "one more rep after three flat sessions", "100 x 12 AddRep", "100 x 12 AddRep" },
-        { "same sets at the top at failure, four times", "100 x 12 Stalled", "100 x 12 Stalled" },
+        { "same sets at the top at failure, four times", "100 x 12 Stalled", "102.5 x 8 IncreaseWeight" },
         { "two sessions of falling reps at high effort", "100 x 9 AddRep", "100 x 9 Stalled" },
         { "first sessions after a weight increase", "102.5 x 10 AddRep", "102.5 x 10 AddRep" },
     };
