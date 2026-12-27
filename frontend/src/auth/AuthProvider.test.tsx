@@ -210,6 +210,52 @@ describe('AuthProvider', () => {
     }
   })
 
+  it('does not spend a waiting time while the page is hidden, and tries again when it is shown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    markSessionActive()
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'))
+    vi.stubGlobal('fetch', fetchMock)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    renderProvider()
+    await screen.findByRole('button', { name: 'Try again' })
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    visibility.mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    visibility.mockRestore()
+  })
+
+  it('keeps the retry screen on show while an automatic retry is running', async () => {
+    markSessionActive()
+    let release: (value: Response) => void = () => undefined
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockImplementation(() => {
+        calls += 1
+        if (calls === 1) {
+          return Promise.reject(new TypeError('offline'))
+        }
+        return new Promise<Response>((resolve) => {
+          release = resolve
+        })
+      }),
+    )
+    renderProvider()
+    await screen.findByRole('button', { name: 'Try again' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('button', { name: 'Trying again…' })).toBeDisabled()
+    expect(screen.getByRole('heading', { name: 'Could not reach the server' })).toBeInTheDocument()
+    release(new Response(null, { status: 401 }))
+  })
+
   it('tries again at once when the browser comes back online', async () => {
     markSessionActive()
     let online = false

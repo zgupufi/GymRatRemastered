@@ -18,8 +18,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
   const attempts = useRef(0)
+  const [recovering, setRecovering] = useState(false)
 
   const endSession = useCallback(() => {
+    setRecovering(false)
     clearSessionHint()
     setAccessToken(null)
     setUser(null)
@@ -56,6 +58,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const profile = await getUserProfile(controller.signal)
         setUser(profile)
+        setRecovering(false)
         setStatus('authenticated')
       } catch (error) {
         if (controller.signal.aborted) {
@@ -74,7 +77,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => controller.abort()
   }, [status, endSession])
 
-  const retry = useCallback(() => setStatus((current) => (current === 'unreachable' ? 'loading' : current)), [])
+  const retry = useCallback(() => {
+    setRecovering(true)
+    setStatus((current) => (current === 'unreachable' ? 'loading' : current))
+  }, [])
 
   useEffect(() => {
     if (status === 'authenticated' || status === 'anonymous') {
@@ -84,22 +90,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     let timer: ReturnType<typeof setTimeout>
-    const schedule = () => {
-      const delay = RETRY_DELAYS_MS[Math.min(attempts.current, RETRY_DELAYS_MS.length - 1)]
-      timer = setTimeout(() => {
-        attempts.current += 1
-        if (document.visibilityState === 'visible') {
-          retry()
-        } else {
-          schedule()
-        }
-      }, delay)
+    const attemptNow = () => {
+      attempts.current += 1
+      retry()
     }
-    schedule()
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        clearTimeout(timer)
+        attemptNow()
+      }
+    }
+    const delay = RETRY_DELAYS_MS[Math.min(attempts.current, RETRY_DELAYS_MS.length - 1)]
+    timer = setTimeout(() => {
+      if (document.visibilityState === 'visible') {
+        attemptNow()
+      }
+    }, delay)
     window.addEventListener('online', retry)
+    document.addEventListener('visibilitychange', onVisible)
     return () => {
       clearTimeout(timer)
       window.removeEventListener('online', retry)
+      document.removeEventListener('visibilitychange', onVisible)
     }
   }, [status, retry])
 
@@ -114,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void logoutRequest().catch(() => undefined)
       throw error
     }
+    setRecovering(false)
     markSessionActive()
     setStatus('authenticated')
   }, [])
@@ -147,7 +160,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   return (
     <AuthContext.Provider value={value}>
-      {status === 'unreachable' ? <ServerUnreachable onRetry={retry} /> : children}
+      {status === 'unreachable' || (status === 'loading' && recovering) ? (
+        <ServerUnreachable onRetry={retry} retrying={status === 'loading'} />
+      ) : (
+        children
+      )}
     </AuthContext.Provider>
   )
 }
