@@ -16,6 +16,8 @@ public class UsersServiceTests
     private readonly IUsersRepository _repository = Substitute.For<IUsersRepository>();
     private readonly IPasswordHasher _passwordHasher = Substitute.For<IPasswordHasher>();
     private readonly ILoginAttemptLimiter _loginAttemptLimiter = Substitute.For<ILoginAttemptLimiter>();
+
+    private readonly IDeletedAccountRegistry _deletedAccounts = Substitute.For<IDeletedAccountRegistry>();
     private readonly DateTimeOffset _now = new(2026, 5, 1, 12, 0, 0, TimeSpan.Zero);
     private readonly AdjustableTimeProvider _time;
     private readonly UsersService _service;
@@ -23,7 +25,7 @@ public class UsersServiceTests
     public UsersServiceTests()
     {
         _time = new AdjustableTimeProvider(_now);
-        _service = new UsersService(_repository, _passwordHasher, _loginAttemptLimiter, _time);
+        _service = new UsersService(_repository, _passwordHasher, _loginAttemptLimiter, _deletedAccounts, _time);
     }
 
     [Fact]
@@ -46,7 +48,7 @@ public class UsersServiceTests
         var profile = await _service.GetProfileAsync(user.Id, CancellationToken.None);
 
         // Assert
-        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120, TrainingLevel.Advanced), profile);
+        Assert.Equal(new UserProfileDto(user.Id, "Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120, TrainingLevel.Advanced), profile);
     }
 
     [Fact]
@@ -169,8 +171,8 @@ public class UsersServiceTests
 
         // Assert
         await _repository.Received(1).UpdatePasswordAndRevokeSessionsAsync(user.Id, "new-hash", "new-salt", _now, Arg.Any<CancellationToken>());
-        _loginAttemptLimiter.Received(1).RegisterAttempt("ana@example.com");
-        _loginAttemptLimiter.Received(1).Reset("ana@example.com");
+        _loginAttemptLimiter.Received(1).RegisterAttempt($"confirm:{user.Id}");
+        _loginAttemptLimiter.Received(1).Reset($"confirm:{user.Id}");
     }
 
     [Fact]
@@ -219,6 +221,7 @@ public class UsersServiceTests
 
         // Assert
         await _repository.Received(1).DeleteAsync(user.Id, Arg.Any<CancellationToken>());
+        _deletedAccounts.Received(1).Add(user.Id);
     }
 
     [Fact]
@@ -236,6 +239,7 @@ public class UsersServiceTests
         // Assert
         Assert.Equal(ErrorCodes.InvalidPassword, exception.Code);
         await _repository.DidNotReceive().DeleteAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        _deletedAccounts.DidNotReceive().Add(Arg.Any<Guid>());
     }
 
     [Fact]

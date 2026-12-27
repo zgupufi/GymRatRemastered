@@ -35,3 +35,8 @@ export function waitForPendingSaves(): Promise<void> {
     })
   })
 }
+
+export function resetSaveQueue(): void {
+  tail = Promise.resolve()
+  readinessTail = Promise.resolve()
+}
