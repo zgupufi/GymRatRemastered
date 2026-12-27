@@ -27,6 +27,8 @@ public class GymRatDbContext(DbContextOptions<GymRatDbContext> options) : DbCont
 
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+
     public DbSet<CoachUsage> CoachUsages => Set<CoachUsage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
