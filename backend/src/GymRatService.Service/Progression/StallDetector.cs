@@ -230,7 +230,32 @@ public static class StallDetector
             && Enumerable.Range(firstDeclineIndex, settings.RepeatedDeclineCount).All(index =>
                 counts(exposures[index])
                 && IsBelowBaseline(exposures, index, firstDeclineIndex, settings)
-                && (index == firstDeclineIndex || Compare(exposures[index - 1], exposures[index], settings) != ExposureChange.Better));
+                && (index == firstDeclineIndex || Compare(exposures[index - 1], exposures[index], settings) != ExposureChange.Better))
+            && IsMeaningfulDecline(exposures, firstDeclineIndex, settings);
+    }
+
+    private static bool IsMeaningfulDecline(IReadOnlyList<TrendExposure> exposures, int firstDeclineIndex, StallDetectionSettings settings)
+    {
+        var last = exposures[^1];
+
+        return Compare(exposures[firstDeclineIndex], last, settings) == ExposureChange.Worse
+            || exposures
+                .Take(firstDeclineIndex)
+                .TakeLast(settings.DeclineBaselineExposures)
+                .All(baseline => IsMeaningfullyBelow(baseline, last, settings));
+    }
+
+    private static bool IsMeaningfullyBelow(TrendExposure earlier, TrendExposure later, StallDetectionSettings settings)
+    {
+        var (earlierReps, laterReps) = RepsToCompare(earlier, later);
+
+        if (later.WeightKg <= 0 || earlier.WeightKg <= 0)
+        {
+            return earlierReps - laterReps >= settings.MeaningfulDeclineRepsWithoutWeight;
+        }
+
+        return OneRepMaxFormula.Estimate(later.WeightKg, laterReps)
+            <= OneRepMaxFormula.Estimate(earlier.WeightKg, earlierReps) * (1 - settings.MeaningfulDeclineFraction);
     }
 
     private static bool IsHighEffort(TrendExposure exposure, StallDetectionSettings settings) =>

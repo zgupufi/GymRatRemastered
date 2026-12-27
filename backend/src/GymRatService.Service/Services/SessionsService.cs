@@ -430,7 +430,7 @@ public class SessionsService(
             return new Dictionary<Guid, IReadOnlyList<ExerciseSession>>();
         }
 
-        var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, StrengthStateSettings.Default.SessionWindow, cancellationToken);
+        var sets = await sessionsRepository.GetRecentSetsAsync(userId, exerciseIds, StrengthStateSettings.Default.LoadedSessions, cancellationToken);
         var aches = (await sessionsRepository.GetJointAchesAsync(userId, exerciseIds, cancellationToken))
             .Select(ache => (ache.SessionId, ache.ExerciseId))
             .ToHashSet();

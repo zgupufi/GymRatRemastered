@@ -65,6 +65,23 @@ describe('LoginPage', () => {
     vi.resetAllMocks()
   })
 
+  it('hides the password help line while no contact address is configured', () => {
+    vi.stubEnv('VITE_SUPPORT_EMAIL', '')
+    renderLogin()
+
+    expect(screen.queryByText(/Forgot your password/)).not.toBeInTheDocument()
+    vi.unstubAllEnvs()
+  })
+
+  it('shows the contact address under the password when it is configured', () => {
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'help@example.com')
+    renderLogin()
+
+    expect(screen.getByText(/Forgot your password/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'help@example.com' })).toHaveAttribute('href', 'mailto:help@example.com')
+    vi.unstubAllEnvs()
+  })
+
   it('shows the welcome heading and a way back to the landing page', () => {
     renderLogin()
 
