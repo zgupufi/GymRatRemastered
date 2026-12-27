@@ -15,6 +15,20 @@ public sealed record FakeOpenRouterReply(int Status, string Body, TimeSpan Delay
     public static FakeOpenRouterReply Text(string content, int totalTokens = 15) =>
         Completion(new { role = "assistant", content }, "stop", totalTokens);
 
+    public static FakeOpenRouterReply Cut(string content) =>
+        Completion(new { role = "assistant", content }, "length", 15);
+
+    public static FakeOpenRouterReply CutToolCall(string name) =>
+        Completion(
+            new
+            {
+                role = "assistant",
+                content = (string?)null,
+                tool_calls = new[] { new { id = "call_1", type = "function", function = new { name, arguments = "{\"na" } } },
+            },
+            "length",
+            15);
+
     public static FakeOpenRouterReply NullContent() =>
         Completion(new { role = "assistant", content = (string?)null }, "stop", 15);
 

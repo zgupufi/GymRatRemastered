@@ -59,7 +59,7 @@ public class WorkoutsService(
             CreatedAt = timeProvider.GetUtcNow(),
         };
 
-        workout.Exercises = await BuildEntriesAsync(userId, workout, default, exercises, cancellationToken);
+        workout.Exercises = await BuildEntriesAsync(userId, workout, exercises, cancellationToken);
 
         await workoutsRepository.AddAsync(workout, cancellationToken);
 
@@ -70,12 +70,12 @@ public class WorkoutsService(
     {
         var workout = await GetOwnedWorkoutAsync(userId, id, cancellationToken);
 
-        var entries = await BuildEntriesAsync(userId, workout, id, request, cancellationToken);
+        var entries = await BuildEntriesAsync(userId, workout, request, cancellationToken);
 
         await workoutsRepository.ReplaceExercisesAsync(id, entries, cancellationToken);
     }
 
-    private async Task<List<WorkoutExercise>> BuildEntriesAsync(Guid userId, Workout workout, Guid workoutId, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)
+    private async Task<List<WorkoutExercise>> BuildEntriesAsync(Guid userId, Workout workout, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)
     {
         var requestedIds = request.Exercises.Select(entry => entry.ExerciseId).ToList();
         var exerciseIds = requestedIds.Distinct().ToList();
@@ -106,7 +106,7 @@ public class WorkoutsService(
 
                 return new WorkoutExercise
                 {
-                    WorkoutId = workoutId,
+                    WorkoutId = workout.Id,
                     ExerciseId = entry.ExerciseId,
                     Position = index + 1,
                     TargetSets = entry.TargetSets,
