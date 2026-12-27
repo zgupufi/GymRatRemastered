@@ -88,7 +88,7 @@ public sealed class UserRateLimitEndpointsTests : IDisposable
 
         public Task<UserExportDto> GetExportAsync(Guid userId, CancellationToken cancellationToken) => throw new NotSupportedException();
 
-        public Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, CancellationToken cancellationToken) => Task.FromResult(Lines());
+        public Task<IAsyncEnumerable<string>> GetSetsCsvLinesAsync(Guid userId, string? timeZone, CancellationToken cancellationToken) => Task.FromResult(Lines());
 
         private async IAsyncEnumerable<string> Lines()
         {
