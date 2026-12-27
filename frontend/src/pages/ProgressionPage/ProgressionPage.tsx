@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Activity, ChartNoAxesColumn, Search } from 'lucide-react'
-import { searchExercises, type Exercise } from '../../api/exercises'
+import { getExercise, searchExercises, type Exercise } from '../../api/exercises'
 import { WeightUnit } from '../../api/auth'
-import { getExerciseProgress, type ProgressPoint } from '../../api/progress'
+import { getExerciseProgress, type ProgressPoint, type ProgressRange } from '../../api/progress'
+import { getSessionDetail, getSessionHistory } from '../../api/sessionHistory'
 import { getSplit } from '../../api/split'
 import { getWorkout } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
@@ -10,6 +12,8 @@ import { ProgressChart } from '../../components/Progression/ProgressChart'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import { Input } from '../../components/ui/Input'
+import { formatFullDate } from '../../components/Progression/chartMath'
+import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Spinner } from '../../components/ui/Spinner'
 import { useDebouncedValue } from '../../hooks/useDebouncedValue'
 import { displayWeight, unitLabel } from '../../lib/weight'
@@ -18,6 +22,21 @@ import './ProgressionPage.css'
 const SEARCH_DELAY_MS = 300
 const SUGGESTION_COUNT = 6
 const TODAY_COUNT = 5
+const RECENT_DAYS = 28
+const RANGES: { value: ProgressRange; label: string }[] = [
+  { value: 'ThreeMonths', label: '3 months' },
+  { value: 'OneYear', label: '1 year' },
+  { value: 'All', label: 'All' },
+]
+
+function readRange(value: string | null): ProgressRange {
+  return RANGES.find((range) => range.value === value)?.value ?? 'OneYear'
+}
+
+function dayText(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
 
 interface Choice {
   id: string
@@ -25,10 +44,19 @@ interface Choice {
   isArchived?: boolean
 }
 
-type SuggestionState = { status: 'error'; term: string } | { status: 'loaded'; term: string; items: Exercise[] }
+type SuggestionState =
+  { status: 'error'; term: string } | { status: 'loaded'; term: string; items: Exercise[]; total: number }
+
+type NameState = { id: string; choice: Choice | null }
+
+interface Quick {
+  heading: string
+  label: string
+  items: Choice[]
+}
 
 type ProgressState =
-  { status: 'loading' } | { status: 'error' } | { status: 'loaded'; points: ProgressPoint[]; omittedDays: number }
+  { key: string; status: 'error' } | { key: string; status: 'loaded'; points: ProgressPoint[]; omittedDays: number }
 
 function todaySplitDay(): number {
   return ((new Date().getDay() + 6) % 7) + 1
@@ -38,82 +66,136 @@ export function ProgressionPage() {
   const { user } = useAuth()
   const unit = user?.weightUnit ?? WeightUnit.Kilograms
   const label = unitLabel(unit).toLowerCase()
+  const [params, setParams] = useSearchParams()
+  const exerciseId = params.get('exercise') ?? ''
+  const range = readRange(params.get('range'))
   const [term, setTerm] = useState('')
-  const [selected, setSelected] = useState<Choice | null>(null)
-  const [today, setToday] = useState<Choice[]>([])
+  const [named, setNamed] = useState<NameState | null>(null)
+  const [quick, setQuick] = useState<Quick | null>(null)
   const [suggestions, setSuggestions] = useState<SuggestionState | null>(null)
-  const [progress, setProgress] = useState<ProgressState>({ status: 'loading' })
+  const [progress, setProgress] = useState<ProgressState | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const debouncedTerm = useDebouncedValue(term.trim(), SEARCH_DELAY_MS)
-  const selectedId = selected?.id
+  const selected = exerciseId && named?.id === exerciseId ? named.choice : null
+  const nameLoading = exerciseId !== '' && named?.id !== exerciseId
+  const notFound = exerciseId !== '' && named?.id === exerciseId && named.choice === null
+  const progressKey = `${exerciseId}|${range}|${reloadKey}`
 
   useEffect(() => {
     const controller = new AbortController()
+    const recent = async (): Promise<Quick | null> => {
+      const now = new Date()
+      const from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - RECENT_DAYS)
+      const to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+      const history = await getSessionHistory(dayText(from), dayText(to), 1, controller.signal)
+      const last = history.items[0]
+      if (!last) {
+        return null
+      }
+      const detail = await getSessionDetail(last.id, controller.signal)
+      const items = detail.exercises
+        .slice(0, TODAY_COUNT)
+        .map((entry) => ({ id: entry.exerciseId, name: entry.exerciseName }))
+      return items.length > 0 ? { heading: 'From your last workout', label: 'From your last workout', items } : null
+    }
     getSplit(controller.signal)
       .then((split) => {
         const workout = split.find((entry) => entry.day === todaySplitDay())?.workout
         return workout ? getWorkout(workout.id, controller.signal) : null
       })
-      .then((workout) => {
-        if (workout) {
-          setToday(workout.exercises.slice(0, TODAY_COUNT).map((entry) => entry.exercise))
-        }
-      })
+      .then((workout) =>
+        workout
+          ? {
+              heading: "From today's workout",
+              label: "From today's workout",
+              items: workout.exercises.slice(0, TODAY_COUNT).map((entry) => entry.exercise),
+            }
+          : recent(),
+      )
+      .then((result) => setQuick(result))
       .catch(() => undefined)
     return () => controller.abort()
   }, [])
 
   useEffect(() => {
-    if (selectedId || !debouncedTerm) {
+    if (exerciseId || !debouncedTerm) {
       return
     }
     const controller = new AbortController()
     searchExercises({ term: debouncedTerm, pageSize: SUGGESTION_COUNT, includeArchived: true }, controller.signal)
-      .then((result) => setSuggestions({ status: 'loaded', term: debouncedTerm, items: result.items }))
+      .then((result) =>
+        setSuggestions({ status: 'loaded', term: debouncedTerm, items: result.items, total: result.totalCount }),
+      )
       .catch(() => {
         if (!controller.signal.aborted) {
           setSuggestions({ status: 'error', term: debouncedTerm })
         }
       })
     return () => controller.abort()
-  }, [selectedId, debouncedTerm])
+  }, [exerciseId, debouncedTerm])
 
   useEffect(() => {
-    if (!selectedId) {
+    if (!exerciseId || named?.id === exerciseId) {
       return
     }
     const controller = new AbortController()
-    getExerciseProgress(selectedId, controller.signal)
-      .then((result) => setProgress({ status: 'loaded', points: result.points, omittedDays: result.omittedDays }))
+    getExercise(exerciseId, controller.signal)
+      .then((exercise) =>
+        setNamed({
+          id: exerciseId,
+          choice: { id: exercise.id, name: exercise.name, isArchived: exercise.isArchived },
+        }),
+      )
       .catch(() => {
         if (!controller.signal.aborted) {
-          setProgress({ status: 'error' })
+          setNamed({ id: exerciseId, choice: null })
         }
       })
     return () => controller.abort()
-  }, [selectedId, reloadKey])
+  }, [exerciseId, named?.id])
+
+  useEffect(() => {
+    if (!exerciseId) {
+      return
+    }
+    const controller = new AbortController()
+    const key = `${exerciseId}|${range}|${reloadKey}`
+    getExerciseProgress(exerciseId, controller.signal, range)
+      .then((result) => setProgress({ key, status: 'loaded', points: result.points, omittedDays: result.omittedDays }))
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setProgress({ key, status: 'error' })
+        }
+      })
+    return () => controller.abort()
+  }, [exerciseId, range, reloadKey])
 
   const changeTerm = (value: string) => {
     setTerm(value)
-    setSelected(null)
+    if (exerciseId) {
+      setParams(range === 'OneYear' ? {} : { range }, { replace: true })
+    }
   }
 
   const choose = (choice: Choice) => {
-    if (choice.id === selectedId) {
+    if (choice.id === exerciseId) {
       return
     }
-    setTerm(choice.name)
-    setSelected(choice)
-    setProgress({ status: 'loading' })
+    setNamed({ id: choice.id, choice })
+    setParams(range === 'OneYear' ? { exercise: choice.id } : { exercise: choice.id, range })
   }
 
-  const retry = () => {
-    setProgress({ status: 'loading' })
-    setReloadKey((key) => key + 1)
+  const changeRange = (next: ProgressRange) => {
+    setParams(next === 'OneYear' ? { exercise: exerciseId } : { exercise: exerciseId, range: next }, { replace: true })
   }
 
-  const showSuggestions = !selected && term.trim() !== ''
+  const retry = () => setReloadKey((key) => key + 1)
+
+  const current = progress?.key === progressKey ? progress : null
+  const showSuggestions = !exerciseId && term.trim() !== ''
   const searching = suggestions === null || suggestions.term !== term.trim()
+  const shownItems = !searching && suggestions.status === 'loaded' ? suggestions.items : []
+  const totalMatches = !searching && suggestions.status === 'loaded' ? suggestions.total : 0
 
   return (
     <main className="page progression-page">
@@ -128,7 +210,7 @@ export function ProgressionPage() {
             label="Exercise"
             placeholder="Search exercises…"
             icon={<Search size={18} />}
-            value={term}
+            value={selected ? selected.name : term}
             onChange={(event) => changeTerm(event.target.value)}
             autoComplete="off"
           />
@@ -141,9 +223,9 @@ export function ProgressionPage() {
               {!searching && suggestions.status === 'loaded' && suggestions.items.length === 0 ? (
                 <p>No exercises found.</p>
               ) : null}
-              {!searching && suggestions.status === 'loaded' && suggestions.items.length > 0 ? (
+              {shownItems.length > 0 ? (
                 <ul aria-label="Matching exercises">
-                  {suggestions.items.map((exercise) => (
+                  {shownItems.map((exercise) => (
                     <li key={exercise.id}>
                       <button type="button" onClick={() => choose(exercise)}>
                         <span className="progression-page__exercise-name">{exercise.name}</span>
@@ -155,19 +237,24 @@ export function ProgressionPage() {
                   ))}
                 </ul>
               ) : null}
+              {totalMatches > shownItems.length ? (
+                <p>
+                  {shownItems.length} of {totalMatches} shown. Keep typing to narrow it down.
+                </p>
+              ) : null}
             </div>
           ) : null}
         </div>
-        {today.length > 0 ? (
-          <section className="progression-page__today" aria-label="From today's workout">
-            <h2>From today&apos;s workout</h2>
+        {quick && quick.items.length > 0 ? (
+          <section className="progression-page__today" aria-label={quick.label}>
+            <h2>{quick.heading}</h2>
             <div>
-              {today.map((choice) => (
+              {quick.items.map((choice) => (
                 <button
                   key={choice.id}
                   type="button"
                   className="progression-page__pill"
-                  aria-pressed={choice.id === selectedId}
+                  aria-pressed={choice.id === exerciseId}
                   onClick={() => choose(choice)}
                 >
                   {choice.name}
@@ -178,9 +265,17 @@ export function ProgressionPage() {
         ) : null}
       </Card>
 
-      {!selected ? (
+      {!exerciseId ? (
         <p className="progression-page__hint">
           Search for an exercise to see how your estimated one-rep max has changed.
+        </p>
+      ) : null}
+
+      {nameLoading ? <Spinner label="Loading exercise…" /> : null}
+
+      {notFound ? (
+        <p className="progression-page__hint" role="alert">
+          Exercise not found.
         </p>
       ) : null}
 
@@ -192,12 +287,13 @@ export function ProgressionPage() {
               {selected.isArchived ? <p>Archived</p> : null}
               <p>Estimated 1 rep max, {label}</p>
             </div>
-            {progress.status === 'loaded' && progress.points.length > 1 ? (
-              <Summary points={progress.points} unit={unit} />
+            {current?.status === 'loaded' && current.points.length > 1 ? (
+              <Summary points={current.points} unit={unit} />
             ) : null}
           </header>
-          {progress.status === 'loading' ? <Spinner label="Loading progress…" /> : null}
-          {progress.status === 'error' ? (
+          <SegmentedControl label="Period" options={RANGES} value={range} onChange={changeRange} />
+          {current === null ? <Spinner label="Loading progress…" /> : null}
+          {current?.status === 'error' ? (
             <div className="progression-page__empty" role="alert">
               <strong>Could not load your progress</strong>
               <p>Check your connection and try again.</p>
@@ -206,7 +302,7 @@ export function ProgressionPage() {
               </Button>
             </div>
           ) : null}
-          {progress.status === 'loaded' && progress.points.length === 0 && progress.omittedDays > 0 ? (
+          {current?.status === 'loaded' && current.points.length === 0 && current.omittedDays > 0 ? (
             <div className="progression-page__empty">
               <span className="progression-page__icon" aria-hidden="true">
                 <Activity size={22} />
@@ -218,36 +314,50 @@ export function ProgressionPage() {
               </p>
             </div>
           ) : null}
-          {progress.status === 'loaded' && progress.points.length === 0 && progress.omittedDays === 0 ? (
+          {current?.status === 'loaded' && current.points.length === 0 && current.omittedDays === 0 ? (
             <div className="progression-page__empty">
               <span className="progression-page__icon" aria-hidden="true">
                 <Activity size={22} />
               </span>
-              <strong>No data yet</strong>
-              <p>Complete this exercise in a workout and its progress will appear here.</p>
+              {range === 'All' ? (
+                <>
+                  <strong>No data yet</strong>
+                  <p>Complete this exercise in a workout and its progress will appear here.</p>
+                </>
+              ) : (
+                <>
+                  <strong>No sessions in this period</strong>
+                  <Button size="sm" variant="secondary" onClick={() => changeRange('All')}>
+                    Show all
+                  </Button>
+                </>
+              )}
             </div>
           ) : null}
-          {progress.status === 'loaded' && progress.points.length === 1 ? (
+          {current?.status === 'loaded' && current.points.length === 1 ? (
             <div className="progression-page__empty">
               <span className="progression-page__icon" aria-hidden="true">
                 <ChartNoAxesColumn size={22} />
               </span>
               <strong>
-                {displayWeight(progress.points[0].bestSet.weightKg, unit)} {label} × {progress.points[0].bestSet.reps}
+                {displayWeight(current.points[0].bestSet.weightKg, unit)} {label} × {current.points[0].bestSet.reps}
               </strong>
               <p>
-                {progress.points[0].isLowConfidence
-                  ? 'Rough estimate, no effort rating logged:'
-                  : 'Estimated 1 rep max'}{' '}
-                {displayWeight(progress.points[0].estimatedOneRepMax, unit)} {label}. Log one more session with this
+                {current.points[0].isLowConfidence ? 'Rough estimate, no effort rating logged:' : 'Estimated 1 rep max'}{' '}
+                {displayWeight(current.points[0].estimatedOneRepMax, unit)} {label}. Log one more session with this
                 exercise to see your trend.
               </p>
             </div>
           ) : null}
-          {progress.status === 'loaded' && progress.points.length > 1 ? (
-            <ProgressChart key={selected.id} exerciseName={selected.name} points={progress.points} unit={unit} />
+          {current?.status === 'loaded' && current.points.length > 1 ? (
+            <ProgressChart
+              key={`${selected.id}|${range}`}
+              exerciseName={selected.name}
+              points={current.points}
+              unit={unit}
+            />
           ) : null}
-          {progress.status === 'loaded' && progress.points.length > 0 && progress.omittedDays > 0 ? (
+          {current?.status === 'loaded' && current.points.length > 0 && current.omittedDays > 0 ? (
             <p className="progression-page__footnote">Days without a usable set aren&apos;t shown.</p>
           ) : null}
         </Card>
@@ -275,9 +385,8 @@ function Summary({ points, unit }: { points: ProgressPoint[]; unit: WeightUnit }
           {change} {label}
         </dd>
         <dt>
-          {points[0].isLowConfidence || points[points.length - 1].isLowConfidence
-            ? 'Since first session (rough)'
-            : 'Since first session'}
+          Since {formatFullDate(points[0].date)}
+          {points[0].isLowConfidence || points[points.length - 1].isLowConfidence ? ' (rough)' : ''}
         </dt>
       </div>
     </dl>

@@ -93,6 +93,16 @@ describe('ExerciseDetailsPage', () => {
     expect(screen.queryByRole('button', { name: /Edit|Archive|Add to workout/ })).not.toBeInTheDocument()
   })
 
+  it('links to the progress chart, also for an archived exercise', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
+    renderPage()
+
+    expect(await screen.findByRole('link', { name: 'View progress' })).toHaveAttribute(
+      'href',
+      `/progress?exercise=${benchPress.id}`,
+    )
+  })
+
   it('shows the exercise with its video, facts and steps', async () => {
     vi.mocked(getExercise).mockResolvedValue(benchPress)
 

@@ -1,9 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { searchExercises, type Exercise } from '../../api/exercises'
+import { getExercise, searchExercises, type Exercise } from '../../api/exercises'
 import { getExerciseProgress, type ProgressPoint } from '../../api/progress'
+import { getSessionDetail, getSessionHistory } from '../../api/sessionHistory'
 import { getSplit } from '../../api/split'
 import { getWorkout, type Workout } from '../../api/workouts'
 import { WeightUnit } from '../../api/auth'
@@ -13,6 +14,7 @@ import { expectNoA11yViolations } from '../../test/a11y'
 
 vi.mock('../../api/exercises')
 vi.mock('../../api/progress')
+vi.mock('../../api/sessionHistory')
 vi.mock('../../api/split')
 vi.mock('../../api/workouts')
 vi.mock('../../hooks/useDebouncedValue', () => ({ useDebouncedValue: <T,>(value: T) => value }))
@@ -69,11 +71,25 @@ function authValue(weightUnit: WeightUnit): AuthApi {
   }
 }
 
-function renderPage(unit: WeightUnit = WeightUnit.Kilograms) {
+function Where() {
+  const location = useLocation()
+  const navigate = useNavigate()
+  return (
+    <>
+      <output aria-label="address">{location.search}</output>
+      <button type="button" onClick={() => void navigate(-1)}>
+        History back
+      </button>
+    </>
+  )
+}
+
+function renderPage(unit: WeightUnit = WeightUnit.Kilograms, path = '/progress') {
   return render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[path]}>
       <AuthContext.Provider value={authValue(unit)}>
         <ProgressionPage />
+        <Where />
       </AuthContext.Provider>
     </MemoryRouter>,
   )
@@ -99,6 +115,7 @@ describe('ProgressionPage', () => {
     vi.mocked(getWorkout).mockResolvedValue(workout)
     vi.mocked(searchExercises).mockResolvedValue({ items: [bench, fly], page: 1, pageSize: 6, totalCount: 2 })
     vi.mocked(getExerciseProgress).mockResolvedValue({ points: twoSessions, omittedDays: 0 })
+    vi.mocked(getSessionHistory).mockResolvedValue({ items: [], days: [], page: 1, pageSize: 5, totalCount: 0 })
   })
 
   afterEach(() => {
@@ -120,7 +137,7 @@ describe('ProgressionPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
 
-    expect(getExerciseProgress).toHaveBeenCalledWith('e1', expect.any(AbortSignal))
+    expect(getExerciseProgress).toHaveBeenCalledWith('e1', expect.any(AbortSignal), 'OneYear')
     expect(await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })).toBeInTheDocument()
     expect(screen.getByText('108 kg')).toBeInTheDocument()
     expect(screen.getByText('+12 kg')).toBeInTheDocument()
@@ -239,7 +256,100 @@ describe('ProgressionPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
 
+    expect(await screen.findByText('No sessions in this period')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all' }))
     expect(await screen.findByText('No data yet')).toBeInTheDocument()
+    expect(getExerciseProgress).toHaveBeenLastCalledWith('e1', expect.any(AbortSignal), 'All')
+  })
+
+  it('opens the chart of the exercise in the address without a tap', async () => {
+    vi.mocked(getExercise).mockResolvedValue(bench)
+
+    renderPage(WeightUnit.Kilograms, '/progress?exercise=e1&range=ThreeMonths')
+
+    expect(await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })).toBeInTheDocument()
+    expect(getExerciseProgress).toHaveBeenCalledWith('e1', expect.any(AbortSignal), 'ThreeMonths')
+    expect(screen.getByText('Since 10 Oct 2026')).toBeInTheDocument()
+  })
+
+  it('goes back to the previous exercise', async () => {
+    vi.mocked(getExercise).mockImplementation((id) => Promise.resolve(id === 'e1' ? bench : fly))
+    renderPage(WeightUnit.Kilograms, '/progress?exercise=e1')
+    await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Cable Fly' }))
+    await screen.findByRole('group', { name: /Estimated one rep max of Cable Fly/ })
+    await userEvent.click(screen.getByRole('button', { name: 'History back' }))
+
+    expect(await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })).toBeInTheDocument()
+  })
+
+  it('shows Exercise not found for an unknown id instead of a spinner', async () => {
+    vi.mocked(getExercise).mockRejectedValue(new Error('missing'))
+
+    renderPage(WeightUnit.Kilograms, '/progress?exercise=nope')
+
+    expect(await screen.findByText('Exercise not found.')).toBeInTheDocument()
+    expect(screen.queryByText('Loading progress…')).not.toBeInTheDocument()
+  })
+
+  it('puts the choice and the period in the address', async () => {
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
+    expect(screen.getByLabelText('address')).toHaveTextContent('?exercise=e1')
+    await userEvent.click(screen.getByRole('radio', { name: '3 months' }))
+
+    expect(screen.getByLabelText('address')).toHaveTextContent('?exercise=e1&range=ThreeMonths')
+    expect(getExerciseProgress).toHaveBeenLastCalledWith('e1', expect.any(AbortSignal), 'ThreeMonths')
+  })
+
+  it('changes from many points to few points without a crash', async () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({
+      ...twoSessions[0],
+      date: `2026-0${(index % 9) + 1}-1${index % 9}`,
+    }))
+    vi.mocked(getExerciseProgress).mockImplementation((_id, _signal, range) =>
+      Promise.resolve({ points: range === 'ThreeMonths' ? twoSessions : many, omittedDays: 0 }),
+    )
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'Bench Press' }))
+    await screen.findByRole('group', { name: /over 12 sessions/ })
+
+    await userEvent.click(screen.getByRole('radio', { name: '3 months' }))
+
+    expect(await screen.findByRole('group', { name: /over 2 sessions/ })).toBeInTheDocument()
+  })
+
+  it('suggests the exercises of the last workout when nothing is planned today', async () => {
+    vi.mocked(getSplit).mockResolvedValue(splitWithToday(null))
+    vi.mocked(getSessionHistory).mockResolvedValue({
+      items: [{ id: 's1', workoutName: 'Pull day', startedAt: '2026-11-02T10:00:00Z', durationSeconds: 3000 }],
+      days: [],
+      page: 1,
+      pageSize: 5,
+      totalCount: 1,
+    })
+    vi.mocked(getSessionDetail).mockResolvedValue({
+      id: 's1',
+      workoutName: 'Pull day',
+      startedAt: '2026-11-02T10:00:00Z',
+      durationSeconds: 3000,
+      exercises: [{ exerciseId: 'e9', exerciseName: 'Barbell Row', sets: [] }],
+    })
+    renderPage()
+
+    expect(await screen.findByRole('heading', { name: 'From your last workout' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Barbell Row' })).toBeInTheDocument()
+  })
+
+  it('says how many matches are not shown', async () => {
+    vi.mocked(searchExercises).mockResolvedValue({ items: [bench, fly], page: 1, pageSize: 6, totalCount: 22 })
+    renderPage()
+
+    await userEvent.type(screen.getByLabelText('Exercise'), 'press')
+
+    expect(await screen.findByText('2 of 22 shown. Keep typing to narrow it down.')).toBeInTheDocument()
   })
 
   it('shows a negative change without a plus sign', async () => {
