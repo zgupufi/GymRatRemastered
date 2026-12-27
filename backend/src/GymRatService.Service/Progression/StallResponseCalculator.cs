@@ -53,6 +53,7 @@ public static class StallResponseCalculator
         if (target.Reason == ProgressionReason.Stalled
             && !target.Details.Contains(TargetReasonDetail.LoadReduced)
             && sets < plannedSets
+            && !IsBrakedByARecentRelief(state, now, rules.StallResponse)
             && now < points[^1].StartedAt + rules.StallResponse.PendingVolumeReliefLifetime
             && HasLastingStall(settings, state, rules))
         {
@@ -74,18 +75,32 @@ public static class StallResponseCalculator
         DateTimeOffset now,
         StallResponseSettings settings)
     {
+        var served = points.Select(point => new ServedSession(point.StartedAt, point.ServedReason)).ToList();
+
+        if (LastLighterWeekFirstIndex(served, settings) is not { } firstServed)
+        {
+            return null;
+        }
+
+        var endsAt = points[firstServed].StartedAt + settings.VolumeReliefDuration;
+
+        return now < endsAt ? new ServedVolumeWeek(firstServed, endsAt) : null;
+    }
+
+    private static int? LastLighterWeekFirstIndex(IReadOnlyList<ServedSession> sessions, StallResponseSettings settings)
+    {
         int? first = null;
         var previous = 0;
 
-        for (var index = 0; index < points.Count; index++)
+        for (var index = 0; index < sessions.Count; index++)
         {
-            if (points[index].ServedReason != ProgressionReason.ReducedVolume)
+            if (sessions[index].Reason != ProgressionReason.ReducedVolume)
             {
                 continue;
             }
 
             if (first is not { } started
-                || points[index].StartedAt >= points[started].StartedAt + settings.VolumeReliefDuration
+                || sessions[index].StartedAt >= sessions[started].StartedAt + settings.VolumeReliefDuration
                 || index - previous - 1 >= settings.SessionsBetweenReliefs)
             {
                 first = index;
@@ -94,14 +109,18 @@ public static class StallResponseCalculator
             previous = index;
         }
 
-        if (first is not { } firstServed)
-        {
-            return null;
-        }
+        return first;
+    }
 
-        var endsAt = points[firstServed].StartedAt + settings.VolumeReliefDuration;
+    private static bool IsBrakedByARecentRelief(StrengthState state, DateTimeOffset now, StallResponseSettings settings)
+    {
+        var served = state.Served;
+        DateTimeOffset? lighterWeekStart = LastLighterWeekFirstIndex(served, settings) is { } index ? served[index].StartedAt : null;
+        var latestStart = lighterWeekStart is { } week && state.TrendRestartsAt is { } deload
+            ? (week > deload ? week : deload)
+            : lighterWeekStart ?? state.TrendRestartsAt;
 
-        return now < endsAt ? new ServedVolumeWeek(firstServed, endsAt) : null;
+        return latestStart is { } start && now < start + settings.MinimumTimeBetweenLighterWeeks;
     }
 
     internal static bool HasLastingStall(ProgressionSettings settings, StrengthState state, ProgressionRules rules)

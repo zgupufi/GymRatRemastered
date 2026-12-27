@@ -190,7 +190,7 @@ public static class ProgressionCalculator
             details.Add(TargetReasonDetail.RepsBelowRange);
         }
 
-        if (exposure.TypicalRepsInReserve < settings.RirMin)
+        if (exposure.TypicalRepsInReserve < settings.RirMin && !ReachedTheTopWithEnoughInTheTank(settings, exposure))
         {
             details.Add(TargetReasonDetail.HarderThanTargetEffort);
         }
@@ -210,15 +210,17 @@ public static class ProgressionCalculator
     }
 
     internal static int LimitSetCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules) =>
-        exposure.Sets.Count(set => set.RepsInReserve <= rules.FailureRepsInReserve
-            || (exposure.WeightKg > 0 && set.Reps < settings.RepsMin))
+        exposure.Sets.Count(set => LimitSets.IsLimit(settings, set))
         + LighterStruggleCount(settings, exposure, rules);
+
+    private static bool ReachedTheTopWithEnoughInTheTank(ProgressionSettings settings, ProgressionExposure exposure) =>
+        exposure.WeightKg > 0
+            && exposure.Sets.All(set => set.Reps >= settings.RepsMax)
+            && exposure.TypicalReps + exposure.TypicalRepsInReserve.GetValueOrDefault() >= settings.RepsMin + settings.TargetRepsInReserve;
 
     private static int LighterStruggleCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules)
     {
-        var struggles = exposure.LaterLighterSets.Count(set =>
-            (set.RepsInReserve <= rules.FailureRepsInReserve && set.Reps < settings.RepsMax)
-            || (set.Reps < settings.RepsMin && !(set.RepsInReserve > settings.RirMin)));
+        var struggles = exposure.LaterLighterSets.Count(set => LimitSets.IsLimit(settings, set));
 
         return struggles >= exposure.Sets.Count ? struggles : 0;
     }

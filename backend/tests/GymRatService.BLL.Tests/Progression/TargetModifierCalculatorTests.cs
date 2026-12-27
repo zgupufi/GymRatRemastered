@@ -162,13 +162,13 @@ public class TargetModifierCalculatorTests
     }
 
     [Theory]
-    [InlineData(0, null)]
-    [InlineData(2, ProgressionReason.ReducedVolume)]
-    public void Apply_HoldsTheJump_WhenTheSessionBeforeWasAHoldOrALighterOne(int repsInReserve, ProgressionReason? served)
+    [InlineData(0, 8, null)]
+    [InlineData(2, 12, ProgressionReason.ReducedVolume)]
+    public void Apply_HoldsTheJump_WhenTheSessionBeforeWasAHoldOrALighterOne(int repsInReserve, int reps, ProgressionReason? served)
     {
         // Arrange
         var state = State(
-            new SessionSpec(Sets(100, repsInReserve, 12, 12, 12), served),
+            new SessionSpec(Sets(100, repsInReserve, reps, reps, reps), served),
             Session(Sets(100, 2, 12, 12, 12)));
         var target = ProgressionCalculator.Calculate(Settings, state);
 
