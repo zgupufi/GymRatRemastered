@@ -7,6 +7,7 @@ public static class SchemaVersion
     public static readonly string[] RequiredChangesets =
     [
         "028-password-reset-tokens",
+        "028-refresh-token-successors",
         NewestChangeset,
     ];
 }
