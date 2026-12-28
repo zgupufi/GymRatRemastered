@@ -89,6 +89,7 @@ describe('AuthProvider', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     localStorage.clear()
     setAccessToken(null)
     vi.resetAllMocks()
@@ -158,15 +159,121 @@ describe('AuthProvider', () => {
     expect(getUserProfile).not.toHaveBeenCalled()
   })
 
-  it('keeps the session hint when the server cannot be reached to refresh', async () => {
+  it('shows a retry screen instead of the app when the server cannot be reached to refresh', async () => {
     markSessionActive()
     vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline')))
 
     renderProvider()
 
-    expect(await screen.findByText('status:anonymous')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Could not reach the server' })).toBeInTheDocument()
+    expect(screen.queryByText(/^status:/)).not.toBeInTheDocument()
     expect(hasSessionHint()).toBe(true)
     expect(getUserProfile).not.toHaveBeenCalled()
+  })
+
+  it('tries again when the person asks to', async () => {
+    markSessionActive()
+    let online = false
+    stubRefresh(() => {
+      if (!online) {
+        throw new TypeError('offline')
+      }
+      return refreshed()
+    })
+    renderProvider()
+    await screen.findByRole('button', { name: 'Try again' })
+    online = true
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByText('status:authenticated')).toBeInTheDocument()
+  })
+
+  it('tries again by itself after 2 seconds, then 5 and 10, then every 30', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    markSessionActive()
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'))
+    vi.stubGlobal('fetch', fetchMock)
+    renderProvider()
+    await screen.findByRole('button', { name: 'Try again' })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    for (const [delay, calls] of [
+      [2_000, 2],
+      [5_000, 3],
+      [10_000, 4],
+      [30_000, 5],
+      [30_000, 6],
+    ] as const) {
+      await act(() => vi.advanceTimersByTimeAsync(delay))
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(calls))
+    }
+  })
+
+  it('does not spend a waiting time while the page is hidden, and tries again when it is shown', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    markSessionActive()
+    const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'))
+    vi.stubGlobal('fetch', fetchMock)
+    const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    renderProvider()
+    await screen.findByRole('button', { name: 'Try again' })
+
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    visibility.mockReturnValue('visible')
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+    visibility.mockRestore()
+  })
+
+  it('keeps the retry screen on show while an automatic retry is running', async () => {
+    markSessionActive()
+    let release: (value: Response) => void = () => undefined
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockImplementation(() => {
+        calls += 1
+        if (calls === 1) {
+          return Promise.reject(new TypeError('offline'))
+        }
+        return new Promise<Response>((resolve) => {
+          release = resolve
+        })
+      }),
+    )
+    renderProvider()
+    await screen.findByRole('button', { name: 'Try again' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(await screen.findByRole('button', { name: 'Trying again…' })).toBeDisabled()
+    expect(screen.getByRole('heading', { name: 'Could not reach the server' })).toBeInTheDocument()
+    release(new Response(null, { status: 401 }))
+  })
+
+  it('tries again at once when the browser comes back online', async () => {
+    markSessionActive()
+    let online = false
+    stubRefresh(() => {
+      if (!online) {
+        throw new TypeError('offline')
+      }
+      return refreshed()
+    })
+    renderProvider()
+    await screen.findByRole('button', { name: 'Try again' })
+    online = true
+
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+
+    expect(await screen.findByText('status:authenticated')).toBeInTheDocument()
   })
 
   it('ends the session when the profile is refused after a refresh', async () => {
@@ -187,7 +294,7 @@ describe('AuthProvider', () => {
 
     renderProvider()
 
-    expect(await screen.findByText('status:anonymous')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Could not reach the server' })).toBeInTheDocument()
     expect(hasSessionHint()).toBe(true)
   })
 
