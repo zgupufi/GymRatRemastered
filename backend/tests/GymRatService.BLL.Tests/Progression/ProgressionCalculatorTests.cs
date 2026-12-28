@@ -539,6 +539,44 @@ public class ProgressionCalculatorTests
     }
 
     [Fact]
+    public void Calculate_DoesNotGoBackAtOnce_WhenTheEarlierRaiseWasANormalOne()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        LoggedSet[] far = [Set(16, 100, 3), Set(16, 100, 3), Set(16, 100, 3)];
+        LoggedSet[] badDay = [Set(7, 102.5m, 0), Set(7, 102.5m, 0), Set(6, 102.5m, 0)];
+
+        // Act
+        var target = Calculate(settings, badDay, far);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Hold, 102.5m), (target.Reason, target.WeightKg!.Value));
+        Assert.DoesNotContain(TargetReasonDetail.LoadReduced, target.Details);
+    }
+
+    [Fact]
+    public void Calculate_HoldsAtTheCeiling_WhenTheJumpAlreadyFailedOnce()
+    {
+        // Arrange
+        var cable = new ProgressionSettings(8, 12, 5m);
+
+        // Act
+        var target = Calculate(
+            cable,
+            [Set(16, 20, 2), Set(16, 20, 2), Set(16, 20, 2)],
+            [Set(15, 20, 2), Set(15, 20, 2), Set(15, 20, 2)],
+            [Set(14, 20, 2), Set(14, 20, 2), Set(14, 20, 2)],
+            [Set(13, 20, 2), Set(13, 20, 2), Set(13, 20, 2)],
+            [Set(12, 20, 2), Set(12, 20, 2), Set(12, 20, 2)],
+            [Set(7, 25, 0), Set(7, 25, 0), Set(6, 25, 0)],
+            [Set(16, 20, 2), Set(16, 20, 2), Set(16, 20, 2)]);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Hold, 20m, 16), (target.Reason, target.WeightKg!.Value, target.Reps));
+        Assert.Contains(TargetReasonDetail.StepTooLarge, target.Details);
+    }
+
+    [Fact]
     public void Calculate_GoesBackToTheLastWeightThatWorked_WhenABigJumpFailsTwice()
     {
         // Arrange

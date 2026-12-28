@@ -156,6 +156,23 @@ describe('TargetBanner', () => {
     expect(screen.getByText('Aim for one more rep than your typical set.')).toBeInTheDocument()
   })
 
+  it('holds the weight and explains the big jump', () => {
+    render(
+      banner({
+        reason: 'Hold',
+        weightKg: 10,
+        lastWeightKg: 10,
+        reps: 16,
+        lastReps: [16, 16, 16],
+        reasonDetails: ['StepTooLarge'],
+      }),
+    )
+
+    expect(
+      screen.getByText('The next weight is a big jump. Keep this weight and these reps for now.'),
+    ).toBeInTheDocument()
+  })
+
   it('explains the big jump when the trend is stalled', () => {
     render(
       banner({
