@@ -302,8 +302,74 @@ describe('silent refresh', () => {
 
     const error: unknown = await apiClient.get('/api/things').catch((e: unknown) => e)
 
-    expect(error).toMatchObject({ status: 401 })
+    expect(error).toMatchObject({ status: 0 })
     expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('gives up on a refresh that never answers after 10 seconds and sends a new request next time', async () => {
+    vi.useFakeTimers()
+    setAccessToken('expired')
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const first = refreshSession()
+    await vi.advanceTimersByTimeAsync(10_000)
+    const outcome = await first
+    const second = refreshSession()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await second
+
+    expect(outcome).toBe('unavailable')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
+  describe('with the Web Locks API', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'locks')
+    })
+
+    it('refreshes inside one named lock, so tabs take turns', async () => {
+      const request = vi.fn((_name: string, _options: unknown, callback: () => Promise<unknown>) => callback())
+      Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+      mockFetch(Response.json({ accessToken: 'fresh', expiresAt: '2999-01-01T00:00:00Z' }))
+
+      expect(await refreshSession()).toBe('refreshed')
+
+      expect(request).toHaveBeenCalledWith('gymrat-refresh', expect.anything(), expect.any(Function))
+    })
+
+    it('refreshes without the lock when another tab keeps it for more than 5 seconds', async () => {
+      vi.useFakeTimers()
+      const request = vi.fn(
+        (_name: string, options: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+          }),
+      )
+      Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+      const fetchMock = mockFetch(Response.json({ accessToken: 'fresh', expiresAt: '2999-01-01T00:00:00Z' }))
+
+      const pending = refreshSession()
+      await vi.advanceTimersByTimeAsync(5_000)
+
+      expect(await pending).toBe('refreshed')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      vi.useRealTimers()
+    })
+
+    it('refreshes when the lock request itself fails', async () => {
+      const request = vi.fn().mockRejectedValue(new TypeError('not allowed'))
+      Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+      mockFetch(Response.json({ accessToken: 'fresh', expiresAt: '2999-01-01T00:00:00Z' }))
+
+      expect(await refreshSession()).toBe('refreshed')
+    })
   })
 
   it('does not try to refresh a 401 that carried no access token', async () => {
