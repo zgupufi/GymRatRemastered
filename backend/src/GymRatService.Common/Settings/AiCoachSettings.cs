@@ -22,6 +22,8 @@ public sealed class AiCoachSettings
 
     public int MaximumHistoryCharacters { get; set; } = 12000;
 
+    public int TotalTimeoutSeconds { get; set; } = 50;
+
     public int MaximumToolIterations { get; set; } = 5;
 
     public int RateLimitRequests { get; set; } = 5;
@@ -32,5 +34,5 @@ public sealed class AiCoachSettings
 
     public int DailyTokenBudget { get; set; } = 30000;
 
-    public int MaximumOutputTokens { get; set; } = 600;
+    public int MaximumOutputTokens { get; set; } = 1200;
 }

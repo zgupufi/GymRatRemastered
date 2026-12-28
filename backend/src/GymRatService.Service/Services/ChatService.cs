@@ -23,6 +23,7 @@ public class ChatService(
     ICoachService coachService,
     IInputValidator inputValidator,
     IChatUsageLimiter usageLimiter,
+    IChatNotices notices,
     IOptions<AiCoachSettings> options,
     ILogger<ChatService> logger) : IChatService
 {
@@ -73,15 +74,18 @@ public class ChatService(
 
         ChatResponse response;
 
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(settings.TotalTimeoutSeconds));
+
         try
         {
-            response = await client.GetResponseAsync(messages, chatOptions, cancellationToken);
+            response = await client.GetResponseAsync(messages, chatOptions, limit.Token);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "AI coach request failed");
 
-            throw new BusinessLogicException(exception is ClientResultException { Status: 429 }
+            return RecoverOrThrow(tools, exception is ClientResultException { Status: 429 }
                 ? ErrorCodes.ChatProviderBusy
                 : ErrorCodes.ChatProviderUnavailable);
         }
@@ -90,14 +94,45 @@ public class ChatService(
             await TrySettleAsync(reservation, tracker.UsedTokens);
         }
 
-        if (ToolCallMarkup.IsPresentIn(response.Text))
+        var reply = response.Messages.LastOrDefault(message => message.Role == AiChatRole.Assistant)?.Text ?? string.Empty;
+
+        if (ToolCallMarkup.IsPresentIn(reply))
         {
             logger.LogWarning("AI coach returned tool call markup instead of a reply");
 
-            throw new BusinessLogicException(ErrorCodes.ChatInvalidReply);
+            return RecoverOrThrow(tools, ErrorCodes.ChatInvalidReply);
         }
 
-        return new ChatMessageResponse(response.Text, tools.WorkoutsChanged, tools.Suggestions);
+        if (string.IsNullOrWhiteSpace(reply))
+        {
+            logger.LogWarning("AI coach returned an empty reply");
+
+            return RecoverOrThrow(tools, ErrorCodes.ChatInvalidReply);
+        }
+
+        if (response.FinishReason == ChatFinishReason.Length)
+        {
+            logger.LogWarning("AI coach reply was cut off at the token limit");
+
+            reply = $"{reply.TrimEnd()} {notices.ReplyCutOff}";
+        }
+
+        return new ChatMessageResponse(reply, tools.WorkoutsChanged, tools.Suggestions);
+    }
+
+    private ChatMessageResponse RecoverOrThrow(ChatTools tools, string errorCode)
+    {
+        if (tools.WorkoutsChanged)
+        {
+            return new ChatMessageResponse(notices.WorkoutsChanged, true, tools.Suggestions);
+        }
+
+        if (tools.Suggestions.Count > 0)
+        {
+            return new ChatMessageResponse(notices.SuggestionsOnly, false, tools.Suggestions);
+        }
+
+        throw new BusinessLogicException(errorCode);
     }
 
     private async Task TrySettleAsync(ChatUsageReservation reservation, long usedTokens)
@@ -117,6 +152,7 @@ public class ChatService(
         var characters = 0;
 
         return history
+            .Where(item => item.Role == ChatRole.User || !string.IsNullOrWhiteSpace(item.Content))
             .TakeLast(settings.HistoryLimit)
             .Reverse()
             .TakeWhile(item => (characters += item.Content.Length) <= settings.MaximumHistoryCharacters)
