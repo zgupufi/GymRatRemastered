@@ -470,18 +470,24 @@ public class ProgressionCalculatorTests
     }
 
     [Theory]
-    [InlineData(15, ProgressionReason.AddRep)]
-    [InlineData(16, ProgressionReason.IncreaseWeight)]
-    public void Calculate_StopsAskingForMoreReps_WhenEverySetIsFarAboveTheRange(int reps, ProgressionReason expected)
+    [InlineData(15, 20, ProgressionReason.AddRep)]
+    [InlineData(16, 20, ProgressionReason.IncreaseWeight)]
+    [InlineData(16, 10, ProgressionReason.Hold)]
+    public void Calculate_StopsAskingForMoreReps_WhenEverySetIsFarAboveTheRange(int reps, int weightKg, ProgressionReason expected)
     {
         // Arrange
         var cable = new ProgressionSettings(8, 12, 5m);
 
         // Act
-        var target = Calculate(cable, [Set(reps, 10, 2), Set(reps, 10, 2), Set(reps, 10, 2)]);
+        var target = Calculate(cable, [Set(reps, weightKg, 2), Set(reps, weightKg, 2), Set(reps, weightKg, 2)]);
 
         // Assert
         Assert.Equal(expected, target.Reason);
+        if (expected == ProgressionReason.Hold)
+        {
+            Assert.Equal((10m, reps), (target.WeightKg!.Value, target.Reps));
+            Assert.Contains(TargetReasonDetail.StepTooLarge, target.Details);
+        }
     }
 
     [Fact]
@@ -512,6 +518,24 @@ public class ProgressionCalculatorTests
         Assert.Equal((ProgressionReason.AddRep, 30m, 13), (once.Reason, once.WeightKg!.Value, once.Reps));
         Assert.Equal((ProgressionReason.IncreaseWeight, 33m), (twice.Reason, twice.WeightKg!.Value));
         Assert.InRange(twice.Reps, 10, 12);
+    }
+
+    [Fact]
+    public void Calculate_GoesBackAtOnce_WhenARaiseOnRepsAloneFailsAtTheNewWeight()
+    {
+        // Arrange
+        var cable = new ProgressionSettings(8, 12, 5m);
+        LoggedSet[] far = [Set(16, 20, 2), Set(16, 20, 2), Set(16, 20, 2)];
+        LoggedSet[] failed = [Set(7, 25, 0), Set(7, 25, 0), Set(6, 25, 0)];
+
+        // Act
+        var raised = Calculate(cable, far);
+        var back = Calculate(cable, failed, far);
+
+        // Assert
+        Assert.Equal((ProgressionReason.IncreaseWeight, 25m), (raised.Reason, raised.WeightKg!.Value));
+        Assert.Equal((20m, 12), (back.WeightKg!.Value, back.Reps));
+        Assert.Contains(TargetReasonDetail.LoadReduced, back.Details);
     }
 
     [Fact]

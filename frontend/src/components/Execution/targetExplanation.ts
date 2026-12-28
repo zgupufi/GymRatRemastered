@@ -37,6 +37,7 @@ const HOLD_CAUSES: [ReasonDetail, (target: ExerciseTarget) => string][] = [
   ['RepsBelowRange', (target) => `Not every set reached ${target.repsMin} reps.`],
   ['HarderThanTargetEffort', () => 'Your sets felt harder than your target effort.'],
   ['RepeatedLimitSets', () => 'More than one recent set was at your limit.'],
+  ['StepTooLarge', () => 'The next weight is a big jump.'],
 ]
 
 function holdAction(target: ExerciseTarget): string {

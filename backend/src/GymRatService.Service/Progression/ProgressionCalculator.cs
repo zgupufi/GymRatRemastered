@@ -32,7 +32,7 @@ public static class ProgressionCalculator
                 && previous.WeightKg == last.WeightKg
                 && HoldDetails(settings, previous, exposures.ElementAtOrDefault(2), rules).Count > 0;
 
-            return Hold(settings, state, last, holdDetails, wasHeld, isStalled, rules);
+            return Hold(settings, state, last, previous, holdDetails, wasHeld, isStalled, rules);
         }
 
         var target = Progress(settings, state, last, previous, rules);
@@ -229,6 +229,7 @@ public static class ProgressionCalculator
         ProgressionSettings settings,
         StrengthState state,
         ProgressionExposure last,
+        ProgressionExposure? previous,
         List<TargetReasonDetail> details,
         bool wasHeld,
         bool isStalled,
@@ -244,6 +245,20 @@ public static class ProgressionCalculator
         if (settings.IsAddedToBodyweight)
         {
             return HoldAddedWeight(settings, last, details, wasHeld, reason);
+        }
+
+        if (!wasHeld
+            && details.Contains(TargetReasonDetail.RepsBelowRange)
+            && last.TypicalReps < settings.RepsMin
+            && previous is not null
+            && previous.WeightKg > 0
+            && previous.WeightKg < last.WeightKg
+            && IsFarAboveTheRange(settings, previous.Sets, rules)
+            && WayBack(settings, state, last, rules) is { } backAtOnce)
+        {
+            details.Add(TargetReasonDetail.LoadReduced);
+
+            return Target(backAtOnce.WeightKg, backAtOnce.Reps, reason, last, details);
         }
 
         var isRepeatedStruggle = wasHeld || details.Contains(TargetReasonDetail.RepsBelowRange);
@@ -310,9 +325,13 @@ public static class ProgressionCalculator
 
         if (mayIncrease && last.Sets.All(set => set.Reps >= settings.RepsMax))
         {
-            if (!IsRealisticRaise(settings, last, previous, increasedKg, rules)
-                && !last.Sets.All(set => set.Reps >= settings.RepsMax + rules.RepsAboveRangeToRaiseAnyway))
+            if (!IsRealisticRaise(settings, last, previous, increasedKg, rules) && !MayRaiseOnRepsAlone(settings, last, increasedKg, rules))
             {
+                if (IsFarAboveTheRange(settings, last.Sets, rules))
+                {
+                    return Target(last.WeightKg, last.TypicalReps, ProgressionReason.Hold, last, [TargetReasonDetail.StepTooLarge]);
+                }
+
                 return Target(
                     last.WeightKg,
                     Math.Max(last.TypicalReps + 1, settings.RepsMin),
@@ -393,6 +412,12 @@ public static class ProgressionCalculator
                 && IsEasyAtTheTop(settings, last)
                 && IsEasyAtTheTop(settings, previous));
     }
+
+    private static bool IsFarAboveTheRange(ProgressionSettings settings, IReadOnlyList<LoggedSet> sets, ProgressionRules rules) =>
+        sets.All(set => set.Reps >= settings.RepsMax + rules.RepsAboveRangeToRaiseAnyway);
+
+    private static bool MayRaiseOnRepsAlone(ProgressionSettings settings, ProgressionExposure last, decimal nextKg, ProgressionRules rules) =>
+        IsFarAboveTheRange(settings, last.Sets, rules) && RepsToFailureAt(last, nextKg) >= settings.RepsMin;
 
     private static bool IsEasyAtTheTop(ProgressionSettings settings, ProgressionExposure exposure) =>
         exposure.Sets.All(set => set.Reps >= settings.RepsMax)
