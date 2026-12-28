@@ -577,6 +577,41 @@ public class ProgressionCalculatorTests
     }
 
     [Fact]
+    public void Calculate_RaisesAfterThreeEasySessions_InTheDefaultZone()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        LoggedSet[] easy = [Set(10, 40, 3), Set(10, 40, 3), Set(10, 40, 3)];
+
+        // Act
+        var first = Calculate(settings, easy);
+        var second = Calculate(settings, easy, easy);
+        var third = Calculate(settings, easy, easy, easy);
+
+        // Assert
+        Assert.Equal((40m, 11), (first.WeightKg!.Value, first.Reps));
+        Assert.Equal((40m, 11), (second.WeightKg!.Value, second.Reps));
+        Assert.Equal((42.5m, 8, ProgressionReason.IncreaseWeight), (third.WeightKg!.Value, third.Reps, third.Reason));
+        Assert.Contains(TargetReasonDetail.EasierThanTargetEffort, third.Details);
+    }
+
+    [Theory]
+    [InlineData(4, 95, true)]
+    [InlineData(6, 100, false)]
+    public void Calculate_LowersAtOnce_WhenAnUnratedStartIsFarTooHeavy(int reps, double expectedKg, bool reduced)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(reps, 100), Set(reps, 100), Set(reps, 100)]);
+
+        // Assert
+        Assert.Equal(((decimal)expectedKg, 8), (target.WeightKg!.Value, target.Reps));
+        Assert.Equal(reduced, target.Details.Contains(TargetReasonDetail.LoadReduced));
+    }
+
+    [Fact]
     public void Calculate_GoesBackToTheLastWeightThatWorked_WhenABigJumpFailsTwice()
     {
         // Arrange

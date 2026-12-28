@@ -261,10 +261,10 @@ public class StallResponseCalculatorTests
     }
 
     [Theory]
-    [InlineData(105.23, 102.73)]
-    [InlineData(100.24, 97.74)]
-    [InlineData(101.5, 99)]
-    [InlineData(100, 97.5)]
+    [InlineData(105.23, 100.23)]
+    [InlineData(100.24, 95.24)]
+    [InlineData(101.5, 96.5)]
+    [InlineData(100, 95)]
     public void Apply_DropsAtLeastHalfAStep_OffTheWeightGrid(double lastKg, double expectedKg)
     {
         // Arrange
@@ -432,7 +432,7 @@ public class StallResponseCalculatorTests
         var plan = Apply(3, DayAfter(history), history);
 
         // Assert
-        Assert.Equal((97.5m, 8, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Equal((95m, 8, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
         Assert.Contains(TargetReasonDetail.LoadReduced, plan.Target.Details);
     }
 
