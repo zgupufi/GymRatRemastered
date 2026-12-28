@@ -5,7 +5,7 @@ public static class MistypedSetFilter
     public static IReadOnlyList<ExerciseSession> Clean(IReadOnlyList<ExerciseSession> sessions, StrengthStateSettings settings)
     {
         var oldestFirst = sessions.OrderBy(session => session.StartedAt).ToList();
-        var cleaned = new List<ExerciseSession>(oldestFirst.Count);
+        var cleaned = new Dictionary<ExerciseSession, ExerciseSession>(ReferenceEqualityComparer.Instance);
 
         for (var index = 0; index < oldestFirst.Count; index++)
         {
@@ -17,10 +17,10 @@ public static class MistypedSetFilter
             var bestEarlierKg = earlier.Select(BestStrength).DefaultIfEmpty(0).Max();
             var session = oldestFirst[index];
 
-            cleaned.Add(bestEarlierKg > 0 ? session with { SetsInPerformedOrder = Keep(session, earlier.Count, bestEarlierKg, settings) } : session);
+            cleaned[session] = bestEarlierKg > 0 ? session with { SetsInPerformedOrder = Keep(session, earlier.Count, bestEarlierKg, settings) } : session;
         }
 
-        return cleaned;
+        return sessions.Select(session => cleaned[session]).ToList();
     }
 
     private static IReadOnlyList<LoggedSet> Keep(ExerciseSession session, int earlierCount, decimal bestEarlierKg, StrengthStateSettings settings)

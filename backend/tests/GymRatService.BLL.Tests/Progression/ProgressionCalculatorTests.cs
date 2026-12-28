@@ -451,6 +451,34 @@ public class ProgressionCalculatorTests
         }
     }
 
+    [Fact]
+    public void Calculate_UsesTheHeaviestWorkingLoad_WhenTheRangeIsOneToThree()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(1, 3, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(2, 140, 1), Set(2, 140, 1), Set(2, 140, 1)], [Set(5, 100, 3), Set(3, 130, 2)]);
+
+        // Assert
+        Assert.Equal(140m, target.LastWeightKg!.Value);
+        Assert.Equal((140m, 3), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_NeverAsksForMoreThanTheApiAccepts()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(12, 2000, 2), Set(12, 2000, 2), Set(12, 2000, 2)]);
+
+        // Assert
+        Assert.InRange(target.WeightKg!.Value, 0m, 2000m);
+        Assert.InRange(target.Reps, 1, 1000);
+    }
+
     private static ProgressionTarget Calculate(ProgressionSettings settings, params LoggedSet[][] newestFirst)
     {
         var sessions = newestFirst.Select((sets, index) => new ExerciseSession(FirstDay.AddDays(-index), sets)).ToList();
