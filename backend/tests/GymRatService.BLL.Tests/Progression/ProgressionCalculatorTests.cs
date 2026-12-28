@@ -451,6 +451,50 @@ public class ProgressionCalculatorTests
         }
     }
 
+    [Theory]
+    [InlineData(8, 12, 3, 100, 5, 92.5, 8)]
+    [InlineData(3, 5, 8, 80, 10, 92.5, 3)]
+    public void FirstInThisRange_FitsTheWeightFromTheEstimate_WhenNoSessionBelongsToTheRange(
+        int repsMin, int repsMax, int plannedRepsMin, int weightKg, int reps, double expectedKg, int expectedReps)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(repsMin, repsMax, 2.5m, 1, 3);
+        var sessions = Enumerable.Range(0, 5)
+            .Select(index => new ExerciseSession(
+                FirstDay.AddDays(-index),
+                [Set(reps, weightKg, 2), Set(reps, weightKg, 2), Set(reps, weightKg, 2)],
+                PlannedRepsMin: plannedRepsMin))
+            .ToList();
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var scoped = state.ForRepRange(repsMin, ProgressionRules.Default.RepRangeTolerance);
+        var target = ProgressionCalculator.FirstInThisRange(settings, state, ProgressionRules.Default);
+
+        // Assert
+        Assert.Empty(scoped.PointsOldestFirst);
+        Assert.Equal(((decimal)expectedKg, expectedReps, ProgressionReason.Hold), (target.WeightKg!.Value, target.Reps, target.Reason));
+        Assert.Equal([TargetReasonDetail.NewRepRange], target.Details);
+    }
+
+    [Fact]
+    public void ForRepRange_KeepsSessionsWithoutARangeAndWithinTwoReps()
+    {
+        // Arrange
+        var sessions = new[] { 3, 4, 6, 10, 8 }
+            .Select((planned, index) => new ExerciseSession(FirstDay.AddDays(-index), [Set(5, 100, 2)], PlannedRepsMin: planned))
+            .Append(new ExerciseSession(FirstDay.AddDays(-5), [Set(5, 100, 2)]))
+            .ToList();
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var scoped = state.ForRepRange(4, 2);
+
+        // Assert
+        Assert.Equal([null, 3, 4, 6], scoped.PointsOldestFirst.Select(point => point.PlannedRepsMin).Order().ToArray());
+        Assert.NotNull(scoped.Estimate);
+    }
+
     private static ProgressionTarget Calculate(ProgressionSettings settings, params LoggedSet[][] newestFirst)
     {
         var sessions = newestFirst.Select((sets, index) => new ExerciseSession(FirstDay.AddDays(-index), sets)).ToList();

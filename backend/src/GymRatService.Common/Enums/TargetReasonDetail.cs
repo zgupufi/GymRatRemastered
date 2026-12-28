@@ -11,4 +11,5 @@ public enum TargetReasonDetail
     RepsBelowRange,
     RepeatedLimitSets,
     LoadReduced,
+    NewRepRange,
 }

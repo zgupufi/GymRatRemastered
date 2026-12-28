@@ -42,6 +42,19 @@ public static class ProgressionCalculator
             : target;
     }
 
+    public static ProgressionTarget FirstInThisRange(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    {
+        var last = Calculate(settings, state, rules);
+        var weightKg = last.LastWeightKg;
+
+        if (weightKg is > 0 && state.Estimate is { } estimate)
+        {
+            weightKg = FittedWeight(settings, estimate, weightKg.Value);
+        }
+
+        return new ProgressionTarget(weightKg, settings.RepsMin, ProgressionReason.Hold, last.LastWeightKg, last.LastReps, [TargetReasonDetail.NewRepRange]);
+    }
+
     public static decimal IncreaseWeight(decimal weightKg, decimal stepKg) => weightKg + stepKg;
 
     internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>

@@ -18,6 +18,17 @@ public sealed record StrengthState(
             ? (TrendWindowOldestFirst ?? PointsOldestFirst).Where(point => point.StartedAt >= restartsAt).ToList()
             : TrendWindowOldestFirst ?? PointsOldestFirst;
 
+    public StrengthState ForRepRange(int repsMin, int tolerance)
+    {
+        bool Comparable(SessionStrengthPoint point) => point.PlannedRepsMin is not { } planned || Math.Abs(planned - repsMin) <= tolerance;
+
+        return this with
+        {
+            PointsOldestFirst = PointsOldestFirst.Where(Comparable).ToList(),
+            TrendWindowOldestFirst = TrendWindowOldestFirst?.Where(Comparable).ToList(),
+        };
+    }
+
     public IReadOnlyList<ServedSession> Served =>
         ServedOldestFirst ?? PointsOldestFirst.Select(point => new ServedSession(point.StartedAt, point.ServedReason)).ToList();
 }
