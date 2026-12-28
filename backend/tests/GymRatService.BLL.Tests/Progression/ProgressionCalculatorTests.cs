@@ -485,6 +485,36 @@ public class ProgressionCalculatorTests
     }
 
     [Fact]
+    public void Calculate_DoesNotRaiseEarly_WhenTheNextWeightIsNotRealistic()
+    {
+        // Arrange
+        var state = State(new RollingEstimate(400, StrengthEstimateBasis.RirAdjusted, true), StrengthConfidence.High, [Set(9, 100, 3)]);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(new ProgressionSettings(8, 12, 20m, 0, 2), state);
+
+        // Assert
+        Assert.Equal((ProgressionReason.AddRep, 100m), (target.Reason, target.WeightKg!.Value));
+    }
+
+    [Fact]
+    public void Calculate_RaisesAByStepOfTenPercent_WhenTwoSessionsInARowWereEasyAtTheTop()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(10, 12, 3m);
+        LoggedSet[] top = [Set(12, 30), Set(12, 30), Set(12, 30)];
+
+        // Act
+        var once = Calculate(settings, top);
+        var twice = Calculate(settings, top, top);
+
+        // Assert
+        Assert.Equal((ProgressionReason.AddRep, 30m, 13), (once.Reason, once.WeightKg!.Value, once.Reps));
+        Assert.Equal((ProgressionReason.IncreaseWeight, 33m), (twice.Reason, twice.WeightKg!.Value));
+        Assert.InRange(twice.Reps, 10, 12);
+    }
+
+    [Fact]
     public void Calculate_GoesBackToTheLastWeightThatWorked_WhenABigJumpFailsTwice()
     {
         // Arrange
