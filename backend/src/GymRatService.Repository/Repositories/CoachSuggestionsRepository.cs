@@ -69,6 +69,33 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
         return changed.Concat(swappedIn).OfType<Guid>().Distinct().ToList();
     }
 
+    public async Task<IReadOnlyList<CoachSuggestion>> GetDismissedAwaitingTrainingAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    {
+        return await context.CoachSuggestions
+            .AsNoTracking()
+            .Where(suggestion => suggestion.UserId == userId
+                && suggestion.WorkoutId == workoutId
+                && suggestion.Status == SuggestionStatus.Dismissed
+                && !context.SessionSets.Any(set => set.ExerciseId == suggestion.ExerciseId
+                    && set.Session!.UserId == userId
+                    && set.Session.FinishedAt != null
+                    && set.Session.StartedAt > suggestion.ResolvedAt))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<CoachSuggestion>> GetCreatedSinceAsync(Guid userId, Guid workoutId, DateTimeOffset since, CancellationToken cancellationToken)
+    {
+        return await context.CoachSuggestions
+            .AsNoTracking()
+            .Include(suggestion => suggestion.Exercise)
+            .Include(suggestion => suggestion.NewExercise)
+            .Where(suggestion => suggestion.UserId == userId
+                && suggestion.WorkoutId == workoutId
+                && suggestion.ExerciseId != null
+                && suggestion.CreatedAt >= since)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IReadOnlyList<CoachSuggestion>> GetPendingByUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         return await context.CoachSuggestions
@@ -88,7 +115,7 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
                 cancellationToken);
     }
 
-    public async Task DismissPendingAsync(Guid userId, Guid workoutId, SuggestionKind kind, Guid? exerciseId, DateTimeOffset resolvedAt, CancellationToken cancellationToken)
+    public async Task ExpirePendingAsync(Guid userId, Guid workoutId, SuggestionKind kind, Guid? exerciseId, DateTimeOffset resolvedAt, CancellationToken cancellationToken)
     {
         await context.CoachSuggestions
             .Where(suggestion => suggestion.UserId == userId
@@ -98,7 +125,7 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
                 && suggestion.Status == SuggestionStatus.Pending)
             .ExecuteUpdateAsync(
                 setters => setters
-                    .SetProperty(suggestion => suggestion.Status, SuggestionStatus.Dismissed)
+                    .SetProperty(suggestion => suggestion.Status, SuggestionStatus.Expired)
                     .SetProperty(suggestion => suggestion.ResolvedAt, resolvedAt),
                 cancellationToken);
     }

@@ -16,6 +16,12 @@ public sealed record CoachProposalSettings
 
     public int MinimumSessionsAfterChange { get; init; } = 3;
 
+    public int MinimumRequestQuoteLength { get; init; } = 8;
+
+    public TimeSpan RecentCardAge { get; init; } = TimeSpan.FromDays(14);
+
+    public int RecentCardCount { get; init; } = 3;
+
     public int VariantCount { get; init; } = 3;
 
     public int UserMessageMaximumLength { get; init; } = 300;

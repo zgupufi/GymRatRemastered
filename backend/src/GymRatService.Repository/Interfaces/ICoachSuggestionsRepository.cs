@@ -14,11 +14,15 @@ public interface ICoachSuggestionsRepository
 
     Task<IReadOnlyList<Guid>> GetExerciseIdsAwaitingTrainingAsync(Guid userId, Guid workoutId, int minimumSessions, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<CoachSuggestion>> GetDismissedAwaitingTrainingAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<CoachSuggestion>> GetCreatedSinceAsync(Guid userId, Guid workoutId, DateTimeOffset since, CancellationToken cancellationToken);
+
     Task<IReadOnlyList<CoachSuggestion>> GetPendingByUserAsync(Guid userId, CancellationToken cancellationToken);
 
     Task<int> SetStatusAsync(IReadOnlyCollection<Guid> ids, SuggestionStatus status, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
 
-    Task DismissPendingAsync(Guid userId, Guid workoutId, SuggestionKind kind, Guid? exerciseId, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
+    Task ExpirePendingAsync(Guid userId, Guid workoutId, SuggestionKind kind, Guid? exerciseId, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
 
     Task<SuggestionApplyOutcome> ApplyAsync(CoachSuggestion suggestion, WorkoutExercise settings, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
 
