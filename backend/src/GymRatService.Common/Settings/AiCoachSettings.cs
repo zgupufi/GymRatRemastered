@@ -22,6 +22,8 @@ public sealed class AiCoachSettings
 
     public int MaximumHistoryCharacters { get; set; } = 12000;
 
+    public bool DenyDataCollection { get; set; }
+
     public int TotalTimeoutSeconds { get; set; } = 50;
 
     public int MaximumToolIterations { get; set; } = 5;
