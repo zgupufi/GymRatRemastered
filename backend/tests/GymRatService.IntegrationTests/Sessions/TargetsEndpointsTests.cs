@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Deloads;
 using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Export;
 using GymRatService.Common.DTOs.Sessions;
@@ -515,6 +516,32 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal([TargetReasonDetail.NewRepRange], firstLight.ReasonDetails);
         Assert.Equal((102.5m, 3, ProgressionReason.IncreaseWeight), (heavyAfterLight.WeightKg, heavyAfterLight.Reps, heavyAfterLight.Reason));
         Assert.Equal((80m, 12, ProgressionReason.AddRep), (lightAfterLight.WeightKg, lightAfterLight.Reps, lightAfterLight.Reason));
+    }
+
+    [Fact]
+    public async Task GetTargets_AppliesAnAcceptedDeload_OnTheFirstSessionInAnotherRepRange()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var heavyId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 3, 5));
+        var lightId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 8, 12));
+
+        foreach (var (reps, repsInReserve) in new[] { (10, 2), (10, 2), (10, 2), (9, 0), (8, 0) })
+        {
+            await CompleteSessionAsync(client, lightId, new() { [bench.Id] = Enumerable.Repeat(new SessionSetRequest(reps, 100, repsInReserve), 3).ToArray() });
+        }
+
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+        var accepted = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(lightId, bench.Id));
+        accepted.EnsureSuccessStatusCode();
+
+        // Act
+        var heavy = await GetSingleTargetAsync(client, heavyId);
+
+        // Assert
+        Assert.Equal(ProgressionReason.Deload, heavy.Reason);
+        Assert.NotNull(heavy.Deload);
     }
 
     [Fact]

@@ -47,9 +47,13 @@ public static class ProgressionCalculator
         var last = Calculate(settings, state, rules);
         var weightKg = last.LastWeightKg;
 
-        if (weightKg is > 0 && state.Estimate is { } estimate)
+        if (weightKg is > 0 && state is { Confidence: not StrengthConfidence.Low, Estimate: { } estimate })
         {
-            weightKg = Math.Max(0, WeightGrid.Floor(OneRepMaxFormula.LoadFor(estimate.ValueKg, settings.RepsMin, settings.TargetRepsInReserve), weightKg.Value, settings.WeightStepKg));
+            var anchorKg = weightKg.Value;
+            var fittedKg = WeightGrid.Floor(OneRepMaxFormula.LoadFor(estimate.ValueKg, settings.RepsMin, settings.TargetRepsInReserve), anchorKg, settings.WeightStepKg);
+            var cappedKg = WeightGrid.Floor(anchorKg * (1 + rules.MaximumFirstWeightIncreaseFraction), anchorKg, settings.WeightStepKg);
+
+            weightKg = Math.Max(0, Math.Min(fittedKg, cappedKg));
         }
 
         return new ProgressionTarget(weightKg, settings.RepsMin, ProgressionReason.Hold, last.LastWeightKg, last.LastReps, [TargetReasonDetail.NewRepRange]);

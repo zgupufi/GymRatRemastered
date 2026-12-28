@@ -387,14 +387,14 @@ public class SessionsService(
             .OrderBy(entry => entry.Position)
             .Select((entry, index) =>
             {
-                var state = states[entry.ExerciseId];
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
                 var fatigue = FatigueContext.From(load, entry.ExerciseId);
                 var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
+                var (state, isFirstInThisRange) = ScopedToRepRange(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline, rules);
                 var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
 
-                return new LoadedTarget(entry, state, timeline, rules, hasJointAche, ToTargetDto(entry, stepKg, index + 1, state, timeline, open, readiness, fatigue, hasJointAche, rules, now));
+                return new LoadedTarget(entry, state, timeline, rules, hasJointAche, ToTargetDto(entry, stepKg, index + 1, state, isFirstInThisRange, timeline, open, readiness, fatigue, hasJointAche, rules, now));
             })
             .ToList();
 
@@ -462,6 +462,26 @@ public class SessionsService(
             history => StrengthStateCalculator.Calculate(
                 history.Value, StrengthStateSettings.Default, deloads.GetValueOrDefault(history.Key, DeloadTimeline.Empty).TrendRestartsAt));
 
+    private static (StrengthState State, bool IsFirstInThisRange) ScopedToRepRange(
+        StrengthState all, IReadOnlyList<ExerciseSession> history, int repsMin, DeloadTimeline timeline, ProgressionRules rules)
+    {
+        var comparable = RepRangeScope.Comparable(history, repsMin, rules.RepRangeTolerance);
+
+        if (comparable.Count == history.Count)
+        {
+            return (all, false);
+        }
+
+        if (!comparable.Any(session => session.SetsInPerformedOrder.Count > 0))
+        {
+            return (all, all.PointsOldestFirst.Count > 0);
+        }
+
+        var scoped = StrengthStateCalculator.Calculate(comparable, StrengthStateSettings.Default, timeline.TrendRestartsAt);
+
+        return (scoped with { Estimate = all.Estimate, Confidence = all.Confidence, ConfidenceReasons = all.ConfidenceReasons }, false);
+    }
+
     private static decimal EffectiveWeightStep(WorkoutExercise entry, IReadOnlyList<ExerciseSession> history, WeightUnit unit) =>
         entry.Exercise is { } exercise
             ? WeightStepLearner.Learn(
@@ -477,6 +497,7 @@ public class SessionsService(
         decimal weightStepKg,
         int order,
         StrengthState state,
+        bool isFirstInThisRange,
         DeloadTimeline deloads,
         WorkoutSession? open,
         int? readiness,
@@ -486,22 +507,19 @@ public class SessionsService(
         DateTimeOffset now)
     {
         var settings = ToProgressionSettings(entry, weightStepKg);
-        var scoped = state.ForRepRange(entry.RepsMin, rules.RepRangeTolerance);
-        var isFirstInThisRange = scoped.PointsOldestFirst.Count == 0 && state.PointsOldestFirst.Count > 0;
-        state = isFirstInThisRange ? state : scoped;
         var normal = isFirstInThisRange
             ? ProgressionCalculator.FirstInThisRange(settings, state, rules)
             : ProgressionCalculator.Calculate(settings, state, rules);
         var current = deloads.Current;
-        var startsNextSession = !isFirstInThisRange && current is not null && open is not null && open.StartedAt < current.AvailableFrom;
-        var deload = !isFirstInThisRange && current is not null && !startsNextSession
+        var startsNextSession = current is not null && open is not null && open.StartedAt < current.AvailableFrom;
+        var deload = current is not null && !startsNextSession
             ? DeloadCalculator.Plan(settings, entry.TargetSets, state, normal, rules)
             : null;
-        var relief = isFirstInThisRange
-            ? new ReliefPlan(normal, entry.TargetSets, null)
-            : deload is null
-                ? StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules)
-                : new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt);
+        var relief = deload is not null
+            ? new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt)
+            : isFirstInThisRange
+                ? new ReliefPlan(normal, entry.TargetSets, null)
+                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules);
         var offer = current is null && !isFirstInThisRange
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
             : null;
