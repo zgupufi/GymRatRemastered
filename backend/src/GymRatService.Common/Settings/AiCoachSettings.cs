@@ -32,5 +32,5 @@ public sealed class AiCoachSettings
 
     public int DailyTokenBudget { get; set; } = 30000;
 
-    public int MaximumOutputTokens { get; set; } = 600;
+    public int MaximumOutputTokens { get; set; } = 1200;
 }

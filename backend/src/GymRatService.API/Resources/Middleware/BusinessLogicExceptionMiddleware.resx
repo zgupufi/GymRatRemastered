@@ -135,4 +135,13 @@
   <data name="BLException_DeloadsService_DeloadNotOffered" xml:space="preserve">
     <value>No deload is offered for this exercise right now.</value>
   </data>
+  <data name="Chat_WorkoutsChanged" xml:space="preserve">
+    <value>Your workouts were changed, but I could not finish my answer. Check them before you ask again.</value>
+  </data>
+  <data name="Chat_SuggestionsOnly" xml:space="preserve">
+    <value>Here is my suggestion. I could not finish my answer.</value>
+  </data>
+  <data name="Chat_ReplyCutOff" xml:space="preserve">
+    <value>My answer was cut off. Ask me to continue.</value>
+  </data>
 </root>
