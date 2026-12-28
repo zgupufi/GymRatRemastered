@@ -74,9 +74,12 @@ public class ChatService(
 
         ChatResponse response;
 
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(settings.TotalTimeoutSeconds));
+
         try
         {
-            response = await client.GetResponseAsync(messages, chatOptions, cancellationToken);
+            response = await client.GetResponseAsync(messages, chatOptions, limit.Token);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
