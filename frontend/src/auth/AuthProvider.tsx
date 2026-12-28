@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   login as loginRequest,
   logout as logoutRequest,
@@ -8,14 +8,20 @@ import {
 import { ApiError, refreshSession, setAccessToken, setUnauthorizedHandler } from '../api/client'
 import { getUserProfile, updateUserSettings, type UserProfile, type UserSettings } from '../api/users'
 import { AuthContext, LoginAfterRegisterError, type AuthApi, type AuthStatus } from './AuthContext'
+import { ServerUnreachable } from './ServerUnreachable'
 import { clearSessionHint, hasSessionHint, markSessionActive } from './sessionHint'
+
+const RETRY_DELAYS_MS = [2_000, 5_000, 10_000, 30_000]
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>(() => (hasSessionHint() ? 'loading' : 'anonymous'))
   const [user, setUser] = useState<UserProfile | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
+  const attempts = useRef(0)
+  const [recovering, setRecovering] = useState(false)
 
   const endSession = useCallback(() => {
+    setRecovering(false)
     clearSessionHint()
     setAccessToken(null)
     setUser(null)
@@ -46,12 +52,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
       if (outcome === 'unavailable') {
-        setStatus('anonymous')
+        setStatus('unreachable')
         return
       }
       try {
         const profile = await getUserProfile(controller.signal)
         setUser(profile)
+        setRecovering(false)
         setStatus('authenticated')
       } catch (error) {
         if (controller.signal.aborted) {
@@ -61,7 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           endSession()
         } else {
           setAccessToken(null)
-          setStatus('anonymous')
+          setStatus('unreachable')
         }
       }
     }
@@ -69,6 +76,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void restore()
     return () => controller.abort()
   }, [status, endSession])
+
+  const retry = useCallback(() => {
+    setRecovering(true)
+    setStatus((current) => (current === 'unreachable' ? 'loading' : current))
+  }, [])
+
+  useEffect(() => {
+    if (status === 'authenticated' || status === 'anonymous') {
+      attempts.current = 0
+    }
+    if (status !== 'unreachable') {
+      return
+    }
+    let timer: ReturnType<typeof setTimeout>
+    const attemptNow = () => {
+      attempts.current += 1
+      retry()
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        clearTimeout(timer)
+        attemptNow()
+      }
+    }
+    const delay = RETRY_DELAYS_MS[Math.min(attempts.current, RETRY_DELAYS_MS.length - 1)]
+    timer = setTimeout(() => {
+      if (document.visibilityState === 'visible') {
+        attemptNow()
+      }
+    }, delay)
+    window.addEventListener('online', retry)
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', retry)
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [status, retry])
 
   const login = useCallback(async (email: string, password: string) => {
     const { accessToken } = await loginRequest({ email, password })
@@ -81,6 +126,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       void logoutRequest().catch(() => undefined)
       throw error
     }
+    setRecovering(false)
     markSessionActive()
     setStatus('authenticated')
   }, [])
@@ -112,5 +158,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [status, user, sessionExpired, login, register, logout, updateSettings],
   )
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={value}>
+      {status === 'unreachable' || (status === 'loading' && recovering) ? (
+        <ServerUnreachable onRetry={retry} retrying={status === 'loading'} />
+      ) : (
+        children
+      )}
+    </AuthContext.Provider>
+  )
 }

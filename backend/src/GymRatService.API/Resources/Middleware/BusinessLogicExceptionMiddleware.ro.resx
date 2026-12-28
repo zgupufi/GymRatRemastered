@@ -135,4 +135,13 @@
   <data name="BLException_DeloadsService_DeloadNotOffered" xml:space="preserve">
     <value>Momentan nu este propusă o descărcare pentru acest exercițiu.</value>
   </data>
+  <data name="Chat_WorkoutsChanged" xml:space="preserve">
+    <value>Antrenamentele tale au fost modificate, dar nu am putut termina răspunsul. Verifică-le înainte să întrebi din nou.</value>
+  </data>
+  <data name="Chat_SuggestionsOnly" xml:space="preserve">
+    <value>Iată sugestia mea. Nu am putut termina răspunsul.</value>
+  </data>
+  <data name="Chat_ReplyCutOff" xml:space="preserve">
+    <value>Răspunsul meu a fost întrerupt. Cere-mi să continui.</value>
+  </data>
 </root>
