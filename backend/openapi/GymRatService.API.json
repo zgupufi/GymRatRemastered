@@ -2097,6 +2097,12 @@
             "items": {
               "$ref": "#/components/schemas/ChatHistoryItem"
             }
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

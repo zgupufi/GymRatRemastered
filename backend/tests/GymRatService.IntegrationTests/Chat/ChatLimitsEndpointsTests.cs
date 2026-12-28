@@ -48,7 +48,7 @@ public sealed class ChatLimitsEndpointsTests : IDisposable
         var result = Assert.IsType<string>(ScriptedChatClient.ToolResults(_chat.Calls[^1]).Last());
         Assert.True(result.Length < 4000);
         Assert.DoesNotContain("\n", result);
-        var first = ScriptedChatClient.LastToolElement(_chat.Calls[^1])[0];
+        var first = ScriptedChatClient.LastToolElement(_chat.Calls[^1]).GetProperty("exercises")[0];
         Assert.Equal(["id", "name", "mainMuscle", "equipment", "movementPattern"], first.EnumerateObject().Select(property => property.Name));
     }
 

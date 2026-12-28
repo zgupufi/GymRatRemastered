@@ -42,7 +42,7 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
         Assert.Equal(Primary, request.Model);
         Assert.False(request.Body.TryGetProperty("response_format", out _));
         var messages = request.Body.GetProperty("messages").EnumerateArray().ToList();
-        Assert.Equal(["system", "user", "assistant", "user"], messages.Select(message => message.GetProperty("role").GetString()));
+        Assert.Equal(["system", "system", "user", "assistant", "user"], messages.Select(message => message.GetProperty("role").GetString()));
         Assert.Equal("How do I get stronger?", messages[^1].GetProperty("content").GetString());
         var tools = request.Body.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("function").GetProperty("name").GetString());
         Assert.Equal(
