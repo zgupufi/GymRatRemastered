@@ -19,9 +19,7 @@ public class ChatMessageRequestValidator : AbstractValidator<ChatMessageRequest>
             .MaximumLength(options.Value.MaximumMessageLength);
 
         RuleFor(request => request.TimeZone)
-            .MaximumLength(100)
-            .Must(id => TimeZoneInfo.TryFindSystemTimeZoneById(id!, out _))
-            .When(request => !string.IsNullOrEmpty(request.TimeZone));
+            .MaximumLength(100);
 
         RuleFor(request => request.History)
             .Must(history => history is not { Count: > MaximumHistoryItems });

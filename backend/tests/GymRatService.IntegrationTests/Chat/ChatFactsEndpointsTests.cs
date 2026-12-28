@@ -59,16 +59,29 @@ public sealed class ChatFactsEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task SendMessage_RefusesAnUnknownTimeZone()
+    public async Task SendMessage_FallsBackToUtc_WhenTheTimeZoneIsUnknown()
     {
         // Arrange
+        _chat.Script = (_, _) => ScriptedChatClient.Reply("ok");
         var client = await CreateClientAsync();
 
         // Act
         var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Today?", null, "Mars/Base"));
 
         // Assert
-        Assert.Equal(System.Net.HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.OK, response.StatusCode);
+        var notice = _chat.Calls[0].Where(message => message.Role == AiChatRole.System).Select(message => message.Text).First(text => text.StartsWith("Today is"));
+        Assert.Contains("UTC", notice);
+    }
+
+    [Fact]
+    public void TimeZones_AreAvailableOnThisMachine()
+    {
+        // Act
+        var found = TimeZoneInfo.TryFindSystemTimeZoneById("Europe/Bucharest", out _);
+
+        // Assert
+        Assert.True(found);
     }
 
     [Fact]
