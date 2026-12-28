@@ -41,6 +41,9 @@ const HOLD_CAUSES: [ReasonDetail, (target: ExerciseTarget) => string][] = [
 ]
 
 function holdAction(target: ExerciseTarget): string {
+  if (target.reasonDetails?.includes('StepTooLarge')) {
+    return 'Keep this weight and these reps for now.'
+  }
   if (target.reasonDetails?.includes('LoadReduced')) {
     return 'Use the lighter weight and build back up.'
   }
