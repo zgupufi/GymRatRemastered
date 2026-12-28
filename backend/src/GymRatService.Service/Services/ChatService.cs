@@ -84,7 +84,14 @@ public class ChatService(
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(exception, "AI coach request failed");
+            if (exception is BusinessLogicException refusal)
+            {
+                logger.LogWarning("AI coach request refused: {Code}", refusal.Code);
+            }
+            else
+            {
+                logger.LogError(exception, "AI coach request failed");
+            }
 
             if (exception is ClientResultException { Status: 429 })
             {
