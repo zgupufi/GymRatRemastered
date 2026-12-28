@@ -140,7 +140,13 @@ public class ChatService(
 
     private string TodayNotice(string? timeZone)
     {
-        var zone = !string.IsNullOrEmpty(timeZone) && TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out var found) ? found : null;
+        TimeZoneInfo? zone = null;
+
+        if (!string.IsNullOrEmpty(timeZone) && !TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out zone))
+        {
+            logger.LogWarning("AI coach time zone {TimeZone} is unknown on this server, using UTC", timeZone);
+        }
+
         var today = TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone ?? TimeZoneInfo.Utc);
 
         return string.Create(
