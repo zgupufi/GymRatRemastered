@@ -208,3 +208,7 @@
   color: var(--text-3);
   font-size: 0.8125rem;
 }
+
+.progression-page__result-header + .segmented {
+  margin-block: var(--space-3);
+}

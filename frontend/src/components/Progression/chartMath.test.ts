@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDate, formatFullDate, niceDomain, pickLabelIndexes, smoothPath } from './chartMath'
+import { dayNumber, formatDate, formatFullDate, niceDomain, pickLabelIndexes, smoothPath } from './chartMath'
 
 describe('chartMath', () => {
   it('formats dates without shifting the day', () => {
@@ -98,8 +98,15 @@ describe('chartMath', () => {
     ).toBe('M0,0 C1,1 2,2 3,3')
   })
 
-  it('picks evenly spread label indexes', () => {
-    expect(pickLabelIndexes(3, 5)).toEqual([0, 1, 2])
-    expect(pickLabelIndexes(10, 4)).toEqual([0, 3, 6, 9])
+  it('counts whole days without summer time shifting them', () => {
+    expect(dayNumber('2026-03-29') - dayNumber('2026-03-28')).toBe(1)
+    expect(dayNumber('2026-10-26') - dayNumber('2026-10-25')).toBe(1)
+  })
+
+  it('picks labels by distance on the axis and keeps them apart', () => {
+    expect(pickLabelIndexes([0, 100, 200], 5, 50)).toEqual([0, 1, 2])
+    expect(pickLabelIndexes([0, 10, 20, 30, 400], 5, 50)).toEqual([0, 4])
+    expect(pickLabelIndexes([0, 1], 5, 50)).toEqual([0, 1])
+    expect(pickLabelIndexes([0], 5, 50)).toEqual([0])
   })
 })

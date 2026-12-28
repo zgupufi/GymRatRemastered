@@ -1,10 +1,10 @@
 namespace GymRatService.API.Health;
 
-public sealed class SchemaReadiness(string requiredChangeset)
+public sealed class SchemaReadiness(params string[] requiredChangesets)
 {
     private volatile bool _confirmed;
 
-    public string RequiredChangeset { get; } = requiredChangeset;
+    public IReadOnlyList<string> RequiredChangesets { get; } = requiredChangesets.Distinct().ToArray();
 
     public bool Confirmed => _confirmed;
 

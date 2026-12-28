@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ApiError } from '../../api/client'
 import { friendlyErrorMessage } from '../../api/errors'
-import { archiveCustomExercise, getExercise, type Exercise } from '../../api/exercises'
+import { archiveCustomExercise, getExercise, restoreCustomExercise, type Exercise } from '../../api/exercises'
 import { AddToWorkoutModal } from '../../components/AddToWorkoutModal/AddToWorkoutModal'
 import { CustomExerciseForm } from '../../components/CustomExerciseForm/CustomExerciseForm'
 import { BackButton } from '../../components/ui/BackButton'
 import { Button } from '../../components/ui/Button'
+import { ButtonLink } from '../../components/ui/ButtonLink'
 import { DifficultyChip } from '../../components/ui/DifficultyChip'
 import { Modal } from '../../components/ui/Modal'
 import { Spinner } from '../../components/ui/Spinner'
@@ -32,6 +33,8 @@ function ExerciseDetails({ id }: { id: string }) {
   const [editing, setEditing] = useState(false)
   const [archiveOpen, setArchiveOpen] = useState(false)
   const [archiving, setArchiving] = useState(false)
+  const [restoring, setRestoring] = useState(false)
+  const [restoreError, setRestoreError] = useState('')
   const [archiveError, setArchiveError] = useState('')
 
   useEffect(() => {
@@ -92,6 +95,19 @@ function ExerciseDetails({ id }: { id: string }) {
     }
   }
 
+  const restore = async () => {
+    setRestoring(true)
+    setRestoreError('')
+    try {
+      await restoreCustomExercise(exercise.id)
+      setState({ status: 'ready', exercise: { ...exercise, isArchived: false } })
+    } catch (failure) {
+      setRestoreError(friendlyErrorMessage(failure))
+    } finally {
+      setRestoring(false)
+    }
+  }
+
   return (
     <main className="page exercise-details">
       <BackButton fallback="/exercises" />
@@ -103,7 +119,17 @@ function ExerciseDetails({ id }: { id: string }) {
             <DifficultyChip difficulty={exercise.difficulty} />
           )}
           <h1>{exercise.name}</h1>
+          <ButtonLink to={`/progress?exercise=${exercise.id}`} variant="secondary" size="sm">
+            View progress
+          </ButtonLink>
         </div>
+        {exercise.isCustom && exercise.isArchived ? (
+          <div className="custom-exercise-actions">
+            <Button loading={restoring} onClick={() => void restore()}>
+              Restore
+            </Button>
+          </div>
+        ) : null}
         {!exercise.isArchived ? (
           <div className="custom-exercise-actions">
             {exercise.isCustom ? (
@@ -128,6 +154,8 @@ function ExerciseDetails({ id }: { id: string }) {
           </div>
         ) : null}
       </header>
+
+      {restoreError ? <p role="alert">{restoreError}</p> : null}
 
       <div className={showVideo ? 'exercise-details__body' : 'exercise-details__body exercise-details__body--single'}>
         {showVideo ? (
@@ -230,6 +258,7 @@ function ExerciseDetails({ id }: { id: string }) {
             progress will stay available.
           </p>
           <p>You can still log it in workouts that already include it.</p>
+          <p>You can restore it later from its page.</p>
           {archiveError ? <p role="alert">{archiveError}</p> : null}
           <div className="custom-exercise-actions">
             <Button variant="secondary" disabled={archiving} onClick={() => setArchiveOpen(false)}>

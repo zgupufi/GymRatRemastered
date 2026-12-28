@@ -33,6 +33,9 @@
   <data name="BLException_AuthService_InvalidRefreshToken" xml:space="preserve">
     <value>The session has expired. Please log in again.</value>
   </data>
+  <data name="BLException_AuthService_InvalidResetToken" xml:space="preserve">
+    <value>The reset link is not valid or has expired. Ask for a new one.</value>
+  </data>
   <data name="BLException_AuthService_OriginNotAllowed" xml:space="preserve">
     <value>This request did not come from an allowed origin.</value>
   </data>
@@ -131,5 +134,14 @@
   </data>
   <data name="BLException_DeloadsService_DeloadNotOffered" xml:space="preserve">
     <value>No deload is offered for this exercise right now.</value>
+  </data>
+  <data name="Chat_WorkoutsChanged" xml:space="preserve">
+    <value>Your workouts were changed, but I could not finish my answer. Check them before you ask again.</value>
+  </data>
+  <data name="Chat_SuggestionsOnly" xml:space="preserve">
+    <value>Here is my suggestion. I could not finish my answer.</value>
+  </data>
+  <data name="Chat_ReplyCutOff" xml:space="preserve">
+    <value>My answer was cut off. Ask me to continue.</value>
   </data>
 </root>

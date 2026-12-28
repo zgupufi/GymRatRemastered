@@ -1,4 +1,5 @@
 using System.Text;
+using GymRatService.API.Commands;
 using GymRatService.API.Cookies;
 using GymRatService.API.Extensions;
 using GymRatService.API.Filters;
@@ -89,11 +90,23 @@ builder.Services.AddApiDocument();
 
 builder.Services.AddServiceLayer(builder.Configuration.GetConnectionString("DefaultConnection"));
 
-builder.Services.AddSingleton(new SchemaReadiness(SchemaVersion.NewestChangeset));
+builder.Services.AddSingleton(new SchemaReadiness(SchemaVersion.RequiredChangesets));
 builder.Services.AddHealthChecks()
     .AddCheck<DatabaseHealthCheck>("database", timeout: TimeSpan.FromSeconds(4));
 
 var app = builder.Build();
+
+if (args is [CreateResetLinkCommand.Name, var resetEmail])
+{
+    return await CreateResetLinkCommand.RunAsync(app.Services, resetEmail, Console.Out, Console.Error);
+}
+
+if (args is [CreateResetLinkCommand.Name, ..])
+{
+    await Console.Error.WriteLineAsync("Usage: create-reset-link <email>");
+
+    return 1;
+}
 
 if (app.Environment.IsDevelopment())
 {
@@ -144,3 +157,5 @@ app.MapHealthChecks("/health", new HealthCheckOptions
     .ExcludeFromDescription();
 
 app.Run();
+
+return 0;

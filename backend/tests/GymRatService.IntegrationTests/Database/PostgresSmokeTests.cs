@@ -51,7 +51,7 @@ public sealed class PostgresSmokeTests : IDisposable
     [PostgresFact]
     public async Task Health_ReturnsOk_WhenTheNewestChangesetIsApplied()
     {
-        var readiness = new SchemaReadiness(SchemaVersion.NewestChangeset);
+        var readiness = new SchemaReadiness(SchemaVersion.RequiredChangesets);
         using var migrated = _factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.AddSingleton(readiness)));
         using var client = migrated.CreateClient();
@@ -380,5 +380,23 @@ public sealed class PostgresSmokeTests : IDisposable
         replaced.EnsureSuccessStatusCode();
 
         return workoutId;
+    }
+
+    [PostgresFact]
+    public async Task GetExercises_ReturnsTheCorrectedTagsOfTheCatalogRows()
+    {
+        // Arrange
+        var client = await CreateClientAsync();
+
+        // Act
+        var first = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?pagination.pageSize=100&pagination.page=1");
+        var second = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?pagination.pageSize=100&pagination.page=2");
+
+        // Assert
+        var exercises = first!.Items.Concat(second!.Items).ToList();
+        Assert.Equal(Equipment.Bodyweight, Assert.Single(exercises, item => item.Name == "Back Extensions").Equipment);
+        Assert.Equal(Equipment.Bodyweight, Assert.Single(exercises, item => item.Name == "Decline Sit-ups").Equipment);
+        Assert.Equal(Difficulty.Intermediate, Assert.Single(exercises, item => item.Name == "Pull-ups").Difficulty);
+        Assert.Equal(Equipment.Barbell, Assert.Single(exercises, item => item.Name == "T-Bar Row").Equipment);
     }
 }

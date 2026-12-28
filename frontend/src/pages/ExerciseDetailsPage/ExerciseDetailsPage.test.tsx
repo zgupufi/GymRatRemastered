@@ -4,7 +4,13 @@ import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import { archiveCustomExercise, getExercise, updateCustomExercise, type Exercise } from '../../api/exercises'
+import {
+  archiveCustomExercise,
+  getExercise,
+  restoreCustomExercise,
+  updateCustomExercise,
+  type Exercise,
+} from '../../api/exercises'
 import { getAllWorkoutSummaries } from '../../api/workouts'
 import { ToastProvider } from '../../components/ui/Toast'
 import { ExerciseDetailsPage } from './ExerciseDetailsPage'
@@ -15,6 +21,7 @@ vi.mock('../../api/exercises', async (importOriginal) => ({
   getExercise: vi.fn(),
   updateCustomExercise: vi.fn(),
   archiveCustomExercise: vi.fn(),
+  restoreCustomExercise: vi.fn(),
 }))
 vi.mock('../../api/workouts')
 
@@ -85,12 +92,84 @@ describe('ExerciseDetailsPage', () => {
     expect(archiveCustomExercise).toHaveBeenCalledWith(custom.id)
   })
 
+  it('restores an archived custom exercise and brings the normal buttons back', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
+    vi.mocked(restoreCustomExercise).mockResolvedValue(undefined)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+
+    expect(restoreCustomExercise).toHaveBeenCalledWith(benchPress.id)
+    expect(await screen.findByRole('button', { name: 'Edit' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Archive' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
+  })
+
+  it('shows only Restore on an archived custom exercise', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
+    renderPage()
+
+    await screen.findByRole('button', { name: 'Restore' })
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Back', 'Restore'])
+  })
+
+  it('shows the message when restoring fails', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
+    vi.mocked(restoreCustomExercise).mockRejectedValue(new ApiError(0, 'Network request failed'))
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+
+    expect(await screen.findAllByRole('alert')).not.toHaveLength(0)
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeInTheDocument()
+  })
+
+  it('shows the reason when restoring is refused because the name is taken', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
+    vi.mocked(restoreCustomExercise).mockRejectedValue(
+      new ApiError(409, 'You already have an exercise with this name.', 'BLException_ExercisesService_NameTaken'),
+    )
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+
+    expect(await screen.findByText('You already have an exercise with this name.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Restore' })).toBeEnabled()
+  })
+
+  it('never offers Restore on a catalogue exercise', async () => {
+    vi.mocked(getExercise).mockResolvedValue(benchPress)
+    renderPage()
+
+    await screen.findByRole('heading', { level: 1, name: 'Bench Press' })
+    expect(screen.queryByRole('button', { name: 'Restore' })).not.toBeInTheDocument()
+  })
+
+  it('tells the user in the archive dialog that it can be undone', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true })
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Archive' }))
+
+    expect(screen.getByText('You can restore it later from its page.')).toBeInTheDocument()
+  })
+
   it('shows an archived exercise without edit, archive or add actions', async () => {
     vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
     renderPage()
 
     expect(await screen.findByText('Archived')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Edit|Archive|Add to workout/ })).not.toBeInTheDocument()
+  })
+
+  it('links to the progress chart, also for an archived exercise', async () => {
+    vi.mocked(getExercise).mockResolvedValue({ ...benchPress, isCustom: true, isArchived: true })
+    renderPage()
+
+    expect(await screen.findByRole('link', { name: 'View progress' })).toHaveAttribute(
+      'href',
+      `/progress?exercise=${benchPress.id}`,
+    )
   })
 
   it('shows the exercise with its video, facts and steps', async () => {

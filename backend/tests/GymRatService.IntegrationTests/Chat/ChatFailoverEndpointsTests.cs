@@ -172,7 +172,7 @@ public sealed class ChatFailoverEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task SendMessage_ReturnsTheEmptyReply_WhenNoFallbackIsConfigured()
+    public async Task SendMessage_ReturnsInvalidReply_WhenNoFallbackIsConfiguredAndTheReplyIsEmpty()
     {
         // Arrange
         _factory.Settings["AiCoach:FallbackModel"] = "";
@@ -183,8 +183,8 @@ public sealed class ChatFailoverEndpointsTests : IDisposable
         var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
 
         // Assert
-        var body = await response.Content.ReadFromJsonAsync<ChatMessageResponse>();
-        Assert.Equal("", body?.Reply);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ErrorCodes.ChatInvalidReply, (await response.Content.ReadFromJsonAsync<ErrorResponse>())?.Code);
         Assert.Single(_chat.Calls);
     }
 

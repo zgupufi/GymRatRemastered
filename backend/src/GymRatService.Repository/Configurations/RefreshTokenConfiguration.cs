@@ -33,5 +33,7 @@ public class RefreshTokenConfiguration : IEntityTypeConfiguration<RefreshToken>
         builder.HasIndex(token => token.FamilyId);
 
         builder.HasIndex(token => token.UserId);
+
+        builder.HasIndex(token => token.ParentId);
     }
 }

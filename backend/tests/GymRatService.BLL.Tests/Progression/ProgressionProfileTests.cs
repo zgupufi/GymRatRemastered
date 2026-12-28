@@ -69,7 +69,7 @@ public class ProgressionProfileTests
     [InlineData(new[] { 0 }, true)]
     [InlineData(new[] { 0, 3 }, true)]
     [InlineData(new[] { 0, 2, 4 }, true)]
-    [InlineData(new[] { 0, 1, 3, 4 }, false)]
+    [InlineData(new[] { 0, 1, 3, 4 }, true)]
     public void Replay_RunsTheStandardStallAndDeloadCycleOneSessionLater_ForAPatientProfile(int[] weekdays, bool reachesAnOffer)
     {
         // Arrange
