@@ -73,6 +73,57 @@ public class MistypedSetFilterTests
         Assert.Equal(3, cleaned[1].SetsInPerformedOrder.Count);
     }
 
+    [Theory]
+    [InlineData(2, 3)]
+    [InlineData(3, 0)]
+    public void Clean_DropsAWholeSession_OnlyWithThreeEarlierSessions(int earlierSessions, int expectedSets)
+    {
+        // Arrange
+        var sessions = Normal(earlierSessions).Append(Session(20, Set(12, 600, 2), Set(12, 600, 2), Set(12, 600, 2))).ToList();
+
+        // Act
+        var cleaned = MistypedSetFilter.Clean(sessions, StrengthStateSettings.Default);
+
+        // Assert
+        Assert.Equal(expectedSets, cleaned[^1].SetsInPerformedOrder.Count);
+    }
+
+    [Fact]
+    public void Clean_BelievesARealJumpTheSecondTime_EvenWhenItWasLoggedAsASingleSet()
+    {
+        // Arrange
+        var sessions = Normal(4)
+            .Append(Session(10, Set(10, 140, 2)))
+            .Append(Session(12, Set(10, 140, 2)))
+            .ToList();
+
+        // Act
+        var cleaned = MistypedSetFilter.Clean(sessions, StrengthStateSettings.Default);
+        var target = Target(cleaned);
+
+        // Assert
+        Assert.Empty(cleaned[4].SetsInPerformedOrder);
+        Assert.Single(cleaned[5].SetsInPerformedOrder);
+        Assert.Equal((140m, 11), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Clean_BelievesATypoThatIsCopiedIntoTheNextSession()
+    {
+        // Arrange
+        var sessions = Normal(4)
+            .Append(Session(10, Set(10, 60, 2), Set(10, 160, 2), Set(10, 60, 2)))
+            .Append(Session(12, Set(10, 60, 2), Set(10, 160, 2), Set(10, 60, 2)))
+            .ToList();
+
+        // Act
+        var cleaned = MistypedSetFilter.Clean(sessions, StrengthStateSettings.Default);
+
+        // Assert
+        Assert.Equal(2, cleaned[4].SetsInPerformedOrder.Count);
+        Assert.Equal(3, cleaned[5].SetsInPerformedOrder.Count);
+    }
+
     [Fact]
     public void Clean_KeepsTheOrderOfTheInput()
     {
