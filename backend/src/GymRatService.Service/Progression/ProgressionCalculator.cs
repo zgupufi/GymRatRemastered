@@ -266,6 +266,7 @@ public static class ProgressionCalculator
 
         if (last.TypicalRepsInReserve is null
             && last.TypicalReps <= settings.RepsMin - rules.UnratedRepsBelowRangeToDropAtOnce
+            && last.Sets.All(set => set.Reps < settings.RepsMin)
             && !WasDoneInRange(settings, state, last.WeightKg, rules)
             && ReducedWeight(settings, new RollingEstimate(OneRepMaxFormula.Estimate(last.WeightKg, last.TypicalReps), StrengthEstimateBasis.RepsAndLoad, false), last.WeightKg, rules) is { } droppedKg)
         {

@@ -612,6 +612,48 @@ public class ProgressionCalculatorTests
     }
 
     [Fact]
+    public void Calculate_HoldsTheWeight_WhenAnUnratedSetReachedTheRange()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(8, 100), Set(5, 100), Set(4, 100)]);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Hold, 100m), (target.Reason, target.WeightKg!.Value));
+        Assert.DoesNotContain(TargetReasonDetail.LoadReduced, target.Details);
+    }
+
+    [Fact]
+    public void Calculate_DoesNotLowerAtOnce_WhenTheWeightWasDoneInRangeBefore()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(4, 100), Set(4, 100), Set(4, 100)], [Set(9, 100), Set(9, 100), Set(9, 100)]);
+
+        // Assert
+        Assert.Equal(100m, target.WeightKg!.Value);
+        Assert.DoesNotContain(TargetReasonDetail.LoadReduced, target.Details);
+    }
+
+    [Fact]
+    public void Calculate_KeepsTheOldRule_WhenTheFarTooHeavySetsWereRated()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(4, 100, 0), Set(4, 100, 0), Set(4, 100, 0)]);
+
+        // Assert
+        Assert.Equal(100m, target.WeightKg!.Value);
+        Assert.DoesNotContain(TargetReasonDetail.LoadReduced, target.Details);
+    }
+
+    [Fact]
     public void Calculate_GoesBackToTheLastWeightThatWorked_WhenABigJumpFailsTwice()
     {
         // Arrange
