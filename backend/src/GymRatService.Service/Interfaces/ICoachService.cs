@@ -17,7 +17,7 @@ public interface ICoachService
 
     Task<CoachSuggestionDto> ProposeWorkoutReplacementAsync(Guid userId, ProposeWorkoutReplacementRequest request, string userMessage, CancellationToken cancellationToken);
 
-    Task<CoachSuggestionDto> ProposeWorkoutDeletionAsync(Guid userId, ProposeWorkoutDeletionRequest request, CancellationToken cancellationToken);
+    Task<CoachSuggestionDto> ProposeWorkoutDeletionAsync(Guid userId, ProposeWorkoutDeletionRequest request, string userMessage, CancellationToken cancellationToken);
 
     Task ApplySuggestionAsync(Guid userId, Guid id, CancellationToken cancellationToken);
 

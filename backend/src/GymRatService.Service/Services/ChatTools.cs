@@ -72,7 +72,7 @@ public sealed class ChatTools(
         Compact(ProposeExerciseSwapAsync, "propose_exercise_swap", "Proposes swapping an exercise of a workout for a catalog variant with the same muscle and movement. Needs SwapVariant in proposals unless userRequested. The user confirms it."),
         Compact(ProposeDeloadAsync, "propose_deload", "Proposes starting the deload offered for an exercise (Deload in proposals). The user confirms it."),
         Compact(ProposeWorkoutReplacementAsync, "propose_workout_replacement", "Proposes replacing the whole exercise list of an existing workout of the user with the given exercises, in order, each with target sets, and a short rationale. A kept exercise keeps its target effort. Only when the user asked for it (userRequested). The workout keeps its name and nothing changes until the user confirms it."),
-        Compact(ProposeWorkoutDeletionAsync, "propose_workout_deletion", "Proposes deleting a workout of the user with a short rationale. The workout is only deleted when the user confirms it."),
+        Compact(ProposeWorkoutDeletionAsync, "propose_workout_deletion", "Proposes deleting a workout of the user with a short rationale. Only when the user asked for it (userRequested). The workout is only deleted when the user confirms it."),
     ];
 
     private static AIFunction Compact(Delegate method, string name, string description) =>
@@ -153,14 +153,14 @@ public sealed class ChatTools(
         return new { proposed = true, suggestion.Id };
     });
 
-    private Task<object> ProposeWorkoutDeletionAsync(Guid workoutId, string rationale) => RunAsync(async () =>
+    private Task<object> ProposeWorkoutDeletionAsync(Guid workoutId, string rationale, bool userRequested = false) => RunAsync(async () =>
     {
         ReserveProposal();
 
-        var request = new ProposeWorkoutDeletionRequest(workoutId, rationale);
+        var request = new ProposeWorkoutDeletionRequest(workoutId, rationale, userRequested);
         await inputValidator.ValidateAsync(request, cancellationToken);
 
-        var suggestion = await coachService.ProposeWorkoutDeletionAsync(userId, request, cancellationToken);
+        var suggestion = await coachService.ProposeWorkoutDeletionAsync(userId, request, userMessage, cancellationToken);
         AddSuggestion(suggestion, existing => existing.Kind == suggestion.Kind && existing.WorkoutId == suggestion.WorkoutId);
 
         return new { proposed = true, suggestion.Id };

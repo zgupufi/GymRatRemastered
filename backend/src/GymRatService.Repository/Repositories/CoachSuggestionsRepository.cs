@@ -32,28 +32,37 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
         return await WithDetails(query).ToPagedResultAsync(filter.Pagination, cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Guid>> GetExerciseIdsAwaitingTrainingAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Guid>> GetExerciseIdsAwaitingTrainingAsync(Guid userId, Guid workoutId, int minimumSessions, CancellationToken cancellationToken)
     {
         var applied = context.CoachSuggestions
             .AsNoTracking()
             .Where(suggestion => suggestion.UserId == userId
                 && suggestion.WorkoutId == workoutId
                 && suggestion.Status == SuggestionStatus.Applied
+                && suggestion.Kind != SuggestionKind.Deload
                 && suggestion.Basis == CoachProposalBasis.Pattern);
 
         var changed = await applied
-            .Where(suggestion => !context.SessionSets.Any(set => set.ExerciseId == suggestion.ExerciseId
-                && set.Session!.UserId == userId
-                && set.Session.FinishedAt != null
-                && set.Session.StartedAt > suggestion.ResolvedAt))
+            .Where(suggestion => context.SessionSets
+                .Where(set => set.ExerciseId == suggestion.ExerciseId
+                    && set.Session!.UserId == userId
+                    && set.Session.FinishedAt != null
+                    && set.Session.StartedAt > suggestion.ResolvedAt)
+                .Select(set => set.SessionId)
+                .Distinct()
+                .Count() < minimumSessions)
             .Select(suggestion => suggestion.ExerciseId)
             .ToListAsync(cancellationToken);
 
         var swappedIn = await applied
-            .Where(suggestion => !context.SessionSets.Any(set => set.ExerciseId == suggestion.NewExerciseId
-                && set.Session!.UserId == userId
-                && set.Session.FinishedAt != null
-                && set.Session.StartedAt > suggestion.ResolvedAt))
+            .Where(suggestion => context.SessionSets
+                .Where(set => set.ExerciseId == suggestion.NewExerciseId
+                    && set.Session!.UserId == userId
+                    && set.Session.FinishedAt != null
+                    && set.Session.StartedAt > suggestion.ResolvedAt)
+                .Select(set => set.SessionId)
+                .Distinct()
+                .Count() < minimumSessions)
             .Select(suggestion => suggestion.NewExerciseId)
             .ToListAsync(cancellationToken);
 
@@ -68,10 +77,10 @@ public class CoachSuggestionsRepository(GymRatDbContext context) : ICoachSuggest
             .ToListAsync(cancellationToken);
     }
 
-    public async Task SetStatusAsync(IReadOnlyCollection<Guid> ids, SuggestionStatus status, DateTimeOffset resolvedAt, CancellationToken cancellationToken)
+    public async Task<int> SetStatusAsync(IReadOnlyCollection<Guid> ids, SuggestionStatus status, DateTimeOffset resolvedAt, CancellationToken cancellationToken)
     {
-        await context.CoachSuggestions
-            .Where(suggestion => ids.Contains(suggestion.Id))
+        return await context.CoachSuggestions
+            .Where(suggestion => ids.Contains(suggestion.Id) && suggestion.Status == SuggestionStatus.Pending)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(suggestion => suggestion.Status, status)

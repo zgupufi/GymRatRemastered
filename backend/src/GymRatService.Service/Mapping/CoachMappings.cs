@@ -22,7 +22,7 @@ internal static class CoachMappings
         suggestion.TargetSets,
         suggestion.RepsMin,
         suggestion.RepsMax,
-        suggestion.WeightStepKg,
+        suggestion.Kind == SuggestionKind.SwapExercise ? null : suggestion.WeightStepKg,
         suggestion.BeforeTargetSets,
         suggestion.BeforeRepsMin,
         suggestion.BeforeRepsMax,

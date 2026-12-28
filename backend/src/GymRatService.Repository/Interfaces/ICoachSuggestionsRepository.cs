@@ -12,11 +12,11 @@ public interface ICoachSuggestionsRepository
 
     Task<PagedResult<CoachSuggestion>> GetPendingAsync(Guid userId, CoachSuggestionFilter filter, CancellationToken cancellationToken);
 
-    Task<IReadOnlyList<Guid>> GetExerciseIdsAwaitingTrainingAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
+    Task<IReadOnlyList<Guid>> GetExerciseIdsAwaitingTrainingAsync(Guid userId, Guid workoutId, int minimumSessions, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<CoachSuggestion>> GetPendingByUserAsync(Guid userId, CancellationToken cancellationToken);
 
-    Task SetStatusAsync(IReadOnlyCollection<Guid> ids, SuggestionStatus status, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
+    Task<int> SetStatusAsync(IReadOnlyCollection<Guid> ids, SuggestionStatus status, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
 
     Task DismissPendingAsync(Guid userId, Guid workoutId, SuggestionKind kind, Guid? exerciseId, DateTimeOffset resolvedAt, CancellationToken cancellationToken);
 
