@@ -391,7 +391,7 @@ public class SessionsService(
                 var fatigue = FatigueContext.From(load, entry.ExerciseId);
                 var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
-                var (state, isFirstInThisRange) = ScopedToRepRange(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline, rules);
+                var (state, isFirstInThisRange) = RepRangeScope.Scope(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline.TrendRestartsAt, rules.RepRangeTolerance);
                 var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
 
                 return new LoadedTarget(entry, state, timeline, rules, hasJointAche, ToTargetDto(entry, stepKg, index + 1, state, isFirstInThisRange, timeline, open, readiness, fatigue, hasJointAche, rules, now));
@@ -461,26 +461,6 @@ public class SessionsService(
             history => history.Key,
             history => StrengthStateCalculator.Calculate(
                 history.Value, StrengthStateSettings.Default, deloads.GetValueOrDefault(history.Key, DeloadTimeline.Empty).TrendRestartsAt));
-
-    private static (StrengthState State, bool IsFirstInThisRange) ScopedToRepRange(
-        StrengthState all, IReadOnlyList<ExerciseSession> history, int repsMin, DeloadTimeline timeline, ProgressionRules rules)
-    {
-        var comparable = RepRangeScope.Comparable(history, repsMin, rules.RepRangeTolerance);
-
-        if (comparable.Count == history.Count)
-        {
-            return (all, false);
-        }
-
-        if (!comparable.Any(session => session.SetsInPerformedOrder.Count > 0))
-        {
-            return (all, all.PointsOldestFirst.Count > 0);
-        }
-
-        var scoped = StrengthStateCalculator.Calculate(comparable, StrengthStateSettings.Default, timeline.TrendRestartsAt);
-
-        return (scoped with { Estimate = all.Estimate, Confidence = all.Confidence, ConfidenceReasons = all.ConfidenceReasons }, false);
-    }
 
     private static decimal EffectiveWeightStep(WorkoutExercise entry, IReadOnlyList<ExerciseSession> history, WeightUnit unit) =>
         entry.Exercise is { } exercise

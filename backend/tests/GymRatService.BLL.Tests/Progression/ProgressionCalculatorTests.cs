@@ -514,6 +514,28 @@ public class ProgressionCalculatorTests
     }
 
     [Fact]
+    public void Scope_KeepsTheEstimateOfAllSessions_WhenOnlySomeSessionsAreComparable()
+    {
+        // Arrange
+        var sessions = Enumerable.Range(0, 6)
+            .Select(index => index % 3 == 0
+                ? new ExerciseSession(FirstDay.AddDays(-index), [Set(10, 80, 2), Set(10, 80, 2), Set(10, 80, 2)], PlannedRepsMin: 8)
+                : new ExerciseSession(FirstDay.AddDays(-index), [Set(5, 100, 2), Set(5, 100, 2), Set(5, 100, 2)], PlannedRepsMin: 3))
+            .ToList();
+        var all = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var (state, isFirstInThisRange) = RepRangeScope.Scope(all, sessions, 8, null, 2);
+
+        // Assert
+        Assert.False(isFirstInThisRange);
+        Assert.Equal(2, state.PointsOldestFirst.Count);
+        Assert.All(state.PointsOldestFirst, point => Assert.Equal(8, point.PlannedRepsMin));
+        Assert.Equal(all.Estimate, state.Estimate);
+        Assert.Equal(all.Confidence, state.Confidence);
+    }
+
+    [Fact]
     public void Comparable_KeepsSessionsWithoutARangeAndWithinTwoReps()
     {
         // Arrange
