@@ -44,7 +44,12 @@ public sealed class FailoverChatClient(IChatClient inner, IOptions<AiCoachSettin
         return clone;
     }
 
-    private static bool IsUnusable(ChatResponse response) => ToolCallMarkup.IsPresentIn(response.Text) || IsEmpty(response);
+    private static bool IsUnusable(ChatResponse response) =>
+        ToolCallMarkup.IsPresentIn(response.Text) || IsEmpty(response) || IsCutBeforeFinishing(response);
+
+    private static bool IsCutBeforeFinishing(ChatResponse response) =>
+        response.FinishReason == ChatFinishReason.Length
+        && (string.IsNullOrWhiteSpace(response.Text) || response.Messages.Any(message => message.Contents.OfType<FunctionCallContent>().Any()));
 
     private static bool IsEmpty(ChatResponse response) =>
         string.IsNullOrWhiteSpace(response.Text)
