@@ -110,6 +110,8 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(404)]
+    [InlineData(408)]
     [InlineData(429)]
     [InlineData(500)]
     [InlineData(502)]
