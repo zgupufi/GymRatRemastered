@@ -214,6 +214,30 @@ public sealed class ChatFailoverEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task SendMessage_KeepsAndReportsASavedWorkout_WhenTheTotalTimeLimitPassesAfterwards()
+    {
+        // Arrange
+        _factory.Settings["AiCoach:TotalTimeoutSeconds"] = "1";
+        _factory.Settings["AiCoach:FallbackModel"] = "";
+        _chat.DelayAfterTools = TimeSpan.FromSeconds(30);
+        _chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
+            ? ScriptedChatClient.Reply("Created Push.")
+            : ScriptedChatClient.CallTool("create_workout", new { name = "Push" });
+        var client = await CreateClientAsync();
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Make a Push workout", null));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())!;
+        Assert.True(body.WorkoutsChanged);
+        Assert.NotEqual("Created Push.", body.Reply);
+        var workouts = await client.GetFromJsonAsync<System.Text.Json.JsonElement>("/api/workouts");
+        Assert.Equal(1, workouts.GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
     public async Task SendMessage_ReturnsInvalidReply_WhenNoFallbackIsConfiguredAndTheReplyIsEmpty()
     {
         // Arrange

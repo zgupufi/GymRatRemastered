@@ -42,6 +42,8 @@ public sealed class ScriptedChatClient : IChatClient
 
     public TimeSpan Delay { get; set; }
 
+    public TimeSpan DelayAfterTools { get; set; }
+
     public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
         var snapshot = messages.ToList();
@@ -51,6 +53,11 @@ public sealed class ScriptedChatClient : IChatClient
         if (Delay > TimeSpan.Zero)
         {
             await Task.Delay(Delay, cancellationToken);
+        }
+
+        if (DelayAfterTools > TimeSpan.Zero && ToolResults(snapshot).Any())
+        {
+            await Task.Delay(DelayAfterTools, cancellationToken);
         }
 
         return Script(snapshot, options);
