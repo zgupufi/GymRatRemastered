@@ -489,6 +489,35 @@ public sealed class TargetsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetTargets_JudgesEachRepRangeOnlyAgainstSessionsInThatRange()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var heavyId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 3, 5));
+        var lightId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 8, 12));
+        SessionSetRequest[] heavy = [new(5, 100, 2), new(5, 100, 2), new(5, 100, 2)];
+        SessionSetRequest[] light = [new(11, 80, 2), new(11, 80, 2), new(11, 80, 2)];
+
+        for (var session = 0; session < 3; session++)
+        {
+            await CompleteSessionAsync(client, heavyId, new() { [bench.Id] = heavy });
+        }
+
+        // Act
+        var firstLight = await GetSingleTargetAsync(client, lightId);
+        await CompleteSessionAsync(client, lightId, new() { [bench.Id] = light });
+        var heavyAfterLight = await GetSingleTargetAsync(client, heavyId);
+        var lightAfterLight = await GetSingleTargetAsync(client, lightId);
+
+        // Assert
+        Assert.Equal((92.5m, 8, ProgressionReason.Hold), (firstLight.WeightKg, firstLight.Reps, firstLight.Reason));
+        Assert.Equal([TargetReasonDetail.NewRepRange], firstLight.ReasonDetails);
+        Assert.Equal((102.5m, 3, ProgressionReason.IncreaseWeight), (heavyAfterLight.WeightKg, heavyAfterLight.Reps, heavyAfterLight.Reason));
+        Assert.Equal((80m, 12, ProgressionReason.AddRep), (lightAfterLight.WeightKg, lightAfterLight.Reps, lightAfterLight.Reason));
+    }
+
+    [Fact]
     public async Task GetTargets_ReturnsWorkoutNotFound_ForAnotherUsersWorkout()
     {
         // Arrange

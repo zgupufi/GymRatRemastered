@@ -307,7 +307,7 @@ public class SessionsServiceTests
                 sets.Select(set => set.HitLimitEarly).SequenceEqual(new[] { snapshotted, false, false })
                 && sets.All(set => snapshotted
                     ? set.PlannedSets == 3 && set.PlannedRepsMin == 8 && set.PlannedRirMin == 1
-                    : set.PlannedSets == null && set.PlannedRepsMin == null && set.PlannedRirMin == null)),
+                    : set.PlannedSets == null && set.PlannedRepsMin == 8 && set.PlannedRirMin == null)),
             Arg.Any<CancellationToken>());
     }
 

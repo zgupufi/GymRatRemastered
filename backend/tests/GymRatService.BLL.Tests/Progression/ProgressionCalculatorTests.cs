@@ -453,7 +453,8 @@ public class ProgressionCalculatorTests
 
     [Theory]
     [InlineData(8, 12, 3, 100, 5, 92.5, 8)]
-    [InlineData(3, 5, 8, 80, 10, 92.5, 3)]
+    [InlineData(3, 5, 8, 80, 10, 95, 3)]
+    [InlineData(15, 20, 8, 80, 10, 70, 15)]
     public void FirstInThisRange_FitsTheWeightFromTheEstimate_WhenNoSessionBelongsToTheRange(
         int repsMin, int repsMax, int plannedRepsMin, int weightKg, int reps, double expectedKg, int expectedReps)
     {

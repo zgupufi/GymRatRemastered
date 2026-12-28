@@ -49,7 +49,7 @@ public static class ProgressionCalculator
 
         if (weightKg is > 0 && state.Estimate is { } estimate)
         {
-            weightKg = FittedWeight(settings, estimate, weightKg.Value);
+            weightKg = Math.Max(0, WeightGrid.Floor(OneRepMaxFormula.LoadFor(estimate.ValueKg, settings.RepsMin, settings.TargetRepsInReserve), weightKg.Value, settings.WeightStepKg));
         }
 
         return new ProgressionTarget(weightKg, settings.RepsMin, ProgressionReason.Hold, last.LastWeightKg, last.LastReps, [TargetReasonDetail.NewRepRange]);

@@ -136,6 +136,9 @@ const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
   },
   AddRep: addRepWhy,
   Hold: (target) => {
+    if (target.reasonDetails?.includes('NewRepRange')) {
+      return 'First time in this rep range. The weight comes from your recent sets.'
+    }
     const cause = HOLD_CAUSES.find(([detail]) => target.reasonDetails?.includes(detail))
     const shortOfReps = cause?.[0] === 'RepsBelowRange' && !target.reasonDetails?.includes('LoadReduced')
     return [cause?.[1](target), shortOfReps ? repsBelowRangeAction(target) : holdAction(target)]
