@@ -101,7 +101,15 @@ export function PendingRatingPrompt({ finishedSessionId }: PendingRatingPromptPr
                 onEngage={() => {
                   engaged.current = pending.sessionId
                 }}
-                onDone={skipped === pending.sessionId ? () => setPending(null) : undefined}
+                onDone={
+                  skipped === pending.sessionId
+                    ? () => {
+                        setPending(null)
+                        setSkipped(null)
+                      }
+                    : undefined
+                }
+                context={skipped === pending.sessionId ? describe(pending, finishedSessionId) : undefined}
               />
             ) : null}
           </EarlyTapGuard>

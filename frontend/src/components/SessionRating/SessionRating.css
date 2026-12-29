@@ -280,3 +280,9 @@
   font: inherit;
   cursor: pointer;
 }
+
+.joint-ache__context {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
