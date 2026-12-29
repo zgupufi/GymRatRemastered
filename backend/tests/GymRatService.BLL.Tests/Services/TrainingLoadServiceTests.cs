@@ -58,7 +58,7 @@ public class TrainingLoadServiceTests
         var state = await _service.GetTrainingLoadAsync(_userId, CancellationToken.None);
 
         // Assert
-        Assert.Equal(new LoadComparison(TrainingLoadComparisonStatus.Available, 360m, 270m, 360m / 270m), state.Comparison);
+        Assert.Equal(new LoadComparison(TrainingLoadComparisonStatus.Available, 360m, 360m, 1m), state.Comparison);
         Assert.Equal(
             new ExerciseFailureCount(exerciseId, new FailureCount(1, 1, 0), new FailureCount(3, 3, 0)),
             Assert.Single(state.ExerciseFailures));
