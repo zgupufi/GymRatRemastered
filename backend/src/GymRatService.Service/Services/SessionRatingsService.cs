@@ -103,7 +103,10 @@ public class SessionRatingsService(
             throw new BusinessLogicException(ErrorCodes.SessionExerciseNotFound, exerciseId);
         }
 
-        await sessionsRepository.ReplaceJointAchesAsync(userId, session.Id, flagged, now, cancellationToken);
+        if (!await sessionsRepository.ReplaceJointAchesAsync(userId, session.Id, flagged, now, cancellationToken))
+        {
+            throw new BusinessLogicException(ErrorCodes.SessionNotFound, sessionId);
+        }
     }
 
     private async Task<IReadOnlyList<PendingRatingExerciseDto>> GetExercisesAsync(WorkoutSession session, CancellationToken cancellationToken)

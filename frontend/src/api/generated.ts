@@ -2296,6 +2296,7 @@ export interface components {
         SaveExerciseSetsRequest: {
             sets: components["schemas"]["SessionSetRequest"][];
             target?: null | components["schemas"]["ServedTargetRequest"];
+            previousSets?: null | components["schemas"]["SessionSetRequest"][];
         };
         SaveJointAchesRequest: {
             exerciseIds: null | string[];
