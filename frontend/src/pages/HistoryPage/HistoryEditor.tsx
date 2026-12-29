@@ -38,7 +38,7 @@ interface HistoryEditorProps {
   onCancel: () => void
   onDetail: (detail: SessionDetail) => void
   onSaved: (detail: SessionDetail) => void
-  onChangedElsewhere: (detail: SessionDetail) => void
+  onChangedElsewhere: (detail: SessionDetail, someSaved: boolean) => void
 }
 
 const SETS_CHANGED = 'BLException_SessionsService_SetsChanged'
@@ -188,7 +188,16 @@ export function HistoryEditor({
         } catch (failure) {
           const code = failure instanceof ApiError ? failure.code : undefined
           if (code === SETS_CHANGED) {
-            onChangedElsewhere(await getSessionDetail(sessionId, new AbortController().signal))
+            let fresh: SessionDetail
+            try {
+              fresh = await getSessionDetail(sessionId, new AbortController().signal)
+            } catch {
+              setError(
+                `This workout was changed on another device and could not be reloaded.${current !== detail ? ' Some of your changes may already be saved.' : ''} Please try again.`,
+              )
+              return
+            }
+            onChangedElsewhere(fresh, current !== detail)
             return
           }
           if (current !== detail) onDetail(current)

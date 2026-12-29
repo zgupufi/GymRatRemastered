@@ -290,6 +290,48 @@ describe('HistoryPage corrections', () => {
     expect(screen.getAllByRole('row')).toHaveLength(3)
   })
 
+  it('says part of the changes may be saved when another device changed the second exercise', async () => {
+    const user = await openEditor(twoExercises())
+    vi.mocked(saveCorrectedSets)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new ApiError(409, 'changed', 'BLException_SessionsService_SetsChanged'))
+    await user.click(screen.getByRole('button', { name: 'Remove set 3 of Bench Press' }))
+    await user.click(screen.getByRole('button', { name: 'Add set to Cable Fly' }))
+    await save(user)
+
+    expect(
+      await screen.findByText(
+        'This workout was changed on another device. Some of your changes may already be saved. Please check the sets.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('shows an error when the workout cannot be loaded again after it was changed elsewhere', async () => {
+    const user = await openEditor(benchDetail())
+    vi.mocked(saveCorrectedSets).mockRejectedValue(
+      new ApiError(409, 'changed', 'BLException_SessionsService_SetsChanged'),
+    )
+    await user.click(screen.getByRole('button', { name: 'Remove set 3 of Bench Press' }))
+    vi.mocked(getSessionDetail).mockRejectedValue(new ApiError(0, 'Network request failed'))
+    await save(user)
+
+    expect(await screen.findByText(/could not be reloaded/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Save changes' })).toBeInTheDocument()
+  })
+
+  it('saves an exercise left with no sets as an empty list', async () => {
+    const user = await openEditor(twoExercises())
+    for (const n of [3, 2, 1]) {
+      await user.click(screen.getByRole('button', { name: `Remove set ${n} of Bench Press` }))
+    }
+    expect(screen.getByText('No sets left. Add a set to keep this exercise.')).toBeInTheDocument()
+    await save(user)
+
+    expect(saveCorrectedSets).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(saveCorrectedSets).mock.calls[0][1]).toBe('bench')
+    expect(vi.mocked(saveCorrectedSets).mock.calls[0][2]).toEqual([])
+  })
+
   it('disables removing the last set of the whole workout and points to deleting it', async () => {
     const detail = benchDetail()
     detail.exercises[0].sets = detail.exercises[0].sets.slice(0, 1)

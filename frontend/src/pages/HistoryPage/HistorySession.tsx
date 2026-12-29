@@ -159,10 +159,12 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
               show('view')
               showToast('success', 'Session updated.')
             }}
-            onChangedElsewhere={(fresh) => {
+            onChangedElsewhere={(fresh, someSaved) => {
               setDetail(fresh)
               show('view')
-              setError('This workout was changed on another device. Please check the sets.')
+              setError(
+                `This workout was changed on another device.${someSaved ? ' Some of your changes may already be saved.' : ''} Please check the sets.`,
+              )
             }}
           />
         )}
