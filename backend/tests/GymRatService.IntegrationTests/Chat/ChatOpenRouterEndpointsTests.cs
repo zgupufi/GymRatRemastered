@@ -110,6 +110,8 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(404)]
+    [InlineData(408)]
     [InlineData(429)]
     [InlineData(500)]
     [InlineData(502)]
@@ -127,6 +129,35 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
         // Assert
         Assert.Equal("from fallback", (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())?.Reply);
         Assert.Equal([Primary, Fallback], _server!.Requests.Select(request => request.Model));
+    }
+
+    [Fact]
+    public async Task SendMessage_AnswersFromTheFallbackModel_WhenTheToolCallWasCutAtTheTokenLimit()
+    {
+        // Arrange
+        var client = await StartAsync(request => request.Model == Primary
+            ? FakeOpenRouterReply.CutToolCall("create_workout")
+            : FakeOpenRouterReply.Text("from fallback"));
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Build a push day", null));
+
+        // Assert
+        Assert.Equal("from fallback", (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())?.Reply);
+        Assert.Equal([Primary, Fallback], _server!.Requests.Select(request => request.Model));
+    }
+
+    [Fact]
+    public async Task SendMessage_AddsASentence_WhenTheTextWasCutAtTheTokenLimit()
+    {
+        // Arrange
+        var client = await StartAsync(_ => FakeOpenRouterReply.Cut("Start with squats and"));
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Plan?", null));
+
+        // Assert
+        Assert.Equal("Start with squats and My answer was cut off. Ask me to continue.", (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())?.Reply);
     }
 
     [Fact]
