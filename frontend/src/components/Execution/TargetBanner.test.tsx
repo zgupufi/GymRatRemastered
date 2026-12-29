@@ -156,6 +156,22 @@ describe('TargetBanner', () => {
     expect(screen.getByText('Aim for one more rep than your typical set.')).toBeInTheDocument()
   })
 
+  it('says less help for an assisted exercise', () => {
+    render(
+      banner({
+        reason: 'IncreaseWeight',
+        weightKg: 35,
+        lastWeightKg: 40,
+        reps: 8,
+        lastReps: [12, 12, 12],
+        reasonDetails: ['TopOfRangeReached'],
+        isAssisted: true,
+      }),
+    )
+
+    expect(screen.getByText('All your sets reached the top of the range, so you get less help.')).toBeInTheDocument()
+  })
+
   it('explains a first time in a rep range', () => {
     render(
       banner({
@@ -344,6 +360,7 @@ describe('TargetBanner', () => {
         'Rate a set Good, Hard or Max when it feels that way.',
       ],
     ],
+    ['Low', 1, ['EffortDataNotUsed', 'RepsTooHighForEffort'], ['Estimates above 12 reps are rough.']],
     [
       'Medium',
       2,
@@ -483,7 +500,7 @@ describe('TargetBanner readiness and fatigue', () => {
       }),
     )
 
-    expect(screen.getByText('Your recent sessions are strong, so the step up stays.')).toBeInTheDocument()
+    expect(screen.getByText('The next step still fits today, so it stays.')).toBeInTheDocument()
     expect(screen.getByText('Stop with more reps left.')).toBeInTheDocument()
   })
 

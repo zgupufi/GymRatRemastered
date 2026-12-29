@@ -268,6 +268,44 @@ public class StrengthStateCalculatorTests
     }
 
     [Fact]
+    public void Calculate_AddsARepsTooHighReason_WhenRatingsExistOnlyAbove12Reps()
+    {
+        // Act
+        var state = Calculate(Repeat(6, Set(16, 40, 2), Set(16, 40, 2), Set(16, 40, 2)));
+
+        // Assert
+        Assert.Equal(StrengthEstimateBasis.RepsAndLoad, state.Estimate!.Basis);
+        Assert.Equal([StrengthConfidenceReason.EffortDataNotUsed, StrengthConfidenceReason.RepsTooHighForEffort], state.ConfidenceReasons);
+    }
+
+    [Fact]
+    public void Calculate_DoesNotAddARepsTooHighReason_WithoutAnyRating()
+    {
+        // Act
+        var state = Calculate(Repeat(6, Set(16, 40), Set(16, 40), Set(16, 40)));
+
+        // Assert
+        Assert.DoesNotContain(StrengthConfidenceReason.RepsTooHighForEffort, state.ConfidenceReasons);
+    }
+
+    [Fact]
+    public void Calculate_DoesNotAddARepsTooHighReason_WhenOnlyOlderSessionsWereRated()
+    {
+        // Arrange
+        var sessions = new[]
+        {
+            new ExerciseSession(FirstDay.AddDays(2), [Set(16, 40), Set(16, 40), Set(16, 40)]),
+            new ExerciseSession(FirstDay, [Set(16, 40, 2), Set(16, 40, 2), Set(16, 40, 2)]),
+        };
+
+        // Act
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Assert
+        Assert.DoesNotContain(StrengthConfidenceReason.RepsTooHighForEffort, state.ConfidenceReasons);
+    }
+
+    [Fact]
     public void Calculate_FallsBackToRepsAndLoad_WithoutAnyEffortData()
     {
         // Act

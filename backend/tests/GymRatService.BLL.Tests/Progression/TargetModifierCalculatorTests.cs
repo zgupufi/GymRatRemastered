@@ -9,6 +9,8 @@ public class TargetModifierCalculatorTests
 
     private static readonly ProgressionSettings Settings = new(8, 12, 2.5m);
 
+    private static readonly ProgressionSettings Narrow = new(5, 5, 2.5m);
+
     private static readonly FatigueContext Fatigued = new(true, true);
 
     [Theory]
@@ -37,15 +39,15 @@ public class TargetModifierCalculatorTests
     public void Apply_HoldsTheWeightJumpAndRaisesTheTargetEffort_WithLowReadiness(int readiness)
     {
         // Arrange
-        var state = State(Session(Sets(100, 2, 12, 12, 12)));
-        var target = ProgressionCalculator.Calculate(Settings, state);
+        var state = State(Session(Sets(100, 2, 5, 5, 5)));
+        var target = ProgressionCalculator.Calculate(Narrow, state);
 
         // Act
-        var modified = Apply(state, target, readiness);
+        var modified = Apply(state, target, readiness, settings: Narrow);
 
         // Assert
         Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
-        Assert.Equal((100m, 12, ProgressionReason.Hold), (modified.Target.WeightKg!.Value, modified.Target.Reps, modified.Target.Reason));
+        Assert.Equal((100m, 5, ProgressionReason.Hold), (modified.Target.WeightKg!.Value, modified.Target.Reps, modified.Target.Reason));
         Assert.Empty(modified.Target.Details);
         Assert.Equal((2, 3), (modified.Settings.RirMin, modified.Settings.RirMax));
         Assert.Equal([TargetModifier.ReadinessHeldWeight, TargetModifier.ReadinessRaisedEffort], modified.Modifiers);
@@ -71,10 +73,10 @@ public class TargetModifierCalculatorTests
     public void Apply_HoldsAStrongWeightJump_UnderRecentFatigue()
     {
         // Arrange
-        var state = State(Session(Sets(100, 2, 12, 12, 12)), Session(Sets(100, 2, 12, 12, 12)));
+        var state = State(Session(Sets(100, 2, 5, 5, 5)), Session(Sets(100, 2, 5, 5, 5)));
 
         // Act
-        var modified = Apply(state, ProgressionCalculator.Calculate(Settings, state), 2, Fatigued);
+        var modified = Apply(state, ProgressionCalculator.Calculate(Narrow, state), 2, Fatigued, settings: Narrow);
 
         // Assert
         Assert.Equal(100m, modified.Target.WeightKg);
@@ -87,10 +89,10 @@ public class TargetModifierCalculatorTests
     public void Apply_DoesNotTreatAnEarlierJumpAtAnotherWeightAsAStrongTrend()
     {
         // Arrange
-        var state = State(Session(Sets(97.5m, 2, 12, 12, 12)), Session(Sets(100, 2, 12, 12, 12)));
+        var state = State(Session(Sets(97.5m, 2, 5, 5, 5)), Session(Sets(100, 2, 5, 5, 5)));
 
         // Act
-        var modified = Apply(state, ProgressionCalculator.Calculate(Settings, state), 2);
+        var modified = Apply(state, ProgressionCalculator.Calculate(Narrow, state), 2, settings: Narrow);
 
         // Assert
         Assert.Contains(TargetModifier.ReadinessHeldWeight, modified.Modifiers);
@@ -162,18 +164,18 @@ public class TargetModifierCalculatorTests
     }
 
     [Theory]
-    [InlineData(0, 8, null)]
-    [InlineData(2, 12, ProgressionReason.ReducedVolume)]
+    [InlineData(0, 5, null)]
+    [InlineData(2, 5, ProgressionReason.ReducedVolume)]
     public void Apply_HoldsTheJump_WhenTheSessionBeforeWasAHoldOrALighterOne(int repsInReserve, int reps, ProgressionReason? served)
     {
         // Arrange
         var state = State(
             new SessionSpec(Sets(100, repsInReserve, reps, reps, reps), served),
-            Session(Sets(100, 2, 12, 12, 12)));
-        var target = ProgressionCalculator.Calculate(Settings, state);
+            Session(Sets(100, 2, 5, 5, 5)));
+        var target = ProgressionCalculator.Calculate(Narrow, state);
 
         // Act
-        var modified = Apply(state, target, 1);
+        var modified = Apply(state, target, 1, settings: Narrow);
 
         // Assert
         Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
@@ -200,12 +202,12 @@ public class TargetModifierCalculatorTests
     {
         // Arrange
         var state = State(
-            Session(Sets(100, null, 12, 12, 12)),
-            new SessionSpec(Sets(100, 3, 12, 12), ProgressionReason.ReducedVolume));
-        var target = ProgressionCalculator.Calculate(Settings, state);
+            Session(Sets(100, null, 5, 5, 5)),
+            new SessionSpec(Sets(100, 3, 5, 5), ProgressionReason.ReducedVolume));
+        var target = ProgressionCalculator.Calculate(Narrow, state);
 
         // Act
-        var modified = Apply(state, target, 1);
+        var modified = Apply(state, target, 1, settings: Narrow);
 
         // Assert
         Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
@@ -232,8 +234,8 @@ public class TargetModifierCalculatorTests
     public void Apply_HoldsTheJump_WhenTheSessionBeforeOnlyFeltEasy()
     {
         // Arrange
-        var settings = Settings with { RirMax = 2 };
-        var state = State(Session(Sets(100, 3, 11, 11, 11)), Session(Sets(100, 3, 12, 12, 12)));
+        var settings = Narrow with { RirMax = 2 };
+        var state = State(Session(Sets(100, 3, 4, 4, 4)), Session(Sets(100, 3, 5, 5, 5)));
         var target = ProgressionCalculator.Calculate(settings, state);
 
         // Act
@@ -341,26 +343,82 @@ public class TargetModifierCalculatorTests
     }
 
     [Theory]
-    [InlineData(100, 2, 12)]
-    [InlineData(100, 2, 10)]
-    [InlineData(100, 0, 12)]
-    [InlineData(100, 3, 9)]
-    [InlineData(100, 1, 6)]
-    [InlineData(0, 2, 20)]
-    public void Apply_NeverMakesATargetHarder(double weightKg, int repsInReserve, int reps)
+    [InlineData(100, 2, 12, 8, 12, 102.5, 8, ProgressionReason.IncreaseWeight)]
+    [InlineData(100, 2, 5, 5, 5, 100, 5, ProgressionReason.Hold)]
+    [InlineData(100, 2, 10, 8, 12, 100, 10, ProgressionReason.Hold)]
+    [InlineData(55, 3, 8, 8, 12, 55, 9, ProgressionReason.AddRep)]
+    public void Apply_KeepsTheNextStepOnlyWhenItIsNotHarderThanTheHeldTarget(
+        double weightKg, int repsInReserve, int reps, int repsMin, int repsMax, double expectedKg, int expectedReps, ProgressionReason expectedReason)
     {
         // Arrange
+        var settings = new ProgressionSettings(repsMin, repsMax, 2.5m);
         var state = State(Session(Sets((decimal)weightKg, repsInReserve, reps, reps, reps)));
+        var target = ProgressionCalculator.Calculate(settings, state);
+
+        // Act
+        var modified = Apply(state, target, 1, settings: settings);
+
+        // Assert
+        Assert.Equal(((decimal)expectedKg, expectedReps, expectedReason), (modified.Target.WeightKg!.Value, modified.Target.Reps, modified.Target.Reason));
+    }
+
+    [Theory]
+    [InlineData(2, 102.5, 8, ProgressionReason.IncreaseWeight)]
+    [InlineData(0, 100, 12, ProgressionReason.Hold)]
+    public void Apply_KeepsAWeightRaiseOnlyWhenItLeavesFourReps(
+        int repsInReserve, double expectedKg, int expectedReps, ProgressionReason expectedReason)
+    {
+        // Arrange
+        var state = State(Session(Sets(100, repsInReserve, 12, 12, 12)));
         var target = ProgressionCalculator.Calculate(Settings, state);
 
         // Act
         var modified = Apply(state, target, 1);
 
         // Assert
-        Assert.True(modified.Target.WeightKg <= target.WeightKg);
-        Assert.True(modified.Target.WeightKg < target.WeightKg || modified.Target.Reps <= target.Reps);
-        Assert.True(modified.Settings.RirMin >= Settings.RirMin);
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.Equal(((decimal)expectedKg, expectedReps, expectedReason), (modified.Target.WeightKg!.Value, modified.Target.Reps, modified.Target.Reason));
     }
+
+    [Fact]
+    public void Apply_NeverLeavesFewerRepsAtTheStrengthOfTheLastSession_ThanTheNormalTarget_WhenTheNormalTargetLeavesFourOrMore()
+    {
+        // Arrange
+        var ranges = new[] { (8, 12), (5, 5), (3, 6), (10, 15), (1, 3) };
+        var weights = new[] { 20m, 55m, 100m, 140m };
+        var checkedCases = 0;
+
+        foreach (var (repsMin, repsMax) in ranges)
+        {
+            var settings = new ProgressionSettings(repsMin, repsMax, 2.5m);
+
+            foreach (var weightKg in weights)
+            {
+                for (var reps = repsMin; reps <= repsMax + 2; reps++)
+                {
+                    foreach (int? repsInReserve in new int?[] { null, 0, 1, 2, 3 })
+                    {
+                        var state = State(Session(Sets(weightKg, repsInReserve, reps, reps, reps)));
+                        var target = ProgressionCalculator.Calculate(settings, state);
+
+                        // Act
+                        var modified = Apply(state, target, 1, settings: settings);
+
+                        // Assert
+                        var strengthKg = OneRepMaxFormula.Estimate(weightKg, reps + (repsInReserve ?? 0));
+                        Assert.True(
+                            RepsLeft(strengthKg, modified.Target) >= RepsLeft(strengthKg, target) - 0.01m || RepsLeft(strengthKg, target) < 4m, $"{weightKg}x{reps} in {repsMin}-{repsMax}");
+                        checkedCases++;
+                    }
+                }
+            }
+        }
+
+        Assert.True(checkedCases > 100);
+    }
+
+    private static decimal RepsLeft(decimal strengthKg, ProgressionTarget target) =>
+        30m * (strengthKg / target.WeightKg!.Value - 1) - target.Reps;
 
     [Theory]
     [InlineData(1.29, 2, 0, false, false)]
@@ -498,8 +556,8 @@ public class TargetModifierCalculatorTests
     }
 
     private static ModifiedTarget Apply(
-        StrengthState state, ProgressionTarget target, int? readiness, FatigueContext? fatigue = null) =>
-        TargetModifierCalculator.Apply(Settings, state, target, readiness, fatigue ?? FatigueContext.None, false);
+        StrengthState state, ProgressionTarget target, int? readiness, FatigueContext? fatigue = null, ProgressionSettings? settings = null) =>
+        TargetModifierCalculator.Apply(settings ?? Settings, state, target, readiness, fatigue ?? FatigueContext.None, false);
 
     private static LoggedSet[] Sets(decimal weightKg, int? repsInReserve, params int[] reps) =>
         reps.Select(count => new LoggedSet(count, weightKg, repsInReserve)).ToArray();
