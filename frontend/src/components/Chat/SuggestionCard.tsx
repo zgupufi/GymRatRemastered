@@ -100,9 +100,10 @@ function changesOf(suggestion: CoachSuggestion, unit: WeightUnit): Change[] {
   if (
     suggestion.kind !== 'SwapExercise' &&
     suggestion.weightStepKg !== null &&
+    suggestion.currentWeightStepKg !== null &&
     suggestion.weightStepKg !== suggestion.currentWeightStepKg
   ) {
-    const from = stepLabel(suggestion.currentWeightStepKg ?? 0, unit)
+    const from = stepLabel(suggestion.currentWeightStepKg, unit)
     const to = stepLabel(suggestion.weightStepKg, unit)
     if (from !== to) {
       changes.push({ label: 'Step', from, to })

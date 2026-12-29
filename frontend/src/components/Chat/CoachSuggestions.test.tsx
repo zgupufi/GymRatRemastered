@@ -128,6 +128,18 @@ describe('Coach suggestions in the chat', () => {
     expect(within(card).getByRole('button', { name: 'Not now' })).toBeEnabled()
   })
 
+  it('never shows the server text of another coach error code', async () => {
+    vi.mocked(applySuggestion).mockRejectedValue(
+      new ApiError(400, 'raw text 0193c0de', 'BLException_CoachService_InvalidChange'),
+    )
+    const { user, card } = await askCoach()
+
+    await user.click(within(card).getByRole('button', { name: 'Apply' }))
+
+    expect(await within(card).findByRole('alert')).toHaveTextContent('The coach could not do that.')
+    expect(card.textContent).not.toContain('0193c0de')
+  })
+
   it('keeps the buttons when the server fails', async () => {
     vi.mocked(applySuggestion).mockRejectedValue(new ApiError(500, 'boom'))
     const { user, card } = await askCoach()

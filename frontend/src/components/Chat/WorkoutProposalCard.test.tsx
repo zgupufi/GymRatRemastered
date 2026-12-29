@@ -147,6 +147,13 @@ describe('Coach workout proposals', () => {
     expect(within(deletionCard()).getByRole('button', { name: 'Keep it' })).toBeEnabled()
   })
 
+  it('keeps Delete disabled while the running workout is still loading', async () => {
+    await proposeWith({ status: 'loading' }, deletion)
+
+    expect(within(deletionCard()).getByRole('button', { name: 'Delete workout' })).toBeDisabled()
+    expect(within(deletionCard()).queryByText(/right now/)).not.toBeInTheDocument()
+  })
+
   it('changes nothing for a different running workout', async () => {
     await proposeWith(running('other'), deletion)
 

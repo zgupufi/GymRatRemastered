@@ -302,6 +302,7 @@ export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCa
   const activeWorkout = useActiveWorkout()
   const runningNow =
     isDeletion && activeWorkout.status === 'active' && activeWorkout.workout.id === suggestion.workoutId
+  const deleteBlocked = isDeletion && (activeWorkout.status === 'loading' || runningNow)
   const deleteLabel = busy === 'apply' ? 'Deleting…' : 'Delete workout'
   const applyLabel = busy === 'apply' ? 'Applying…' : 'Apply'
 
@@ -336,7 +337,7 @@ export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCa
             <button
               type="button"
               className="coach__proposal-apply"
-              disabled={busy !== null || runningNow}
+              disabled={busy !== null || deleteBlocked}
               onClick={() => void resolve('apply')}
             >
               {isDeletion ? deleteLabel : applyLabel}
