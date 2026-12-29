@@ -31,12 +31,12 @@
                 WHERE "WorkoutId" IN (SELECT "WorkoutId" FROM doubled_workouts)) AS ranked
             WHERE ranked."Id" = item."Id" AND ranked.place &gt; 1;
 
-            DROP INDEX "IX_SessionSets_SessionId_ExerciseId_SetNumber";
             CREATE UNIQUE INDEX "UX_SessionSets_SessionId_ExerciseId_SetNumber"
                 ON "SessionSets" ("SessionId", "ExerciseId", "SetNumber");
-            DROP INDEX "IX_WorkoutExercises_WorkoutId_Position";
             CREATE UNIQUE INDEX "UX_WorkoutExercises_WorkoutId_Position"
                 ON "WorkoutExercises" ("WorkoutId", "Position");
+            DROP INDEX "IX_SessionSets_SessionId_ExerciseId_SetNumber";
+            DROP INDEX "IX_WorkoutExercises_WorkoutId_Position";
         </sql>
         <rollback>
             <sql>
@@ -52,6 +52,7 @@
 
     <changeSet id="027-2-value-checks" author="gymrat">
         <sql>
+            SET LOCAL lock_timeout = '10s';
             ALTER TABLE "SessionSets"
                 ADD CONSTRAINT "CK_SessionSets_Reps" CHECK ("Reps" BETWEEN 1 AND 1000) NOT VALID,
                 ADD CONSTRAINT "CK_SessionSets_WeightKg" CHECK ("WeightKg" BETWEEN 0 AND 2000) NOT VALID,
@@ -84,10 +85,12 @@
             ALTER TABLE "WorkoutExercises" VALIDATE CONSTRAINT "CK_WorkoutExercises_TargetSets";
             ALTER TABLE "SplitDays" VALIDATE CONSTRAINT "CK_SplitDays_Day";
         </sql>
+        <rollback />
     </changeSet>
 
     <changeSet id="027-4-catalogue-exercise-delete-refused" author="gymrat">
         <sql>
+            SET LOCAL lock_timeout = '10s';
             ALTER TABLE "SessionSets" DROP CONSTRAINT "FK_SessionSets_Exercises";
             ALTER TABLE "SessionSets"
                 ADD CONSTRAINT "FK_SessionSets_Exercises" FOREIGN KEY ("ExerciseId")

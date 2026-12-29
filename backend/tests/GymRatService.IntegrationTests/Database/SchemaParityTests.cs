@@ -6,6 +6,7 @@ using Npgsql;
 namespace GymRatService.IntegrationTests.Database;
 
 [Trait("Category", "Postgres")]
+[Collection("Postgres")]
 public sealed class SchemaParityTests
 {
     [PostgresFact]

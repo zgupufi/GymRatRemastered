@@ -7,6 +7,7 @@ using GymRatService.Common.Filtering;
 namespace GymRatService.IntegrationTests.Database;
 
 [Trait("Category", "Postgres")]
+[Collection("Postgres")]
 public sealed class ExerciseSearchCatalogTests : IDisposable
 {
     private static readonly string[] None = [];

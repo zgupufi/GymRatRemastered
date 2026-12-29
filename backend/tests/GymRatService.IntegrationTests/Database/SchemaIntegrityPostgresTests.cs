@@ -13,6 +13,7 @@ using Npgsql;
 namespace GymRatService.IntegrationTests.Database;
 
 [Trait("Category", "Postgres")]
+[Collection("Postgres")]
 public sealed class SchemaIntegrityPostgresTests : IDisposable
 {
     private static readonly TimeSpan WaitLimit = TimeSpan.FromSeconds(8);
