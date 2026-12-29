@@ -660,6 +660,23 @@ public sealed class CoachPatternEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Apply_ReturnsNotPending_AfterTheCardExpired()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, FrequentFailure);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, rirMin = 2 })).Reply.Suggestions);
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+        var login = await _factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("ana@example.com", "password123"));
+        client = _factory.CreateBearerClient((await login.Content.ReadFromJsonAsync<LoginResponse>())!.AccessToken);
+
+        // Act
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        await AssertErrorAsync(apply, ErrorCodes.CoachSuggestionNotPending);
+    }
+
+    [Fact]
     public async Task Apply_DoesNotMarkTheStepAsChosen_WhenTheCardRepeatsTheCurrentStep()
     {
         // Arrange
