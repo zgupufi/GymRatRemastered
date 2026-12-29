@@ -268,3 +268,15 @@
   line-height: 1.45;
   color: var(--text-3);
 }
+
+.joint-ache__done {
+  margin-top: var(--space-4);
+  min-height: 2.75rem;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-pill);
+  background: var(--fill-raised);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
