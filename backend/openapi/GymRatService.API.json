@@ -4902,7 +4902,8 @@
           "RepsBelowRange",
           "RepeatedLimitSets",
           "LoadReduced",
-          "StepTooLarge"
+          "StepTooLarge",
+          "NewRepRange"
         ]
       },
       "TrainingLevel": {

@@ -234,7 +234,7 @@ public class SessionsService(
             throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exerciseId);
         }
 
-        var snapshot = await EarlyLimitSnapshotOfAsync(userId, session, exerciseId, request.Target, cancellationToken);
+        var (snapshot, plannedRepsMin) = await EarlyLimitSnapshotOfAsync(userId, session, exerciseId, request.Target, cancellationToken);
         var sets = request.Sets
             .Select((set, index) => new SessionSet
             {
@@ -248,7 +248,7 @@ public class SessionsService(
                 TargetReps = request.Target?.Reps,
                 TargetReason = request.Target?.Reason,
                 PlannedSets = snapshot?.PlannedSets,
-                PlannedRepsMin = snapshot?.RepsMin,
+                PlannedRepsMin = plannedRepsMin,
                 PlannedRirMin = snapshot?.RirMin,
             })
             .ToList();
@@ -302,14 +302,14 @@ public class SessionsService(
             throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exerciseId);
         }
 
-        var snapshot = await EarlyLimitSnapshotOfAsync(userId, session, exerciseId, request.Target, cancellationToken);
+        var (snapshot, plannedRepsMin) = await EarlyLimitSnapshotOfAsync(userId, session, exerciseId, request.Target, cancellationToken);
         var template = new SessionSet
         {
             TargetWeightKg = RoundWeight(request.Target?.WeightKg),
             TargetReps = request.Target?.Reps,
             TargetReason = request.Target?.Reason,
             PlannedSets = snapshot?.PlannedSets,
-            PlannedRepsMin = snapshot?.RepsMin,
+            PlannedRepsMin = plannedRepsMin,
             PlannedRirMin = snapshot?.RirMin,
         };
 
@@ -345,12 +345,12 @@ public class SessionsService(
         }
     }
 
-    private async Task<EarlyLimitSnapshot?> EarlyLimitSnapshotOfAsync(
+    private async Task<(EarlyLimitSnapshot? Snapshot, int? RepsMin)> EarlyLimitSnapshotOfAsync(
         Guid userId, WorkoutSession session, Guid exerciseId, ServedTargetRequest? target, CancellationToken cancellationToken)
     {
-        if (session.WorkoutId is not { } workoutId || ReliefReasons.Contains(target?.Reason))
+        if (session.WorkoutId is not { } workoutId)
         {
-            return null;
+            return (null, null);
         }
 
         var workout = await workoutsRepository.GetByIdAsync(workoutId, cancellationToken);
@@ -358,8 +358,14 @@ public class SessionsService(
             ? workout.Exercises.FirstOrDefault(item => item.ExerciseId == exerciseId)
             : null;
 
-        return entry is null ? null : new EarlyLimitSnapshot(
-            entry.TargetSets, entry.RepsMin, Math.Clamp(target?.RirMin ?? entry.RirMin, entry.RirMin, EffortZones.Maximum));
+        if (entry is null)
+        {
+            return (null, null);
+        }
+
+        return ReliefReasons.Contains(target?.Reason)
+            ? (null, entry.RepsMin)
+            : (new EarlyLimitSnapshot(entry.TargetSets, entry.RepsMin, Math.Clamp(target?.RirMin ?? entry.RirMin, entry.RirMin, EffortZones.Maximum)), entry.RepsMin);
     }
 
     private async Task SyncDeloadWindowAsync(
@@ -481,14 +487,14 @@ public class SessionsService(
             .OrderBy(entry => entry.Position)
             .Select((entry, index) =>
             {
-                var state = states[entry.ExerciseId];
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
                 var fatigue = FatigueContext.From(load, entry.ExerciseId);
                 var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
+                var (state, isFirstInThisRange) = RepRangeScope.Scope(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline.TrendRestartsAt, rules.RepRangeTolerance);
                 var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
 
-                return new LoadedTarget(entry, state, timeline, rules, hasJointAche, ToTargetDto(entry, stepKg, index + 1, state, timeline, open, readiness, fatigue, hasJointAche, rules, now));
+                return new LoadedTarget(entry, state, timeline, rules, hasJointAche, ToTargetDto(entry, stepKg, index + 1, state, isFirstInThisRange, timeline, open, readiness, fatigue, hasJointAche, rules, now));
             })
             .ToList();
 
@@ -546,7 +552,8 @@ public class SessionsService(
                     group.First().Session!.StartedAt,
                     group.OrderBy(set => set.SetNumber).Select(set => set.ToLoggedSet()).ToArray(),
                     group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null),
-                    aches.Contains((group.Key, id))))
+                    aches.Contains((group.Key, id)),
+                    group.Select(set => set.PlannedRepsMin).FirstOrDefault(range => range is not null)))
                 .ToArray());
     }
 
@@ -572,6 +579,7 @@ public class SessionsService(
         decimal weightStepKg,
         int order,
         StrengthState state,
+        bool isFirstInThisRange,
         DeloadTimeline deloads,
         WorkoutSession? open,
         int? readiness,
@@ -581,16 +589,20 @@ public class SessionsService(
         DateTimeOffset now)
     {
         var settings = ToProgressionSettings(entry, weightStepKg);
-        var normal = ProgressionCalculator.Calculate(settings, state, rules);
+        var normal = isFirstInThisRange
+            ? ProgressionCalculator.FirstInThisRange(settings, state, rules)
+            : ProgressionCalculator.Calculate(settings, state, rules);
         var current = deloads.Current;
         var startsNextSession = current is not null && open is not null && open.StartedAt < current.AvailableFrom;
         var deload = current is not null && !startsNextSession
             ? DeloadCalculator.Plan(settings, entry.TargetSets, state, normal, rules)
             : null;
-        var relief = deload is null
-            ? StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules)
-            : new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt);
-        var offer = current is null
+        var relief = deload is not null
+            ? new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt)
+            : isFirstInThisRange
+                ? new ReliefPlan(normal, entry.TargetSets, null)
+                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules);
+        var offer = current is null && !isFirstInThisRange
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
             : null;
         var modified = TargetModifierCalculator.Apply(

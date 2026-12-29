@@ -156,6 +156,23 @@ describe('TargetBanner', () => {
     expect(screen.getByText('Aim for one more rep than your typical set.')).toBeInTheDocument()
   })
 
+  it('explains a first time in a rep range', () => {
+    render(
+      banner({
+        reason: 'Hold',
+        weightKg: 92.5,
+        lastWeightKg: 100,
+        reps: 8,
+        lastReps: [5, 5, 5],
+        reasonDetails: ['NewRepRange'],
+      }),
+    )
+
+    expect(
+      screen.getByText('First time in this rep range. The weight comes from your recent sets.'),
+    ).toBeInTheDocument()
+  })
+
   it('holds the weight and explains the big jump', () => {
     render(
       banner({

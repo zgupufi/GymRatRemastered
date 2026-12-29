@@ -16,6 +16,10 @@ public sealed record ProgressionRules
 
     public ReadinessSettings Readiness { get; init; } = ReadinessSettings.Default;
 
+    public int RepRangeTolerance { get; init; } = 2;
+
+    public decimal MaximumFirstWeightIncreaseFraction { get; init; } = 0.10m;
+
     public int MinimumAnchorReps { get; init; } = SetScoringSettings.Default.MinimumBackOffReferenceReps;
 
     public int FailureRepsInReserve { get; init; }

@@ -48,6 +48,23 @@ public static class ProgressionCalculator
             : target;
     }
 
+    public static ProgressionTarget FirstInThisRange(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    {
+        var last = Calculate(settings, state, rules);
+        var weightKg = last.LastWeightKg;
+
+        if (weightKg is > 0 && state is { Confidence: not StrengthConfidence.Low, Estimate: { } estimate })
+        {
+            var anchorKg = weightKg.Value;
+            var fittedKg = WeightGrid.Floor(OneRepMaxFormula.LoadFor(estimate.ValueKg, settings.RepsMin, settings.TargetRepsInReserve), anchorKg, settings.WeightStepKg);
+            var cappedKg = WeightGrid.Floor(anchorKg * (1 + rules.MaximumFirstWeightIncreaseFraction), anchorKg, settings.WeightStepKg);
+
+            weightKg = Math.Max(0, Math.Min(fittedKg, cappedKg));
+        }
+
+        return new ProgressionTarget(weightKg, settings.RepsMin, ProgressionReason.Hold, last.LastWeightKg, last.LastReps, [TargetReasonDetail.NewRepRange]);
+    }
+
     public static decimal IncreaseWeight(decimal weightKg, decimal stepKg) => weightKg + stepKg;
 
     internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>
