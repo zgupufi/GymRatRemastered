@@ -269,18 +269,6 @@
   color: var(--text-3);
 }
 
-.joint-ache__done {
-  margin-top: var(--space-4);
-  min-height: 2.75rem;
-  padding: 0 var(--space-4);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-pill);
-  background: var(--fill-raised);
-  color: var(--text);
-  font: inherit;
-  cursor: pointer;
-}
-
 .recent-rating {
   display: flex;
   align-items: center;
@@ -299,7 +287,8 @@
 }
 
 .recent-rating button,
-.recent-rating__done {
+.recent-rating__done,
+.joint-ache__done {
   flex: none;
   min-height: 2.75rem;
   padding: 0 var(--space-4);
@@ -311,8 +300,18 @@
   cursor: pointer;
 }
 
+.joint-ache__done {
+  margin-top: var(--space-4);
+}
+
 .recent-rating__editor {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+.joint-ache__context {
+  margin: 0 0 var(--space-2);
+  color: var(--text-2);
+  font-size: 0.875rem;
 }

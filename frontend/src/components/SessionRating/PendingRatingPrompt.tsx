@@ -32,6 +32,8 @@ export function PendingRatingPrompt({ finishedSessionId }: PendingRatingPromptPr
   const [pending, setPending] = useState<PendingRating | null>(null)
   const [revision, setRevision] = useState(0)
   const [recent, setRecent] = useState<PendingRating['recent']>(null)
+  const [recentEditing, setRecentEditing] = useState(false)
+  const recentEditingRef = useRef(false)
   const [skipped, setSkipped] = useState<string | null>(null)
   const engaged = useRef<string | null>(null)
 
@@ -53,7 +55,9 @@ export function PendingRatingPrompt({ finishedSessionId }: PendingRatingPromptPr
     getPendingRating(dismissedRatings(), controller.signal)
       .then((next) => {
         if (!controller.signal.aborted) {
-          setRecent(next.recent ?? null)
+          if (!recentEditingRef.current) {
+            setRecent(next.recent ?? null)
+          }
           setPending((current) =>
             current && current.sessionId === engaged.current ? current : toShow(next, finishedSessionId),
           )
@@ -63,12 +67,20 @@ export function PendingRatingPrompt({ finishedSessionId }: PendingRatingPromptPr
     return () => controller.abort()
   }, [finishedSessionId, revision])
 
-  const showRecent = finishedSessionId === undefined && recent && !pending
+  const showRecent = finishedSessionId === undefined && recent && (!pending || recentEditing)
 
   return (
     <>
       {showRecent ? (
-        <RecentRatingLine key={recent.sessionId} recent={recent} onChanged={() => setRevision((value) => value + 1)} />
+        <RecentRatingLine
+          key={recent.sessionId}
+          recent={recent}
+          onChanged={() => setRevision((value) => value + 1)}
+          onEditing={(editing) => {
+            recentEditingRef.current = editing
+            setRecentEditing(editing)
+          }}
+        />
       ) : null}
       <AnimatePresence>
         {pending?.sessionId && pending.recordedDurationSeconds !== null ? (
@@ -110,7 +122,15 @@ export function PendingRatingPrompt({ finishedSessionId }: PendingRatingPromptPr
                   onEngage={() => {
                     engaged.current = pending.sessionId
                   }}
-                  onDone={skipped === pending.sessionId ? () => setPending(null) : undefined}
+                  onDone={
+                    skipped === pending.sessionId
+                      ? () => {
+                          setPending(null)
+                          setSkipped(null)
+                        }
+                      : undefined
+                  }
+                  context={skipped === pending.sessionId ? describe(pending, finishedSessionId) : undefined}
                 />
               ) : null}
             </EarlyTapGuard>

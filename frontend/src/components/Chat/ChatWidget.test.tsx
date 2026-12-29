@@ -46,7 +46,7 @@ describe('ChatWidget', () => {
   it('offers only what the coach can do', async () => {
     const user = await openChat()
 
-    expect(screen.getByRole('button', { name: 'How is my bench press going?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'How is my last workout going?' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add 1 set to my squats' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /week/i })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Build a push day' }))

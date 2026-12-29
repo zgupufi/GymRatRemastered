@@ -25,6 +25,7 @@ interface SessionRatingCardProps {
   onEngage: () => void
   onSkip: () => void
   onExpired: () => void
+  skipLabel?: string
   initial?: { rpe: number | null; minutes: number | undefined }
 }
 
@@ -37,6 +38,7 @@ export function SessionRatingCard({
   onSkip,
   onExpired,
   initial,
+  skipLabel = 'Skip',
 }: SessionRatingCardProps) {
   const { rpe, minutes, rate, correctDuration } = useSessionRating(sessionId, onExpired, initial)
   const [editing, setEditing] = useState(false)
@@ -114,7 +116,7 @@ export function SessionRatingCard({
               transition={spring}
               onClick={dismiss}
             >
-              {editing && !durationMissing ? 'Keep' : 'Skip'}
+              {editing && !durationMissing ? 'Keep' : skipLabel}
             </motion.button>
           </div>
           <p className="session-rating__description">{description}</p>

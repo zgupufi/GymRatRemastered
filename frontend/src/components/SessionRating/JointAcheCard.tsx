@@ -13,9 +13,10 @@ interface JointAcheCardProps {
   onExpired: () => void
   onEngage?: () => void
   onDone?: () => void
+  context?: string
 }
 
-export function JointAcheCard({ sessionId, exercises, onExpired, onEngage, onDone }: JointAcheCardProps) {
+export function JointAcheCard({ sessionId, exercises, onExpired, onEngage, onDone, context }: JointAcheCardProps) {
   const { showToast } = useToast()
   const titleId = useId()
   const [flagged, setFlagged] = useState(
@@ -55,6 +56,7 @@ export function JointAcheCard({ sessionId, exercises, onExpired, onEngage, onDon
       <h2 id={titleId}>
         Joint ache or soreness? <small>Optional</small>
       </h2>
+      {context ? <p className="joint-ache__context">{context}</p> : null}
       <p className="joint-ache__description">
         Tap any exercise that left a joint achy or sore today. Leave blank if none.
       </p>

@@ -43,6 +43,7 @@ async function settle() {
 }
 
 let clockOffset = 0
+let nowSpy: { mockReturnValue: (value: number) => unknown }
 
 function skipArrivalGuard() {
   clockOffset += 600
@@ -73,7 +74,7 @@ describe('PendingRatingPrompt', () => {
 
   beforeEach(() => {
     const realNow = performance.now.bind(performance)
-    vi.spyOn(performance, 'now').mockImplementation(() => realNow() + clockOffset)
+    nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => realNow() + clockOffset)
     vi.mocked(getPendingRating).mockResolvedValue(due)
     vi.mocked(saveSessionRating).mockResolvedValue()
     vi.mocked(saveJointAches).mockResolvedValue()
@@ -307,6 +308,7 @@ describe('PendingRatingPrompt', () => {
   })
 
   it('ignores taps for half a second after the card arrives, but not the keyboard', async () => {
+    nowSpy.mockReturnValue(1000)
     const user = userEvent.setup()
     renderPrompt()
     await screen.findByRole('heading', { name: title })
@@ -418,6 +420,60 @@ describe('PendingRatingPrompt', () => {
       expect(saveSessionRating).toHaveBeenCalledWith('s9', 4, undefined)
     })
 
+    it('closes the editor and removes the line when the time to rate has passed', async () => {
+      vi.mocked(saveSessionRating).mockRejectedValue(
+        new ApiError(400, 'closed', 'BLException_SessionRatingsService_RatingWindowClosed'),
+      )
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+      await user.click(screen.getByRole('button', { name: 'Change session effort' }))
+      vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
+
+      await user.click(option('4 of 10'))
+
+      await waitFor(() => expect(screen.queryByText(/Session effort/)).not.toBeInTheDocument())
+      expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument()
+    })
+
+    it('shows nothing of the line after another user signs in', async () => {
+      const first = renderPrompt()
+      await screen.findByText(/Effort 7 of 10/)
+      first.unmount()
+      vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
+
+      renderPrompt()
+      await settle()
+
+      expect(screen.queryByText(/Effort 7 of 10/)).not.toBeInTheDocument()
+      expect(localStorage.length).toBe(0)
+    })
+
+    it('keeps the editor open when a refresh brings a prompt for another session', async () => {
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+      vi.mocked(getPendingRating).mockResolvedValue(due)
+
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+        await Promise.resolve()
+      })
+
+      expect(screen.getByRole('button', { name: /Leg Press/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
+    })
+
+    it('labels the dismiss button of an unrated session Close', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue({ ...noPendingRating, recent: { ...recent, sessionRpe: null } })
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument()
+    })
+
     it('removes a flag and saves the rest', async () => {
       const user = userEvent.setup()
       renderPrompt()
@@ -487,6 +543,7 @@ describe('PendingRatingPrompt', () => {
       await user.click(option('Skip'))
 
       await waitFor(() => expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument())
+      expect(screen.getByText(/Push day/)).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: /Back Squat/ }))
       await waitFor(() => expect(saveJointAches).toHaveBeenLastCalledWith('s1', ['e2', 'e1']))
       await user.click(option('Done'))
@@ -509,6 +566,7 @@ describe('PendingRatingPrompt', () => {
     })
 
     it('ignores an early tap on an exercise', async () => {
+      nowSpy.mockReturnValue(1000)
       vi.mocked(getPendingRating).mockResolvedValue(withExercises)
       const user = userEvent.setup()
       renderPrompt()

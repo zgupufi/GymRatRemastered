@@ -16,7 +16,7 @@ const GREETING =
 
 const SUGGESTIONS = [
   'Build a push day',
-  'How is my bench press going?',
+  'How is my last workout going?',
   'Add 1 set to my squats',
   'Swap squats for leg press',
 ]

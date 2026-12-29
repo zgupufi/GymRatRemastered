@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { PendingRating } from '../../api/sessions'
+import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { JointAcheCard } from './JointAcheCard'
 import { formatFinishedAt } from './ratingText'
 import { SessionRatingCard } from './SessionRatingCard'
@@ -10,6 +11,7 @@ type Recent = NonNullable<PendingRating['recent']>
 interface RecentRatingLineProps {
   recent: Recent
   onChanged: () => void
+  onEditing: (editing: boolean) => void
 }
 
 function describe(recent: Recent): string {
@@ -24,11 +26,18 @@ function describe(recent: Recent): string {
     .join(' · ')
 }
 
-export function RecentRatingLine({ recent, onChanged }: RecentRatingLineProps) {
+export function RecentRatingLine({ recent, onChanged, onEditing }: RecentRatingLineProps) {
   const [editing, setEditing] = useState(false)
+
+  const open = () => {
+    setEditing(true)
+    onEditing(true)
+  }
 
   const close = () => {
     setEditing(false)
+    onEditing(false)
+    announceWorkoutsChanged()
     onChanged()
   }
 
@@ -36,7 +45,7 @@ export function RecentRatingLine({ recent, onChanged }: RecentRatingLineProps) {
     return (
       <div className="recent-rating">
         <p>{describe(recent)}</p>
-        <button type="button" onClick={() => setEditing(true)}>
+        <button type="button" onClick={open}>
           Change
         </button>
       </div>
@@ -53,6 +62,7 @@ export function RecentRatingLine({ recent, onChanged }: RecentRatingLineProps) {
         initial={{ rpe: recent.sessionRpe, minutes: recent.durationMinutes ?? undefined }}
         onEngage={() => undefined}
         onSkip={close}
+        skipLabel="Close"
         onExpired={close}
       />
       {recent.exercises.length > 0 ? (
