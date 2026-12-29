@@ -247,7 +247,7 @@ public class SessionsServiceTests
     {
         // Arrange
         var otherWorkoutId = Guid.CreateVersion7();
-        _workouts.GetByIdAsync(otherWorkoutId, Arg.Any<CancellationToken>()).Returns(new Workout { Id = otherWorkoutId, UserId = Guid.CreateVersion7() });
+        _workouts.GetNameAsync(_userId, Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns((string?)null);
 
         // Act
         var missing = await Assert.ThrowsAsync<BusinessLogicException>(
@@ -294,12 +294,8 @@ public class SessionsServiceTests
         // Arrange
         var session = ArrangeOpenSession();
         session.WorkoutId = _workoutId;
-        _workouts.GetByIdAsync(_workoutId, Arg.Any<CancellationToken>()).Returns(new Workout
-        {
-            Id = _workoutId,
-            UserId = _userId,
-            Exercises = [new() { ExerciseId = _exerciseId, TargetSets = 3, RepsMin = 8, RepsMax = 12, RirMin = 1, RirMax = 3 }],
-        });
+        _workouts.GetEntryAsync(_userId, _workoutId, _exerciseId, Arg.Any<CancellationToken>())
+            .Returns(new WorkoutExercise { ExerciseId = _exerciseId, TargetSets = 3, RepsMin = 8, RepsMax = 12, RirMin = 1, RirMax = 3 });
         var request = new SaveExerciseSetsRequest(
             [new SessionSetRequest(5, 60, 0), new SessionSetRequest(9, 57.5m, 0), new SessionSetRequest(5, 55, 0)],
             new ServedTargetRequest(60, 8, reason));
@@ -331,12 +327,8 @@ public class SessionsServiceTests
         // Arrange
         var session = ArrangeOpenSession();
         session.WorkoutId = _workoutId;
-        _workouts.GetByIdAsync(_workoutId, Arg.Any<CancellationToken>()).Returns(new Workout
-        {
-            Id = _workoutId,
-            UserId = _userId,
-            Exercises = [new() { ExerciseId = _exerciseId, TargetSets = 3, RepsMin = 8, RepsMax = 12, RirMin = 1, RirMax = 3 }],
-        });
+        _workouts.GetEntryAsync(_userId, _workoutId, _exerciseId, Arg.Any<CancellationToken>())
+            .Returns(new WorkoutExercise { ExerciseId = _exerciseId, TargetSets = 3, RepsMin = 8, RepsMax = 12, RirMin = 1, RirMax = 3 });
         var request = new SaveExerciseSetsRequest(
             [new SessionSetRequest(9, 60, 0), new SessionSetRequest(8, 60, 1), new SessionSetRequest(8, 60, 1)],
             new ServedTargetRequest(60, 8, ProgressionReason.AddRep, servedRirMin));

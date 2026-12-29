@@ -78,12 +78,12 @@ public class SessionRatingsService(
 
     private async Task<string?> NameOfAsync(WorkoutSession session, CancellationToken cancellationToken)
     {
-        if (session.WorkoutName is not null || session.WorkoutId is not { } workoutId)
+        if (session.WorkoutId is not { } workoutId)
         {
             return session.WorkoutName;
         }
 
-        return (await workoutsRepository.GetByIdAsync(workoutId, cancellationToken))?.Name;
+        return await workoutsRepository.GetNameAsync(session.UserId, workoutId, cancellationToken) ?? session.WorkoutName;
     }
 
     public async Task SaveRatingAsync(Guid userId, Guid sessionId, SaveSessionRatingRequest request, CancellationToken cancellationToken)

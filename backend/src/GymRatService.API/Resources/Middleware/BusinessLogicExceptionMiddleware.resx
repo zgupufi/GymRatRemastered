@@ -51,6 +51,12 @@
   <data name="BLException_WorkoutsService_WorkoutNotFound" xml:space="preserve">
     <value>Workout {0} does not exist.</value>
   </data>
+  <data name="BLException_WorkoutsService_WorkoutChanged" xml:space="preserve">
+    <value>Workout {0} was changed on another device.</value>
+  </data>
+  <data name="BLException_WorkoutsService_TooManyWorkouts" xml:space="preserve">
+    <value>You can have up to 100 workouts. Delete one you no longer use.</value>
+  </data>
   <data name="BLException_WorkoutsService_ExerciseNotFound" xml:space="preserve">
     <value>One or more of the exercises do not exist.</value>
   </data>

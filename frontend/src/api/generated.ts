@@ -2344,6 +2344,7 @@ export interface components {
         };
         ReplaceWorkoutExercisesRequest: {
             exercises: components["schemas"]["WorkoutExerciseRequest"][];
+            previousExerciseIds?: null | string[];
         };
         ResetPasswordRequest: {
             token: string;

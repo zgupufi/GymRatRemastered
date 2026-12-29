@@ -4285,6 +4285,16 @@
             "items": {
               "$ref": "#/components/schemas/WorkoutExerciseRequest"
             }
+          },
+          "previousExerciseIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

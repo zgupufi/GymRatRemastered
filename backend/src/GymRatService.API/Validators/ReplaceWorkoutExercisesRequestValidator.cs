@@ -19,6 +19,9 @@ public class ReplaceWorkoutExercisesRequestValidator : AbstractValidator<Replace
             .Must(exercises => exercises.Select(exercise => exercise.ExerciseId).Distinct().Count() == exercises.Count)
             .When(request => request.Exercises is not null);
 
+        RuleFor(request => request.PreviousExerciseIds)
+            .Must(ids => ids is not { Count: > MaximumExercises });
+
         RuleForEach(request => request.Exercises)
             .SetValidator(new WorkoutExerciseRequestValidator());
     }
