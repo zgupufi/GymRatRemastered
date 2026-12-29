@@ -66,7 +66,7 @@ public sealed class CorrectedSetsTests : IDisposable
 
         var response = await CorrectAsync(client, sessionId, bench.Id, [], [new(8, 60, 2)]);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        await AssertBadRequestAsync(response, ErrorCodes.LastSetOfSession);
         Assert.Single(Assert.Single((await client.GetFromJsonAsync<SessionDetailDto>($"/api/sessions/{sessionId}"))!.Exercises).Sets);
     }
 

@@ -222,8 +222,6 @@ public class SessionsService(
 
     public async Task SaveExerciseSetsAsync(Guid userId, Guid id, Guid exerciseId, SaveExerciseSetsRequest request, CancellationToken cancellationToken)
     {
-        await abandonedSessions.CloseAsync(userId, cancellationToken);
-
         var session = await GetOpenSessionAsync(userId, id, cancellationToken);
 
         var exercise = await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
@@ -341,7 +339,7 @@ public class SessionsService(
             case CorrectedSetsResult.SetsChanged:
                 throw new BusinessLogicException(ErrorCodes.SetsChanged, id);
             case CorrectedSetsResult.LastSet:
-                throw new ValidationException([new ValidationFailure(nameof(request.Sets), "A session must keep at least one set.")]);
+                throw new BusinessLogicException(ErrorCodes.LastSetOfSession, id);
         }
     }
 

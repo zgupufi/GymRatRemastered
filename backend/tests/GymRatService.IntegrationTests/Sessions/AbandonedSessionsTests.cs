@@ -53,10 +53,11 @@ public sealed class AbandonedSessionsTests : IDisposable
     }
 
     [Fact]
-    public async Task ForgottenSession_IsClosedBeforeASetIsSaved_AndTheSaveIsRefused()
+    public async Task ForgottenSession_IsClosedByARead_AndALaterSaveIsRefused()
     {
         var (client, bench, workoutId) = await ArrangeAsync();
         var sessionId = await ForgetAfterAsync(client, bench, workoutId, TimeSpan.FromMinutes(50));
+        await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
 
         var response = await client.PutAsJsonAsync(
             $"/api/sessions/{sessionId}/exercises/{bench.Id}/sets",
@@ -115,6 +116,22 @@ public sealed class AbandonedSessionsTests : IDisposable
         var item = Assert.Single((await client.GetFromJsonAsync<SessionHistoryDto>("/api/sessions"))!.Items);
         Assert.Equal(sessionId, item.Id);
         Assert.InRange(item.DurationSeconds!.Value, 0, 2);
+    }
+
+    [Fact]
+    public async Task SavingSets_StillWorksForASessionOlderThanTwelveHours_UntilSomethingElseClosesIt()
+    {
+        var (client, bench, workoutId) = await ArrangeAsync();
+        var started = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var sessionId = (await started.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+        _factory.Time.Advance(TimeSpan.FromHours(13));
+
+        var response = await client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{bench.Id}/sets", new SaveExerciseSetsRequest([new SessionSetRequest(8, 60)]));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var history = await client.GetFromJsonAsync<SessionHistoryDto>("/api/sessions");
+        Assert.Equal(sessionId, Assert.Single(history!.Items).Id);
     }
 
     [Fact]

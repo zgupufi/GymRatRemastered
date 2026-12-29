@@ -63,6 +63,9 @@
   <data name="BLException_SessionsService_SetsChanged" xml:space="preserve">
     <value>Seturile sesiunii {0} au fost modificate pe un alt dispozitiv.</value>
   </data>
+  <data name="BLException_SessionsService_LastSetOfSession" xml:space="preserve">
+    <value>Sesiunea {0} trebuie să păstreze cel puțin un set.</value>
+  </data>
   <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
     <value>Sesiunea {0} este încă în desfășurare.</value>
   </data>

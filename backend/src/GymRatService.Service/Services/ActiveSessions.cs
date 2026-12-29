@@ -28,6 +28,11 @@ internal static class ActiveSessions
         Span<byte> bytes = stackalloc byte[16];
         id.TryWriteBytes(bytes, bigEndian: true, out _);
 
+        if (bytes[6] >> 4 != 7)
+        {
+            return DateTimeOffset.MinValue;
+        }
+
         return DateTimeOffset.FromUnixTimeMilliseconds((long)(BinaryPrimitives.ReadUInt64BigEndian(bytes) >> 16));
     }
 }
