@@ -31,6 +31,9 @@ export function suggestionErrorMessage(error: unknown, suggestion?: CoachSuggest
           : 'That exercise is no longer in the workout.'
     }
   }
+  if (error instanceof ApiError && error.code?.startsWith('BLException_CoachService_')) {
+    return `The coach could not do that. ${ASK_AGAIN}`
+  }
   return error instanceof ApiError && error.code && error.status >= 400 && error.status < 500
     ? error.message
     : friendlyErrorMessage(error)
