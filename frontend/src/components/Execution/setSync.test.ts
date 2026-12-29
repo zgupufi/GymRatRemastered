@@ -13,6 +13,7 @@ import {
   entriesForSession,
   keepMine,
   listEntries,
+  markEntry,
   parseSummaryKey,
   readEntry,
   rememberConfirmed,
@@ -331,6 +332,22 @@ describe('setSync', () => {
       ])
       expect(listEntries()).toEqual([])
       expect(late).toHaveBeenCalledWith('Push', 3)
+    })
+
+    it('sends only the waiting exercises and leaves one refused for its own reason in the card', async () => {
+      configureSetSync(true, 'ana')
+      missing()
+      write({ ...recoverable })
+      const refused = write({ exerciseId: 'e2', exerciseName: 'Fly', ...recoverable })
+      markEntry('s1', 'e2', refused.change, 'refused', 'This exercise was removed.')
+
+      await flushSets()
+
+      expect(recoverSession).toHaveBeenCalledWith('s1', 'w1', 'Push', '2026-12-26T10:00:00Z', [
+        { exerciseId: 'e1', sets: [SET] },
+      ])
+      expect(readEntry('s1', 'e2')).toMatchObject({ state: 'refused', message: 'This exercise was removed.' })
+      expect(readEntry('s1', 'e2')?.gone).toBeUndefined()
     })
 
     it('adds the sets to the workout that already exists when the server says the sets changed', async () => {

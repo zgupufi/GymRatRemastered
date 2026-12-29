@@ -187,7 +187,8 @@ async function recoverOrKeep(entry: OutboxEntry): Promise<'again' | Outcome> {
     return 'over'
   }
   const siblings = listEntries().filter(
-    (item) => item.sessionId === entry.sessionId && item.owner === entry.owner && !item.finished,
+    (item) =>
+      item.sessionId === entry.sessionId && item.owner === entry.owner && !item.finished && item.state === 'waiting',
   )
   const withSets = siblings.filter((item) => item.sets.length > 0)
   const source = withSets.find((item) => item.workoutId && item.startedAt)
