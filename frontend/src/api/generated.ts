@@ -1993,6 +1993,7 @@ export interface components {
             rirMin: number;
             /** Format: int32 */
             rirMax: number;
+            withoutLighterWeek?: null | boolean;
         };
         DeloadOfferRequest: {
             /** Format: uuid */

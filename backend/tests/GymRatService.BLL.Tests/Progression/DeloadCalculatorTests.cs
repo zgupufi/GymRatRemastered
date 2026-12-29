@@ -197,6 +197,46 @@ public class DeloadCalculatorTests
         Assert.Equal(offered ? DeloadTrigger.StallAfterRelief : null, offer);
     }
 
+    [Theory]
+    [InlineData(1, 4, null)]
+    [InlineData(1, 7, DeloadTrigger.StallAfterRelief)]
+    [InlineData(3, 7, null)]
+    public void Offer_SuggestsADeload_ForALastingStallWhenThePlannedSetsCannotBeCut(int plannedSets, int sessions, DeloadTrigger? expected)
+    {
+        // Arrange
+        var history = Repeat(sessions, new SessionSpec(Sets(100, 2, 10)));
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var offer = DeloadCalculator.Offer(Settings, state, target, null, StartOf(history, history.Length), null, ProgressionRules.Default, false, plannedSets);
+
+        // Assert
+        Assert.Equal(expected, offer);
+    }
+
+    [Theory]
+    [InlineData(3, DeloadTrigger.RepeatedDeclines)]
+    [InlineData(21, DeloadTrigger.RepeatedDeclines)]
+    [InlineData(28, null)]
+    [InlineData(60, null)]
+    public void Offer_ReadsTheFirstSessionsAfterALongBreakAsAFreshStart(int gapDays, DeloadTrigger? expected)
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(4, Flat()),
+            new(Sets(100, 1, 9, 9, 9), Day: 3 + gapDays),
+            new(Sets(100, 1, 8, 8, 8), Day: 4 + gapDays),
+        ];
+
+        // Act
+        var offer = Offer(history);
+
+        // Assert
+        Assert.Equal(expected, offer);
+    }
+
     [Fact]
     public void Offer_SuggestsNothing_ForAStallThatNoLighterSessionHasMet()
     {

@@ -49,7 +49,7 @@ function holdAction(target: ExerciseTarget): string {
   if (target.reasonDetails?.includes('LoadReduced')) {
     return 'Use the lighter weight and build back up.'
   }
-  return target.weightKg === 0 ? 'Repeat these reps until they feel easier.' : 'Keep this weight until it feels easier.'
+  return target.weightKg === 0 ? 'Do fewer reps and stop with some left.' : 'Keep this weight until it feels easier.'
 }
 
 function repsBelowRangeAction(target: ExerciseTarget): string {
