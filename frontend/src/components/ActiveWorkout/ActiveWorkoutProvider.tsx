@@ -47,7 +47,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (status === 'anonymous') {
-      stopRestUnlessSession(null)
+      stopRestUnlessSession(null, null)
     }
   }, [status])
 
@@ -69,7 +69,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     loadActiveWorkout(controller.signal, userId)
       .then((next) => {
         if (!controller.signal.aborted) {
-          stopRestUnlessSession(next.status === 'active' ? next.sessionId : null)
+          stopRestUnlessSession(next.status === 'active' ? next.sessionId : null, userId)
           setState(next)
         }
       })

@@ -112,7 +112,7 @@ describe('rest end on a phone', () => {
     vi.resetModules()
     const second = await import('./restTimer')
     expect(second.getRestSnapshot()).toMatchObject({ remaining: 70, sessionId: 's1', subtitle: 'Bench press' })
-    second.stopRestUnlessSession('s2')
+    second.stopRestUnlessSession('s2', null)
     expect(second.getRestSnapshot().remaining).toBeNull()
     expect(localStorage.getItem('gymrat.restTimer')).toBeNull()
   })
@@ -125,5 +125,46 @@ describe('rest end on a phone', () => {
     const second = await import('./restTimer')
     expect(second.getRestSnapshot().remaining).toBeNull()
     expect(second.getRestSnapshot().finishedAt).toBeNull()
+  })
+
+  it('drops the rest of another account', async () => {
+    const first = await import('./restTimer')
+    first.startRest(90, '', 's1', 'u1')
+    vi.resetModules()
+    const second = await import('./restTimer')
+    expect(second.getRestSnapshot().remaining).toBe(90)
+    second.stopRestUnlessSession('s1', 'u2')
+    expect(second.getRestSnapshot().remaining).toBeNull()
+  })
+
+  it('beeps in only one tab when two tabs show the same rest', async () => {
+    const first = await import('./restTimer')
+    first.startRest(10, '', 's1', 'u1')
+    const stored = localStorage.getItem('gymrat.restTimer') ?? ''
+    vi.resetModules()
+    localStorage.setItem('gymrat.restTimer', stored)
+    const second = await import('./restTimer')
+    expect(second.getRestSnapshot().remaining).toBe(10)
+    act(() => {
+      vi.advanceTimersByTime(10_000)
+    })
+    const tones = contexts.reduce((sum, context) => sum + context.tones, 0)
+    expect(tones).toBe(2)
+  })
+
+  it('brings the lock screen entry back on the next tap after a reload', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+    const first = await import('./restTimer')
+    first.startRest(60, 'Bench press', 's1', 'u1')
+    vi.resetModules()
+    const nowPlaying = await import('./restNowPlaying')
+    const show = vi.spyOn(nowPlaying, 'showRestNowPlaying').mockImplementation(() => undefined)
+    const second = await import('./restTimer')
+    expect(second.getRestSnapshot().remaining).toBe(60)
+    expect(show).not.toHaveBeenCalled()
+
+    document.dispatchEvent(new Event('click'))
+
+    expect(show).toHaveBeenCalledWith(expect.objectContaining({ subtitle: 'Bench press', totalSeconds: 60 }))
   })
 })

@@ -44,7 +44,7 @@ describe('RestTimerPill', () => {
     })
     expect(timer).toHaveTextContent('Rest over, 01:00 ago')
     expect(screen.getByRole('status')).toHaveTextContent(/^Rest over$/)
-    expect(restOverAgo(0, 700_000)).toBe('Rest over, over 10 min ago')
+    expect(restOverAgo(0, 700_000)).toBe('Rest over, 10+ min ago')
   })
 
   it('has no accessibility violations', async () => {
