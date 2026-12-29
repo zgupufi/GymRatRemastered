@@ -5058,7 +5058,8 @@
           "ReadinessKeptStep",
           "ReadinessRaisedEffort",
           "RisingLoad",
-          "RepeatedFailures"
+          "RepeatedFailures",
+          "JointAcheHeldWeight"
         ]
       },
       "TargetReasonDetail": {

@@ -22,21 +22,24 @@ public static class DeloadCalculator
         DateTimeOffset now,
         int? readiness,
         ProgressionRules rules,
-        bool hasRepeatedJointAche = false)
+        bool hasRepeatedJointAche = false,
+        DateTimeOffset? acheDeclinedAt = null)
     {
         var points = state.TrendPointsOldestFirst;
 
-        if (points.Count == 0
-            || points[^1].IsRelief
-            || now >= points[^1].StartedAt + rules.Deload.OfferLifetime
-            || IsCoolingDown(points, declinedAt, now, rules.Deload))
+        if (points.Count == 0 || now >= points[^1].StartedAt + rules.Deload.OfferLifetime)
         {
             return null;
         }
 
-        if (hasRepeatedJointAche)
+        if (hasRepeatedJointAche && !IsCoolingDown(points, acheDeclinedAt, now, rules.Deload))
         {
             return DeloadTrigger.JointAche;
+        }
+
+        if (points[^1].IsRelief || IsCoolingDown(points, declinedAt, now, rules.Deload))
+        {
+            return null;
         }
 
         if (target.Reason == ProgressionReason.IncreaseWeight)
