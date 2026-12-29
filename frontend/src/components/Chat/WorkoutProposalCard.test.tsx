@@ -226,7 +226,7 @@ describe('Coach workout proposals', () => {
     await user.type(screen.getByRole('textbox'), 'Change it{Enter}')
     await screen.findByText('Review it.')
 
-    await act(async () => answer({ items: [], page: 1, pageSize: 100, totalCount: 0 }))
+    await act(async () => answer({ items: [replacement], page: 1, pageSize: 100, totalCount: 1 }))
 
     expect(within(deletionCard()).getByText('No longer available')).toBeInTheDocument()
     expect(within(replacementCard()).getByRole('button', { name: 'Apply' })).toBeEnabled()

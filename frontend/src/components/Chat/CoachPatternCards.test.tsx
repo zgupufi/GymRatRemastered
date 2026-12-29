@@ -5,7 +5,9 @@ import { sendChatMessage } from '../../api/chat'
 import { ApiError } from '../../api/client'
 import { applySuggestion, getPendingSuggestions, type CoachSuggestion } from '../../api/coach'
 import { expectNoA11yViolations } from '../../test/a11y'
+import { WeightUnit } from '../../api/auth'
 import { ChatWidget } from './ChatWidget'
+import { stepLabel } from './stepLabel'
 
 vi.mock('../../api/chat', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/chat')>()),
@@ -63,6 +65,23 @@ async function showCard(suggestion: CoachSuggestion, name: string) {
 }
 
 describe('Coach pattern cards', () => {
+  it.each([
+    [5, '10 lb'],
+    [2.5, '5 lb'],
+    [2.268, '5 lb'],
+    [2, '2.5 lb'],
+    [1.25, '2.5 lb'],
+    [1.134, '2.5 lb'],
+    [1, '1 lb'],
+    [0.5, '1 lb'],
+  ])('shows a step of %s kg as %s for a user in pounds', (kg, label) => {
+    expect(stepLabel(kg, WeightUnit.Pounds)).toBe(label)
+  })
+
+  it('shows kilograms as they are', () => {
+    expect(stepLabel(1.25, WeightUnit.Kilograms)).toBe('1.25 kg')
+  })
+
   beforeEach(() => {
     vi.mocked(applySuggestion).mockResolvedValue(undefined)
   })
@@ -120,7 +139,7 @@ describe('Coach pattern cards', () => {
     const { card, user } = await showCard(swap, 'Suggested swap for Squat · Legs')
 
     expect(within(card).getByText('Hack Squat')).toBeInTheDocument()
-    expect(within(card).getByText('2 kg')).toBeInTheDocument()
+    expect(within(card).queryByText('Step')).not.toBeInTheDocument()
     await user.click(within(card).getByRole('button', { name: 'Swap' }))
 
     expect(applySuggestion).toHaveBeenCalledWith('c1')

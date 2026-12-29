@@ -11,7 +11,7 @@ import {
 import { friendlyErrorMessage } from '../../api/errors'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { clearChatEntries, loadChatEntries, saveChatEntries } from './chatStorage'
-import { isWorkoutProposal } from './suggestionKind'
+import { NOT_FOUND_CODE, NOT_PENDING_CODE, OUTDATED_CODE, STALE_CODE } from './suggestionErrors'
 
 export const HISTORY_LIMIT = 10
 
@@ -39,15 +39,7 @@ export type ChatSuggestion = CoachSuggestion & {
   workoutDeleted?: boolean
 }
 
-const STALE_CODE = 'BLException_CoachService_SuggestionStale'
-
-const OUTDATED_CODE = 'BLException_CoachService_SuggestionOutdated'
-
-const UNAVAILABLE_CODES = [
-  STALE_CODE,
-  'BLException_CoachService_SuggestionNotPending',
-  'BLException_CoachService_SuggestionNotFound',
-]
+const UNAVAILABLE_CODES = [STALE_CODE, NOT_PENDING_CODE, NOT_FOUND_CODE]
 
 export interface ChatEntry {
   id: number
@@ -150,6 +142,8 @@ export function useChat(owner: string) {
   const entriesRef = useRef<ChatEntry[]>(initial)
   const lifetimeRef = useRef<AbortController | null>(null)
   const running = useRef(false)
+  const [waiting, setWaiting] = useState<ChatEntry[]>([])
+  const waitingRef = useRef<ChatEntry[]>([])
 
   useEffect(() => {
     const lifetime = new AbortController()
@@ -174,6 +168,48 @@ export function useChat(owner: string) {
       }
     },
     [isLive, owner],
+  )
+
+  const updateAll = useCallback(
+    (update: (current: ChatEntry[]) => ChatEntry[]) => {
+      commit(update)
+      if (isLive()) {
+        waitingRef.current = update(waitingRef.current)
+        setWaiting(waitingRef.current)
+      }
+    },
+    [commit, isLive],
+  )
+
+  const refreshSuggestions = useCallback(
+    async (signal?: AbortSignal, keepAnswered = true) => {
+      const asked = pendingSuggestionIds(entriesRef.current)
+      const pending = await getPendingSuggestions(signal)
+      if (!isLive()) {
+        return
+      }
+      const pendingIds = new Set(pending.items.map((suggestion) => suggestion.id))
+      commit((current) =>
+        withSuggestionStatus(current, (suggestion) =>
+          suggestion.status === 'Pending' && asked.has(suggestion.id) && !pendingIds.has(suggestion.id)
+            ? 'Expired'
+            : suggestion.status,
+        ),
+      )
+      const inChat = new Set(entriesRef.current.flatMap((entry) => entry.suggestions ?? []).map((item) => item.id))
+      const answered = keepAnswered
+        ? waitingRef.current
+            .flatMap((entry) => entry.suggestions ?? [])
+            .filter((item) => item.status !== 'Pending' && !inChat.has(item.id))
+        : []
+      const fresh = pending.items.filter(
+        (item) => !inChat.has(item.id) && !answered.some((kept) => kept.id === item.id),
+      )
+      const suggestions = [...fresh, ...answered]
+      waitingRef.current = suggestions.length > 0 ? [{ id: -1, kind: 'assistant', content: '', suggestions }] : []
+      setWaiting(waitingRef.current)
+    },
+    [commit, isLive],
   )
 
   const send = useCallback(
@@ -220,9 +256,13 @@ export function useChat(owner: string) {
         if (result.workoutsChanged) {
           announceWorkoutsChanged()
         }
+        if (hasCards) {
+          refreshSuggestions().catch(() => undefined)
+        }
       } catch (error) {
         if (!lifetime.signal.aborted) {
           fail(timedOut ? TIMEOUT_MESSAGE : errorMessage(error))
+          refreshSuggestions().catch(() => undefined)
         }
       } finally {
         clearTimeout(timer)
@@ -233,7 +273,7 @@ export function useChat(owner: string) {
         }
       }
     },
-    [commit],
+    [commit, refreshSuggestions],
   )
 
   const retry = useCallback(
@@ -254,30 +294,14 @@ export function useChat(owner: string) {
     [commit, send],
   )
 
-  const clear = useCallback(() => commit(() => []), [commit])
-
-  const refreshSuggestions = useCallback(
-    async (signal?: AbortSignal) => {
-      const asked = pendingSuggestionIds(entriesRef.current)
-      if (asked.size === 0) {
-        return
-      }
-      const pending = await getPendingSuggestions(signal)
-      const pendingIds = new Set(pending.items.map((suggestion) => suggestion.id))
-      commit((current) =>
-        withSuggestionStatus(current, (suggestion) =>
-          suggestion.status === 'Pending' && asked.has(suggestion.id) && !pendingIds.has(suggestion.id)
-            ? 'Expired'
-            : suggestion.status,
-        ),
-      )
-    },
-    [commit],
-  )
+  const clear = useCallback(() => {
+    commit(() => [])
+    refreshSuggestions().catch(() => undefined)
+  }, [commit, refreshSuggestions])
 
   const resolveSuggestion = useCallback(
     async (suggestionId: string, action: SuggestionAction) => {
-      const target = findSuggestion(entriesRef.current, suggestionId)
+      const target = findSuggestion([...entriesRef.current, ...waitingRef.current], suggestionId)
       try {
         if (action === 'apply') {
           await applySuggestion(suggestionId)
@@ -290,13 +314,18 @@ export function useChat(owner: string) {
         }
         const code = error instanceof ApiError ? error.code : undefined
         if (code === OUTDATED_CODE) {
-          commit((current) => withUnavailable(current, suggestionId, { outdated: true }))
+          updateAll((current) => withUnavailable(current, suggestionId, { outdated: true }))
           return
         }
-        if (!target || !isWorkoutProposal(target) || !code || !UNAVAILABLE_CODES.includes(code)) {
+        if (!target || !code || !UNAVAILABLE_CODES.includes(code)) {
           throw error
         }
-        commit((current) => withUnavailable(current, suggestionId, { editedSinceProposed: code === STALE_CODE }))
+        if (action === 'apply' && code === NOT_FOUND_CODE && target.kind === 'DeleteWorkout') {
+          updateAll((current) => withWorkoutDeleted(current, target.workoutId))
+          announceWorkoutsChanged()
+          return
+        }
+        updateAll((current) => withUnavailable(current, suggestionId, { editedSinceProposed: code === STALE_CODE }))
         if (action === 'apply' && code !== STALE_CODE) {
           announceWorkoutsChanged()
           refreshSuggestions().catch(() => undefined)
@@ -307,18 +336,18 @@ export function useChat(owner: string) {
         return
       }
       const status: SuggestionStatus = action === 'apply' ? 'Applied' : 'Dismissed'
-      commit((current) =>
+      updateAll((current) =>
         withSuggestionStatus(current, (suggestion) => (suggestion.id === suggestionId ? status : suggestion.status)),
       )
       if (action === 'apply') {
         announceWorkoutsChanged()
         if (target?.kind === 'DeleteWorkout') {
-          commit((current) => withWorkoutDeleted(current, target.workoutId))
+          updateAll((current) => withWorkoutDeleted(current, target.workoutId))
         }
       }
     },
-    [commit, isLive, refreshSuggestions],
+    [updateAll, isLive, refreshSuggestions],
   )
 
-  return { entries, pending, send, retry, clear, resolveSuggestion, refreshSuggestions }
+  return { entries, waiting, pending, send, retry, clear, resolveSuggestion, refreshSuggestions }
 }

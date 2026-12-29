@@ -6,6 +6,8 @@ import { AuthContext } from '../../auth/AuthContext'
 import { offerPrescription } from '../Deload/deloadText'
 import { effortZoneLabel } from '../Workouts/effortZones'
 import { CoachBasis } from './CoachBasis'
+import { expiredExplanation } from './expiredExplanation'
+import { stepLabel } from './stepLabel'
 import { suggestionErrorMessage } from './suggestionErrors'
 import { isWorkoutProposal } from './suggestionKind'
 import type { ChatSuggestion, SuggestionAction } from './useChat'
@@ -95,8 +97,16 @@ function changesOf(suggestion: CoachSuggestion, unit: WeightUnit): Change[] {
       to: `${repsMin}–${repsMax}`,
     })
   }
-  if (suggestion.weightStepKg !== null && suggestion.weightStepKg !== suggestion.currentWeightStepKg) {
-    changes.push({ label: 'Step', from: `${suggestion.currentWeightStepKg} kg`, to: `${suggestion.weightStepKg} kg` })
+  if (
+    suggestion.kind !== 'SwapExercise' &&
+    suggestion.weightStepKg !== null &&
+    suggestion.weightStepKg !== suggestion.currentWeightStepKg
+  ) {
+    const from = stepLabel(suggestion.currentWeightStepKg ?? 0, unit)
+    const to = stepLabel(suggestion.weightStepKg, unit)
+    if (from !== to) {
+      changes.push({ label: 'Step', from, to })
+    }
   }
   return [...changes, ...effortChange(suggestion)]
 }
@@ -120,7 +130,9 @@ export function SuggestionCard({ suggestion: raw, onResolve }: SuggestionCardPro
 }
 
 function ExerciseChangeCard({ suggestion, onResolve }: SuggestionCardProps) {
-  const { busy, error, resolve, cardRef } = useSuggestionResolve(suggestion, onResolve, suggestionErrorMessage)
+  const { busy, error, resolve, cardRef } = useSuggestionResolve(suggestion, onResolve, (caught) =>
+    suggestionErrorMessage(caught, suggestion),
+  )
   const title = `${suggestion.exerciseName} · ${suggestion.workoutName}`
   const text = KIND_TEXT[suggestion.kind] ?? CHANGE_TEXT
   const unit = useContext(AuthContext)?.user?.weightUnit ?? WeightUnit.Kilograms
@@ -184,9 +196,11 @@ function ExerciseChangeCard({ suggestion, onResolve }: SuggestionCardProps) {
             {suggestion.status === 'Applied' ? <Check size={13} strokeWidth={3} aria-hidden="true" /> : null}
             {RESOLVED_TEXT[suggestion.status]}
           </p>
-          {suggestion.status === 'Expired' && suggestion.outdated ? (
+          {suggestion.status === 'Expired' ? (
             <p className="coach__suggestion-note">
-              Your training changed after this was suggested. Ask the coach again.
+              {suggestion.outdated
+                ? 'Your training changed after this was suggested. Ask the coach again.'
+                : expiredExplanation(suggestion)}
             </p>
           ) : null}
         </>
