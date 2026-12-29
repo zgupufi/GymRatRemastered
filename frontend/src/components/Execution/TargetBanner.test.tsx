@@ -533,6 +533,13 @@ describe('TargetBanner readiness and fatigue', () => {
     expect(screen.getByText('Target effort: Easy–Hard · 3+ to 1 left')).toBeInTheDocument()
   })
 
+  it('says the weight stays while the exercise keeps hurting', () => {
+    render(banner({ reason: 'Hold', modifiers: ['JointAcheHeldWeight'] }))
+
+    expect(screen.getByText('Joint ache')).toBeInTheDocument()
+    expect(screen.getByText('The weight stays while this exercise keeps hurting.')).toBeInTheDocument()
+  })
+
   it('shows no adjustment without modifiers', () => {
     render(banner({ modifiers: [] }))
 

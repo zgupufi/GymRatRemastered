@@ -94,14 +94,13 @@ public sealed class JointAcheEndpointsTests : IDisposable
         // Arrange
         var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
         var first = await CompleteSessionAsync(client, workoutId, bench, squat);
-        var second = await CompleteSessionAsync(client, workoutId, bench, squat);
-        var third = await CompleteSessionAsync(client, workoutId, bench, squat);
-        _factory.Time.Advance(TimeSpan.FromMinutes(1));
 
         // Act
         var none = await GetSquatTargetAsync(client, workoutId, squat);
         await FlagAsync(client, first, squat);
         var one = await GetSquatTargetAsync(client, workoutId, squat);
+        var second = await CompleteSessionAsync(client, workoutId, bench, squat);
+        var third = await CompleteSessionAsync(client, workoutId, bench, squat);
         await FlagAsync(client, third, squat);
         var two = await GetSquatTargetAsync(client, workoutId, squat);
         await FlagAsync(client, third, bench);
@@ -123,8 +122,8 @@ public sealed class JointAcheEndpointsTests : IDisposable
         // Arrange
         var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
         var first = await CompleteSessionAsync(client, workoutId, bench, squat);
-        var second = await CompleteSessionAsync(client, workoutId, bench, squat);
         await FlagAsync(client, first, squat);
+        var second = await CompleteSessionAsync(client, workoutId, bench, squat);
         await FlagAsync(client, second, squat);
         await CompleteSessionAsync(client, workoutId, bench, squat);
         await CompleteSessionAsync(client, workoutId, bench, squat);
@@ -142,14 +141,9 @@ public sealed class JointAcheEndpointsTests : IDisposable
     {
         // Arrange
         var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
-        var flagged = new List<Guid>
+        for (var index = 0; index < 2; index++)
         {
-            await CompleteSessionAsync(client, workoutId, bench, squat),
-            await CompleteSessionAsync(client, workoutId, bench, squat),
-        };
-        foreach (var sessionId in flagged)
-        {
-            await FlagAsync(client, sessionId, squat);
+            await FlagAsync(client, await CompleteSessionAsync(client, workoutId, bench, squat), squat);
         }
 
         _factory.Time.Advance(TimeSpan.FromMinutes(1));
