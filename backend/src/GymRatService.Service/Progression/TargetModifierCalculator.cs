@@ -41,12 +41,15 @@ public static class TargetModifierCalculator
             if (Held(settings, target, last) is { } held)
             {
                 var hasStrongTrend = HasStrongTrend(settings, state, target.Reason, rules);
-                lostStrongTrend = hasStrongTrend && fatigue.IsPresent;
                 var step = SingleStep(settings, target, last);
                 var stepRepsLeft = RepsLeft(last, step);
 
-                var keepStep = stepRepsLeft >= RepsLeft(last, held.Target) - rules.RepsLeftTolerance
-                    || (!fatigue.IsPresent && (hasStrongTrend || stepRepsLeft >= raised.RirMin - rules.RepsLeftTolerance));
+                var fitsToday = stepRepsLeft >= RepsLeft(last, held.Target) - rules.RepsLeftTolerance
+                    || (!fatigue.IsPresent && stepRepsLeft >= raised.RirMin - rules.RepsLeftTolerance);
+                var keepStep = (hasStrongTrend && !fatigue.IsPresent)
+                    || (fitsToday
+                        && (target.Reason != ProgressionReason.IncreaseWeight || stepRepsLeft >= rules.MinimumRepsLeftToKeepAStep));
+                lostStrongTrend = hasStrongTrend && fatigue.IsPresent && !keepStep;
 
                 if (keepStep)
                 {

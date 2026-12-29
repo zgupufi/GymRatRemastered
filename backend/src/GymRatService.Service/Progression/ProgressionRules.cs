@@ -30,6 +30,8 @@ public sealed record ProgressionRules
 
     public decimal RepsLeftTolerance { get; init; } = 0.01m;
 
+    public decimal MinimumRepsLeftToKeepAStep { get; init; } = 4m;
+
     public decimal MaximumFirstWeightIncreaseFraction { get; init; } = 0.10m;
 
     public int MinimumAnchorReps { get; init; } = SetScoringSettings.Default.MinimumBackOffReferenceReps;

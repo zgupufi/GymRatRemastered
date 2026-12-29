@@ -203,7 +203,7 @@ public class TargetModifierCalculatorTests
         // Arrange
         var state = State(
             Session(Sets(100, null, 5, 5, 5)),
-            new SessionSpec(Sets(100, 2, 5, 5), ProgressionReason.ReducedVolume));
+            new SessionSpec(Sets(100, 3, 5, 5), ProgressionReason.ReducedVolume));
         var target = ProgressionCalculator.Calculate(Narrow, state);
 
         // Act
@@ -235,7 +235,7 @@ public class TargetModifierCalculatorTests
     {
         // Arrange
         var settings = Narrow with { RirMax = 2 };
-        var state = State(Session(Sets(100, 2, 4, 4, 4)), Session(Sets(100, 2, 5, 5, 5)));
+        var state = State(Session(Sets(100, 3, 4, 4, 4)), Session(Sets(100, 3, 5, 5, 5)));
         var target = ProgressionCalculator.Calculate(settings, state);
 
         // Act
@@ -362,8 +362,26 @@ public class TargetModifierCalculatorTests
         Assert.Equal(((decimal)expectedKg, expectedReps, expectedReason), (modified.Target.WeightKg!.Value, modified.Target.Reps, modified.Target.Reason));
     }
 
+    [Theory]
+    [InlineData(2, 102.5, 8, ProgressionReason.IncreaseWeight)]
+    [InlineData(0, 100, 12, ProgressionReason.Hold)]
+    public void Apply_KeepsAWeightRaiseOnlyWhenItLeavesFourReps(
+        int repsInReserve, double expectedKg, int expectedReps, ProgressionReason expectedReason)
+    {
+        // Arrange
+        var state = State(Session(Sets(100, repsInReserve, 12, 12, 12)));
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var modified = Apply(state, target, 1);
+
+        // Assert
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.Equal(((decimal)expectedKg, expectedReps, expectedReason), (modified.Target.WeightKg!.Value, modified.Target.Reps, modified.Target.Reason));
+    }
+
     [Fact]
-    public void Apply_NeverLeavesFewerRepsAtTheStrengthOfTheLastSession_ThanTheNormalTarget()
+    public void Apply_NeverLeavesFewerRepsAtTheStrengthOfTheLastSession_ThanTheNormalTarget_WhenTheNormalTargetLeavesFourOrMore()
     {
         // Arrange
         var ranges = new[] { (8, 12), (5, 5), (3, 6), (10, 15), (1, 3) };
@@ -388,7 +406,8 @@ public class TargetModifierCalculatorTests
 
                         // Assert
                         var strengthKg = OneRepMaxFormula.Estimate(weightKg, reps + (repsInReserve ?? 0));
-                        Assert.True(RepsLeft(strengthKg, modified.Target) >= RepsLeft(strengthKg, target) - 0.01m, $"{weightKg}x{reps} in {repsMin}-{repsMax}");
+                        Assert.True(
+                            RepsLeft(strengthKg, modified.Target) >= RepsLeft(strengthKg, target) - 0.01m || RepsLeft(strengthKg, target) < 4m, $"{weightKg}x{reps} in {repsMin}-{repsMax}");
                         checkedCases++;
                     }
                 }
