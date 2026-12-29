@@ -4,6 +4,37 @@ namespace GymRatService.Service.Progression;
 
 public static class AssistedProgression
 {
+    public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state, ProgressionRules rules, DateTimeOffset asOf)
+    {
+        var target = Calculate(settings, state);
+        var daysAway = ProgressionCalculator.DaysAway(state, asOf);
+
+        return daysAway >= rules.BreakDaysWithoutRaise ? AfterBreak(settings, target, daysAway.Value, rules) : target;
+    }
+
+    private static ProgressionTarget AfterBreak(ProgressionSettings settings, ProgressionTarget target, int daysAway, ProgressionRules rules)
+    {
+        if (target.LastWeightKg is not { } lastKg || target.Reason == ProgressionReason.NoHistory)
+        {
+            return target;
+        }
+
+        var share = daysAway >= rules.BreakDaysMuchLighter ? rules.BreakMuchLighterFraction
+            : daysAway >= rules.BreakDaysLighter ? rules.BreakLighterFraction
+            : 0m;
+
+        if (lastKg == 0)
+        {
+            var typicalReps = target.LastReps.Count == 0 ? settings.RepsMin : target.LastReps.Order().ElementAt(target.LastReps.Count / 2);
+
+            return target with { Reps = Math.Max(1, (int)Math.Floor(typicalReps * (1 - share))), Reason = ProgressionReason.Hold, Details = [] };
+        }
+
+        var helpKg = share == 0 ? lastKg : WeightGrid.Ceiling(lastKg * (1 + share), lastKg, settings.WeightStepKg);
+
+        return target with { WeightKg = helpKg, Reps = settings.RepsMin, Reason = ProgressionReason.Hold, Details = [] };
+    }
+
     public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state)
     {
         var sessions = state.PointsOldestFirst
@@ -48,7 +79,7 @@ public static class AssistedProgression
         var weightKg = sets
             .GroupBy(set => set.WeightKg)
             .OrderByDescending(group => group.Count())
-            .ThenByDescending(group => group.Key)
+            .ThenBy(group => group.Key)
             .First()
             .Key;
 

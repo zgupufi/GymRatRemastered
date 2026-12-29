@@ -509,7 +509,7 @@ public class SessionsService(
     {
         if (AssistedExercises.Contains(entry.ExerciseId))
         {
-            var assisted = AssistedProgression.Calculate(ToProgressionSettings(entry, weightStepKg), state);
+            var assisted = AssistedProgression.Calculate(ToProgressionSettings(entry, weightStepKg), state, rules, open?.StartedAt ?? now);
 
             return new ExerciseTargetDto(
                 order,

@@ -72,6 +72,66 @@ public class AssistedProgressionTests
         Assert.Equal(35m, target.WeightKg);
     }
 
+    [Theory]
+    [InlineData(27, 35, 8, ProgressionReason.IncreaseWeight)]
+    [InlineData(28, 40, 8, ProgressionReason.Hold)]
+    [InlineData(55, 40, 8, ProgressionReason.Hold)]
+    [InlineData(56, 45, 8, ProgressionReason.Hold)]
+    [InlineData(181, 45, 8, ProgressionReason.Hold)]
+    [InlineData(182, 50, 8, ProgressionReason.Hold)]
+    public void Calculate_NeverTakesHelpAwayAfterABreak_AndAddsHelpForLongBreaks(int daysAway, double expectedKg, int expectedReps, ProgressionReason expectedReason)
+    {
+        // Arrange
+        var state = State([new ExerciseSession(FirstDay, [Set(12, 40, 2), Set(12, 40, 2), Set(12, 40, 2)])]);
+
+        // Act
+        var target = AssistedProgression.Calculate(
+            new ProgressionSettings(8, 12, 5m, IsAssisted: true), state, ProgressionRules.Default, FirstDay.AddDays(daysAway));
+
+        // Assert
+        Assert.Equal(((decimal)expectedKg, expectedReps, expectedReason), (target.WeightKg!.Value, target.Reps, target.Reason));
+    }
+
+    [Fact]
+    public void Calculate_LowersTheRepsAfterALongBreak_WhenThereIsNoHelpLeft()
+    {
+        // Arrange
+        var state = State([new ExerciseSession(FirstDay, [Set(12, 0, 2), Set(12, 0, 2), Set(12, 0, 2)])]);
+
+        // Act
+        var target = AssistedProgression.Calculate(
+            new ProgressionSettings(8, 12, 5m, IsAssisted: true), state, ProgressionRules.Default, FirstDay.AddDays(60));
+
+        // Assert
+        Assert.Equal((0m, 10), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_PrefersTheSmallerHelp_WhenTwoWeightsHaveTheSameNumberOfSets()
+    {
+        // Arrange
+        var state = State([new ExerciseSession(FirstDay, [Set(9, 40, 2), Set(9, 40, 2), Set(7, 45, 1), Set(7, 45, 1)])]);
+
+        // Act
+        var target = AssistedProgression.Calculate(new ProgressionSettings(8, 12, 5m, IsAssisted: true), state);
+
+        // Assert
+        Assert.Equal((40m, 10), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_KeepsZeroHelpAtTheTopOfTheRange_WithoutAnotherStep()
+    {
+        // Arrange
+        var state = State([new ExerciseSession(FirstDay, [Set(12, 0, 2), Set(12, 0, 2), Set(12, 0, 2)])]);
+
+        // Act
+        var target = AssistedProgression.Calculate(new ProgressionSettings(8, 12, 5m, IsAssisted: true), state);
+
+        // Assert
+        Assert.Equal((0m, 12), (target.WeightKg!.Value, target.Reps));
+    }
+
     [Fact]
     public void Calculate_ReturnsNoHistory_WithoutSessions()
     {
