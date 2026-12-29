@@ -31,14 +31,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false)
   const attempts = useRef(0)
   const [recovering, setRecovering] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const statusRef = useRef(status)
+  const onlinePending = useRef(false)
+
+  const updateStatus = useCallback((next: AuthStatus) => {
+    statusRef.current = next
+    if (next === 'authenticated' || next === 'anonymous') {
+      onlinePending.current = false
+    }
+    setStatus(next)
+  }, [])
 
   const endSession = useCallback(() => {
     setRecovering(false)
     clearSessionHint()
     setAccessToken(null)
     setUser(null)
-    setStatus('anonymous')
-  }, [])
+    updateStatus('anonymous')
+  }, [updateStatus])
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -54,6 +65,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const controller = new AbortController()
 
+    function failed() {
+      if (onlinePending.current) {
+        onlinePending.current = false
+        setAttempt((current) => current + 1)
+        return
+      }
+      updateStatus('unreachable')
+    }
+
     async function restore() {
       const outcome = await refreshSession()
       if (controller.signal.aborted) {
@@ -64,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
       if (outcome === 'unavailable') {
-        setStatus('unreachable')
+        failed()
         return
       }
       try {
@@ -72,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setUser(profile)
         markSessionActive(profile.id)
         setRecovering(false)
-        setStatus('authenticated')
+        updateStatus('authenticated')
       } catch (error) {
         if (controller.signal.aborted) {
           return
@@ -81,14 +101,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           endSession()
         } else {
           setAccessToken(null)
-          setStatus('unreachable')
+          failed()
         }
       }
     }
 
     void restore()
     return () => controller.abort()
-  }, [status, endSession])
+  }, [status, attempt, endSession, updateStatus])
 
   const userId = user?.id ?? null
 
@@ -123,8 +143,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const retry = useCallback(() => {
     setRecovering(true)
-    setStatus((current) => (current === 'unreachable' ? 'loading' : current))
-  }, [])
+    if (statusRef.current === 'unreachable') {
+      updateStatus('loading')
+    }
+  }, [updateStatus])
+
+  useEffect(() => {
+    const onOnline = () => {
+      if (statusRef.current === 'unreachable') {
+        retry()
+      } else if (statusRef.current === 'loading') {
+        onlinePending.current = true
+      }
+    }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [retry])
 
   useEffect(() => {
     if (status === 'authenticated' || status === 'anonymous') {
@@ -150,43 +184,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         attemptNow()
       }
     }, delay)
-    window.addEventListener('online', retry)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       clearTimeout(timer)
-      window.removeEventListener('online', retry)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [status, retry])
 
-  const login = useCallback(async (email: string, password: string) => {
-    await flushPendingLogout()
-    const hadPending = hasLogoutPending()
-    clearLogoutPending()
-    let accessToken: string
-    try {
-      ;({ accessToken } = await loginRequest({ email, password }))
-    } catch (error) {
-      if (hadPending) {
-        markLogoutPending()
+  const login = useCallback(
+    async (email: string, password: string) => {
+      await flushPendingLogout()
+      const hadPending = hasLogoutPending()
+      clearLogoutPending()
+      let accessToken: string
+      try {
+        ;({ accessToken } = await loginRequest({ email, password }))
+      } catch (error) {
+        if (hadPending) {
+          markLogoutPending()
+        }
+        throw error
       }
-      throw error
-    }
-    setAccessToken(accessToken)
-    setSessionExpired(false)
-    let profile: UserProfile
-    try {
-      profile = await getUserProfile()
-      setUser(profile)
-    } catch (error) {
-      setAccessToken(null)
-      void logoutRequest().catch(() => undefined)
-      throw error
-    }
-    setRecovering(false)
-    markSessionActive(profile.id)
-    setStatus('authenticated')
-  }, [])
+      setAccessToken(accessToken)
+      setSessionExpired(false)
+      let profile: UserProfile
+      try {
+        profile = await getUserProfile()
+        setUser(profile)
+      } catch (error) {
+        setAccessToken(null)
+        void logoutRequest().catch(() => undefined)
+        throw error
+      }
+      setRecovering(false)
+      markSessionActive(profile.id)
+      updateStatus('authenticated')
+    },
+    [updateStatus],
+  )
 
   const logout = useCallback(() => {
     markLogoutPending()

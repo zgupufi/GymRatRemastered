@@ -51,6 +51,12 @@
   <data name="BLException_WorkoutsService_WorkoutNotFound" xml:space="preserve">
     <value>Antrenamentul {0} nu există.</value>
   </data>
+  <data name="BLException_WorkoutsService_WorkoutChanged" xml:space="preserve">
+    <value>Antrenamentul {0} a fost modificat pe un alt dispozitiv.</value>
+  </data>
+  <data name="BLException_WorkoutsService_TooManyWorkouts" xml:space="preserve">
+    <value>Poți avea cel mult 100 de antrenamente. Șterge unul pe care nu îl mai folosești.</value>
+  </data>
   <data name="BLException_WorkoutsService_ExerciseNotFound" xml:space="preserve">
     <value>Unul sau mai multe exerciții nu există.</value>
   </data>
