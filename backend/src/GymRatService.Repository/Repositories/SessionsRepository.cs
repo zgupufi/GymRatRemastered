@@ -159,7 +159,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation() || exception.IsForeignKeyViolation())
         {
             context.Entry(session).State = EntityState.Detached;
 
