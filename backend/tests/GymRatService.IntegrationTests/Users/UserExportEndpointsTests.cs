@@ -139,7 +139,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         var pullSession = await StartSessionAsync(client, pullId);
         await SaveSetsAsync(client, pullSession, squat.Id, new SessionSetRequest(10, 80));
         (await client.DeleteAsync($"/api/workouts/{pullId}")).EnsureSuccessStatusCode();
-        _chat.Script = Proposal(pushId, bench.Id, new { targetSets = 2, weightStepKg = 5 });
+        _chat.Script = Proposal(pushId, bench.Id, new { targetSets = 2, weightStep = 5 });
         var card = Assert.Single((await SendChatAsync(client)).Suggestions);
 
         // Act

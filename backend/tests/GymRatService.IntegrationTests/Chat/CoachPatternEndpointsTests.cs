@@ -241,7 +241,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(StalledOnOneSet, """{"weightStepKg":2}""", CoachPattern.Stalled)]
+    [InlineData(StalledOnOneSet, """{"weightStep":2}""", CoachPattern.Stalled)]
     [InlineData(StalledOnOneSet, """{"repsMin":6,"repsMax":10}""", CoachPattern.Stalled)]
     [InlineData(StalledAtLimitOnOneSet, """{"repsMin":6}""", CoachPattern.StalledAtLimit)]
     [InlineData(StalledAtLimitOnOneSet, """{"rirMin":2}""", CoachPattern.StalledAtLimit)]
@@ -477,7 +477,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         var (client, workoutId, bench) = await ArrangeAsync(1, StalledOnOneSet);
         var press = await SeedAsync("Machine Press", Equipment.Barbell);
         var swap = Assert.Single((await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId = press })).Reply.Suggestions);
-        var step = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, weightStepKg = 2 })).Reply.Suggestions);
+        var step = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, weightStep = 2 })).Reply.Suggestions);
         (await client.PostAsync($"/api/coach/suggestions/{step.Id}/apply", null)).EnsureSuccessStatusCode();
 
         // Act
@@ -665,7 +665,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         // Arrange
         var (client, workoutId, bench) = await ArrangeAsync(3, string.Empty);
         var step = (await ReadEntryAsync(client, workoutId)).WeightStepKg;
-        var change = new { workoutId, exerciseId = bench, targetSets = 4, weightStepKg = step, requestQuote = Message };
+        var change = new { workoutId, exerciseId = bench, targetSets = 4, weightStep = step, requestQuote = Message };
         var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", change)).Reply.Suggestions);
 
         // Act
@@ -722,6 +722,108 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         Assert.Equal((CoachProposalBasis.UserRequest, Message), (card.Basis, card.UserMessage));
     }
 
+    [Fact]
+    public async Task Coach_SpeaksPounds_AndItsStepCardHoldsAfterApply()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(1, StalledOnOneSet, WeightUnit.Pounds);
+
+        // Act
+        var before = await ReadExerciseStateAsync(client, workoutId);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, weightStep = 2.5 })).Reply.Suggestions);
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+        var after = await ReadExerciseStateAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        var target = before.GetProperty("target");
+        Assert.Equal((5m, 220.5m), (target.GetProperty("weightStepLb").GetDecimal(), target.GetProperty("lastWeightLb").GetDecimal()));
+        Assert.False(target.TryGetProperty("weightStepKg", out _));
+        Assert.Equal(2.5m, before.GetProperty("proposals").GetProperty("smallerStepLb").GetDecimal());
+        Assert.Contains("220.5lb", before.GetProperty("trend").GetProperty("comparedOldestFirst")[0].GetString());
+        Assert.Equal((1.134m, 2.268m), (card.WeightStepKg, card.CurrentWeightStepKg));
+        Assert.Equal(2.5m, after.GetProperty("target").GetProperty("weightStepLb").GetDecimal());
+        Assert.Equal("weight step 5 to 2.5 lb", after.GetProperty("recentCards")[0].GetProperty("change").GetString());
+        Assert.Contains(_chat.Calls[0], message => message.Role == Microsoft.Extensions.AI.ChatRole.System && message.Text.Contains("in lb"));
+    }
+
+    [Fact]
+    public async Task Coach_GivesAPoundsUserPoundsEverywhere()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, "10:2", WeightUnit.Pounds);
+        _chat.Script = (messages, _) => ToolResults(messages).Count() switch
+        {
+            0 => ScriptedChatClient.CallTool("get_workout", new { workoutId }),
+            1 => ScriptedChatClient.CallTool("get_exercise_history", new { exerciseId = bench }),
+            _ => ScriptedChatClient.Reply("Done."),
+        };
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("What did I lift?", null));
+
+        // Assert
+        response.EnsureSuccessStatusCode();
+        var results = ToolResults(_chat.Calls[^1]).Select(result => ScriptedChatClient.ToElement(result).GetRawText()).ToList();
+        Assert.DoesNotContain("weightStep", results[0]);
+        Assert.Contains("\"weightLb\":220.5", results[1]);
+    }
+
+    [Fact]
+    public async Task ProposeChange_RefusesTheStepThePoundsUserAlreadyHas()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, string.Empty, WeightUnit.Pounds);
+
+        // Act
+        var result = await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, weightStep = 5, requestQuote = Message });
+
+        // Assert
+        Assert.Equal(ErrorCodes.CoachSuggestionInvalidChange, result.Error);
+    }
+
+    [Theory]
+    [InlineData(WeightUnit.Kilograms, "weight step in kg (0.5, 1, 1.25, 2, 2.5 or 5)")]
+    [InlineData(WeightUnit.Pounds, "weight step in lb (1, 2.5, 5 or 10)")]
+    public async Task ProposeChange_ListsTheStepsOfTheUsersUnit(WeightUnit unit, string expected)
+    {
+        // Arrange
+        var (client, _, _) = await ArrangeAsync(3, string.Empty, unit);
+        IList<AITool>? tools = null;
+        _chat.Script = (_, options) =>
+        {
+            tools = options?.Tools;
+            return ScriptedChatClient.Reply("Hi.");
+        };
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hello", null));
+
+        // Assert
+        response.EnsureSuccessStatusCode();
+        Assert.Contains(expected, tools!.Single(tool => tool.Name == "propose_exercise_change").Description);
+    }
+
+    [Fact]
+    public async Task GetTargets_OffersHalfAKilogramAsTheStepBelowOne()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(1, StalledOnOneSet);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, weightStep = 1, requestQuote = Message })).Reply.Suggestions);
+        (await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null)).EnsureSuccessStatusCode();
+        _factory.Time.Advance(TimeSpan.FromMinutes(1));
+        for (var session = 0; session < 3; session++)
+        {
+            await LogAsync(client, workoutId, bench, "10:2");
+        }
+
+        // Act
+        var proposals = await ReadProposalsAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(0.5m, proposals!.Value.GetProperty("smallerStepKg").GetDecimal());
+    }
+
     private static Dictionary<string, object> Arguments(string change, Guid workoutId, Guid exerciseId, bool userRequested)
     {
         var arguments = JsonDocument.Parse(change).RootElement.EnumerateObject()
@@ -773,11 +875,12 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         return state.RootElement.GetProperty("exercises")[0].Clone();
     }
 
-    private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeAsync(int plannedSets, string history)
+    private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeAsync(
+        int plannedSets, string history, WeightUnit unit = WeightUnit.Kilograms)
     {
         await _factory.SeedAsync(_ => { });
         var bench = await SeedAsync("Bench Press", Equipment.Barbell);
-        var token = await _factory.RegisterAndLoginAsync(new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var token = await _factory.RegisterAndLoginAsync(new RegisterRequest("ana@example.com", "password123", "Ana", null, unit));
         var client = _factory.CreateBearerClient(token);
         var created = await client.PostAsJsonAsync("/api/workouts", new CreateWorkoutRequest("Push"));
         var workoutId = (await created.Content.ReadFromJsonAsync<CreateWorkoutResponse>())!.Id;
