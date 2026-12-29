@@ -45,6 +45,7 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
     public OffsetTimeProvider Time { get; } = new();
 
     public QueryCounter Queries { get; } = new();
+    public SqliteWriteSerializer WriteSerializer { get; } = new();
 
     public Dictionary<string, string> Settings { get; } = [];
 
@@ -92,7 +93,7 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
                     options
                         .UseSqlite($"Data Source={_databasePath};Pooling=False")
                         .ReplaceService<IModelCustomizer, SqliteDateTimeOffsetModelCustomizer>()
-                        .AddInterceptors(UuidFunctionInterceptor.Instance, Queries);
+                        .AddInterceptors(UuidFunctionInterceptor.Instance, Queries, WriteSerializer);
                 }
             });
 
