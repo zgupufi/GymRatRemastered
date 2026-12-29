@@ -28,15 +28,16 @@ public interface ISessionsRepository
 
     Task<bool> TryAddAsync(WorkoutSession session, CancellationToken cancellationToken);
 
-    Task DeleteAsync(Guid id, CancellationToken cancellationToken);
+    Task<SessionCloseResult> CloseOpenAsync(
+        Guid userId, Guid id, Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)> end, CancellationToken cancellationToken);
 
-    Task SetReadinessAsync(Guid id, int readiness, CancellationToken cancellationToken);
+    Task<bool> SetReadinessAsync(Guid userId, Guid id, int readiness, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SessionJointAche>> GetJointAchesAsync(Guid userId, IReadOnlyCollection<Guid> exerciseIds, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<SessionJointAche>> GetSessionJointAchesAsync(Guid sessionId, CancellationToken cancellationToken);
 
-    Task ReplaceJointAchesAsync(Guid userId, Guid sessionId, IReadOnlyCollection<Guid> exerciseIds, DateTimeOffset recordedAt, CancellationToken cancellationToken);
+    Task<bool> ReplaceJointAchesAsync(Guid userId, Guid sessionId, IReadOnlyCollection<Guid> exerciseIds, DateTimeOffset recordedAt, CancellationToken cancellationToken);
 
     Task<IReadOnlyList<WorkoutSession>> GetFinishedStartedBetweenAsync(Guid userId, DateTimeOffset startedAfter, DateTimeOffset startedUntil, CancellationToken cancellationToken);
 
@@ -46,9 +47,14 @@ public interface ISessionsRepository
 
     Task SetRatingAsync(Guid id, int sessionRpe, DateTimeOffset recordedAt, int? durationOverrideSeconds, CancellationToken cancellationToken);
 
-    Task ReplaceSetsAsync(Guid sessionId, Guid exerciseId, IReadOnlyList<SessionSet> sets, CancellationToken cancellationToken);
-
-    Task FinishAsync(Guid id, DateTimeOffset finishedAt, int durationSeconds, CancellationToken cancellationToken);
+    Task<SetsSaveResult> SaveSetsAsync(
+        Guid userId,
+        Guid sessionId,
+        Guid exerciseId,
+        IReadOnlyList<SessionSet> sets,
+        IReadOnlyList<SessionSetRequest>? previousSets,
+        Func<CancellationToken, Task> afterSave,
+        CancellationToken cancellationToken);
 
     Task<WorkoutSession?> GetLastFinishedAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);
 
@@ -68,4 +74,18 @@ public enum SessionCorrectionResult
     Applied,
     SessionNotFound,
     SetNotFound,
+}
+
+public enum SessionCloseResult
+{
+    Finished,
+    Removed,
+    NotOpen,
+}
+
+public enum SetsSaveResult
+{
+    Saved,
+    SessionNotOpen,
+    SetsChanged,
 }
