@@ -38,7 +38,14 @@ public class SessionsService(
             .OrderBy(group => group.Key)
             .Select(group => new SessionHistoryDayDto(group.Key, group.Count()))
             .ToList();
-        return new SessionHistoryDto(page.Items, page.Page, page.PageSize, page.TotalCount, days);
+        var items = page.Items
+            .Select(row => new SessionSummaryDto(
+                row.Id,
+                row.WorkoutName,
+                row.StartedAt,
+                SessionDuration.Effective(row.DurationSeconds, row.DurationOverrideSeconds, SessionRatingSettings.Default)))
+            .ToList();
+        return new SessionHistoryDto(items, page.Page, page.PageSize, page.TotalCount, days);
     }
 
     public async Task<SessionDetailDto> GetFinishedSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
@@ -50,7 +57,7 @@ public class SessionsService(
             session.Id,
             session.WorkoutName,
             session.StartedAt,
-            session.DurationSeconds,
+            SessionDuration.Effective(session.DurationSeconds, session.DurationOverrideSeconds, SessionRatingSettings.Default),
             session.Sets.OrderBy(set => set.Id).GroupBy(set => set.ExerciseId)
                 .Select(group => new SessionDetailExerciseDto(
                     group.Key,

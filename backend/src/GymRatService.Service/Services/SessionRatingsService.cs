@@ -19,26 +19,61 @@ public class SessionRatingsService(
     {
         var settings = SessionRatingSettings.Default;
         var now = timeProvider.GetUtcNow();
+        var since = now - settings.RatingWindow;
 
-        var session = await sessionsRepository.GetLatestUnratedAsync(userId, now - settings.RatingWindow, request.SkippedSessionIds, cancellationToken);
+        var session = await sessionsRepository.GetLatestUnratedAsync(userId, since, request.SkippedSessionIds, cancellationToken);
+        var latest = await sessionsRepository.GetLatestFinishedSinceAsync(userId, since, cancellationToken);
+
+        var pendingExercises = session is null ? null : await GetExercisesAsync(session, cancellationToken);
+        var recent = await ToRecentAsync(latest, session, pendingExercises, settings, cancellationToken);
 
         if (session is not { FinishedAt: { } finishedAt, DurationSeconds: { } durationSeconds })
         {
-            return new PendingRatingDto(null, null, null, null, false, false, []);
+            return new PendingRatingDto(null, null, null, null, false, false, [], recent);
         }
-
-        var workout = session.WorkoutId is { } workoutId
-            ? await workoutsRepository.GetByIdAsync(workoutId, cancellationToken)
-            : null;
 
         return new PendingRatingDto(
             session.Id,
-            session.WorkoutName ?? workout?.Name,
+            await NameOfAsync(session, cancellationToken),
             finishedAt,
             durationSeconds,
             SessionDuration.NeedsCheck(durationSeconds, settings),
             now - finishedAt >= settings.PromptDelay,
-            await GetExercisesAsync(session, cancellationToken));
+            pendingExercises!,
+            recent);
+    }
+
+    private async Task<RecentSessionDto?> ToRecentAsync(
+        WorkoutSession? latest,
+        WorkoutSession? pending,
+        IReadOnlyList<PendingRatingExerciseDto>? pendingExercises,
+        SessionRatingSettings settings,
+        CancellationToken cancellationToken)
+    {
+        if (latest is not { FinishedAt: { } finishedAt, DurationSeconds: { } durationSeconds })
+        {
+            return null;
+        }
+
+        return new RecentSessionDto(
+            latest.Id,
+            await NameOfAsync(latest, cancellationToken),
+            finishedAt,
+            durationSeconds,
+            SessionDuration.NeedsCheck(durationSeconds, settings),
+            latest.SessionRpe,
+            latest.DurationOverrideSeconds / SecondsPerMinute,
+            pending is not null && pending.Id == latest.Id ? pendingExercises! : await GetExercisesAsync(latest, cancellationToken));
+    }
+
+    private async Task<string?> NameOfAsync(WorkoutSession session, CancellationToken cancellationToken)
+    {
+        if (session.WorkoutName is not null || session.WorkoutId is not { } workoutId)
+        {
+            return session.WorkoutName;
+        }
+
+        return (await workoutsRepository.GetByIdAsync(workoutId, cancellationToken))?.Name;
     }
 
     public async Task SaveRatingAsync(Guid userId, Guid sessionId, SaveSessionRatingRequest request, CancellationToken cancellationToken)

@@ -2257,6 +2257,7 @@ export interface components {
             durationNeedsCheck: boolean;
             isDue: boolean;
             exercises: components["schemas"]["PendingRatingExerciseDto"][];
+            recent?: null | components["schemas"]["RecentSessionDto"];
         };
         PendingRatingExerciseDto: {
             /** Format: uuid */
@@ -2268,6 +2269,21 @@ export interface components {
         ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled" | "ReducedVolume" | "ReducedLoadAndVolume" | "Deload";
         /** @enum {integer} */
         ProgressRange: 0 | 1 | 2;
+        RecentSessionDto: {
+            /** Format: uuid */
+            sessionId: string;
+            workoutName: null | string;
+            /** Format: date-time */
+            finishedAt: string;
+            /** Format: int32 */
+            recordedDurationSeconds: number;
+            durationNeedsCheck: boolean;
+            /** Format: int32 */
+            sessionRpe: null | number;
+            /** Format: int32 */
+            durationMinutes: null | number;
+            exercises: components["schemas"]["PendingRatingExerciseDto"][];
+        };
         RegisterRequest: {
             email: string;
             password: string;
