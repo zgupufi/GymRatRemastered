@@ -80,7 +80,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var client = await CreateClientAsync("ana@example.com");
         var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
         await _factory.SeedAsync(context => context.WorkoutExercises.Add(new WorkoutExercise { WorkoutId = workoutId, ExerciseId = bench.Id, Position = 2, TargetSets = 4 }));
-        Script(Proposal(workoutId, bench.Id, new { targetSets = 3, weightStepKg = 5 }));
+        Script(Proposal(workoutId, bench.Id, new { targetSets = 3, weightStep = 5 }));
         var card = Assert.Single((await SendAsync(client)).Suggestions);
 
         // Act

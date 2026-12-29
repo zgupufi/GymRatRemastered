@@ -5,4 +5,5 @@ namespace GymRatService.Common.DTOs.Coach;
 public sealed record CoachProposalOptionsDto(
     CoachPattern Pattern,
     IReadOnlyList<CoachChangeType> Changes,
-    IReadOnlyList<CoachVariantDto>? Variants = null);
+    IReadOnlyList<CoachVariantDto>? Variants = null,
+    decimal? SmallerStepKg = null);

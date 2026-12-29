@@ -84,4 +84,26 @@ public class CoachProposalPolicyTests
         // Assert
         Assert.False(allowed);
     }
+
+    [Theory]
+    [InlineData(1.13)]
+    [InlineData(1.134)]
+    public void NextSmallerStep_ReadsATwoAndAHalfPoundStepFromEitherPrecision(double stepKg)
+    {
+        // Act
+        var step = CoachProposalPolicy.NextSmallerStep((decimal)stepKg, WeightUnit.Pounds);
+
+        // Assert
+        Assert.Equal(0.4536m, step);
+    }
+
+    [Fact]
+    public void NextSmallerStep_ReturnsNothing_BelowOnePound()
+    {
+        // Act
+        var step = CoachProposalPolicy.NextSmallerStep(0.4536m, WeightUnit.Pounds);
+
+        // Assert
+        Assert.Null(step);
+    }
 }

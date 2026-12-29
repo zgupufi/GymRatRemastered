@@ -3,15 +3,16 @@ using GymRatService.Common.Constants;
 using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.Enums;
 using GymRatService.Repository.Entities;
+using GymRatService.Service.Progression;
 
 namespace GymRatService.Service.Mapping;
 
 internal static class CoachMappings
 {
-    public static CoachRecentCardDto ToRecentCard(this CoachSuggestion card) =>
-        new(card.Kind, DescribeChange(card), card.Status, DateOnly.FromDateTime((card.ResolvedAt ?? card.CreatedAt).UtcDateTime));
+    public static CoachRecentCardDto ToRecentCard(this CoachSuggestion card, WeightUnit unit) =>
+        new(card.Kind, DescribeChange(card, unit), card.Status, DateOnly.FromDateTime((card.ResolvedAt ?? card.CreatedAt).UtcDateTime));
 
-    private static string DescribeChange(CoachSuggestion card)
+    private static string DescribeChange(CoachSuggestion card, WeightUnit unit)
     {
         if (card.Kind == SuggestionKind.Deload)
         {
@@ -39,7 +40,7 @@ internal static class CoachMappings
         if (card.WeightStepKg is not null)
         {
             changes.Add(string.Create(CultureInfo.InvariantCulture,
-                $"weight step {card.BeforeEffectiveWeightStepKg ?? card.BeforeWeightStepKg:0.##} to {card.WeightStepKg:0.##} kg"));
+                $"weight step {WeightUnitConversion.FromKilograms(card.BeforeEffectiveWeightStepKg ?? card.BeforeWeightStepKg ?? 0, unit):0.##} to {WeightUnitConversion.FromKilograms(card.WeightStepKg.Value, unit):0.##} {WeightUnitConversion.Symbol(unit)}"));
         }
 
         if (card.RirMin is not null || card.RirMax is not null)
