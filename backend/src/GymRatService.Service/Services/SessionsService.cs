@@ -525,6 +525,16 @@ public class SessionsService(
 
         var timeZone = ResolveTimeZone(filter.TimeZone);
 
+        if (AssistedExercises.Contains(exerciseId))
+        {
+            var assistedDays = sets
+                .Select(set => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(set.Session!.StartedAt, timeZone).DateTime))
+                .Distinct()
+                .Count();
+
+            return new ExerciseProgressResponseDto([], assistedDays);
+        }
+
         var days = sets
             .GroupBy(set => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(set.Session!.StartedAt, timeZone).DateTime))
             .OrderBy(day => day.Key)
