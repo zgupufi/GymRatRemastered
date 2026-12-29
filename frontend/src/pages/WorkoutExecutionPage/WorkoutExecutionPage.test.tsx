@@ -912,7 +912,7 @@ describe('WorkoutExecutionPage', () => {
 
     await user.click(rating)
 
-    expect(rating).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Effort for set 1: Good. Change' })).toHaveTextContent('Effort: Good')
     await waitFor(() =>
       expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith(
         's1',

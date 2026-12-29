@@ -1,10 +1,20 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const PASSWORD = 'Smoke-Test-Passw0rd!'
 const FIRST_EXERCISE = 'Bench Press'
 const SECOND_EXERCISE = 'Incline Dumbbell Press'
 const DECIMAL_WEIGHT = '62.5'
 const SECOND_WEIGHT = '22.5'
+
+const MIN_TAP_HEIGHT = 43.5
+
+async function expectTapHeight(buttons: Locator) {
+  const count = await buttons.count()
+  expect(count).toBeGreaterThan(0)
+  for (let index = 0; index < count; index += 1) {
+    await expect.poll(async () => (await buttons.nth(index).boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(MIN_TAP_HEIGHT)
+  }
+}
 
 function uniqueEmail(projectName: string): string {
   const suffix = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
@@ -79,7 +89,11 @@ test('register, plan, train, resume and review progress', async ({ page }, testI
   await expect(page.getByText('Exercise 1 of 2')).toBeVisible()
   await expect(page.getByRole('heading', { name: FIRST_EXERCISE })).toBeVisible()
 
+  await expectTapHeight(page.getByRole('group', { name: 'Effort for set 1' }).getByRole('button'))
+  await expectTapHeight(page.getByRole('button', { name: 'Minimize workout' }))
+  await expectTapHeight(page.getByRole('button', { name: 'Rest sound' }))
   await logSet(page, DECIMAL_WEIGHT, '10')
+  await expectTapHeight(page.getByRole('timer', { name: 'Rest timer' }).getByRole('button'))
   await expect(page.getByText('Exercise 2 of 2')).toBeVisible()
   await expect(page.getByRole('heading', { name: SECOND_EXERCISE })).toBeVisible()
   await logSet(page, SECOND_WEIGHT, '12')
