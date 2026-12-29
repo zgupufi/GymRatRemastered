@@ -362,6 +362,75 @@ describe('PendingRatingPrompt', () => {
     expect(screen.getByLabelText('Minutes trained')).toHaveValue(6)
   })
 
+  describe('recent session line', () => {
+    const recent = {
+      sessionId: 's9',
+      workoutName: 'Push Day',
+      finishedAt: new Date().toISOString(),
+      recordedDurationSeconds: 3600,
+      durationNeedsCheck: false,
+      sessionRpe: 7,
+      durationMinutes: null,
+      exercises: [
+        { exerciseId: 'e1', name: 'Back Squat', hasJointAche: false },
+        { exerciseId: 'e2', name: 'Leg Press', hasJointAche: true },
+      ],
+    }
+
+    beforeEach(() => {
+      vi.mocked(getPendingRating).mockResolvedValue({ ...noPendingRating, recent })
+    })
+
+    it('shows the saved values in one line', async () => {
+      renderPrompt()
+
+      expect(
+        await screen.findByText(/Push Day · Today, .* · Effort 7 of 10 · Joint ache: Leg Press/),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument()
+    })
+
+    it('shows no line without a recent session', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
+      renderPrompt()
+      await settle()
+
+      expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument()
+    })
+
+    it('shows no line on the page of a finished workout', async () => {
+      renderPrompt('s9')
+      await settle()
+
+      expect(screen.queryByText(/Effort 7 of 10/)).not.toBeInTheDocument()
+    })
+
+    it('changes the effort with the saved values as the start', async () => {
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+      expect(screen.getByText(/Session effort/)).toHaveTextContent('7 of 10')
+      skipArrivalGuard()
+
+      await user.click(screen.getByRole('button', { name: 'Change session effort' }))
+      await user.click(option('4 of 10'))
+
+      expect(saveSessionRating).toHaveBeenCalledWith('s9', 4, undefined)
+    })
+
+    it('removes a flag and saves the rest', async () => {
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+      expect(screen.getByRole('button', { name: /Leg Press/ })).toHaveAttribute('aria-pressed', 'true')
+      skipArrivalGuard()
+
+      await user.click(screen.getByRole('button', { name: /Leg Press/ }))
+
+      await waitFor(() => expect(saveJointAches).toHaveBeenLastCalledWith('s9', []))
+    })
+  })
+
   describe('joint ache note', () => {
     const withExercises: PendingRating = {
       ...due,

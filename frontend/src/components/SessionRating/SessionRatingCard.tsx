@@ -25,6 +25,7 @@ interface SessionRatingCardProps {
   onEngage: () => void
   onSkip: () => void
   onExpired: () => void
+  initial?: { rpe: number | null; minutes: number | undefined }
 }
 
 export function SessionRatingCard({
@@ -35,8 +36,9 @@ export function SessionRatingCard({
   onEngage,
   onSkip,
   onExpired,
+  initial,
 }: SessionRatingCardProps) {
-  const { rpe, minutes, rate, correctDuration } = useSessionRating(sessionId, onExpired)
+  const { rpe, minutes, rate, correctDuration } = useSessionRating(sessionId, onExpired, initial)
   const [editing, setEditing] = useState(false)
   const [editingDuration, setEditingDuration] = useState(durationNeedsCheck)
   const [durationSkipped, setDurationSkipped] = useState(false)
