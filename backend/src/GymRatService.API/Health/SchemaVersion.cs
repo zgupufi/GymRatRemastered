@@ -9,6 +9,7 @@ public static class SchemaVersion
         "028-password-reset-tokens",
         "028-refresh-token-successors",
         "031-1-coach-app-usage",
+        "031-2-coach-step-precision",
         NewestChangeset,
     ];
 }

@@ -10,7 +10,7 @@ namespace GymRatService.Repository.Repositories;
 
 public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 {
-    public async Task<(PagedResult<SessionSummaryDto> Page, IReadOnlyList<DateTimeOffset> Starts)> GetHistoryAsync(
+    public async Task<(PagedResult<SessionHistoryRow> Page, IReadOnlyList<DateTimeOffset> Starts)> GetHistoryAsync(
         Guid userId, DateTimeOffset? from, DateTimeOffset? to, PaginationFilter pagination, CancellationToken cancellationToken)
     {
         var sessions = FinishedSessions(userId).AsNoTracking();
@@ -34,10 +34,10 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .ThenByDescending(session => session.Id)
             .Skip(pagination.Skip)
             .Take(pagination.PageSize)
-            .Select(session => new SessionSummaryDto(session.Id, session.WorkoutName, session.StartedAt, session.DurationSeconds))
+            .Select(session => new SessionHistoryRow(session.Id, session.WorkoutName, session.StartedAt, session.DurationSeconds, session.DurationOverrideSeconds))
             .ToListAsync(cancellationToken);
 
-        return (new PagedResult<SessionSummaryDto>(items, pagination.Page, pagination.PageSize, count), starts);
+        return (new PagedResult<SessionHistoryRow>(items, pagination.Page, pagination.PageSize, count), starts);
     }
 
     public Task<WorkoutSession?> GetFinishedAsync(Guid userId, Guid id, CancellationToken cancellationToken)
@@ -299,6 +299,15 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .Where(session => session.UserId == userId && session.FinishedAt >= finishedSince
                 && session.DurationSeconds != null && session.SessionRpe == null && !excludedIds.Contains(session.Id))
             .OrderByDescending(session => session.FinishedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<Guid?> GetLatestFinishedIdSinceAsync(Guid userId, DateTimeOffset finishedSince, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutSessions
+            .Where(session => session.UserId == userId && session.FinishedAt >= finishedSince && session.DurationSeconds != null)
+            .OrderByDescending(session => session.FinishedAt)
+            .Select(session => (Guid?)session.Id)
             .FirstOrDefaultAsync(cancellationToken);
     }
 

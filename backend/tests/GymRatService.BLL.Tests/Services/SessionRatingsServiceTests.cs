@@ -236,6 +236,24 @@ public class SessionRatingsServiceTests
         await _sessions.DidNotReceiveWithAnyArgs().SetRatingAsync(default, default, default, default, default);
     }
 
+    [Fact]
+    public async Task GetPendingRatingAsync_ReturnsTheCorrectionAndRatingOfTheRecentSessionInMinutes()
+    {
+        // Arrange
+        var rated = Session(Now.AddHours(-2));
+        rated.SessionRpe = 7;
+        rated.DurationOverrideSeconds = 3900;
+        _sessions.GetLatestFinishedIdSinceAsync(_userId, Now.AddHours(-48), CancellationToken.None).Returns(_sessionId);
+        _sessions.GetFinishedAsync(_userId, _sessionId, CancellationToken.None).Returns(rated);
+
+        // Act
+        var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
+
+        // Assert
+        Assert.Null(pending.SessionId);
+        Assert.Equal((_sessionId, 7, 65), (pending.Recent!.SessionId, pending.Recent.SessionRpe, pending.Recent.DurationMinutes));
+    }
+
     private WorkoutSession Session(DateTimeOffset finishedAt) => new()
     {
         Id = _sessionId,

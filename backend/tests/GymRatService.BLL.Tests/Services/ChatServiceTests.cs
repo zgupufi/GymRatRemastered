@@ -1,3 +1,4 @@
+using GymRatService.Repository.Interfaces;
 using GymRatService.Common.DTOs.Chat;
 using GymRatService.Common.Errors;
 using GymRatService.Common.Settings;
@@ -37,6 +38,7 @@ public class ChatServiceTests
             _usageLimiter,
             Substitute.For<IChatAppLimiter>(),
             Substitute.For<IChatNotices>(),
+            Substitute.For<IUsersRepository>(),
             TimeProvider.System,
             Options.Create(new AiCoachSettings { FallbackModel = string.Empty }),
             NullLogger<ChatService>.Instance);

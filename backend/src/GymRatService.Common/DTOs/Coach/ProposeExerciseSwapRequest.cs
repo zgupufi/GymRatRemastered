@@ -5,4 +5,4 @@ public sealed record ProposeExerciseSwapRequest(
     Guid ExerciseId,
     Guid VariantExerciseId,
     string Rationale,
-    bool UserRequested = false);
+    string? RequestQuote = null);

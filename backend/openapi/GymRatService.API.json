@@ -4114,6 +4114,16 @@
             "items": {
               "$ref": "#/components/schemas/PendingRatingExerciseDto"
             }
+          },
+          "recent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RecentSessionDto"
+              }
+            ]
           }
         }
       },
@@ -4156,6 +4166,62 @@
           2
         ],
         "type": "integer"
+      },
+      "RecentSessionDto": {
+        "required": [
+          "sessionId",
+          "workoutName",
+          "finishedAt",
+          "recordedDurationSeconds",
+          "durationNeedsCheck",
+          "sessionRpe",
+          "durationMinutes",
+          "exercises"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workoutName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedDurationSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "durationNeedsCheck": {
+            "type": "boolean"
+          },
+          "sessionRpe": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "durationMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingRatingExerciseDto"
+            }
+          }
+        }
       },
       "RegisterRequest": {
         "required": [
@@ -4795,7 +4861,8 @@
           "SparseEffortData",
           "LowerBoundOnly",
           "NoHighQualitySets",
-          "InconsistentSessions"
+          "InconsistentSessions",
+          "LongBreak"
         ]
       },
       "StrengthEstimateBasis": {

@@ -41,7 +41,14 @@ public class SessionsService(
             .OrderBy(group => group.Key)
             .Select(group => new SessionHistoryDayDto(group.Key, group.Count()))
             .ToList();
-        return new SessionHistoryDto(page.Items, page.Page, page.PageSize, page.TotalCount, days);
+        var items = page.Items
+            .Select(row => new SessionSummaryDto(
+                row.Id,
+                row.WorkoutName,
+                row.StartedAt,
+                SessionDuration.Effective(row.DurationSeconds, row.DurationOverrideSeconds, SessionRatingSettings.Default)))
+            .ToList();
+        return new SessionHistoryDto(items, page.Page, page.PageSize, page.TotalCount, days);
     }
 
     public async Task<SessionDetailDto> GetFinishedSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
@@ -53,7 +60,7 @@ public class SessionsService(
             session.Id,
             session.WorkoutName,
             session.StartedAt,
-            session.DurationSeconds,
+            SessionDuration.Effective(session.DurationSeconds, session.DurationOverrideSeconds, SessionRatingSettings.Default),
             session.Sets.OrderBy(set => set.Id).GroupBy(set => set.ExerciseId)
                 .Select(group => new SessionDetailExerciseDto(
                     group.Key,
@@ -544,7 +551,8 @@ public class SessionsService(
 
         return exerciseIds.ToDictionary(
             id => id,
-            id => (IReadOnlyList<ExerciseSession>)byExercise[id]
+            id => MistypedSetFilter.Clean(
+                byExercise[id]
                 .GroupBy(set => set.SessionId)
                 .Select(group => new ExerciseSession(
                     group.First().Session!.StartedAt,
@@ -552,7 +560,8 @@ public class SessionsService(
                     group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null),
                     aches.Contains((group.Key, id)),
                     group.Select(set => set.PlannedRepsMin).FirstOrDefault(range => range is not null)))
-                .ToArray());
+                .ToArray(),
+                StrengthStateSettings.Default));
     }
 
     private static IReadOnlyDictionary<Guid, StrengthState> ToStrengthStates(
@@ -587,9 +596,16 @@ public class SessionsService(
         DateTimeOffset now)
     {
         var settings = ToProgressionSettings(entry, weightStepKg);
-        var normal = isFirstInThisRange
-            ? ProgressionCalculator.FirstInThisRange(settings, state, rules)
-            : ProgressionCalculator.Calculate(settings, state, rules);
+        var asOf = open?.StartedAt ?? now;
+        var isAfterBreak = ProgressionCalculator.IsAfterBreak(state, asOf, rules);
+        var normal = ProgressionCalculator.AfterBreakIfAway(
+            settings,
+            state,
+            isFirstInThisRange
+                ? ProgressionCalculator.FirstInThisRange(settings, state, rules)
+                : ProgressionCalculator.Calculate(settings, state, rules),
+            asOf,
+            rules);
         var current = deloads.Current;
         var startsNextSession = current is not null && open is not null && open.StartedAt < current.AvailableFrom;
         var deload = current is not null && !startsNextSession
@@ -597,10 +613,10 @@ public class SessionsService(
             : null;
         var relief = deload is not null
             ? new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt)
-            : isFirstInThisRange
+            : isFirstInThisRange || isAfterBreak
                 ? new ReliefPlan(normal, entry.TargetSets, null)
                 : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules);
-        var offer = current is null && !isFirstInThisRange
+        var offer = current is null && !isFirstInThisRange && !isAfterBreak
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
             : null;
         var modified = TargetModifierCalculator.Apply(
@@ -620,9 +636,9 @@ public class SessionsService(
             target.Reason,
             target.LastWeightKg,
             target.LastReps,
-            hasHistory ? state.Confidence : null,
+            hasHistory ? (isAfterBreak ? StrengthConfidence.Low : state.Confidence) : null,
             state.Estimate?.Basis,
-            hasHistory ? state.ConfidenceReasons : [],
+            hasHistory ? (isAfterBreak ? [StrengthConfidenceReason.LongBreak] : state.ConfidenceReasons) : [],
             target.Details,
             SetAdjustmentCalculator.Calculate(modified.Settings, deload?.Sets ?? entry.TargetSets, deload is null && !isEffortRaised).ToDto(),
             entry.TargetSets,
