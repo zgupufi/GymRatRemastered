@@ -117,6 +117,26 @@ public sealed class JointAcheEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetTargets_DoesNotOfferOrHold_WhenOnlyOneOfThreeSessionsWasFlagged()
+    {
+        // Arrange
+        var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
+        await CompleteSessionAsync(client, workoutId, bench, squat);
+        var flagged = await CompleteSessionAsync(client, workoutId, bench, squat);
+        await FlagAsync(client, flagged, squat);
+        await CompleteSessionAsync(client, workoutId, bench, squat);
+        _factory.Time.Advance(TimeSpan.FromMinutes(1));
+
+        // Act
+        var target = await GetSquatTargetAsync(client, workoutId, squat);
+
+        // Assert
+        Assert.Null(target.DeloadOffer);
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.DoesNotContain(TargetModifier.JointAcheHeldWeight, target.Modifiers ?? []);
+    }
+
+    [Fact]
     public async Task GetTargets_DoesNotCountAFlagThatFellOutOfTheLastThreeSessions()
     {
         // Arrange
