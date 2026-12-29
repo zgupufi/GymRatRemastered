@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { getActiveSession } from '../../api/sessions'
 import { getWorkout } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
+import { stopRestUnlessSession } from '../../lib/restTimer'
 import { isWorkoutPath } from '../../lib/workoutPath'
 import { useWorkoutsChanged } from '../../lib/workoutsChanged'
 import { waitForPendingSaves } from '../Execution/saveQueue'
@@ -45,6 +46,12 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
   useWorkoutsChanged(() => setRevision((value) => value + 1))
 
   useEffect(() => {
+    if (status === 'anonymous') {
+      stopRestUnlessSession(null)
+    }
+  }, [status])
+
+  useEffect(() => {
     const refresh = () => {
       if (document.visibilityState === 'visible') {
         setRevision((value) => value + 1)
@@ -62,6 +69,7 @@ export function ActiveWorkoutProvider({ children }: { children: ReactNode }) {
     loadActiveWorkout(controller.signal, userId)
       .then((next) => {
         if (!controller.signal.aborted) {
+          stopRestUnlessSession(next.status === 'active' ? next.sessionId : null)
           setState(next)
         }
       })

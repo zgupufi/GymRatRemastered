@@ -69,4 +69,61 @@ describe('rest end on a phone', () => {
     expect(contexts[0].tones).toBe(0)
     unmount()
   })
+
+  it('keeps the rest running after the workout screen is left', async () => {
+    const { useRestTimer } = await import('../hooks/useRestTimer')
+    const first = renderHook(() => useRestTimer())
+    act(() => first.result.current.start(90))
+    act(() => {
+      vi.advanceTimersByTime(30_000)
+    })
+    first.unmount()
+    const second = renderHook(() => useRestTimer())
+    expect(second.result.current.remaining).toBe(60)
+    second.unmount()
+    act(() => {
+      vi.advanceTimersByTime(60_000)
+    })
+    expect(contexts[0].tones).toBe(2)
+  })
+
+  it('draws at most once a second', async () => {
+    const { useRestTimer } = await import('../hooks/useRestTimer')
+    let draws = 0
+    const { result, unmount } = renderHook(() => {
+      draws += 1
+      return useRestTimer()
+    })
+    act(() => result.current.start(90))
+    draws = 0
+    for (let step = 0; step < 40; step += 1) {
+      act(() => {
+        vi.advanceTimersByTime(250)
+      })
+    }
+    unmount()
+    expect(draws).toBeLessThanOrEqual(11)
+  })
+
+  it('continues the rest of the same workout after a reload and not that of another', async () => {
+    const first = await import('./restTimer')
+    first.startRest(90, 'Bench press', 's1')
+    vi.advanceTimersByTime(20_000)
+    vi.resetModules()
+    const second = await import('./restTimer')
+    expect(second.getRestSnapshot()).toMatchObject({ remaining: 70, sessionId: 's1', subtitle: 'Bench press' })
+    second.stopRestUnlessSession('s2')
+    expect(second.getRestSnapshot().remaining).toBeNull()
+    expect(localStorage.getItem('gymrat.restTimer')).toBeNull()
+  })
+
+  it('does not continue a rest that ended while the page was closed', async () => {
+    const first = await import('./restTimer')
+    first.startRest(30, '', 's1')
+    vi.advanceTimersByTime(40_000)
+    vi.resetModules()
+    const second = await import('./restTimer')
+    expect(second.getRestSnapshot().remaining).toBeNull()
+    expect(second.getRestSnapshot().finishedAt).toBeNull()
+  })
 })

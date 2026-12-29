@@ -3,6 +3,7 @@ import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
 import { resetSaveQueue } from '../components/Execution/saveQueue'
 import { resetOutbox } from '../components/Execution/setOutbox'
+import { resetRestTimer } from '../lib/restTimer'
 
 class TestIntersectionObserver {
   readonly root = null
@@ -24,6 +25,7 @@ afterEach(() => {
   cleanup()
   resetSaveQueue()
   resetOutbox()
+  resetRestTimer()
   localStorage.clear()
   vi.unstubAllGlobals()
 })

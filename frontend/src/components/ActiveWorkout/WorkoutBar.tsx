@@ -2,6 +2,8 @@ import { motion } from 'motion/react'
 import { Link } from 'react-router-dom'
 import { spring } from '../../lib/motion'
 import { workoutPath } from '../../lib/workoutPath'
+import { useRestTimer } from '../../hooks/useRestTimer'
+import { formatClock } from '../../lib/clock'
 import { ElapsedTime } from './ElapsedTime'
 import './WorkoutBar.css'
 
@@ -12,6 +14,8 @@ interface WorkoutBarProps {
 }
 
 export function WorkoutBar({ sessionId, name, startedAt }: WorkoutBarProps) {
+  const rest = useRestTimer(sessionId)
+  const restText = rest.remaining !== null ? `Rest ${formatClock(rest.remaining)}` : rest.finished ? 'Rest over' : null
   return (
     <motion.aside
       className="workout-bar"
@@ -26,6 +30,7 @@ export function WorkoutBar({ sessionId, name, startedAt }: WorkoutBarProps) {
           <strong>{name}</strong>
           <span>
             Workout in progress · <ElapsedTime key={startedAt} since={startedAt} />
+            {restText ? ` · ${restText}` : null}
           </span>
         </span>
         <span className="workout-bar__resume">Resume</span>
