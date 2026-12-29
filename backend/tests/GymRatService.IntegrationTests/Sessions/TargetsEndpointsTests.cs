@@ -244,7 +244,7 @@ public sealed class TargetsEndpointsTests : IDisposable
     [InlineData(3, 2, ProgressionReason.AddRep)]
     [InlineData(4, 2, ProgressionReason.Stalled)]
     [InlineData(5, null, ProgressionReason.AddRep)]
-    [InlineData(5, 3, ProgressionReason.AddRep)]
+    [InlineData(5, 3, ProgressionReason.IncreaseWeight)]
     public async Task GetTargets_ReportsStalled_AfterFlatSessionsWithInformativeEffort(
         int sessions, int? repsInReserve, ProgressionReason reason)
     {
@@ -262,7 +262,8 @@ public sealed class TargetsEndpointsTests : IDisposable
 
         // Assert
         var target = Assert.Single(targets!);
-        Assert.Equal((100m, 11, reason), (target.WeightKg!.Value, target.Reps, target.Reason));
+        var expected = reason == ProgressionReason.IncreaseWeight ? (102.5m, 8) : (100m, 11);
+        Assert.Equal((expected.Item1, expected.Item2, reason), (target.WeightKg!.Value, target.Reps, target.Reason));
     }
 
     [Fact]
@@ -359,7 +360,7 @@ public sealed class TargetsEndpointsTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1, 3, 100, ProgressionReason.AddRep)]
+    [InlineData(1, 3, 102.5, ProgressionReason.IncreaseWeight)]
     [InlineData(0, 2, 102.5, ProgressionReason.IncreaseWeight)]
     public async Task GetTargets_UsesTheEffortZoneOfTheExercise(int rirMin, int rirMax, double weightKg, ProgressionReason reason)
     {
