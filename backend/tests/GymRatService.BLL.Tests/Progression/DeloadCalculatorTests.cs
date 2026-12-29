@@ -98,6 +98,26 @@ public class DeloadCalculatorTests
         Assert.Equal([TargetReasonDetail.LoadReduced], plan.Target.Details);
     }
 
+    [Theory]
+    [InlineData(12, 10, 9)]
+    [InlineData(5, 3, 3)]
+    public void Plan_KeepsTheBodyweightDeloadAtOrBelowTheHeldReps(int reps, int heldReps, int deloadReps)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        var history = Repeat(3, new SessionSpec(Sets(0, 0, reps, reps, reps)));
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(settings, state);
+
+        // Act
+        var plan = DeloadCalculator.Plan(settings, 3, state, target);
+
+        // Assert
+        Assert.Equal(heldReps, target.Reps);
+        Assert.Equal(deloadReps, plan!.Target.Reps);
+        Assert.True(plan.Target.Reps <= target.Reps);
+    }
+
     [Fact]
     public void Plan_ReturnsNothing_WithoutHistory()
     {
@@ -199,6 +219,7 @@ public class DeloadCalculatorTests
 
     [Theory]
     [InlineData(1, 4, null)]
+    [InlineData(1, 5, DeloadTrigger.StallAfterRelief)]
     [InlineData(1, 7, DeloadTrigger.StallAfterRelief)]
     [InlineData(3, 7, null)]
     public void Offer_SuggestsADeload_ForALastingStallWhenThePlannedSetsCannotBeCut(int plannedSets, int sessions, DeloadTrigger? expected)
