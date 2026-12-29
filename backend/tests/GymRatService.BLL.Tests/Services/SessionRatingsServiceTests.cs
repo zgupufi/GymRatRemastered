@@ -46,7 +46,7 @@ public class SessionRatingsServiceTests
         var session = Session(Now.AddMinutes(-minutesAgo));
         session.WorkoutId = workout.Id;
         _sessions.GetLatestUnratedAsync(_userId, Arg.Any<DateTimeOffset>(), Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None).Returns(session);
-        _workouts.GetByIdAsync(workout.Id, CancellationToken.None).Returns(workout);
+        _workouts.GetNameAsync(_userId, workout.Id, CancellationToken.None).Returns("Push");
 
         // Act
         var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);

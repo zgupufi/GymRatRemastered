@@ -30,6 +30,10 @@ public static class ErrorCodes
 
     public const string WorkoutNotFound = "BLException_WorkoutsService_WorkoutNotFound";
 
+    public const string WorkoutChanged = "BLException_WorkoutsService_WorkoutChanged";
+
+    public const string TooManyWorkouts = "BLException_WorkoutsService_TooManyWorkouts";
+
     public const string WorkoutExerciseNotFound = "BLException_WorkoutsService_ExerciseNotFound";
 
     public const string SessionNotFound = "BLException_SessionsService_SessionNotFound";
