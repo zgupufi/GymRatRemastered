@@ -56,7 +56,7 @@ async function showCard(suggestion: CoachSuggestion, name: string) {
   vi.mocked(sendChatMessage).mockResolvedValue({ reply: 'Here.', workoutsChanged: false, suggestions: [suggestion] })
   vi.mocked(getPendingSuggestions).mockResolvedValue({ items: [suggestion], page: 1, pageSize: 100, totalCount: 1 })
   const user = userEvent.setup()
-  render(<ChatWidget />)
+  render(<ChatWidget owner="ana" hidden={false} />)
   await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
   await user.type(screen.getByRole('textbox'), 'Help{Enter}')
   return { user, card: await screen.findByRole('region', { name }) }

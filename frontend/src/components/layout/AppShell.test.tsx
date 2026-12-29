@@ -7,10 +7,12 @@ import { AppShell } from './AppShell'
 
 vi.mock('../../api/sessions')
 vi.mock('../../api/workouts')
-vi.mock('../Chat/ChatWidget', () => ({ ChatWidget: () => <div>chat widget</div> }))
+vi.mock('../Chat/ChatWidget', () => ({
+  ChatWidget: ({ hidden }: { hidden: boolean }) => (hidden ? null : <div>chat widget</div>),
+}))
 
 function renderShell(path: string, status: AuthStatus) {
-  const auth = { status } as AuthApi
+  const auth = { status, user: { id: 'u-ana' } } as AuthApi
   window.scrollTo = vi.fn()
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -38,6 +40,13 @@ describe('AppShell chat widget', () => {
 
   it('hides the chat on the workout execution page', async () => {
     renderShell('/workout/s1', 'authenticated')
+    await act(() => vi.dynamicImportSettled())
+
+    expect(screen.queryByText('chat widget')).not.toBeInTheDocument()
+  })
+
+  it('hides the chat on the settings page', async () => {
+    renderShell('/settings', 'authenticated')
     await act(() => vi.dynamicImportSettled())
 
     expect(screen.queryByText('chat widget')).not.toBeInTheDocument()

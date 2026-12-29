@@ -9,6 +9,10 @@ export type ChatReply = Schema<'ChatMessageResponse'>
 
 export const MAX_CHAT_MESSAGE_LENGTH = 1000
 
-export function sendChatMessage(message: string, history: ChatHistoryItem[]): Promise<ChatReply> {
-  return apiClient.post<ChatReply>('/api/chat/messages', { message, history } satisfies Schema<'ChatMessageRequest'>)
+export function sendChatMessage(message: string, history: ChatHistoryItem[], signal?: AbortSignal): Promise<ChatReply> {
+  return apiClient.post<ChatReply>(
+    '/api/chat/messages',
+    { message, history } satisfies Schema<'ChatMessageRequest'>,
+    signal,
+  )
 }
