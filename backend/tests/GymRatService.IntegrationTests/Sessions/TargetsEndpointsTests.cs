@@ -490,6 +490,31 @@ public sealed class TargetsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetTargets_StartsLighterWithLowConfidence_AfterALongBreak()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        for (var session = 0; session < 5; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(12, 100, 2), new(12, 100, 2), new(12, 100, 2)] });
+        }
+
+        var before = await GetSingleTargetAsync(client, workoutId);
+        _factory.Time.Advance(TimeSpan.FromDays(60));
+
+        // Act
+        var after = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((102.5m, ProgressionReason.IncreaseWeight), (before.WeightKg!.Value, before.Reason));
+        Assert.Equal((90m, 8, ProgressionReason.Hold, StrengthConfidence.Low), (after.WeightKg!.Value, after.Reps, after.Reason, after.Confidence));
+        Assert.Equal([StrengthConfidenceReason.LongBreak], after.ConfidenceReasons);
+        Assert.Null(after.DeloadOffer);
+    }
+
+    [Fact]
     public async Task GetTargets_ReturnsWorkoutNotFound_ForAnotherUsersWorkout()
     {
         // Arrange

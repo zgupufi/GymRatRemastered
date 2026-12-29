@@ -40,6 +40,8 @@ public sealed record StrengthStateSettings
 
     public int MinimumOtherSetsToRejectALoad { get; init; } = 2;
 
+    public int BreakDaysRestartingTheTrend { get; init; } = 28;
+
     public decimal RecencyDecay { get; init; } = 0.8m;
 
     public decimal OutlierBandFraction { get; init; } = 0.10m;

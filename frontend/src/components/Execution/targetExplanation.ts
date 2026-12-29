@@ -26,6 +26,7 @@ const CONFIDENCE_LINES: [ConfidenceReason, string][] = [
   ['SparseEffortData', 'Many recent sessions have no effort ratings.'],
   ['NoHighQualitySets', 'No recent set of 3–10 reps was rated Good, Hard or Max.'],
   ['InconsistentSessions', 'Your recent sessions differ a lot.'],
+  ['LongBreak', 'Your last session was a while ago.'],
   ['LimitedSessions', 'More logged sessions will make this firmer.'],
 ]
 
@@ -182,6 +183,9 @@ export function targetWhy(target: ExerciseTarget, bodyweight = false): string | 
   }
   if (target.reason === 'Hold' && isHeldForReadiness(target)) {
     return null
+  }
+  if (target.reason === 'Hold' && target.confidenceReasons?.includes('LongBreak')) {
+    return 'Welcome back. Start lighter and build up again.'
   }
   return Object.hasOwn(WHY, target.reason) ? WHY[target.reason](target) : null
 }

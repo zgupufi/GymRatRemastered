@@ -4703,7 +4703,8 @@
           "SparseEffortData",
           "LowerBoundOnly",
           "NoHighQualitySets",
-          "InconsistentSessions"
+          "InconsistentSessions",
+          "LongBreak"
         ]
       },
       "StrengthEstimateBasis": {

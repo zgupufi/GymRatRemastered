@@ -17,6 +17,7 @@ public static class StrengthStateCalculator
             .Take(settings.SessionWindow)
             .Select(session => Point(session, settings))
             .ToList();
+        trendRestartsAt = LaterOf(trendRestartsAt, LastBreakEndedAt(ordered, settings));
         var trendWindow = TrendWindow(ordered, newestFirst, settings);
         var served = Enumerable.Reverse(ordered).Select(session => new ServedSession(session.StartedAt, session.ServedReason)).ToList();
 
@@ -42,6 +43,22 @@ public static class StrengthStateCalculator
             trendRestartsAt,
             trendWindow,
             served);
+    }
+
+    private static DateTimeOffset? LaterOf(DateTimeOffset? first, DateTimeOffset? second) =>
+        first is null ? second : second is null ? first : first > second ? first : second;
+
+    private static DateTimeOffset? LastBreakEndedAt(IReadOnlyList<ExerciseSession> orderedNewestFirst, StrengthStateSettings settings)
+    {
+        for (var index = 0; index < orderedNewestFirst.Count - 1; index++)
+        {
+            if ((orderedNewestFirst[index].StartedAt - orderedNewestFirst[index + 1].StartedAt).TotalDays >= settings.BreakDaysRestartingTheTrend)
+            {
+                return orderedNewestFirst[index].StartedAt;
+            }
+        }
+
+        return null;
     }
 
     private static List<SessionStrengthPoint>? TrendWindow(

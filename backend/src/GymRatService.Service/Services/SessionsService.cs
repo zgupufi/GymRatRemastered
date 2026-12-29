@@ -479,16 +479,20 @@ public class SessionsService(
         DateTimeOffset now)
     {
         var settings = ToProgressionSettings(entry, weightStepKg);
-        var normal = ProgressionCalculator.Calculate(settings, state, rules);
+        var asOf = open?.StartedAt ?? now;
+        var isAfterBreak = ProgressionCalculator.IsAfterBreak(state, asOf, rules);
+        var normal = ProgressionCalculator.Calculate(settings, state, rules, asOf);
         var current = deloads.Current;
         var startsNextSession = current is not null && open is not null && open.StartedAt < current.AvailableFrom;
         var deload = current is not null && !startsNextSession
             ? DeloadCalculator.Plan(settings, entry.TargetSets, state, normal, rules)
             : null;
-        var relief = deload is null
-            ? StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules)
-            : new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt);
-        var offer = current is null
+        var relief = deload is not null
+            ? new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt)
+            : isAfterBreak
+                ? new ReliefPlan(normal, entry.TargetSets, null)
+                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules);
+        var offer = current is null && !isAfterBreak
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
             : null;
         var modified = TargetModifierCalculator.Apply(
@@ -508,9 +512,9 @@ public class SessionsService(
             target.Reason,
             target.LastWeightKg,
             target.LastReps,
-            hasHistory ? state.Confidence : null,
+            hasHistory ? (isAfterBreak ? StrengthConfidence.Low : state.Confidence) : null,
             state.Estimate?.Basis,
-            hasHistory ? state.ConfidenceReasons : [],
+            hasHistory ? (isAfterBreak ? [StrengthConfidenceReason.LongBreak] : state.ConfidenceReasons) : [],
             target.Details,
             SetAdjustmentCalculator.Calculate(modified.Settings, deload?.Sets ?? entry.TargetSets, deload is null && !isEffortRaised).ToDto(),
             entry.TargetSets,

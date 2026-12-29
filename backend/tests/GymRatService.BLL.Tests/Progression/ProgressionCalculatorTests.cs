@@ -744,6 +744,75 @@ public class ProgressionCalculatorTests
         Assert.Equal(((decimal)expectedKg, 8, reason), (target.WeightKg, target.Reps, target.Reason));
     }
 
+    [Theory]
+    [InlineData(21, 102.5, ProgressionReason.IncreaseWeight)]
+    [InlineData(30, 100, ProgressionReason.Hold)]
+    [InlineData(60, 90, ProgressionReason.Hold)]
+    [InlineData(182, 80, ProgressionReason.Hold)]
+    [InlineData(365, 80, ProgressionReason.Hold)]
+    public void Calculate_StartsLighterAfterABreak(int daysAway, double expectedKg, ProgressionReason expectedReason)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        var sessions = Enumerable.Range(0, 5)
+            .Select(index => new ExerciseSession(FirstDay.AddDays(-index * 2), [Set(12, 100, 2), Set(12, 100, 2), Set(12, 100, 2)]))
+            .ToList();
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(daysAway));
+
+        // Assert
+        Assert.Equal(((decimal)expectedKg, 8, expectedReason), (target.WeightKg!.Value, target.Reps, target.Reason));
+    }
+
+    [Fact]
+    public void Calculate_KeepsTheWeightAfterABreak_WhenOneStepIsMoreThanAQuarterOfIt()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 5m);
+        var state = StrengthStateCalculator.Calculate([new ExerciseSession(FirstDay, [Set(12, 10, 2), Set(12, 10, 2), Set(12, 10, 2)])], StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(200));
+
+        // Assert
+        Assert.Equal((10m, 8), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_LowersTheRepsByTheSameShare_ForAnExerciseWithoutWeight()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 1m);
+        var state = StrengthStateCalculator.Calculate([new ExerciseSession(FirstDay, [Set(10, 0, 2), Set(10, 0, 2), Set(10, 0, 2)])], StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(200));
+
+        // Assert
+        Assert.Equal((0m, 8), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_DoesNotReadTheSessionsBeforeABreakAsADecline()
+    {
+        // Arrange
+        var sessions = new[]
+        {
+            new ExerciseSession(FirstDay, [Set(8, 80, 2), Set(8, 80, 2), Set(8, 80, 2)]),
+            new ExerciseSession(FirstDay.AddDays(-100), [Set(12, 100, 2), Set(12, 100, 2), Set(12, 100, 2)]),
+            new ExerciseSession(FirstDay.AddDays(-102), [Set(12, 100, 2), Set(12, 100, 2), Set(12, 100, 2)]),
+        };
+
+        // Act
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Assert
+        Assert.Equal(FirstDay, state.TrendRestartsAt);
+        Assert.Single(state.TrendPointsOldestFirst);
+    }
+
     private static ProgressionTarget Calculate(ProgressionSettings settings, params LoggedSet[][] newestFirst)
     {
         var sessions = newestFirst.Select((sets, index) => new ExerciseSession(FirstDay.AddDays(-index), sets)).ToList();
