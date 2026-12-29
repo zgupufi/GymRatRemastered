@@ -309,15 +309,10 @@ public class SessionsService(
 
         var finishedAt = request.StartedAt + ActiveSessions.MaximumAge < now ? request.StartedAt + ActiveSessions.MaximumAge : now;
         session.FinishedAt = finishedAt < request.StartedAt ? request.StartedAt : finishedAt;
-        session.DurationSeconds = (int)(session.FinishedAt.Value - request.StartedAt).TotalSeconds;
 
         foreach (var exercise in request.Exercises)
         {
-            var card = await GetVisibleExerciseAsync(userId, exercise.ExerciseId, cancellationToken);
-            if (card.ArchivedAt.HasValue)
-            {
-                throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exercise.ExerciseId);
-            }
+            await GetVisibleExerciseAsync(userId, exercise.ExerciseId, cancellationToken);
 
             var (snapshot, plannedRepsMin) = await EarlyLimitSnapshotOfAsync(userId, session, exercise.ExerciseId, exercise.Target, cancellationToken);
             foreach (var (set, index) in exercise.Sets.Select((set, index) => (set, index)))

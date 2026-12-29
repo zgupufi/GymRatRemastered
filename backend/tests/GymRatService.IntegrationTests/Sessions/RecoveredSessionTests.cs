@@ -32,7 +32,7 @@ public sealed class RecoveredSessionTests : IDisposable
     }
 
     [Fact]
-    public async Task Recover_FinishesNowAtTheLatest_WhenTheWorkoutStartedRecently()
+    public async Task Recover_StoresNoLength_BecauseTheTimeOfTheSetsIsUnknown()
     {
         var (client, bench, workoutId) = await ArrangeAsync("ana@example.com");
         var id = Guid.NewGuid();
@@ -41,7 +41,21 @@ public sealed class RecoveredSessionTests : IDisposable
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var detail = await client.GetFromJsonAsync<SessionDetailDto>($"/api/sessions/{id}");
-        Assert.InRange(detail!.DurationSeconds!.Value, 49 * 60, 51 * 60);
+        Assert.Null(detail!.DurationSeconds);
+        Assert.Null((await client.GetFromJsonAsync<PendingRatingDto>("/api/sessions/pending-rating"))?.SessionId);
+    }
+
+    [Fact]
+    public async Task Recover_AcceptsAnExerciseThatWasArchivedMeanwhile()
+    {
+        var (client, _, workoutId) = await ArrangeAsync("ana@example.com");
+        var created = await client.PostAsJsonAsync("/api/exercises", new { name = "Old curl", mainMuscle = "Biceps", equipment = "Dumbbells" });
+        var custom = (await created.Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        (await client.DeleteAsync($"/api/exercises/{custom.Id}")).EnsureSuccessStatusCode();
+
+        var response = await RecoverAsync(client, Guid.NewGuid(), workoutId, _factory.Time.GetUtcNow().AddHours(-2), custom.Id, [new(8, 60, 2)]);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
     }
 
     [Fact]
