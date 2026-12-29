@@ -14,6 +14,7 @@ import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
 import { spring } from '../../lib/motion'
 import { WORKOUT_PATH } from '../../lib/workoutPath'
+import { useWorkoutsChanged } from '../../lib/workoutsChanged'
 import { DAY_NAMES } from '../../lib/dayNames'
 import { WorkoutInProgress } from './WorkoutInProgress'
 import './DashboardPage.css'
@@ -90,6 +91,8 @@ export function DashboardPage() {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
   const [endedDeloads, setEndedDeloads] = useState(0)
+  const [changes, setChanges] = useState(0)
+  useWorkoutsChanged(() => setChanges((count) => count + 1))
 
   useEffect(() => {
     const controller = new AbortController()
@@ -215,7 +218,7 @@ export function DashboardPage() {
         </motion.section>
       ) : null}
 
-      {loading ? null : <DeloadList onEnded={() => setEndedDeloads((count) => count + 1)} />}
+      {loading ? null : <DeloadList key={changes} onEnded={() => setEndedDeloads((count) => count + 1)} />}
 
       {showPlan && state.status !== 'loading' ? <PendingRatingPrompt /> : null}
 

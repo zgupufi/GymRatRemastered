@@ -43,6 +43,7 @@ async function settle() {
 }
 
 let clockOffset = 0
+let nowSpy: { mockReturnValue: (value: number) => unknown }
 
 function skipArrivalGuard() {
   clockOffset += 600
@@ -73,7 +74,7 @@ describe('PendingRatingPrompt', () => {
 
   beforeEach(() => {
     const realNow = performance.now.bind(performance)
-    vi.spyOn(performance, 'now').mockImplementation(() => realNow() + clockOffset)
+    nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => realNow() + clockOffset)
     vi.mocked(getPendingRating).mockResolvedValue(due)
     vi.mocked(saveSessionRating).mockResolvedValue()
     vi.mocked(saveJointAches).mockResolvedValue()
@@ -307,6 +308,7 @@ describe('PendingRatingPrompt', () => {
   })
 
   it('ignores taps for half a second after the card arrives, but not the keyboard', async () => {
+    nowSpy.mockReturnValue(1000)
     const user = userEvent.setup()
     renderPrompt()
     await screen.findByRole('heading', { name: title })
@@ -362,6 +364,129 @@ describe('PendingRatingPrompt', () => {
     expect(screen.getByLabelText('Minutes trained')).toHaveValue(6)
   })
 
+  describe('recent session line', () => {
+    const recent = {
+      sessionId: 's9',
+      workoutName: 'Push Day',
+      finishedAt: new Date().toISOString(),
+      recordedDurationSeconds: 3600,
+      durationNeedsCheck: false,
+      sessionRpe: 7,
+      durationMinutes: null,
+      exercises: [
+        { exerciseId: 'e1', name: 'Back Squat', hasJointAche: false },
+        { exerciseId: 'e2', name: 'Leg Press', hasJointAche: true },
+      ],
+    }
+
+    beforeEach(() => {
+      vi.mocked(getPendingRating).mockResolvedValue({ ...noPendingRating, recent })
+    })
+
+    it('shows the saved values in one line', async () => {
+      renderPrompt()
+
+      expect(
+        await screen.findByText(/Push Day · Today, .* · Effort 7 of 10 · Joint ache: Leg Press/),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument()
+    })
+
+    it('shows no line without a recent session', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
+      renderPrompt()
+      await settle()
+
+      expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument()
+    })
+
+    it('shows no line on the page of a finished workout', async () => {
+      renderPrompt('s9')
+      await settle()
+
+      expect(screen.queryByText(/Effort 7 of 10/)).not.toBeInTheDocument()
+    })
+
+    it('changes the effort with the saved values as the start', async () => {
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+      expect(screen.getByText(/Session effort/)).toHaveTextContent('7 of 10')
+      skipArrivalGuard()
+
+      await user.click(screen.getByRole('button', { name: 'Change session effort' }))
+      await user.click(option('4 of 10'))
+
+      expect(saveSessionRating).toHaveBeenCalledWith('s9', 4, undefined)
+    })
+
+    it('closes the editor and removes the line when the time to rate has passed', async () => {
+      vi.mocked(saveSessionRating).mockRejectedValue(
+        new ApiError(400, 'closed', 'BLException_SessionRatingsService_RatingWindowClosed'),
+      )
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+      await user.click(screen.getByRole('button', { name: 'Change session effort' }))
+      vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
+
+      await user.click(option('4 of 10'))
+
+      await waitFor(() => expect(screen.queryByText(/Session effort/)).not.toBeInTheDocument())
+      expect(screen.queryByRole('button', { name: 'Change' })).not.toBeInTheDocument()
+    })
+
+    it('shows nothing of the line after another user signs in', async () => {
+      const first = renderPrompt()
+      await screen.findByText(/Effort 7 of 10/)
+      first.unmount()
+      vi.mocked(getPendingRating).mockResolvedValue(noPendingRating)
+
+      renderPrompt()
+      await settle()
+
+      expect(screen.queryByText(/Effort 7 of 10/)).not.toBeInTheDocument()
+      expect(localStorage.length).toBe(0)
+    })
+
+    it('keeps the editor open when a refresh brings a prompt for another session', async () => {
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+      vi.mocked(getPendingRating).mockResolvedValue(due)
+
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+        await Promise.resolve()
+      })
+
+      expect(screen.getByRole('button', { name: /Leg Press/ })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Done' })).toBeInTheDocument()
+    })
+
+    it('labels the dismiss button of an unrated session Close', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue({ ...noPendingRating, recent: { ...recent, sessionRpe: null } })
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: 'Skip' })).not.toBeInTheDocument()
+    })
+
+    it('removes a flag and saves the rest', async () => {
+      const user = userEvent.setup()
+      renderPrompt()
+      await user.click(await screen.findByRole('button', { name: 'Change' }))
+      expect(screen.getByRole('button', { name: /Leg Press/ })).toHaveAttribute('aria-pressed', 'true')
+      skipArrivalGuard()
+
+      await user.click(screen.getByRole('button', { name: /Leg Press/ }))
+
+      await waitFor(() => expect(saveJointAches).toHaveBeenLastCalledWith('s9', []))
+    })
+  })
+
   describe('joint ache note', () => {
     const withExercises: PendingRating = {
       ...due,
@@ -407,6 +532,49 @@ describe('PendingRatingPrompt', () => {
         expect(screen.getByRole('button', { name: /Back Squat/ })).toHaveAttribute('aria-pressed', 'false'),
       )
       expect(await screen.findByText('Could not save your note.')).toBeInTheDocument()
+    })
+
+    it('keeps the ache list after the effort rating is skipped and removes it with Done', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue(withExercises)
+      const user = userEvent.setup()
+      renderPrompt()
+      await findCard()
+
+      await user.click(option('Skip'))
+
+      await waitFor(() => expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument())
+      expect(screen.getByText(/Push day/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /Back Squat/ }))
+      await waitFor(() => expect(saveJointAches).toHaveBeenLastCalledWith('s1', ['e2', 'e1']))
+      await user.click(option('Done'))
+      await waitFor(() => expect(screen.queryByText(/Joint ache or soreness/)).not.toBeInTheDocument())
+    })
+
+    it('keeps the ache list while it is used and the next refresh skips the session', async () => {
+      vi.mocked(getPendingRating).mockResolvedValueOnce(withExercises).mockResolvedValue(noPendingRating)
+      const user = userEvent.setup()
+      renderPrompt()
+      await findCard()
+      await user.click(option('Skip'))
+
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+        await Promise.resolve()
+      })
+
+      expect(screen.getByText(/Joint ache or soreness/)).toBeInTheDocument()
+    })
+
+    it('ignores an early tap on an exercise', async () => {
+      nowSpy.mockReturnValue(1000)
+      vi.mocked(getPendingRating).mockResolvedValue(withExercises)
+      const user = userEvent.setup()
+      renderPrompt()
+      await screen.findByRole('heading', { name: title })
+
+      await user.click(screen.getByRole('button', { name: /Back Squat/ }))
+
+      expect(saveJointAches).not.toHaveBeenCalled()
     })
 
     it('is not shown for a session without exercises', async () => {
