@@ -269,8 +269,27 @@
   color: var(--text-3);
 }
 
+.recent-rating {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+  background: var(--fill-raised);
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.recent-rating p {
+  margin: 0;
+}
+
+.recent-rating button,
+.recent-rating__done,
 .joint-ache__done {
-  margin-top: var(--space-4);
+  flex: none;
   min-height: 2.75rem;
   padding: 0 var(--space-4);
   border: 1px solid var(--hairline);
@@ -279,6 +298,16 @@
   color: var(--text);
   font: inherit;
   cursor: pointer;
+}
+
+.joint-ache__done {
+  margin-top: var(--space-4);
+}
+
+.recent-rating__editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 
 .joint-ache__context {

@@ -11,11 +11,11 @@ interface Rating {
 const UNRATED: Rating = { rpe: null, minutes: undefined }
 const WINDOW_CLOSED_CODE = 'BLException_SessionRatingsService_RatingWindowClosed'
 
-export function useSessionRating(sessionId: string, onExpired: () => void) {
+export function useSessionRating(sessionId: string, onExpired: () => void, initial: Rating = UNRATED) {
   const { showToast } = useToast()
-  const [rating, setRating] = useState(UNRATED)
-  const draft = useRef(UNRATED)
-  const saved = useRef(UNRATED)
+  const [rating, setRating] = useState(initial)
+  const draft = useRef(initial)
+  const saved = useRef(initial)
   const latest = useRef(0)
   const tail = useRef<Promise<unknown>>(Promise.resolve())
 
