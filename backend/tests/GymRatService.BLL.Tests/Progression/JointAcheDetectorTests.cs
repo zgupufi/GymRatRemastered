@@ -25,6 +25,18 @@ public class JointAcheDetectorTests
         Assert.Equal(expected, JointAcheDetector.IsRepeated(sessions, null));
     }
 
+    [Theory]
+    [InlineData("xx.", true)]
+    [InlineData("xx..", false)]
+    [InlineData("x.x.", false)]
+    [InlineData("x.x", true)]
+    public void IsRepeated_ReleasesTheHoldAfterTheSecondCleanSession_WhenTheFlagsWereNextToEachOther(string newestLast, bool expected)
+    {
+        var sessions = Sessions(newestLast);
+
+        Assert.Equal(expected, JointAcheDetector.IsRepeated(sessions, null, JointAcheSettings.Default, Day.AddDays(newestLast.Length)));
+    }
+
     [Fact]
     public void IsRepeated_IgnoresTheOrderTheSessionsWereLoadedIn()
     {
