@@ -23,6 +23,10 @@ public interface ISessionsService
 
     Task SaveExerciseSetsAsync(Guid userId, Guid id, Guid exerciseId, SaveExerciseSetsRequest request, CancellationToken cancellationToken);
 
+    Task RecoverSessionAsync(Guid userId, RecoveredSessionRequest request, CancellationToken cancellationToken);
+
+    Task SaveCorrectedSetsAsync(Guid userId, Guid id, Guid exerciseId, CorrectedSetsRequest request, CancellationToken cancellationToken);
+
     Task FinishSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken);
 
     Task<LastSessionDto> GetLastSessionAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken);

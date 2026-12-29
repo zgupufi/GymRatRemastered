@@ -17,6 +17,7 @@ import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } fr
 import { useAuth } from '../../auth/AuthContext'
 import { RunningWorkout } from '../../components/Execution/RunningWorkout'
 import { waitForPendingSaves, waitForReadinessSave } from '../../components/Execution/saveQueue'
+import { LostSets } from '../../components/Execution/LostSets'
 import { flushSets } from '../../components/Execution/setSync'
 import { useSetSyncIdentity } from '../../components/Execution/useSetSyncIdentity'
 import { WorkoutPickerModal } from '../../components/Execution/WorkoutPickerModal'
@@ -265,6 +266,7 @@ export function WorkoutExecutionPage() {
   return (
     <main className="page execution">
       <BackButton />
+      <LostSets unit={unit} />
       <div className="execution__card">
         {selected ? (
           <>
