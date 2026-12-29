@@ -16,6 +16,16 @@ public sealed record ProgressionRules
 
     public ReadinessSettings Readiness { get; init; } = ReadinessSettings.Default;
 
+    public int BreakDaysWithoutRaise { get; init; } = 28;
+
+    public int BreakDaysLighter { get; init; } = 56;
+
+    public decimal BreakLighterFraction { get; init; } = 0.10m;
+
+    public int BreakDaysMuchLighter { get; init; } = 182;
+
+    public decimal BreakMuchLighterFraction { get; init; } = 0.20m;
+
     public int RepRangeTolerance { get; init; } = 2;
 
     public decimal MaximumFirstWeightIncreaseFraction { get; init; } = 0.10m;
