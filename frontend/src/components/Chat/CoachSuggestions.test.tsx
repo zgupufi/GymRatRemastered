@@ -39,7 +39,7 @@ const suggestion: CoachSuggestion = {
 
 async function askCoach() {
   const user = userEvent.setup()
-  render(<ChatWidget />)
+  render(<ChatWidget owner="ana" hidden={false} />)
   await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
   await user.type(screen.getByRole('textbox'), 'Why is my bench stuck?{Enter}')
   return { user, card: await screen.findByRole('region', { name: 'Suggested change for Bench Press · Push Day' }) }
@@ -119,13 +119,13 @@ describe('Coach suggestions in the chat', () => {
   })
 
   it('marks stored suggestions that are no longer pending when the chat opens', async () => {
-    saveChatEntries([
+    saveChatEntries('ana', [
       { id: 0, kind: 'user', content: 'Help' },
       { id: 1, kind: 'assistant', content: 'Try this.', suggestions: [suggestion] },
     ])
     vi.mocked(getPendingSuggestions).mockResolvedValue({ items: [], page: 1, pageSize: 100, totalCount: 0 })
     const user = userEvent.setup()
-    render(<ChatWidget />)
+    render(<ChatWidget owner="ana" hidden={false} />)
 
     await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
 
@@ -133,12 +133,12 @@ describe('Coach suggestions in the chat', () => {
   })
 
   it('does not ask the server when nothing is pending', async () => {
-    saveChatEntries([
+    saveChatEntries('ana', [
       { id: 0, kind: 'user', content: 'Help' },
       { id: 1, kind: 'assistant', content: 'Done.', suggestions: [{ ...suggestion, status: 'Applied' }] },
     ])
     const user = userEvent.setup()
-    render(<ChatWidget />)
+    render(<ChatWidget owner="ana" hidden={false} />)
 
     await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
 

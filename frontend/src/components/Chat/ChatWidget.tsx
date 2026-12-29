@@ -20,10 +20,15 @@ const SUGGESTIONS = [
   'Swap squats for leg press',
 ]
 
-export function ChatWidget() {
+export function ChatWidget({ owner, hidden }: { owner: string; hidden: boolean }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
-  const { entries, pending, send, retry, clear, resolveSuggestion, refreshSuggestions } = useChat()
+
+  if (hidden && open) {
+    setOpen(false)
+  }
+
+  const { entries, pending, send, retry, clear, resolveSuggestion, refreshSuggestions } = useChat(owner)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -93,6 +98,10 @@ export function ChatWidget() {
     if (!pending) {
       void send(text)
     }
+  }
+
+  if (hidden) {
+    return null
   }
 
   return (

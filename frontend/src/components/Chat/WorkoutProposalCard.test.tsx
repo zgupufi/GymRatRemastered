@@ -100,7 +100,7 @@ async function propose(...suggestions: CoachSuggestion[]) {
     totalCount: suggestions.length,
   })
   const user = userEvent.setup()
-  render(<ChatWidget />)
+  render(<ChatWidget owner="ana" hidden={false} />)
   await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
   await user.type(screen.getByRole('textbox'), 'Change it{Enter}')
   await screen.findByText('Review it.')
@@ -209,7 +209,7 @@ describe('Coach workout proposals', () => {
   })
 
   it('does not expire a card that arrives while the open-chat check is in flight', async () => {
-    saveChatEntries([
+    saveChatEntries('ana', [
       { id: 0, kind: 'user', content: 'Help' },
       { id: 1, kind: 'assistant', content: 'Earlier.', suggestions: [deletion] },
     ])
@@ -221,7 +221,7 @@ describe('Coach workout proposals', () => {
       suggestions: [replacement],
     })
     const user = userEvent.setup()
-    render(<ChatWidget />)
+    render(<ChatWidget owner="ana" hidden={false} />)
     await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
     await user.type(screen.getByRole('textbox'), 'Change it{Enter}')
     await screen.findByText('Review it.')

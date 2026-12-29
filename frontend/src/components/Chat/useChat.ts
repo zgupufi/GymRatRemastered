@@ -21,7 +21,15 @@ function isUnusableReply(reply: string): boolean {
   return /<tool_call|<function=/i.test(reply)
 }
 
-const CHANGED_EVENT = 'gymrat:chat-changed'
+const REQUEST_LIMIT_MS = 125_000
+
+const TIMEOUT_MESSAGE = 'The coach took too long. Check your workouts before you try again.'
+
+const PREPARED_TEXT = 'Here is what I prepared.'
+
+const DONE_TEXT = 'Done.'
+
+const MAX_HISTORY_TEXT = 8000
 
 export type SuggestionAction = 'apply' | 'dismiss'
 
@@ -126,81 +134,103 @@ function withoutLeadingAssistant(entries: ChatEntry[]): ChatEntry[] {
 }
 
 export function toHistory(entries: ChatEntry[]): ChatHistoryItem[] {
-  const delivered = entries.filter((entry, index) => entry.kind !== 'error' && entries[index + 1]?.kind !== 'error')
+  const usable = entries.filter((entry) => entry.content.trim() !== '')
+  const delivered = usable.filter((entry, index) => entry.kind !== 'error' && usable[index + 1]?.kind !== 'error')
   return withoutLeadingAssistant(withoutLeadingAssistant(delivered).slice(-HISTORY_LIMIT)).map((entry) => ({
     role: entry.kind === 'user' ? 'User' : 'Assistant',
-    content: entry.content,
+    content: entry.content.slice(0, MAX_HISTORY_TEXT),
   }))
 }
 
-export function useChat() {
-  const [initial] = useState(loadChatEntries)
+export function useChat(owner: string) {
+  const [initial] = useState(() => loadChatEntries(owner))
   const [entries, setEntries] = useState<ChatEntry[]>(initial)
   const [pending, setPending] = useState(false)
   const nextId = useRef(nextIdAfter(initial))
   const entriesRef = useRef<ChatEntry[]>(initial)
-
-  const instance = useRef(Symbol('chat'))
-
-  const commit = useCallback((next: ChatEntry[]) => {
-    entriesRef.current = next
-    setEntries(next)
-    if (next.length > 0) {
-      saveChatEntries(next)
-    } else {
-      clearChatEntries()
-    }
-    window.dispatchEvent(new CustomEvent<symbol>(CHANGED_EVENT, { detail: instance.current }))
-  }, [])
+  const lifetimeRef = useRef<AbortController | null>(null)
+  const running = useRef(false)
 
   useEffect(() => {
-    const onChanged = (event: Event) => {
-      if ((event as CustomEvent<symbol>).detail === instance.current) {
+    const lifetime = new AbortController()
+    lifetimeRef.current = lifetime
+    return () => lifetime.abort()
+  }, [])
+
+  const isLive = useCallback(() => lifetimeRef.current !== null && !lifetimeRef.current.signal.aborted, [])
+
+  const commit = useCallback(
+    (update: (current: ChatEntry[]) => ChatEntry[]) => {
+      if (!isLive()) {
         return
       }
-      const stored = loadChatEntries()
-      entriesRef.current = stored
-      nextId.current = Math.max(nextId.current, nextIdAfter(stored))
-      setEntries(stored)
-    }
-    window.addEventListener(CHANGED_EVENT, onChanged)
-    return () => window.removeEventListener(CHANGED_EVENT, onChanged)
-  }, [])
+      const next = update(entriesRef.current)
+      entriesRef.current = next
+      setEntries(next)
+      if (next.length > 0) {
+        saveChatEntries(owner, next)
+      } else {
+        clearChatEntries()
+      }
+    },
+    [isLive, owner],
+  )
 
   const send = useCallback(
     async (text: string) => {
+      const lifetime = lifetimeRef.current
+      if (!lifetime || lifetime.signal.aborted || running.current) {
+        return
+      }
+      running.current = true
       const history = toHistory(entriesRef.current)
-      commit([...entriesRef.current, { id: nextId.current++, kind: 'user', content: text }])
+      commit((current) => [...current, { id: nextId.current++, kind: 'user', content: text }])
       setPending(true)
+      const request = new AbortController()
+      let timedOut = false
+      const timer = setTimeout(() => {
+        timedOut = true
+        request.abort()
+      }, REQUEST_LIMIT_MS)
+      const cancel = () => request.abort()
+      lifetime.signal.addEventListener('abort', cancel)
+      const fail = (content: string) =>
+        commit((current) => [...current, { id: nextId.current++, kind: 'error', content, retryText: text }])
       try {
-        const result = await sendChatMessage(text, history)
-        if (isUnusableReply(result.reply)) {
-          commit([
-            ...entriesRef.current,
-            { id: nextId.current++, kind: 'error', content: UNUSABLE_REPLY_MESSAGE, retryText: text },
-          ])
+        const result = await sendChatMessage(text, history, request.signal)
+        if (lifetime.signal.aborted) {
           return
         }
-        commit([
-          ...entriesRef.current,
+        const hasCards = (result.suggestions?.length ?? 0) > 0
+        if (isUnusableReply(result.reply) || (result.reply.trim() === '' && !hasCards && !result.workoutsChanged)) {
+          fail(UNUSABLE_REPLY_MESSAGE)
+          return
+        }
+        const content = result.reply.trim() === '' ? (hasCards ? PREPARED_TEXT : DONE_TEXT) : result.reply
+        commit((current) => [
+          ...current,
           {
             id: nextId.current++,
             kind: 'assistant',
-            content: result.reply,
+            content,
             workoutsChanged: result.workoutsChanged,
-            ...(result.suggestions?.length ? { suggestions: result.suggestions } : {}),
+            ...(hasCards ? { suggestions: result.suggestions } : {}),
           },
         ])
         if (result.workoutsChanged) {
           announceWorkoutsChanged()
         }
       } catch (error) {
-        commit([
-          ...entriesRef.current,
-          { id: nextId.current++, kind: 'error', content: errorMessage(error), retryText: text },
-        ])
+        if (!lifetime.signal.aborted) {
+          fail(timedOut ? TIMEOUT_MESSAGE : errorMessage(error))
+        }
       } finally {
-        setPending(false)
+        clearTimeout(timer)
+        lifetime.signal.removeEventListener('abort', cancel)
+        running.current = false
+        if (!lifetime.signal.aborted) {
+          setPending(false)
+        }
       }
     },
     [commit],
@@ -211,16 +241,20 @@ export function useChat() {
       const current = entriesRef.current
       const index = current.findIndex((entry) => entry.id === errorId)
       const failed = current[index]
-      if (!failed?.retryText) {
+      if (!failed?.retryText || running.current) {
         return
       }
-      commit(current.slice(0, index - 1))
+      const dropped = new Set([errorId])
+      if (current[index - 1]?.kind === 'user') {
+        dropped.add(current[index - 1].id)
+      }
+      commit((entriesNow) => entriesNow.filter((entry) => !dropped.has(entry.id)))
       return send(failed.retryText)
     },
     [commit, send],
   )
 
-  const clear = useCallback(() => commit([]), [commit])
+  const clear = useCallback(() => commit(() => []), [commit])
 
   const refreshSuggestions = useCallback(
     async (signal?: AbortSignal) => {
@@ -230,8 +264,8 @@ export function useChat() {
       }
       const pending = await getPendingSuggestions(signal)
       const pendingIds = new Set(pending.items.map((suggestion) => suggestion.id))
-      commit(
-        withSuggestionStatus(entriesRef.current, (suggestion) =>
+      commit((current) =>
+        withSuggestionStatus(current, (suggestion) =>
           suggestion.status === 'Pending' && asked.has(suggestion.id) && !pendingIds.has(suggestion.id)
             ? 'Expired'
             : suggestion.status,
@@ -251,35 +285,39 @@ export function useChat() {
           await dismissSuggestion(suggestionId)
         }
       } catch (error) {
+        if (!isLive()) {
+          return
+        }
         const code = error instanceof ApiError ? error.code : undefined
         if (code === OUTDATED_CODE) {
-          commit(withUnavailable(entriesRef.current, suggestionId, { outdated: true }))
+          commit((current) => withUnavailable(current, suggestionId, { outdated: true }))
           return
         }
         if (!target || !isWorkoutProposal(target) || !code || !UNAVAILABLE_CODES.includes(code)) {
           throw error
         }
-        commit(withUnavailable(entriesRef.current, suggestionId, { editedSinceProposed: code === STALE_CODE }))
+        commit((current) => withUnavailable(current, suggestionId, { editedSinceProposed: code === STALE_CODE }))
         if (action === 'apply' && code !== STALE_CODE) {
           announceWorkoutsChanged()
           refreshSuggestions().catch(() => undefined)
         }
         return
       }
+      if (!isLive()) {
+        return
+      }
       const status: SuggestionStatus = action === 'apply' ? 'Applied' : 'Dismissed'
-      commit(
-        withSuggestionStatus(entriesRef.current, (suggestion) =>
-          suggestion.id === suggestionId ? status : suggestion.status,
-        ),
+      commit((current) =>
+        withSuggestionStatus(current, (suggestion) => (suggestion.id === suggestionId ? status : suggestion.status)),
       )
       if (action === 'apply') {
         announceWorkoutsChanged()
         if (target?.kind === 'DeleteWorkout') {
-          commit(withWorkoutDeleted(entriesRef.current, target.workoutId))
+          commit((current) => withWorkoutDeleted(current, target.workoutId))
         }
       }
     },
-    [commit, refreshSuggestions],
+    [commit, isLive, refreshSuggestions],
   )
 
   return { entries, pending, send, retry, clear, resolveSuggestion, refreshSuggestions }
