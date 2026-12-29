@@ -618,6 +618,30 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         Assert.Empty(after!.Items);
     }
 
+    [Fact]
+    public async Task ApplyDeletion_KeepsTheSetsOfTheRunningWorkoutInHistory()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, bench.Id, 3);
+        var session = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var sessionId = (await session.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+        await client.PutAsJsonAsync($"/api/sessions/{sessionId}/exercises/{bench.Id}/sets", new SaveExerciseSetsRequest([new SessionSetRequest(8, 60, 2)]));
+        Script(Deletion(workoutId));
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+
+        // Act
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+        var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
+        var history = await client.GetFromJsonAsync<SessionHistoryDto>("/api/sessions");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        Assert.Null(active!.SessionId);
+        Assert.Equal(sessionId, Assert.Single(history!.Items).Id);
+    }
+
     [Theory]
     [InlineData(SuggestionKind.ReplaceExercises)]
     [InlineData(SuggestionKind.DeleteWorkout)]

@@ -3,6 +3,7 @@ using GymRatService.Common.Errors;
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
 using GymRatService.Service.Exceptions;
+using GymRatService.Service.Interfaces;
 using GymRatService.Service.Services;
 using NSubstitute;
 
@@ -20,7 +21,7 @@ public class SessionRatingsServiceTests
 
     public SessionRatingsServiceTests()
     {
-        _service = new SessionRatingsService(_sessions, _workouts, new AdjustableTimeProvider(Now));
+        _service = new SessionRatingsService(_sessions, _workouts, Substitute.For<IAbandonedSessionsService>(), new AdjustableTimeProvider(Now));
     }
 
     [Fact]

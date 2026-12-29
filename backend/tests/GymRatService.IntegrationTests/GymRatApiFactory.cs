@@ -93,7 +93,7 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
                     options
                         .UseSqlite($"Data Source={_databasePath};Pooling=False")
                         .ReplaceService<IModelCustomizer, SqliteDateTimeOffsetModelCustomizer>()
-                        .AddInterceptors(UuidFunctionInterceptor.Instance, Queries, WriteSerializer);
+                        .AddInterceptors(new UuidFunctionInterceptor(Time), Queries, WriteSerializer);
                 }
             });
 
@@ -220,7 +220,9 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
 
 internal sealed class UuidFunctionInterceptor : DbConnectionInterceptor
 {
-    public static UuidFunctionInterceptor Instance { get; } = new();
+    private readonly TimeProvider _time;
+
+    public UuidFunctionInterceptor(TimeProvider time) => _time = time;
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
@@ -234,10 +236,10 @@ internal sealed class UuidFunctionInterceptor : DbConnectionInterceptor
         return Task.CompletedTask;
     }
 
-    private static void Register(DbConnection connection)
+    private void Register(DbConnection connection)
     {
         var sqlite = (SqliteConnection)connection;
-        sqlite.CreateFunction("uuid_generate_v7", () => Guid.CreateVersion7().ToString().ToUpperInvariant());
+        sqlite.CreateFunction("uuid_generate_v7", () => Guid.CreateVersion7(_time.GetUtcNow()).ToString().ToUpperInvariant());
 
         using var command = sqlite.CreateCommand();
         command.CommandText = "PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;";
