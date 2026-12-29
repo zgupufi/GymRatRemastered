@@ -202,7 +202,7 @@ public sealed class ChatUsageLimitsEndpointsTests : IDisposable
 
         // Assert
         await AssertReplyAsync(response, "ok");
-        Assert.Equal(["123456", "7890", "Hi"], _chat.Calls[0].Skip(1).Select(message => message.Text));
+        Assert.Equal(["123456", "7890", "Hi"], _chat.Calls[0].Skip(2).Select(message => message.Text));
     }
 
     [Fact]

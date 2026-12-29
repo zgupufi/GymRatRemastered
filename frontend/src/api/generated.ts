@@ -1763,6 +1763,7 @@ export interface components {
         ChatMessageRequest: {
             message: string;
             history: null | components["schemas"]["ChatHistoryItem"][];
+            timeZone?: null | string;
         };
         ChatMessageResponse: {
             reply: string;
