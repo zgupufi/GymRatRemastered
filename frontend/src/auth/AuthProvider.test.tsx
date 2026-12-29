@@ -541,7 +541,7 @@ describe('AuthProvider', () => {
       expect(await screen.findByText('status:authenticated')).toBeInTheDocument()
       expect(login).toHaveBeenCalledTimes(1)
       expect(localStorage.getItem('gymrat.logoutPending')).toBeNull()
-      expect(logout.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(login).mock.invocationCallOrder[0])
+      expect(vi.mocked(logout).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(login).mock.invocationCallOrder[0])
     })
 
     it('does not keep the marker when the server answers with a refusal', async () => {
