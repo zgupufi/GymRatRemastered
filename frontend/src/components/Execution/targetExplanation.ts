@@ -178,6 +178,9 @@ function isHeldForReadiness(target: ExerciseTarget): boolean {
   )
 }
 
+const FLAT_WITHOUT_EFFORT =
+  'The same for six sessions. Rate your sets, so the app can tell a plateau from sets that are too easy.'
+
 const BODYWEIGHT_FIRST_TIME =
   'No logged sets yet. Do reps in this range at the target effort. Extra weight is optional.'
 
@@ -203,7 +206,8 @@ export function targetWhy(target: ExerciseTarget, bodyweight = false): string | 
   if (target.reason === 'Hold' && target.confidenceReasons?.includes('LongBreak')) {
     return 'Welcome back. Start lighter and build up again.'
   }
-  return Object.hasOwn(WHY, target.reason) ? WHY[target.reason](target) : null
+  const why = Object.hasOwn(WHY, target.reason) ? WHY[target.reason](target) : null
+  return why && target.reasonDetails?.includes('FlatWithoutEffort') ? `${why} ${FLAT_WITHOUT_EFFORT}` : why
 }
 
 const FATIGUE_LINES: [Modifier, string][] = [

@@ -2585,7 +2585,7 @@ export interface components {
         /** @enum {unknown} */
         TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
         /** @enum {unknown} */
-        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "StepTooLarge" | "NewRepRange";
+        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "StepTooLarge" | "NewRepRange" | "FlatWithoutEffort";
         /** @enum {unknown} */
         TrainingLevel: "Beginner" | "Intermediate" | "Advanced" | null;
         UpdateUserSettingsRequest: {

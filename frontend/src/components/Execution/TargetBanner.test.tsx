@@ -141,6 +141,24 @@ describe('TargetBanner', () => {
     expect(screen.getByText('The weight goes up.')).toBeInTheDocument()
   })
 
+  it('asks for ratings after six flat sessions without them', () => {
+    render(
+      banner({
+        reason: 'AddRep',
+        weightKg: 60,
+        reps: 11,
+        lastReps: [10, 10, 10],
+        reasonDetails: ['FlatWithoutEffort'],
+      }),
+    )
+
+    expect(
+      screen.getByText(
+        /Same weight\. Build up to 12 reps.*The same for six sessions\. Rate your sets, so the app can tell a plateau from sets that are too easy\./,
+      ),
+    ).toBeInTheDocument()
+  })
+
   it('explains an added rep, also when lighter sets keep the weight', () => {
     const { rerender } = render(banner({ reason: 'AddRep', weightKg: 60, reps: 10, lastReps: [9, 9, 8] }))
 

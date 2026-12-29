@@ -20,6 +20,30 @@ public static class StallResponseCalculator
         DateTimeOffset now,
         ProgressionRules rules)
     {
+        var plan = ApplyRelief(settings, plannedSets, state, target, now, rules);
+
+        return plan.Target == target && IsFlatWithoutEffort(settings, state, rules) && !target.Details.Contains(TargetReasonDetail.FlatWithoutEffort)
+            ? plan with { Target = target with { Details = [.. target.Details, TargetReasonDetail.FlatWithoutEffort] } }
+            : plan;
+    }
+
+    private static bool IsFlatWithoutEffort(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    {
+        var assessment = StallDetector.Detect(ProgressionCalculator.TrendExposures(settings, state, rules), ProgressionCalculator.TrendDetection(state, rules));
+
+        return assessment.Evidence.Contains(StallEvidence.NoMeaningfulImprovement)
+            && assessment.Evidence.Contains(StallEvidence.NotEnoughEffortData)
+            && assessment.ComparableExposuresOldestFirst.Count >= rules.StallResponse.SessionsForFlatWithoutEffort;
+    }
+
+    private static ReliefPlan ApplyRelief(
+        ProgressionSettings settings,
+        int plannedSets,
+        StrengthState state,
+        ProgressionTarget target,
+        DateTimeOffset now,
+        ProgressionRules rules)
+    {
         var unchanged = new ReliefPlan(target, plannedSets, null);
         var points = state.TrendPointsOldestFirst;
 
