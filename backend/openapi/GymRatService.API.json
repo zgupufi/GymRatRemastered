@@ -3060,8 +3060,10 @@
             "format": "double"
           },
           "isAssisted": {
-            "type": "boolean",
-            "default": false
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

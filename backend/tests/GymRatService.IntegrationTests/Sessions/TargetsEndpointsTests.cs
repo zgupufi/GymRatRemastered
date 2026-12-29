@@ -579,7 +579,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         var target = await GetSingleTargetAsync(client, workoutId);
 
         // Assert
-        Assert.False(target.IsAssisted);
+        Assert.Equal(false, target.IsAssisted);
     }
 
     [Fact]

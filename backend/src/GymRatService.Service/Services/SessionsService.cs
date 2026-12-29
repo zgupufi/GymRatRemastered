@@ -593,7 +593,8 @@ public class SessionsService(
             modified.Modifiers,
             isEffortRaised ? modified.Settings.RirMin : null,
             isEffortRaised ? modified.Settings.RirMax : null,
-            weightStepKg);
+            weightStepKg,
+            false);
     }
 
     private static decimal? RoundWeight(decimal? weightKg) =>

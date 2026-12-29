@@ -2006,8 +2006,7 @@ export interface components {
             adjustedRirMax?: null | number;
             /** Format: double */
             weightStepKg?: null | number;
-            /** @default false */
-            isAssisted: boolean;
+            isAssisted?: null | boolean;
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */

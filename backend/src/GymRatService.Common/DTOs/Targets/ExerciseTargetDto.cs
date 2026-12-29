@@ -26,4 +26,4 @@ public sealed record ExerciseTargetDto(
     int? AdjustedRirMin = null,
     int? AdjustedRirMax = null,
     decimal? WeightStepKg = null,
-    bool IsAssisted = false);
+    bool? IsAssisted = null);
