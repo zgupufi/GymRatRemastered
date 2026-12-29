@@ -150,6 +150,7 @@ public class SessionRatingsServiceTests
         var session = Session(Now.AddHours(-47));
         session.Sets = [new SessionSet { ExerciseId = squat }, new SessionSet { ExerciseId = press }];
         _sessions.GetByIdAsync(_sessionId, CancellationToken.None).Returns(session);
+        _sessions.ReplaceJointAchesAsync(_userId, _sessionId, Arg.Any<IReadOnlyCollection<Guid>>(), Now, CancellationToken.None).Returns(true);
 
         // Act
         await _service.SaveJointAchesAsync(_userId, _sessionId, new SaveJointAchesRequest([squat, squat]), CancellationToken.None);
@@ -164,12 +165,28 @@ public class SessionRatingsServiceTests
     {
         // Arrange
         _sessions.GetByIdAsync(_sessionId, CancellationToken.None).Returns(Session(Now));
+        _sessions.ReplaceJointAchesAsync(_userId, _sessionId, Arg.Any<IReadOnlyCollection<Guid>>(), Now, CancellationToken.None).Returns(true);
 
         // Act
         await _service.SaveJointAchesAsync(_userId, _sessionId, new SaveJointAchesRequest([]), CancellationToken.None);
 
         // Assert
         await _sessions.Received(1).ReplaceJointAchesAsync(_userId, _sessionId, Arg.Is<IReadOnlyCollection<Guid>>(ids => ids.Count == 0), Now, CancellationToken.None);
+    }
+
+    [Fact]
+    public async Task SaveJointAchesAsync_ThrowsSessionNotFound_WhenTheSessionIsGoneAtTheLock()
+    {
+        // Arrange
+        _sessions.GetByIdAsync(_sessionId, CancellationToken.None).Returns(Session(Now));
+        _sessions.ReplaceJointAchesAsync(_userId, _sessionId, Arg.Any<IReadOnlyCollection<Guid>>(), Now, CancellationToken.None).Returns(false);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.SaveJointAchesAsync(_userId, _sessionId, new SaveJointAchesRequest([]), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.SessionNotFound, exception.Code);
     }
 
     [Fact]

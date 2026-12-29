@@ -9,23 +9,27 @@ public static class ProgressionCalculator
 
     public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state, ProgressionRules rules, DateTimeOffset asOf)
     {
-        var target = Calculate(settings, state, rules);
-
-        return IsAfterBreak(state, asOf, rules) ? AfterBreak(settings, target, DaysAway(state, asOf) ?? 0, rules) : target;
+        return AfterBreakIfAway(settings, state, Calculate(settings, state, rules), asOf, rules);
     }
 
+    public static ProgressionTarget AfterBreakIfAway(
+        ProgressionSettings settings, StrengthState state, ProgressionTarget target, DateTimeOffset asOf, ProgressionRules rules) =>
+        IsAfterBreak(state, asOf, rules) ? AfterBreak(settings, target, DaysAway(state, asOf) ?? 0, rules) : target;
+
     public static int? DaysAway(StrengthState state, DateTimeOffset asOf) =>
-        state.Served.Count == 0 ? null : (int)Math.Floor((asOf - state.Served[^1].StartedAt).TotalDays);
+        (state.LastSessionAt ?? (state.Served.Count == 0 ? null : state.Served[^1].StartedAt)) is { } lastAt ? (int)Math.Floor((asOf - lastAt).TotalDays) : null;
 
     public static bool IsAfterBreak(StrengthState state, DateTimeOffset asOf, ProgressionRules rules) =>
         DaysAway(state, asOf) >= rules.BreakDaysWithoutRaise;
 
     private static ProgressionTarget AfterBreak(ProgressionSettings settings, ProgressionTarget target, int daysAway, ProgressionRules rules)
     {
-        if (target.LastWeightKg is not { } lastKg || target.Reason == ProgressionReason.NoHistory)
+        if (target.LastWeightKg is not { } lastWeightKg || target.Reason == ProgressionReason.NoHistory)
         {
             return target;
         }
+
+        var lastKg = Math.Min(target.WeightKg ?? lastWeightKg, lastWeightKg);
 
         var share = daysAway >= rules.BreakDaysMuchLighter ? rules.BreakMuchLighterFraction
             : daysAway >= rules.BreakDaysLighter ? rules.BreakLighterFraction
@@ -84,6 +88,23 @@ public static class ProgressionCalculator
         return isStalled && target.Reason == ProgressionReason.AddRep
             ? target with { Reason = ProgressionReason.Stalled }
             : target;
+    }
+
+    public static ProgressionTarget FirstInThisRange(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    {
+        var last = Calculate(settings, state, rules);
+        var weightKg = last.LastWeightKg;
+
+        if (weightKg is > 0 && state is { Confidence: not StrengthConfidence.Low, Estimate: { } estimate })
+        {
+            var anchorKg = weightKg.Value;
+            var fittedKg = WeightGrid.Floor(OneRepMaxFormula.LoadFor(estimate.ValueKg, settings.RepsMin, settings.TargetRepsInReserve), anchorKg, settings.WeightStepKg);
+            var cappedKg = WeightGrid.Floor(anchorKg * (1 + rules.MaximumFirstWeightIncreaseFraction), anchorKg, settings.WeightStepKg);
+
+            weightKg = Math.Max(0, Math.Min(fittedKg, cappedKg));
+        }
+
+        return new ProgressionTarget(weightKg, settings.RepsMin, ProgressionReason.Hold, last.LastWeightKg, last.LastReps, [TargetReasonDetail.NewRepRange]);
     }
 
     public static decimal IncreaseWeight(decimal weightKg, decimal stepKg) => weightKg + stepKg;

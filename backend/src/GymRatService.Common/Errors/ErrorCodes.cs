@@ -36,6 +36,8 @@ public static class ErrorCodes
 
     public const string SessionAlreadyFinished = "BLException_SessionsService_SessionAlreadyFinished";
 
+    public const string SetsChanged = "BLException_SessionsService_SetsChanged";
+
     public const string SessionNotFinished = "BLException_SessionRatingsService_SessionNotFinished";
 
     public const string SessionRatingWindowClosed = "BLException_SessionRatingsService_RatingWindowClosed";
