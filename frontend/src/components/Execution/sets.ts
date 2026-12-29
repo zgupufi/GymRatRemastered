@@ -243,8 +243,12 @@ function compareLoads(a: ComparableSet, b: ComparableSet): number {
   return a.weightKg - b.weightKg || a.reps - b.reps
 }
 
+export function leastHelpSetOf<T extends ComparableSet>(sets: T[]): T | null {
+  return pickBest(sets, (a, b) => b.weightKg - a.weightKg || a.reps - b.reps)
+}
+
 export function summarize(
-  exercises: { id: string; name: string }[],
+  exercises: { id: string; name: string; isAssisted?: boolean }[],
   drafts: Record<string, SetDraft[]>,
   unit: WeightUnit,
 ): WorkoutResult {
@@ -254,9 +258,11 @@ export function summarize(
     const entries = toEntries(drafts[exercise.id] ?? [], unit)
     for (const entry of entries) {
       sets += 1
-      volumeKg += entry.weightKg * entry.reps
+      if (!exercise.isAssisted) {
+        volumeKg += entry.weightKg * entry.reps
+      }
     }
-    return { name: exercise.name, best: bestSetOf(entries) }
+    return { name: exercise.name, best: exercise.isAssisted ? leastHelpSetOf(entries) : bestSetOf(entries) }
   })
   return { sets, volumeKg, exercises: results.filter((result) => result.best !== null) }
 }

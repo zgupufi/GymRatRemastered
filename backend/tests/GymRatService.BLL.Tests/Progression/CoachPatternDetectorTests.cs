@@ -47,6 +47,23 @@ public class CoachPatternDetectorTests
         Assert.Null(finding.Pattern);
     }
 
+    [Theory]
+    [InlineData(StallTrend.Stalled, 3, false)]
+    [InlineData(StallTrend.Declining, 3, false)]
+    [InlineData(StallTrend.Flat, 3, true)]
+    public void Detect_FindsNoPattern_ForAnAssistedExercise(StallTrend trend, int failureSets, bool hasJointAche)
+    {
+        // Arrange
+        var target = Target(ProgressionReason.Hold) with { IsAssisted = true };
+
+        // Act
+        var finding = CoachPatternDetector.Detect(
+            target, new TrendSummary(trend, [], 4, []), new FailureCount(12, failureSets, 0), true, hasJointAche, 28, CoachProposalSettings.Default);
+
+        // Assert
+        Assert.Null(finding.Pattern);
+    }
+
     [Fact]
     public void Detect_FindsNoPattern_WhileADeloadIsWaiting()
     {

@@ -566,11 +566,13 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Null(target.DeloadOffer);
     }
 
-    [Fact]
-    public async Task GetExerciseProgress_GivesNoEstimate_ForAnAssistedExercise()
+    [Theory]
+    [InlineData("01a17eb2-f807-7e3c-a4ac-1c1dacfa3216")]
+    [InlineData("01a17eb2-f837-750f-a94b-6ecfb2d41104")]
+    public async Task GetExerciseProgress_GivesNoEstimate_ForAnAssistedExercise(string exerciseId)
     {
         // Arrange
-        var exercise = Guid.Parse("01a17eb2-f807-7e3c-a4ac-1c1dacfa3216");
+        var exercise = Guid.Parse(exerciseId);
         await _factory.SeedAsync(context => context.Exercises.Add(new ExerciseCard { Id = exercise, Name = "Assisted", MainMuscle = MuscleGroup.Back, Equipment = Equipment.Machine }));
         var client = await CreateClientAsync("ana@example.com");
         var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(exercise, 3));
@@ -581,7 +583,7 @@ public sealed class TargetsEndpointsTests : IDisposable
 
         // Assert
         Assert.Empty(progress!.Points);
-        Assert.Equal(1, progress.OmittedDays);
+        Assert.Equal((1, true), (progress.OmittedDays, progress.IsAssisted));
     }
 
     [Fact]

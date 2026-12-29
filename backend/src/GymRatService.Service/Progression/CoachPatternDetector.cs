@@ -31,7 +31,9 @@ public static class CoachPatternDetector
             null,
             hasJointAche);
 
-        CoachPattern? pattern = hasJointAche
+        CoachPattern? pattern = target.IsAssisted == true
+            ? null
+            : hasJointAche
             ? CoachPattern.RepeatedJointAche
             : IsResponding(target)
             ? null

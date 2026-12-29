@@ -133,6 +133,27 @@ describe('sets', () => {
     ])
   })
 
+  it('leaves assisted sets out of the volume and picks the set with the least help', () => {
+    const exercises = [
+      { id: 'a', name: 'Assisted Pull-ups', isAssisted: true },
+      { id: 'b', name: 'Row' },
+    ]
+    const drafts = {
+      a: [
+        { weight: '40', reps: '12', done: true, effort: null },
+        { weight: '30', reps: '8', done: true, effort: null },
+        { weight: '30', reps: '10', done: true, effort: null },
+      ],
+      b: [{ weight: '50', reps: '8', done: true, effort: null }],
+    }
+
+    const result = summarize(exercises, drafts, WeightUnit.Kilograms)
+
+    expect(result.sets).toBe(4)
+    expect(result.volumeKg).toBe(50 * 8)
+    expect(result.exercises[0]).toEqual({ name: 'Assisted Pull-ups', best: { reps: 10, weightKg: 30 } })
+  })
+
   it('treats exercises without drafts as empty', () => {
     expect(summarize([{ id: 'x', name: 'X' }], {}, WeightUnit.Kilograms)).toEqual({
       sets: 0,

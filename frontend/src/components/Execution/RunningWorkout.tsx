@@ -424,20 +424,19 @@ export function RunningWorkout({
     setIndex(target)
   }
 
+  const summaryExercises = () =>
+    workout.exercises.map((entry) => ({
+      ...entry.exercise,
+      isAssisted: targets.find((item) => item.exerciseId === entry.exercise.id)?.isAssisted === true,
+    }))
+
   const complete = () => {
     forgetPosition()
     workoutOver.current = true
     forgetDrafts(sessionId)
     workoutFinishedHaptic()
     rest.skip()
-    onFinished(
-      elapsed,
-      summarize(
-        workout.exercises.map((entry) => entry.exercise),
-        drafts,
-        unit,
-      ),
-    )
+    onFinished(elapsed, summarize(summaryExercises(), drafts, unit))
   }
 
   const finish = async (skipRefused = false) => {

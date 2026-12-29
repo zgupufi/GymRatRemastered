@@ -532,7 +532,7 @@ public class SessionsService(
                 .Distinct()
                 .Count();
 
-            return new ExerciseProgressResponseDto([], assistedDays);
+            return new ExerciseProgressResponseDto([], assistedDays, true);
         }
 
         var days = sets
@@ -569,12 +569,14 @@ public class SessionsService(
             targets
                 .Select(loaded => new TargetInsight(
                     loaded.Target,
-                    TrendSummarizer.Summarize(
-                        ToProgressionSettings(loaded.Entry, loaded.Target.WeightStepKg ?? loaded.Entry.WeightStepKg),
-                        loaded.State,
-                        ReasonBeforeReadiness(loaded.Target),
-                        CoachStateSettings.Default,
-                        loaded.Rules),
+                    AssistedExercises.Contains(loaded.Entry.ExerciseId)
+                        ? new TrendSummary(StallTrend.NotEnoughData, [], 0, [])
+                        : TrendSummarizer.Summarize(
+                            ToProgressionSettings(loaded.Entry, loaded.Target.WeightStepKg ?? loaded.Entry.WeightStepKg),
+                            loaded.State,
+                            ReasonBeforeReadiness(loaded.Target),
+                            CoachStateSettings.Default,
+                            loaded.Rules),
                     loaded.Deloads.Current?.Trigger,
                     loaded.HasRepeatedJointAche))
                 .ToList(),
