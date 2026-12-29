@@ -60,6 +60,9 @@
   <data name="BLException_SessionsService_SessionAlreadyFinished" xml:space="preserve">
     <value>Session {0} has already been finished.</value>
   </data>
+  <data name="BLException_SessionsService_SetsChanged" xml:space="preserve">
+    <value>The sets of session {0} were changed on another device.</value>
+  </data>
   <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
     <value>Session {0} is still in progress.</value>
   </data>
@@ -85,31 +88,31 @@
     <value>The AI coach could not complete that request. Please try again.</value>
   </data>
   <data name="BLException_CoachService_SuggestionNotFound" xml:space="preserve">
-    <value>Suggestion {0} does not exist.</value>
+    <value>This suggestion does not exist.</value>
   </data>
   <data name="BLException_CoachService_SuggestionNotPending" xml:space="preserve">
-    <value>Suggestion {0} has already been applied, dismissed or has expired.</value>
+    <value>This suggestion has already been applied, dismissed or has expired.</value>
   </data>
   <data name="BLException_CoachService_ExerciseNotInWorkout" xml:space="preserve">
-    <value>Exercise {0} is not part of this workout.</value>
+    <value>That exercise is not part of this workout.</value>
   </data>
   <data name="BLException_CoachService_SuggestionStale" xml:space="preserve">
-    <value>The workout changed after suggestion {0} was made. Ask the coach again.</value>
+    <value>The workout changed after this suggestion was made. Ask the coach again.</value>
   </data>
   <data name="BLException_CoachService_SuggestionOutdated" xml:space="preserve">
-    <value>Your training changed after suggestion {0} was made. Ask the coach again.</value>
+    <value>Your training changed after this suggestion was made. Ask the coach again.</value>
   </data>
   <data name="BLException_CoachService_NoDetectedPattern" xml:space="preserve">
-    <value>No detected training pattern supports a change to exercise {0}.</value>
+    <value>No detected training pattern supports a change to this exercise.</value>
   </data>
   <data name="BLException_CoachService_ChangeNotSupportedByPattern" xml:space="preserve">
-    <value>The detected pattern does not support this change to exercise {0}.</value>
+    <value>The detected pattern does not support this change to this exercise.</value>
   </data>
   <data name="BLException_CoachService_UserRequestRequired" xml:space="preserve">
-    <value>Replacing the exercises of a workout needs a request from you.</value>
+    <value>This change needs a request from you.</value>
   </data>
   <data name="BLException_CoachService_InvalidVariant" xml:space="preserve">
-    <value>Exercise {0} is not a variant that can replace this one.</value>
+    <value>That exercise is not a variant that can replace this one.</value>
   </data>
   <data name="BLException_CoachService_InvalidChange" xml:space="preserve">
     <value>The proposed change is not allowed.</value>
@@ -143,5 +146,11 @@
   </data>
   <data name="Chat_ReplyCutOff" xml:space="preserve">
     <value>My answer was cut off. Ask me to continue.</value>
+  </data>
+  <data name="BLException_ChatService_AppLimitReached" xml:space="preserve">
+    <value>The AI coach has reached its limit for today. Please try again tomorrow.</value>
+  </data>
+  <data name="BLException_CoachService_TooManyWorkoutEdits" xml:space="preserve">
+    <value>The coach can create or rename at most seven workouts per reply.</value>
   </data>
 </root>

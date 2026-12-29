@@ -22,6 +22,7 @@ public static class RepositoryLayerExtensions
         services.AddScoped<ICoachSuggestionsRepository, CoachSuggestionsRepository>();
         services.AddScoped<IExportRepository, ExportRepository>();
         services.AddScoped<ICoachUsageRepository, CoachUsageRepository>();
+        services.AddScoped<ICoachAppUsageRepository, CoachAppUsageRepository>();
 
         return services;
     }

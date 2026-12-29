@@ -18,6 +18,9 @@ public class ChatMessageRequestValidator : AbstractValidator<ChatMessageRequest>
             .NotEmpty()
             .MaximumLength(options.Value.MaximumMessageLength);
 
+        RuleFor(request => request.TimeZone)
+            .MaximumLength(100);
+
         RuleFor(request => request.History)
             .Must(history => history is not { Count: > MaximumHistoryItems });
 

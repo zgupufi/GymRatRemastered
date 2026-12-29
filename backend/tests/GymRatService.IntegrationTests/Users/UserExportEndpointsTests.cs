@@ -451,7 +451,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         arguments["workoutId"] = workoutId;
         arguments["exerciseId"] = exerciseId;
         arguments["rationale"] = "Stalled.";
-        arguments["userRequested"] = true;
+        arguments["requestQuote"] = "My bench is stuck";
 
         return (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
             ? ScriptedChatClient.Reply("Proposed. Tap Apply to confirm.")

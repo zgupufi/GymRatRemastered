@@ -36,6 +36,8 @@ public static class ErrorCodes
 
     public const string SessionAlreadyFinished = "BLException_SessionsService_SessionAlreadyFinished";
 
+    public const string SetsChanged = "BLException_SessionsService_SetsChanged";
+
     public const string SessionNotFinished = "BLException_SessionRatingsService_SessionNotFinished";
 
     public const string SessionRatingWindowClosed = "BLException_SessionRatingsService_RatingWindowClosed";
@@ -55,6 +57,8 @@ public static class ErrorCodes
     public const string ChatProviderUnavailable = "BLException_ChatService_ProviderUnavailable";
 
     public const string ChatProviderBusy = "BLException_ChatService_ProviderBusy";
+
+    public const string ChatAppLimitReached = "BLException_ChatService_AppLimitReached";
 
     public const string ChatInvalidReply = "BLException_ChatService_InvalidReply";
 
@@ -79,6 +83,8 @@ public static class ErrorCodes
     public const string CoachInvalidVariant = "BLException_CoachService_InvalidVariant";
 
     public const string CoachTooManyProposals = "BLException_CoachService_TooManyProposals";
+
+    public const string CoachTooManyWorkoutEdits = "BLException_CoachService_TooManyWorkoutEdits";
 
     public const string InvalidRequest = "BLException_Validation_InvalidRequest";
 

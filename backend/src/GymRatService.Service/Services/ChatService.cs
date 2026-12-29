@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.Globalization;
 using GymRatService.Common.DTOs.Chat;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
@@ -23,7 +24,9 @@ public class ChatService(
     ICoachService coachService,
     IInputValidator inputValidator,
     IChatUsageLimiter usageLimiter,
+    IChatAppLimiter appLimiter,
     IChatNotices notices,
+    TimeProvider timeProvider,
     IOptions<AiCoachSettings> options,
     ILogger<ChatService> logger) : IChatService
 {
@@ -33,7 +36,7 @@ public class ChatService(
         "Use the provided tools to read the workouts and weekly split of the user and to create or rename workouts; never invent workout or exercise ids, look them up first. " +
         "You can never delete a workout or replace its exercises yourself: use propose_workout_deletion or propose_workout_replacement, which only create a card that the user applies or dismisses, so say that it waits for their confirmation. " +
         "To change the sets, rep range, weight step or target effort of an exercise, swap it or start a deload, use the propose tools: they only create a proposal that the user applies or dismisses, so say that it waits for their confirmation. " +
-        "Suggest a change of your own only when get_targets lists it in proposals; set userRequested only for a change the user's latest message itself asks for, never for agreeing to your idea. " +
+        "Suggest a change of your own only when get_targets lists it in proposals; set requestQuote only for a change the user asked for in this chat, copying their exact words, never for agreeing to your idea. " +
         "Base progression advice on get_targets and get_exercise_history. get_targets holds the findings of the app engine: explain them, never recompute or contradict them. " +
         "trend.comparedOldestFirst shows the sessions behind trend.state. NotEnoughEffortData means effort was logged too rarely, or as too easy, to call a stall. " +
         "failures count sets and sets at failure (0 reps in reserve). Training load is session effort rating times minutes: sessions without a load are unknown, not zero; compare recent with baseline only when comparison is Available, and never present the ratio as an injury risk. " +
@@ -51,9 +54,9 @@ public class ChatService(
     public async Task<ChatMessageResponse> SendMessageAsync(Guid userId, ChatMessageRequest request, CancellationToken cancellationToken)
     {
         var settings = options.Value;
-        var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, coachService, inputValidator, request.Message, cancellationToken);
+        var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, coachService, inputValidator, UserMessages(request), cancellationToken);
 
-        var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt) };
+        var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt), new(AiChatRole.System, TodayNotice(request.TimeZone)) };
         messages.AddRange(RecentHistory(request.History ?? [], settings)
             .Select(item => new ChatMessage(item.Role == ChatRole.User ? AiChatRole.User : AiChatRole.Assistant, item.Content)));
         messages.Add(new ChatMessage(AiChatRole.User, request.Message));
@@ -64,8 +67,8 @@ public class ChatService(
             MaxOutputTokens = settings.MaximumOutputTokens,
         };
 
-        using var tracker = new UsageTrackingChatClient(chatClient);
-        var client = new ChatClientBuilder(new FailoverChatClient(tracker, options, logger))
+        using var tracker = new UsageTrackingChatClient(chatClient, Math.Min(settings.MaximumTokensPerMessage, settings.DailyTokenBudget));
+        var client = new ChatClientBuilder(new FailoverChatClient(new AppLimitChatClient(tracker, appLimiter), options, logger))
             .UseFunctionInvocation(configure: invocation => invocation.MaximumIterationsPerRequest = settings.MaximumToolIterations)
             .Build();
 
@@ -74,17 +77,35 @@ public class ChatService(
 
         ChatResponse response;
 
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromSeconds(settings.TotalTimeoutSeconds));
+
         try
         {
-            response = await client.GetResponseAsync(messages, chatOptions, cancellationToken);
+            response = await client.GetResponseAsync(messages, chatOptions, limit.Token);
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(exception, "AI coach request failed");
+            if (exception is BusinessLogicException refusal)
+            {
+                logger.LogWarning("AI coach request refused: {Code}", refusal.Code);
+            }
+            else
+            {
+                logger.LogError(exception, "AI coach request failed");
+            }
 
-            return RecoverOrThrow(tools, exception is ClientResultException { Status: 429 }
-                ? ErrorCodes.ChatProviderBusy
-                : ErrorCodes.ChatProviderUnavailable);
+            if (exception is ClientResultException { Status: 429 })
+            {
+                await TryPauseAsync();
+            }
+
+            return RecoverOrThrow(tools, exception switch
+            {
+                BusinessLogicException known => known.Code,
+                ClientResultException { Status: 429 } => ErrorCodes.ChatProviderBusy,
+                _ => ErrorCodes.ChatProviderUnavailable,
+            });
         }
         finally
         {
@@ -117,6 +138,25 @@ public class ChatService(
         return new ChatMessageResponse(reply, tools.WorkoutsChanged, tools.Suggestions);
     }
 
+    private static IReadOnlyList<string> UserMessages(ChatMessageRequest request) =>
+        [.. (request.History ?? []).Where(item => item.Role == ChatRole.User).Select(item => item.Content), request.Message];
+
+    private string TodayNotice(string? timeZone)
+    {
+        TimeZoneInfo? zone = null;
+
+        if (!string.IsNullOrEmpty(timeZone) && !TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out zone))
+        {
+            logger.LogWarning("AI coach time zone {TimeZone} is unknown on this server, using UTC", timeZone);
+        }
+
+        var today = TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone ?? TimeZoneInfo.Utc);
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"Today is {today:dddd, yyyy-MM-dd}. Day 1 of the split is Monday.{(zone is null ? " The time zone of the user is unknown, so the date is in UTC." : string.Empty)}");
+    }
+
     private ChatMessageResponse RecoverOrThrow(ChatTools tools, string errorCode)
     {
         if (tools.WorkoutsChanged)
@@ -130,6 +170,18 @@ public class ChatService(
         }
 
         throw new BusinessLogicException(errorCode);
+    }
+
+    private async Task TryPauseAsync()
+    {
+        try
+        {
+            await appLimiter.PauseAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "AI coach pause could not be saved");
+        }
     }
 
     private async Task TrySettleAsync(ChatUsageReservation reservation, long usedTokens)

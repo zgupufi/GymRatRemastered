@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="031-1-coach-app-usage" author="gymrat">
+        <createTable tableName="CoachAppUsages">
+            <column name="Id" type="uuid" defaultValueComputed="uuid_generate_v7()">
+                <constraints primaryKey="true" primaryKeyName="PK_CoachAppUsages" nullable="false" />
+            </column>
+            <column name="Day" type="date">
+                <constraints nullable="false" />
+            </column>
+            <column name="CallCount" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="MinuteStartedAt" type="timestamptz">
+                <constraints nullable="false" />
+            </column>
+            <column name="MinuteCalls" type="integer">
+                <constraints nullable="false" />
+            </column>
+            <column name="PausedUntil" type="timestamptz" />
+            <column name="Version" type="integer">
+                <constraints nullable="false" />
+            </column>
+        </createTable>
+
+        <createIndex tableName="CoachAppUsages" indexName="IX_CoachAppUsages_Day" unique="true">
+            <column name="Day" />
+        </createIndex>
+    </changeSet>
+
+</databaseChangeLog>

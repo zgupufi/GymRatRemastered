@@ -2097,6 +2097,12 @@
             "items": {
               "$ref": "#/components/schemas/ChatHistoryItem"
             }
+          },
+          "timeZone": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -4219,6 +4225,15 @@
                 "$ref": "#/components/schemas/ServedTargetRequest"
               }
             ]
+          },
+          "previousSets": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
           }
         }
       },
@@ -4803,7 +4818,9 @@
           "HarderThanTargetEffort",
           "RepsBelowRange",
           "RepeatedLimitSets",
-          "LoadReduced"
+          "LoadReduced",
+          "StepTooLarge",
+          "NewRepRange"
         ]
       },
       "TrainingLevel": {

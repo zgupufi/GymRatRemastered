@@ -11,7 +11,9 @@ internal static class CoachStateMappings
         this WorkoutInsights insights,
         TrainingLoadSettings loadSettings,
         CoachStateSettings settings,
-        IReadOnlyDictionary<Guid, CoachProposalOptionsDto> proposals)
+        IReadOnlyDictionary<Guid, CoachProposalOptionsDto> proposals,
+        IReadOnlyDictionary<Guid, string> names,
+        IReadOnlyDictionary<Guid, IReadOnlyList<CoachRecentCardDto>> recentCards)
     {
         var load = insights.TrainingLoad;
         var failures = load.ExerciseFailures.ToDictionary(entry => entry.ExerciseId);
@@ -24,13 +26,15 @@ internal static class CoachStateMappings
                     var counted = failures.GetValueOrDefault(insight.Target.ExerciseId);
 
                     return new CoachExerciseStateDto(
+                        names.GetValueOrDefault(insight.Target.ExerciseId, string.Empty),
                         insight.Target.ToCoachTarget(),
                         insight.DeloadTrigger?.ToString(),
                         insight.Trend.ToCoachDto(),
                         new CoachExerciseFailuresDto(
                             (counted?.Recent ?? none).ToCoachDto(),
                             (counted?.Baseline ?? none).ToCoachDto()),
-                        proposals.GetValueOrDefault(insight.Target.ExerciseId));
+                        proposals.GetValueOrDefault(insight.Target.ExerciseId),
+                        recentCards.GetValueOrDefault(insight.Target.ExerciseId));
                 })
                 .ToList(),
             load.ToCoachDto(loadSettings, settings));

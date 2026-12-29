@@ -10,8 +10,13 @@ public static class CoachProposalPolicy
         ChangesFor(pattern).Where(change => IsPossible(change, current, settings)).ToList();
 
     public static bool Allows(
-        CoachPattern? pattern, CoachExerciseSettings current, CoachExerciseSettings proposed, CoachProposalSettings settings) =>
-        AllowedChanges(pattern, current, settings).Any(change => IsWithinBounds(change, current, proposed, settings));
+        CoachPattern? pattern,
+        CoachExerciseSettings current,
+        CoachExerciseSettings proposed,
+        CoachProposalSettings settings,
+        IReadOnlySet<CoachChangeType>? refused = null) =>
+        AllowedChanges(pattern, current, settings)
+            .Any(change => refused?.Contains(change) != true && IsWithinBounds(change, current, proposed, settings));
 
     private static CoachChangeType[] ChangesFor(CoachPattern? pattern) => pattern switch
     {

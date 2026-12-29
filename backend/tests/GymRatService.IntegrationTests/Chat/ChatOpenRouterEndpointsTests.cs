@@ -42,7 +42,7 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
         Assert.Equal(Primary, request.Model);
         Assert.False(request.Body.TryGetProperty("response_format", out _));
         var messages = request.Body.GetProperty("messages").EnumerateArray().ToList();
-        Assert.Equal(["system", "user", "assistant", "user"], messages.Select(message => message.GetProperty("role").GetString()));
+        Assert.Equal(["system", "system", "user", "assistant", "user"], messages.Select(message => message.GetProperty("role").GetString()));
         Assert.Equal("How do I get stronger?", messages[^1].GetProperty("content").GetString());
         var tools = request.Body.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("function").GetProperty("name").GetString());
         Assert.Equal(
@@ -110,6 +110,8 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(404)]
+    [InlineData(408)]
     [InlineData(429)]
     [InlineData(500)]
     [InlineData(502)]
@@ -156,6 +158,33 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal("Start with squats and My answer was cut off. Ask me to continue.", (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())?.Reply);
+    }
+
+    [Fact]
+    public async Task SendMessage_AsksTheProviderNotToCollectData_WhenTheSettingIsOn()
+    {
+        // Arrange
+        var client = await StartAsync(_ => FakeOpenRouterReply.Text("ok"), settings => settings["AiCoach:DenyDataCollection"] = "true");
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        var body = _server!.Requests[0].Body;
+        Assert.Equal("deny", body.GetProperty("provider").GetProperty("data_collection").GetString());
+    }
+
+    [Fact]
+    public async Task SendMessage_SendsNoDataSetting_WhenTheSettingIsOff()
+    {
+        // Arrange
+        var client = await StartAsync(_ => FakeOpenRouterReply.Text("ok"));
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        Assert.False(_server!.Requests[0].Body.TryGetProperty("provider", out _));
     }
 
     [Fact]
