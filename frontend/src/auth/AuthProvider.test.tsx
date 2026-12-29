@@ -434,7 +434,7 @@ describe('AuthProvider', () => {
 
     beforeEach(() => {
       assign = vi.fn()
-      Object.defineProperty(window, 'location', { configurable: true, value: { ...original, assign } })
+      Object.defineProperty(window, 'location', { configurable: true, value: { href: original.href, assign } })
     })
 
     afterEach(() => {
