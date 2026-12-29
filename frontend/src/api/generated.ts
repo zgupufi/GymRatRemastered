@@ -1131,45 +1131,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/Sessions/recovered": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: {
-            parameters: {
-                query?: never;
-                header?: never;
-                path?: never;
-                cookie?: never;
-            };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["RecoveredSessionRequest"];
-                    "text/json": components["schemas"]["RecoveredSessionRequest"];
-                    "application/*+json": components["schemas"]["RecoveredSessionRequest"];
-                };
-            };
-            responses: {
-                /** @description No Content */
-                204: {
-                    headers: {
-                        [name: string]: unknown;
-                    };
-                    content?: never;
-                };
-            };
-        };
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/Sessions/{id}/exercises/{exerciseId}/corrected-sets": {
         parameters: {
             query?: never;
@@ -2343,6 +2304,7 @@ export interface components {
             durationNeedsCheck: boolean;
             isDue: boolean;
             exercises: components["schemas"]["PendingRatingExerciseDto"][];
+            recent?: null | components["schemas"]["RecentSessionDto"];
         };
         PendingRatingExerciseDto: {
             /** Format: uuid */
@@ -2354,21 +2316,20 @@ export interface components {
         ProgressionReason: "NoHistory" | "Hold" | "IncreaseWeight" | "AddRep" | "Stalled" | "ReducedVolume" | "ReducedLoadAndVolume" | "Deload";
         /** @enum {integer} */
         ProgressRange: 0 | 1 | 2;
-        RecoveredExerciseRequest: {
-            /** Format: uuid */
-            exerciseId: string;
-            sets: components["schemas"]["SessionSetRequest"][];
-            target?: null | components["schemas"]["ServedTargetRequest"];
-        };
-        RecoveredSessionRequest: {
+        RecentSessionDto: {
             /** Format: uuid */
             sessionId: string;
-            /** Format: uuid */
-            workoutId: null | string;
             workoutName: null | string;
             /** Format: date-time */
-            startedAt: string;
-            exercises: components["schemas"]["RecoveredExerciseRequest"][];
+            finishedAt: string;
+            /** Format: int32 */
+            recordedDurationSeconds: number;
+            durationNeedsCheck: boolean;
+            /** Format: int32 */
+            sessionRpe: null | number;
+            /** Format: int32 */
+            durationMinutes: null | number;
+            exercises: components["schemas"]["PendingRatingExerciseDto"][];
         };
         RegisterRequest: {
             email: string;
@@ -2539,7 +2500,7 @@ export interface components {
         /** @enum {unknown} */
         StrengthConfidence: "Low" | "Medium" | "High" | null;
         /** @enum {unknown} */
-        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions";
+        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions" | "LongBreak";
         /** @enum {unknown} */
         StrengthEstimateBasis: "RirAdjusted" | "RepsAndLoad" | null;
         /** @enum {unknown} */

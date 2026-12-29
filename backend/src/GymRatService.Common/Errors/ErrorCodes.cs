@@ -38,8 +38,6 @@ public static class ErrorCodes
 
     public const string SetsChanged = "BLException_SessionsService_SetsChanged";
 
-    public const string RecoveredSessionOutOfRange = "BLException_SessionsService_RecoveredSessionOutOfRange";
-
     public const string LastSetOfSession = "BLException_SessionsService_LastSetOfSession";
 
     public const string SessionNotFinished = "BLException_SessionRatingsService_SessionNotFinished";

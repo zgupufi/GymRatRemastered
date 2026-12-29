@@ -29,8 +29,6 @@ public class SessionsService(
 
     private const int StartSessionAttempts = 3;
 
-    private static readonly TimeSpan RecoveredSessionMaximumAge = TimeSpan.FromDays(30);
-
     public async Task<SessionHistoryDto> GetHistoryAsync(Guid userId, SessionHistoryFilter filter, CancellationToken cancellationToken)
     {
         await abandonedSessions.CloseAsync(userId, cancellationToken);
@@ -43,7 +41,14 @@ public class SessionsService(
             .OrderBy(group => group.Key)
             .Select(group => new SessionHistoryDayDto(group.Key, group.Count()))
             .ToList();
-        return new SessionHistoryDto(page.Items, page.Page, page.PageSize, page.TotalCount, days);
+        var items = page.Items
+            .Select(row => new SessionSummaryDto(
+                row.Id,
+                row.WorkoutName,
+                row.StartedAt,
+                SessionDuration.Effective(row.DurationSeconds, row.DurationOverrideSeconds, SessionRatingSettings.Default)))
+            .ToList();
+        return new SessionHistoryDto(items, page.Page, page.PageSize, page.TotalCount, days);
     }
 
     public async Task<SessionDetailDto> GetFinishedSessionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
@@ -55,7 +60,7 @@ public class SessionsService(
             session.Id,
             session.WorkoutName,
             session.StartedAt,
-            session.DurationSeconds,
+            SessionDuration.Effective(session.DurationSeconds, session.DurationOverrideSeconds, SessionRatingSettings.Default),
             session.Sets.OrderBy(set => set.Id).GroupBy(set => set.ExerciseId)
                 .Select(group => new SessionDetailExerciseDto(
                     group.Key,
@@ -275,104 +280,6 @@ public class SessionsService(
         if (result == SetsSaveResult.SetsChanged)
         {
             throw new BusinessLogicException(ErrorCodes.SetsChanged, id);
-        }
-    }
-
-    public async Task RecoverSessionAsync(Guid userId, RecoveredSessionRequest request, CancellationToken cancellationToken)
-    {
-        var now = timeProvider.GetUtcNow();
-
-        var existing = await sessionsRepository.GetByIdAsync(request.SessionId, cancellationToken);
-        if (existing is not null)
-        {
-            CheckRecoveredSessionRepeat(userId, existing, request);
-
-            return;
-        }
-
-        if (request.StartedAt > now.AddMinutes(5) || request.StartedAt < now - RecoveredSessionMaximumAge)
-        {
-            throw new BusinessLogicException(ErrorCodes.RecoveredSessionOutOfRange, request.SessionId);
-        }
-
-        var workout = request.WorkoutId is { } workoutId ? await workoutsRepository.GetByIdAsync(workoutId, cancellationToken) : null;
-        var owned = workout is not null && workout.UserId == userId ? workout : null;
-
-        var session = new WorkoutSession
-        {
-            Id = request.SessionId,
-            UserId = userId,
-            WorkoutId = owned?.Id,
-            WorkoutName = owned?.Name ?? request.WorkoutName?.Trim(),
-            StartedAt = request.StartedAt,
-        };
-
-        var finishedAt = request.StartedAt + ActiveSessions.MaximumAge < now ? request.StartedAt + ActiveSessions.MaximumAge : now;
-        session.FinishedAt = finishedAt < request.StartedAt ? request.StartedAt : finishedAt;
-
-        foreach (var exercise in request.Exercises)
-        {
-            await GetVisibleExerciseAsync(userId, exercise.ExerciseId, cancellationToken);
-
-            var (snapshot, plannedRepsMin) = await EarlyLimitSnapshotOfAsync(userId, session, exercise.ExerciseId, exercise.Target, cancellationToken);
-            foreach (var (set, index) in exercise.Sets.Select((set, index) => (set, index)))
-            {
-                var stored = new SessionSet
-                {
-                    ExerciseId = exercise.ExerciseId,
-                    SetNumber = index + 1,
-                    Reps = set.Reps,
-                    WeightKg = set.WeightKg,
-                    RepsInReserve = set.RepsInReserve,
-                    TargetWeightKg = RoundWeight(exercise.Target?.WeightKg),
-                    TargetReps = exercise.Target?.Reps,
-                    TargetReason = exercise.Target?.Reason,
-                    PlannedSets = snapshot?.PlannedSets,
-                    PlannedRepsMin = plannedRepsMin,
-                    PlannedRirMin = snapshot?.RirMin,
-                };
-                stored.HitLimitEarly = stored.ReachedLimitEarly();
-                session.Sets.Add(stored);
-            }
-        }
-
-        var result = await sessionsRepository.AddRecoveredAsync(
-            session,
-            async token =>
-            {
-                foreach (var exercise in request.Exercises)
-                {
-                    await SyncDeloadWindowAsync(userId, exercise.ExerciseId, session.StartedAt, true, token);
-                }
-            },
-            cancellationToken);
-
-        if (result == RecoveredSessionResult.Exists)
-        {
-            var stored = await sessionsRepository.GetByIdAsync(request.SessionId, cancellationToken)
-                ?? throw new BusinessLogicException(ErrorCodes.SessionNotFound, request.SessionId);
-            CheckRecoveredSessionRepeat(userId, stored, request);
-        }
-    }
-
-    private static void CheckRecoveredSessionRepeat(Guid userId, WorkoutSession stored, RecoveredSessionRequest request)
-    {
-        if (stored.UserId != userId)
-        {
-            throw new BusinessLogicException(ErrorCodes.SessionNotFound, request.SessionId);
-        }
-
-        var sameSets = stored.FinishedAt is not null
-            && stored.Sets.Count == request.Exercises.Sum(exercise => exercise.Sets.Count)
-            && request.Exercises.All(exercise => stored.Sets
-                .Where(set => set.ExerciseId == exercise.ExerciseId)
-                .OrderBy(set => set.SetNumber)
-                .Select(set => (set.Reps, set.WeightKg, set.RepsInReserve))
-                .SequenceEqual(exercise.Sets.Select(set => (set.Reps, set.WeightKg, set.RepsInReserve))));
-
-        if (!sameSets)
-        {
-            throw new BusinessLogicException(ErrorCodes.SetsChanged, request.SessionId);
         }
     }
 
@@ -644,7 +551,8 @@ public class SessionsService(
 
         return exerciseIds.ToDictionary(
             id => id,
-            id => (IReadOnlyList<ExerciseSession>)byExercise[id]
+            id => MistypedSetFilter.Clean(
+                byExercise[id]
                 .GroupBy(set => set.SessionId)
                 .Select(group => new ExerciseSession(
                     group.First().Session!.StartedAt,
@@ -652,7 +560,8 @@ public class SessionsService(
                     group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null),
                     aches.Contains((group.Key, id)),
                     group.Select(set => set.PlannedRepsMin).FirstOrDefault(range => range is not null)))
-                .ToArray());
+                .ToArray(),
+                StrengthStateSettings.Default));
     }
 
     private static IReadOnlyDictionary<Guid, StrengthState> ToStrengthStates(
@@ -687,9 +596,16 @@ public class SessionsService(
         DateTimeOffset now)
     {
         var settings = ToProgressionSettings(entry, weightStepKg);
-        var normal = isFirstInThisRange
-            ? ProgressionCalculator.FirstInThisRange(settings, state, rules)
-            : ProgressionCalculator.Calculate(settings, state, rules);
+        var asOf = open?.StartedAt ?? now;
+        var isAfterBreak = ProgressionCalculator.IsAfterBreak(state, asOf, rules);
+        var normal = ProgressionCalculator.AfterBreakIfAway(
+            settings,
+            state,
+            isFirstInThisRange
+                ? ProgressionCalculator.FirstInThisRange(settings, state, rules)
+                : ProgressionCalculator.Calculate(settings, state, rules),
+            asOf,
+            rules);
         var current = deloads.Current;
         var startsNextSession = current is not null && open is not null && open.StartedAt < current.AvailableFrom;
         var deload = current is not null && !startsNextSession
@@ -697,10 +613,10 @@ public class SessionsService(
             : null;
         var relief = deload is not null
             ? new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt)
-            : isFirstInThisRange
+            : isFirstInThisRange || isAfterBreak
                 ? new ReliefPlan(normal, entry.TargetSets, null)
                 : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules);
-        var offer = current is null && !isFirstInThisRange
+        var offer = current is null && !isFirstInThisRange && !isAfterBreak
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
             : null;
         var modified = TargetModifierCalculator.Apply(
@@ -720,9 +636,9 @@ public class SessionsService(
             target.Reason,
             target.LastWeightKg,
             target.LastReps,
-            hasHistory ? state.Confidence : null,
+            hasHistory ? (isAfterBreak ? StrengthConfidence.Low : state.Confidence) : null,
             state.Estimate?.Basis,
-            hasHistory ? state.ConfidenceReasons : [],
+            hasHistory ? (isAfterBreak ? [StrengthConfidenceReason.LongBreak] : state.ConfidenceReasons) : [],
             target.Details,
             SetAdjustmentCalculator.Calculate(modified.Settings, deload?.Sets ?? entry.TargetSets, deload is null && !isEffortRaised).ToDto(),
             entry.TargetSets,

@@ -15,8 +15,8 @@ export function login(request: LoginRequest): Promise<LoginResponse> {
   return apiClient.post<LoginResponse>('/api/auth/login', request)
 }
 
-export function logout(): Promise<void> {
-  return apiClient.post('/api/auth/logout', undefined)
+export function logout(signal?: AbortSignal): Promise<void> {
+  return apiClient.post('/api/auth/logout', undefined, signal)
 }
 
 export function register(request: RegisterRequest): Promise<void> {

@@ -8,4 +8,5 @@ public sealed record CoachExerciseStateDto(
     string? DeloadTrigger,
     CoachTrendDto Trend,
     CoachExerciseFailuresDto Failures,
-    CoachProposalOptionsDto? Proposals = null);
+    CoachProposalOptionsDto? Proposals = null,
+    IReadOnlyList<CoachRecentCardDto>? RecentCards = null);

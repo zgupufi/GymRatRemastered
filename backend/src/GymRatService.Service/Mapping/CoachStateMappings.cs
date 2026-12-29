@@ -1,6 +1,7 @@
 using System.Globalization;
 using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.DTOs.Targets;
+using GymRatService.Common.Enums;
 using GymRatService.Service.Progression;
 
 namespace GymRatService.Service.Mapping;
@@ -12,7 +13,9 @@ internal static class CoachStateMappings
         TrainingLoadSettings loadSettings,
         CoachStateSettings settings,
         IReadOnlyDictionary<Guid, CoachProposalOptionsDto> proposals,
-        IReadOnlyDictionary<Guid, string> names)
+        IReadOnlyDictionary<Guid, string> names,
+        IReadOnlyDictionary<Guid, IReadOnlyList<CoachRecentCardDto>> recentCards,
+        WeightUnit unit)
     {
         var load = insights.TrainingLoad;
         var failures = load.ExerciseFailures.ToDictionary(entry => entry.ExerciseId);
@@ -28,11 +31,12 @@ internal static class CoachStateMappings
                         names.GetValueOrDefault(insight.Target.ExerciseId, string.Empty),
                         insight.Target.ToCoachTarget(),
                         insight.DeloadTrigger?.ToString(),
-                        insight.Trend.ToCoachDto(),
+                        insight.Trend.ToCoachDto(unit),
                         new CoachExerciseFailuresDto(
                             (counted?.Recent ?? none).ToCoachDto(),
                             (counted?.Baseline ?? none).ToCoachDto()),
-                        proposals.GetValueOrDefault(insight.Target.ExerciseId));
+                        proposals.GetValueOrDefault(insight.Target.ExerciseId),
+                        recentCards.GetValueOrDefault(insight.Target.ExerciseId));
                 })
                 .ToList(),
             load.ToCoachDto(loadSettings, settings));
@@ -46,14 +50,14 @@ internal static class CoachStateMappings
         Modifiers = NullWhenEmpty(target.Modifiers),
     };
 
-    private static CoachTrendDto ToCoachDto(this TrendSummary summary) => new(
+    private static CoachTrendDto ToCoachDto(this TrendSummary summary, WeightUnit unit) => new(
         summary.Trend.ToString(),
         NullWhenEmpty(summary.Evidence.Select(evidence => evidence.ToString()).ToList()),
         summary.ComparableExposureCount,
-        NullWhenEmpty(summary.EvidenceExposuresOldestFirst.Select(Describe).ToList()),
+        NullWhenEmpty(summary.EvidenceExposuresOldestFirst.Select(entry => Describe(entry, unit)).ToList()),
         summary.RestartedAt is { } restartedAt ? DateOnly.FromDateTime(restartedAt.UtcDateTime) : null);
 
-    private static string Describe(DatedExposure entry)
+    private static string Describe(DatedExposure entry, WeightUnit unit)
     {
         var exposure = entry.Exposure;
         var effort = exposure.TypicalRepsInReserve is { } reserve
@@ -62,7 +66,7 @@ internal static class CoachStateMappings
 
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"{entry.StartedAt.UtcDateTime:yyyy-MM-dd} {exposure.WeightKg:0.##}kg {exposure.TypicalReps}reps{effort} {exposure.SetCount}sets");
+            $"{entry.StartedAt.UtcDateTime:yyyy-MM-dd} {WeightUnitConversion.FromKilograms(exposure.WeightKg, unit):0.##}{WeightUnitConversion.Symbol(unit)} {exposure.TypicalReps}reps{effort} {exposure.SetCount}sets");
     }
 
     private static IReadOnlyList<T>? NullWhenEmpty<T>(IReadOnlyList<T>? items) => items is { Count: > 0 } ? items : null;

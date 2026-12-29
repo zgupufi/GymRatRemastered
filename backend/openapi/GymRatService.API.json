@@ -1334,38 +1334,6 @@
         }
       }
     },
-    "/api/Sessions/recovered": {
-      "post": {
-        "tags": [
-          "Sessions"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecoveredSessionRequest"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecoveredSessionRequest"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/RecoveredSessionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        }
-      }
-    },
     "/api/Sessions/{id}/exercises/{exerciseId}/corrected-sets": {
       "put": {
         "tags": [
@@ -4146,6 +4114,16 @@
             "items": {
               "$ref": "#/components/schemas/PendingRatingExerciseDto"
             }
+          },
+          "recent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RecentSessionDto"
+              }
+            ]
           }
         }
       },
@@ -4189,41 +4167,15 @@
         ],
         "type": "integer"
       },
-      "RecoveredExerciseRequest": {
-        "required": [
-          "exerciseId",
-          "sets"
-        ],
-        "type": "object",
-        "properties": {
-          "exerciseId": {
-            "type": "string",
-            "format": "uuid"
-          },
-          "sets": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/SessionSetRequest"
-            }
-          },
-          "target": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "$ref": "#/components/schemas/ServedTargetRequest"
-              }
-            ]
-          }
-        }
-      },
-      "RecoveredSessionRequest": {
+      "RecentSessionDto": {
         "required": [
           "sessionId",
-          "workoutId",
           "workoutName",
-          "startedAt",
+          "finishedAt",
+          "recordedDurationSeconds",
+          "durationNeedsCheck",
+          "sessionRpe",
+          "durationMinutes",
           "exercises"
         ],
         "type": "object",
@@ -4232,27 +4184,41 @@
             "type": "string",
             "format": "uuid"
           },
-          "workoutId": {
-            "type": [
-              "null",
-              "string"
-            ],
-            "format": "uuid"
-          },
           "workoutName": {
             "type": [
               "null",
               "string"
             ]
           },
-          "startedAt": {
+          "finishedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "recordedDurationSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "durationNeedsCheck": {
+            "type": "boolean"
+          },
+          "sessionRpe": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "durationMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           },
           "exercises": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RecoveredExerciseRequest"
+              "$ref": "#/components/schemas/PendingRatingExerciseDto"
             }
           }
         }
@@ -4895,7 +4861,8 @@
           "SparseEffortData",
           "LowerBoundOnly",
           "NoHighQualitySets",
-          "InconsistentSessions"
+          "InconsistentSessions",
+          "LongBreak"
         ]
       },
       "StrengthEstimateBasis": {

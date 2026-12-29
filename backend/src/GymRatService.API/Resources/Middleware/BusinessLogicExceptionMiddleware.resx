@@ -66,9 +66,6 @@
   <data name="BLException_SessionsService_LastSetOfSession" xml:space="preserve">
     <value>Session {0} must keep at least one set.</value>
   </data>
-  <data name="BLException_SessionsService_RecoveredSessionOutOfRange" xml:space="preserve">
-    <value>The start time of the recovered session is not valid.</value>
-  </data>
   <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
     <value>Session {0} is still in progress.</value>
   </data>
@@ -115,7 +112,7 @@
     <value>The detected pattern does not support this change to this exercise.</value>
   </data>
   <data name="BLException_CoachService_UserRequestRequired" xml:space="preserve">
-    <value>Replacing the exercises of a workout needs a request from you.</value>
+    <value>This change needs a request from you.</value>
   </data>
   <data name="BLException_CoachService_InvalidVariant" xml:space="preserve">
     <value>That exercise is not a variant that can replace this one.</value>
