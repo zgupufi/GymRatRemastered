@@ -10,6 +10,9 @@ public static class WeightGrid
         return anchorKg + nearest * stepKg;
     }
 
+    public static decimal Floor(decimal weightKg, decimal anchorKg, decimal stepKg) =>
+        anchorKg + Math.Floor((weightKg - anchorKg) / stepKg) * stepKg;
+
     public static decimal Ceiling(decimal weightKg, decimal anchorKg, decimal stepKg) =>
         anchorKg + Math.Ceiling((weightKg - anchorKg) / stepKg) * stepKg;
 }

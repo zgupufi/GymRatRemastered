@@ -37,28 +37,29 @@ public class CoachServiceTests
             exerciseCards,
             Substitute.For<ISplitRepository>(),
             Substitute.For<ISessionsRepository>(),
+            Substitute.For<IUsersRepository>(),
             _sessionsService,
             Substitute.For<IDeloadsService>(),
             TimeProvider.System,
             NullLogger<CoachService>.Instance);
 
-        _suggestions.GetExerciseIdsAwaitingTrainingAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+        _suggestions.GetExerciseIdsAwaitingTrainingAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>())
             .Returns([]);
         _sessionsService.GetTargetInsightsAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(Insights());
     }
 
     [Fact]
-    public async Task ProposeExerciseChangeAsync_StoresAPendingSuggestionWithTheCurrentValuesAndDismissesTheOldOne()
+    public async Task ProposeExerciseChangeAsync_StoresAPendingSuggestionWithTheCurrentValuesAndExpiresTheOldOne()
     {
         // Arrange
         var workout = CreateWorkout(Entry(4, 8, 12, 2.5m));
         CoachSuggestion? stored = null;
         await _suggestions.AddAsync(Arg.Do<CoachSuggestion>(suggestion => stored = suggestion), Arg.Any<CancellationToken>());
-        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, 3, 6, 10, null, "  Stalled three times.  ", UserRequested: true);
+        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, 3, 6, 10, null, "  Stalled three times.  ", RequestQuote: "Change it");
 
         // Act
-        var result = await _service.ProposeExerciseChangeAsync(_userId, request, "Change it", CancellationToken.None);
+        var result = await _service.ProposeExerciseChangeAsync(_userId, request, ["Change it"], CancellationToken.None);
 
         // Assert
         Assert.NotNull(stored);
@@ -69,7 +70,7 @@ public class CoachServiceTests
         Assert.Equal(SuggestionStatus.Pending, stored.Status);
         Assert.Equal("Stalled three times.", result.Rationale);
         Assert.Equal(("Push", "Bench Press"), (result.WorkoutName, result.ExerciseName));
-        await _suggestions.Received(1).DismissPendingAsync(_userId, workout.Id, SuggestionKind.ExerciseChange, _exerciseId, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
+        await _suggestions.Received(1).ExpirePendingAsync(_userId, workout.Id, SuggestionKind.ExerciseChange, _exerciseId, Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -77,10 +78,10 @@ public class CoachServiceTests
     {
         // Arrange
         var workout = CreateWorkout(Entry(4, 8, 12, 2.5m));
-        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, null, null, null, 5m, new string('a', 600), UserRequested: true);
+        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, null, null, null, 5m, new string('a', 600), RequestQuote: "Change it");
 
         // Act
-        var result = await _service.ProposeExerciseChangeAsync(_userId, request, "Change it", CancellationToken.None);
+        var result = await _service.ProposeExerciseChangeAsync(_userId, request, ["Change it"], CancellationToken.None);
 
         // Assert
         Assert.Equal(500, result.Rationale.Length);
@@ -95,11 +96,11 @@ public class CoachServiceTests
     {
         // Arrange
         var workout = CreateWorkout(Entry(4, 8, 12, 2.5m));
-        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, sets, repsMin, repsMax, (decimal?)step, "Why", UserRequested: true);
+        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, sets, repsMin, repsMax, (decimal?)step, "Why", RequestQuote: "Change it");
 
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(
-            () => _service.ProposeExerciseChangeAsync(_userId, request, "Change it", CancellationToken.None));
+            () => _service.ProposeExerciseChangeAsync(_userId, request, ["Change it"], CancellationToken.None));
 
         // Assert
         Assert.Equal(ErrorCodes.CoachSuggestionInvalidChange, exception.Code);
@@ -111,11 +112,11 @@ public class CoachServiceTests
     {
         // Arrange
         var workout = CreateWorkout(Entry(4, 8, 12, 2.5m), Entry(3, 8, 12, 2.5m));
-        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, 3, null, null, null, "Why", UserRequested: true);
+        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, 3, null, null, null, "Why", RequestQuote: "Change it");
 
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(
-            () => _service.ProposeExerciseChangeAsync(_userId, request, "Change it", CancellationToken.None));
+            () => _service.ProposeExerciseChangeAsync(_userId, request, ["Change it"], CancellationToken.None));
 
         // Assert
         Assert.Equal(ErrorCodes.CoachSuggestionInvalidChange, exception.Code);
@@ -127,11 +128,11 @@ public class CoachServiceTests
         // Arrange
         var workout = CreateWorkout(Entry(4, 8, 12, 2.5m));
         workout.UserId = Guid.CreateVersion7();
-        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, 3, null, null, null, "Why", UserRequested: true);
+        var request = new ProposeExerciseChangeRequest(workout.Id, _exerciseId, 3, null, null, null, "Why", RequestQuote: "Change it");
 
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(
-            () => _service.ProposeExerciseChangeAsync(_userId, request, "Change it", CancellationToken.None));
+            () => _service.ProposeExerciseChangeAsync(_userId, request, ["Change it"], CancellationToken.None));
 
         // Assert
         Assert.Equal(ErrorCodes.WorkoutNotFound, exception.Code);
@@ -142,11 +143,11 @@ public class CoachServiceTests
     {
         // Arrange
         var workout = CreateWorkout(Entry(4, 8, 12, 2.5m));
-        var request = new ProposeExerciseChangeRequest(workout.Id, Guid.CreateVersion7(), 3, null, null, null, "Why", UserRequested: true);
+        var request = new ProposeExerciseChangeRequest(workout.Id, Guid.CreateVersion7(), 3, null, null, null, "Why", RequestQuote: "Change it");
 
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(
-            () => _service.ProposeExerciseChangeAsync(_userId, request, "Change it", CancellationToken.None));
+            () => _service.ProposeExerciseChangeAsync(_userId, request, ["Change it"], CancellationToken.None));
 
         // Assert
         Assert.Equal(ErrorCodes.CoachSuggestionExerciseNotInWorkout, exception.Code);

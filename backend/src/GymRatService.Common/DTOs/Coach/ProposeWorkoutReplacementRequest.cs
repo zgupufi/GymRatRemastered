@@ -4,4 +4,4 @@ public sealed record ProposeWorkoutReplacementRequest(
     Guid WorkoutId,
     IReadOnlyList<ReplacementExerciseRequest> Exercises,
     string Rationale,
-    bool UserRequested = false);
+    string? RequestQuote = null);

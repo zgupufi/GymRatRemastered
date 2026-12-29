@@ -4225,6 +4225,15 @@
                 "$ref": "#/components/schemas/ServedTargetRequest"
               }
             ]
+          },
+          "previousSets": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
           }
         }
       },
@@ -4703,7 +4712,8 @@
           "SparseEffortData",
           "LowerBoundOnly",
           "NoHighQualitySets",
-          "InconsistentSessions"
+          "InconsistentSessions",
+          "LongBreak"
         ]
       },
       "StrengthEstimateBasis": {
@@ -4810,7 +4820,8 @@
           "RepsBelowRange",
           "RepeatedLimitSets",
           "LoadReduced",
-          "StepTooLarge"
+          "StepTooLarge",
+          "NewRepRange"
         ]
       },
       "TrainingLevel": {

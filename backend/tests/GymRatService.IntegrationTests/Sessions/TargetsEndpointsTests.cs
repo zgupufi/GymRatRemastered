@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Deloads;
 using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Export;
 using GymRatService.Common.DTOs.Sessions;
@@ -487,6 +488,86 @@ public sealed class TargetsEndpointsTests : IDisposable
         var after = Assert.Single((await client.GetFromJsonAsync<List<ExerciseTargetDto>>(url))!);
         Assert.Equal(62.5m, after.WeightKg);
         Assert.Equal(ProgressionReason.IncreaseWeight, after.Reason);
+    }
+
+    [Fact]
+    public async Task GetTargets_JudgesEachRepRangeOnlyAgainstSessionsInThatRange()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var heavyId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 3, 5));
+        var lightId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 8, 12));
+        SessionSetRequest[] heavy = [new(5, 100, 2), new(5, 100, 2), new(5, 100, 2)];
+        SessionSetRequest[] light = [new(11, 80, 2), new(11, 80, 2), new(11, 80, 2)];
+
+        for (var session = 0; session < 3; session++)
+        {
+            await CompleteSessionAsync(client, heavyId, new() { [bench.Id] = heavy });
+        }
+
+        // Act
+        var firstLight = await GetSingleTargetAsync(client, lightId);
+        await CompleteSessionAsync(client, lightId, new() { [bench.Id] = light });
+        var heavyAfterLight = await GetSingleTargetAsync(client, heavyId);
+        var lightAfterLight = await GetSingleTargetAsync(client, lightId);
+
+        // Assert
+        Assert.Equal((92.5m, 8, ProgressionReason.Hold), (firstLight.WeightKg, firstLight.Reps, firstLight.Reason));
+        Assert.Equal([TargetReasonDetail.NewRepRange], firstLight.ReasonDetails);
+        Assert.Equal((102.5m, 3, ProgressionReason.IncreaseWeight), (heavyAfterLight.WeightKg, heavyAfterLight.Reps, heavyAfterLight.Reason));
+        Assert.Equal((80m, 12, ProgressionReason.AddRep), (lightAfterLight.WeightKg, lightAfterLight.Reps, lightAfterLight.Reason));
+    }
+
+    [Fact]
+    public async Task GetTargets_AppliesAnAcceptedDeload_OnTheFirstSessionInAnotherRepRange()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var heavyId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 3, 5));
+        var lightId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, 8, 12));
+
+        foreach (var (reps, repsInReserve) in new[] { (10, 2), (10, 2), (10, 2), (9, 0), (8, 0) })
+        {
+            await CompleteSessionAsync(client, lightId, new() { [bench.Id] = Enumerable.Repeat(new SessionSetRequest(reps, 100, repsInReserve), 3).ToArray() });
+        }
+
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+        var accepted = await client.PostAsJsonAsync("/api/deloads", new DeloadOfferRequest(lightId, bench.Id));
+        accepted.EnsureSuccessStatusCode();
+
+        // Act
+        var heavy = await GetSingleTargetAsync(client, heavyId);
+
+        // Assert
+        Assert.Equal(ProgressionReason.Deload, heavy.Reason);
+        Assert.NotNull(heavy.Deload);
+    }
+
+    [Fact]
+    public async Task GetTargets_StartsLighterWithLowConfidence_AfterALongBreak()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        for (var session = 0; session < 5; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(12, 100, 2), new(12, 100, 2), new(12, 100, 2)] });
+        }
+
+        var before = await GetSingleTargetAsync(client, workoutId);
+        _factory.Time.Advance(TimeSpan.FromDays(60));
+
+        // Act
+        var after = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((102.5m, ProgressionReason.IncreaseWeight), (before.WeightKg!.Value, before.Reason));
+        Assert.Equal((90m, 8, ProgressionReason.Hold, StrengthConfidence.Low), (after.WeightKg!.Value, after.Reps, after.Reason, after.Confidence));
+        Assert.Equal([StrengthConfidenceReason.LongBreak], after.ConfidenceReasons);
+        Assert.Null(after.DeloadOffer);
     }
 
     [Fact]

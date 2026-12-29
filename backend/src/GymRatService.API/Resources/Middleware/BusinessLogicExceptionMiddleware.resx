@@ -60,6 +60,9 @@
   <data name="BLException_SessionsService_SessionAlreadyFinished" xml:space="preserve">
     <value>Session {0} has already been finished.</value>
   </data>
+  <data name="BLException_SessionsService_SetsChanged" xml:space="preserve">
+    <value>The sets of session {0} were changed on another device.</value>
+  </data>
   <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
     <value>Session {0} is still in progress.</value>
   </data>
@@ -106,7 +109,7 @@
     <value>The detected pattern does not support this change to this exercise.</value>
   </data>
   <data name="BLException_CoachService_UserRequestRequired" xml:space="preserve">
-    <value>Replacing the exercises of a workout needs a request from you.</value>
+    <value>This change needs a request from you.</value>
   </data>
   <data name="BLException_CoachService_InvalidVariant" xml:space="preserve">
     <value>That exercise is not a variant that can replace this one.</value>
