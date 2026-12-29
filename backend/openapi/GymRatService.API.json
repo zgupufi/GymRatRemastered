@@ -1334,6 +1334,38 @@
         }
       }
     },
+    "/api/Sessions/recovered": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveredSessionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveredSessionRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveredSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/Sessions/{id}/exercises/{exerciseId}/corrected-sets": {
       "put": {
         "tags": [
@@ -4156,6 +4188,74 @@
           2
         ],
         "type": "integer"
+      },
+      "RecoveredExerciseRequest": {
+        "required": [
+          "exerciseId",
+          "sets"
+        ],
+        "type": "object",
+        "properties": {
+          "exerciseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServedTargetRequest"
+              }
+            ]
+          }
+        }
+      },
+      "RecoveredSessionRequest": {
+        "required": [
+          "sessionId",
+          "workoutId",
+          "workoutName",
+          "startedAt",
+          "exercises"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workoutId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "workoutName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecoveredExerciseRequest"
+            }
+          }
+        }
       },
       "RegisterRequest": {
         "required": [
