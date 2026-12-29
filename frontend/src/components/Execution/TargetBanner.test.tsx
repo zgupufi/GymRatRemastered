@@ -127,7 +127,7 @@ describe('TargetBanner', () => {
   it('shows the target effort and why the weight goes up', () => {
     const { rerender } = render(banner({ reasonDetails: ['TopOfRangeReached'] }))
 
-    expect(screen.getByText('All your working sets reached 12 reps, so the weight goes up.')).toBeInTheDocument()
+    expect(screen.getByText('Your working sets reached 12 reps, so the weight goes up.')).toBeInTheDocument()
 
     rerender(banner({ reasonDetails: ['EasierThanTargetEffort'] }, { effort: { rirMin: 2, rirMax: 2 } }))
 
