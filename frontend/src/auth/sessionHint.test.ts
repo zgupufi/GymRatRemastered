@@ -22,6 +22,15 @@ describe('sessionHint', () => {
     expect(localStorage.length).toBe(1)
   })
 
+  it('stores the user id in the flag and still accepts the old value', () => {
+    markSessionActive('u1')
+
+    expect(localStorage.getItem('gymrat.signedIn')).toBe('u1')
+    expect(hasSessionHint()).toBe(true)
+    localStorage.setItem('gymrat.signedIn', '1')
+    expect(hasSessionHint()).toBe(true)
+  })
+
   it('forgets the hint', () => {
     markSessionActive()
 

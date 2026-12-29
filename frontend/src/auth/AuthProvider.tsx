@@ -5,16 +5,28 @@ import {
   register as registerRequest,
   type RegisterRequest,
 } from '../api/auth'
-import { ApiError, refreshSession, setAccessToken, setUnauthorizedHandler } from '../api/client'
+import { ApiError, refreshSession, setAccessToken, setUnauthorizedHandler, setUserChangedHandler } from '../api/client'
 import { getUserProfile, updateUserSettings, type UserProfile, type UserSettings } from '../api/users'
 import { AuthContext, LoginAfterRegisterError, type AuthApi, type AuthStatus } from './AuthContext'
 import { ServerUnreachable } from './ServerUnreachable'
-import { clearSessionHint, hasSessionHint, markSessionActive } from './sessionHint'
+import { flushPendingLogout } from './pendingLogout'
+import {
+  SESSION_HINT_KEY,
+  clearLogoutPending,
+  clearSessionHint,
+  hasLogoutPending,
+  hasSessionHint,
+  isLegacyHintValue,
+  markLogoutPending,
+  markSessionActive,
+} from './sessionHint'
 
 const RETRY_DELAYS_MS = [2_000, 5_000, 10_000, 30_000]
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<AuthStatus>(() => (hasSessionHint() ? 'loading' : 'anonymous'))
+  const [status, setStatus] = useState<AuthStatus>(() =>
+    !hasLogoutPending() && hasSessionHint() ? 'loading' : 'anonymous',
+  )
   const [user, setUser] = useState<UserProfile | null>(null)
   const [sessionExpired, setSessionExpired] = useState(false)
   const attempts = useRef(0)
@@ -58,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       try {
         const profile = await getUserProfile(controller.signal)
         setUser(profile)
+        markSessionActive(profile.id)
         setRecovering(false)
         setStatus('authenticated')
       } catch (error) {
@@ -76,6 +89,37 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void restore()
     return () => controller.abort()
   }, [status, endSession])
+
+  const userId = user?.id ?? null
+
+  useEffect(() => {
+    setUserChangedHandler(() => window.location.assign('/'))
+    return () => setUserChangedHandler(null)
+  }, [])
+
+  useEffect(() => {
+    void flushPendingLogout()
+    const flush = () => void flushPendingLogout()
+    window.addEventListener('online', flush)
+    return () => window.removeEventListener('online', flush)
+  }, [])
+
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== SESSION_HINT_KEY) {
+        return
+      }
+      if (!event.newValue) {
+        endSession()
+        return
+      }
+      if (userId && !isLegacyHintValue(event.newValue) && event.newValue !== userId) {
+        window.location.assign('/')
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [userId, endSession])
 
   const retry = useCallback(() => {
     setRecovering(true)
@@ -116,24 +160,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [status, retry])
 
   const login = useCallback(async (email: string, password: string) => {
+    await flushPendingLogout()
+    clearLogoutPending()
     const { accessToken } = await loginRequest({ email, password })
     setAccessToken(accessToken)
     setSessionExpired(false)
+    let profile: UserProfile
     try {
-      setUser(await getUserProfile())
+      profile = await getUserProfile()
+      setUser(profile)
     } catch (error) {
       setAccessToken(null)
       void logoutRequest().catch(() => undefined)
       throw error
     }
     setRecovering(false)
-    markSessionActive()
+    markSessionActive(profile.id)
     setStatus('authenticated')
   }, [])
 
   const logout = useCallback(() => {
-    void logoutRequest().catch(() => undefined)
+    markLogoutPending()
     endSession()
+    void flushPendingLogout()
   }, [endSession])
 
   const register = useCallback(

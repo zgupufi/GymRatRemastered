@@ -339,7 +339,7 @@ describe('AuthProvider', () => {
 
     expect(await screen.findByText('status:authenticated')).toBeInTheDocument()
     expect(login).toHaveBeenCalledWith({ email: 'rafael@example.com', password: 'secret' })
-    expect(localStorage.getItem(HINT_KEY)).toBe('1')
+    expect(localStorage.getItem(HINT_KEY)).toBe('u1')
     expect(JSON.stringify(Object.entries(localStorage))).not.toContain('token-1')
   })
 
@@ -426,6 +426,135 @@ describe('AuthProvider', () => {
 
     expect(screen.getByText('status:anonymous')).toBeInTheDocument()
     expect(localStorage.getItem(HINT_KEY)).toBeNull()
+  })
+
+  describe('with several tabs', () => {
+    let assign: ReturnType<typeof vi.fn>
+    const original = window.location
+
+    beforeEach(() => {
+      assign = vi.fn()
+      Object.defineProperty(window, 'location', { configurable: true, value: { ...original, assign } })
+    })
+
+    afterEach(() => {
+      Object.defineProperty(window, 'location', { configurable: true, value: original })
+    })
+
+    function storageEvent(newValue: string | null) {
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key: HINT_KEY, newValue }))
+      })
+    }
+
+    it('ends the session here when another tab removes the flag', async () => {
+      renderProvider()
+      await userEvent.click(screen.getByRole('button', { name: 'login' }))
+      await screen.findByText('status:authenticated')
+
+      storageEvent(null)
+
+      expect(await screen.findByText('status:anonymous')).toBeInTheDocument()
+      expect(assign).not.toHaveBeenCalled()
+    })
+
+    it('reloads the app when another tab signs in as someone else', async () => {
+      renderProvider()
+      await userEvent.click(screen.getByRole('button', { name: 'login' }))
+      await screen.findByText('status:authenticated')
+
+      storageEvent('someone-else')
+
+      expect(assign).toHaveBeenCalledWith('/')
+    })
+
+    it('stays when another tab writes the same user or the old flag', async () => {
+      renderProvider()
+      await userEvent.click(screen.getByRole('button', { name: 'login' }))
+      await screen.findByText('status:authenticated')
+
+      storageEvent('u1')
+      storageEvent('1')
+
+      expect(assign).not.toHaveBeenCalled()
+      expect(screen.getByText('status:authenticated')).toBeInTheDocument()
+    })
+
+    it('ignores storage changes of other keys', async () => {
+      markSessionActive('u1')
+      stubRefresh(() => refreshed())
+      renderProvider()
+      await screen.findByText('status:authenticated')
+
+      act(() => {
+        window.dispatchEvent(new StorageEvent('storage', { key: 'unrelated', newValue: 'x' }))
+      })
+
+      expect(assign).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('when the logout cannot be delivered', () => {
+    it('keeps a marker, then sends the logout again on the next start before anything else', async () => {
+      vi.mocked(logout).mockRejectedValueOnce(new ApiError(0, 'Network request failed'))
+      const first = renderProvider()
+      await userEvent.click(screen.getByRole('button', { name: 'login' }))
+      await screen.findByText('status:authenticated')
+      await userEvent.click(screen.getByRole('button', { name: 'logout' }))
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
+      expect(localStorage.getItem('gymrat.logoutPending')).toBe('1')
+      first.unmount()
+      const fetchMock = stubRefresh(() => refreshed())
+
+      renderProvider()
+
+      expect(screen.getByText('status:anonymous')).toBeInTheDocument()
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(2))
+      await waitFor(() => expect(localStorage.getItem('gymrat.logoutPending')).toBeNull())
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+
+    it('sends it again when the browser comes back online', async () => {
+      vi.mocked(logout).mockRejectedValueOnce(new ApiError(0, 'Network request failed'))
+      renderProvider()
+      await userEvent.click(screen.getByRole('button', { name: 'login' }))
+      await screen.findByText('status:authenticated')
+      await userEvent.click(screen.getByRole('button', { name: 'logout' }))
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
+
+      act(() => {
+        window.dispatchEvent(new Event('online'))
+      })
+
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(2))
+      expect(localStorage.getItem('gymrat.logoutPending')).toBeNull()
+    })
+
+    it('finishes the late logout before a new login, and drops the marker if it still fails', async () => {
+      localStorage.setItem('gymrat.logoutPending', '1')
+      vi.mocked(logout).mockRejectedValue(new ApiError(0, 'Network request failed'))
+      renderProvider()
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
+
+      await userEvent.click(screen.getByRole('button', { name: 'login' }))
+
+      expect(await screen.findByText('status:authenticated')).toBeInTheDocument()
+      expect(login).toHaveBeenCalledTimes(1)
+      expect(localStorage.getItem('gymrat.logoutPending')).toBeNull()
+      expect(logout.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(login).mock.invocationCallOrder[0])
+    })
+
+    it('does not keep the marker when the server answers with a refusal', async () => {
+      vi.mocked(logout).mockRejectedValueOnce(new ApiError(400, 'Origin not allowed'))
+      renderProvider()
+      await userEvent.click(screen.getByRole('button', { name: 'login' }))
+      await screen.findByText('status:authenticated')
+
+      await userEvent.click(screen.getByRole('button', { name: 'logout' }))
+
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(localStorage.getItem('gymrat.logoutPending')).toBeNull())
+    })
   })
 
   it('refuses to be used outside a provider', () => {
