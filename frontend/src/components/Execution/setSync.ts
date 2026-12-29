@@ -1,5 +1,12 @@
 import { ApiError } from '../../api/client'
-import { getActiveSession, saveCorrectedSets, saveExerciseSets, type SessionSetEntry } from '../../api/sessions'
+import {
+  getActiveSession,
+  recoverSession,
+  saveCorrectedSets,
+  saveExerciseSets,
+  type RecoveredExercise,
+  type SessionSetEntry,
+} from '../../api/sessions'
 import { getSessionDetail } from '../../api/sessionHistory'
 import { enqueueSave } from './saveQueue'
 import {
@@ -159,12 +166,66 @@ function putSets(entry: OutboxEntry): Promise<void> {
     : saveExerciseSets(entry.sessionId, entry.exerciseId, entry.sets, undefined, entry.base)
 }
 
-function goneOutcome(entry: OutboxEntry): Outcome {
-  markEntry(entry.sessionId, entry.exerciseId, entry.change, 'refused', 'This workout no longer exists.', {
-    gone: true,
-  })
+function keepAsGone(entries: OutboxEntry[], message: string): void {
+  for (const entry of entries) {
+    markEntry(entry.sessionId, entry.exerciseId, entry.change, 'refused', message, { gone: true })
+  }
+}
+
+function notifyLate(workoutName: string, count: number): void {
+  if (count > 0) {
+    for (const listener of [...lateListeners]) {
+      listener(workoutName, count)
+    }
+  }
+}
+
+async function recoverOrKeep(entry: OutboxEntry): Promise<'again' | Outcome> {
   announceOver(entry.sessionId)
-  return 'over'
+  if (entry.finished) {
+    keepAsGone([entry], 'This workout no longer exists.')
+    return 'over'
+  }
+  const siblings = listEntries().filter(
+    (item) => item.sessionId === entry.sessionId && item.owner === entry.owner && !item.finished,
+  )
+  const withSets = siblings.filter((item) => item.sets.length > 0)
+  const source = withSets.find((item) => item.workoutId && item.startedAt)
+  if (!source?.workoutId || !source.startedAt) {
+    keepAsGone(siblings, 'This workout no longer exists.')
+    return 'over'
+  }
+  const startedAt = source.startedAt
+  const exercises: RecoveredExercise[] = withSets.map((item) => ({
+    exerciseId: item.exerciseId,
+    sets: item.sets,
+    ...(item.target ? { target: item.target } : {}),
+  }))
+  try {
+    await recoverSession(entry.sessionId, source.workoutId, source.workoutName, startedAt, exercises)
+  } catch (error) {
+    const code = error instanceof ApiError ? error.code : null
+    if (code === SETS_CHANGED_CODE) {
+      for (const item of siblings) {
+        patchEntry(item.sessionId, item.exerciseId, item.change, { finished: true })
+      }
+      return 'again'
+    }
+    const outcome = classify(error)
+    if (outcome === 'later') {
+      return 'later'
+    }
+    keepAsGone(siblings, (error as Error).message)
+    return 'over'
+  }
+  let count = 0
+  for (const item of siblings) {
+    if (removeEntry(item.sessionId, item.exerciseId, item.change)) {
+      count += item.sets.length
+    }
+  }
+  notifyLate(source.workoutName, count)
+  return 'sent'
 }
 
 async function settleChanged(entry: OutboxEntry): Promise<'again' | Outcome> {
@@ -174,7 +235,7 @@ async function settleChanged(entry: OutboxEntry): Promise<'again' | Outcome> {
     server = await serverSetsOf(entry)
   } catch (error) {
     if (error instanceof ApiError && error.code === NOT_FOUND_CODE) {
-      return goneOutcome(entry)
+      return recoverOrKeep(entry)
     }
     const outcome = classify(error)
     if (outcome === 'later') {
@@ -233,7 +294,12 @@ async function sendEntry(first: OutboxEntry): Promise<Outcome> {
         return 'later'
       }
       if (code === NOT_FOUND_CODE) {
-        return goneOutcome(entry)
+        const recovered = await recoverOrKeep(entry)
+        if (recovered === 'again') {
+          entry = readEntry(sessionId, exerciseId)
+          continue
+        }
+        return recovered
       }
       const outcome = classify(error)
       if (outcome === 'later') {
