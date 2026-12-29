@@ -14,8 +14,19 @@ const DIGIT_LAYOUTS: Record<number, { fontPx: number; cells: number[] }> = {
   5: { fontPx: 150, cells: [60, 152, 236, 320, 420] },
 }
 const FALLBACK_FONT_PX = 130
+const TONE_HZ = 880
+const TONE_SECONDS = 0.25
+const TONE_GAP_SECONDS = 0.1
+const TONE_COUNT = 2
+const TONE_VOLUME = 90
+const TONE_END_MS = 1500
+const LATE_TONE_MS = 15_000
 
 let audio: HTMLAudioElement | null = null
+let loopUrl = ''
+let toneUrl = ''
+let toneMode = false
+let toneTimer: number | undefined
 let current: RestNowPlaying | null = null
 let ticker: number | undefined
 let shown = ''
@@ -65,7 +76,23 @@ function writeText(view: DataView, offset: number, text: string): void {
 }
 
 export function silentWav(seconds: number): Blob {
-  const samples = SAMPLE_RATE * seconds
+  return wav(seconds, () => SILENCE)
+}
+
+export function toneWav(): Blob {
+  const seconds = TONE_COUNT * (TONE_SECONDS + TONE_GAP_SECONDS)
+  return wav(seconds, (time) => {
+    const position = time % (TONE_SECONDS + TONE_GAP_SECONDS)
+    if (position >= TONE_SECONDS) {
+      return SILENCE
+    }
+    const fade = 1 - position / TONE_SECONDS
+    return Math.round(SILENCE + TONE_VOLUME * fade * Math.sin(2 * Math.PI * TONE_HZ * time))
+  })
+}
+
+function wav(seconds: number, sample: (time: number) => number): Blob {
+  const samples = Math.round(SAMPLE_RATE * seconds)
   const view = new DataView(new ArrayBuffer(44 + samples))
   writeText(view, 0, 'RIFF')
   view.setUint32(4, 36 + samples, true)
@@ -81,14 +108,15 @@ export function silentWav(seconds: number): Blob {
   writeText(view, 36, 'data')
   view.setUint32(40, samples, true)
   for (let index = 0; index < samples; index += 1) {
-    view.setUint8(44 + index, SILENCE)
+    view.setUint8(44 + index, sample(index / SAMPLE_RATE))
   }
   return new Blob([view.buffer], { type: 'audio/wav' })
 }
 
 function getAudio(): HTMLAudioElement {
   if (!audio) {
-    audio = new Audio(URL.createObjectURL(silentWav(CLIP_SECONDS)))
+    loopUrl = URL.createObjectURL(silentWav(CLIP_SECONDS))
+    audio = new Audio(loopUrl)
     audio.loop = true
     audio.setAttribute('playsinline', '')
   }
@@ -184,6 +212,7 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
   current = rest
   artworks.clear()
   setAudioSessionType('playback')
+  restoreLoop()
   void getAudio()
     .play()
     .then(() => {
@@ -207,6 +236,41 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
   })
 }
 
+function restoreLoop(): void {
+  window.clearTimeout(toneTimer)
+  if (audio) {
+    audio.onended = null
+    if (toneMode) {
+      audio.src = loopUrl
+      audio.loop = true
+    }
+  }
+  toneMode = false
+}
+
+export function endRestNowPlaying(soundEnabled: boolean, endedAt: number): boolean {
+  if (!supported() || !audio || current === null) {
+    return false
+  }
+  if (!soundEnabled || Date.now() - endedAt > LATE_TONE_MS) {
+    hideRestNowPlaying()
+    return false
+  }
+  const player = audio
+  window.clearInterval(ticker)
+  current = null
+  toneUrl = toneUrl || URL.createObjectURL(toneWav())
+  toneMode = true
+  player.loop = false
+  player.src = toneUrl
+  player.currentTime = 0
+  const done = () => hideRestNowPlaying()
+  player.onended = done
+  toneTimer = window.setTimeout(done, TONE_END_MS)
+  void player.play().catch(done)
+  return true
+}
+
 export function updateRestNowPlaying(rest: RestNowPlaying): void {
   if (!supported() || !audio || current === null) {
     return
@@ -219,6 +283,7 @@ export function hideRestNowPlaying(): void {
   if (!supported() || !audio) {
     return
   }
+  restoreLoop()
   current = null
   window.clearInterval(ticker)
   artworks.clear()

@@ -1,6 +1,6 @@
 import { restOverHaptic } from './haptics'
 import { prepareRestSignal, readSoundEnabled, signalRestOver, writeSoundEnabled } from './restSignal'
-import { hideRestNowPlaying, showRestNowPlaying, updateRestNowPlaying } from './restNowPlaying'
+import { endRestNowPlaying, hideRestNowPlaying, showRestNowPlaying, updateRestNowPlaying } from './restNowPlaying'
 
 const STORAGE_KEY = 'gymrat.restTimer'
 const EXTEND_SECONDS = 30
@@ -183,10 +183,14 @@ function finish(endedAt: number): void {
   writeStored(current)
   if (taken) {
     restOverHaptic()
+    hideRestNowPlaying()
   } else {
-    signalRestOver(current.soundEnabled, endedAt)
+    const throughLockScreen = endRestNowPlaying(current.soundEnabled, endedAt)
+    signalRestOver(current.soundEnabled && !throughLockScreen, endedAt)
+    if (!throughLockScreen) {
+      hideRestNowPlaying()
+    }
   }
-  hideRestNowPlaying()
   publish()
 }
 
