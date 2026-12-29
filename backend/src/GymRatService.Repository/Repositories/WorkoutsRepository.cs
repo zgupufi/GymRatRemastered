@@ -65,9 +65,58 @@ public class WorkoutsRepository(GymRatDbContext context) : IWorkoutsRepository
             .ExecuteUpdateAsync(setters => setters.SetProperty(workout => workout.Name, name), cancellationToken);
     }
 
-    public async Task ReplaceExercisesAsync(Guid id, IReadOnlyList<WorkoutExercise> exercises, CancellationToken cancellationToken)
+    public async Task<string?> GetNameAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    {
+        return await context.Workouts
+            .AsNoTracking()
+            .Where(workout => workout.Id == id && workout.UserId == userId)
+            .Select(workout => workout.Name)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<WorkoutExercise?> GetEntryAsync(Guid userId, Guid workoutId, Guid exerciseId, CancellationToken cancellationToken)
+    {
+        return await context.WorkoutExercises
+            .AsNoTracking()
+            .Where(entry => entry.WorkoutId == workoutId
+                && entry.ExerciseId == exerciseId
+                && context.Workouts.Any(workout => workout.Id == workoutId && workout.UserId == userId))
+            .OrderBy(entry => entry.Position)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<int> CountByUserAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return await context.Workouts.CountAsync(workout => workout.UserId == userId, cancellationToken);
+    }
+
+    public async Task<ReplaceExercisesResult> ReplaceExercisesAsync(
+        Guid id, IReadOnlyList<WorkoutExercise> exercises, IReadOnlyList<Guid>? previousExerciseIds, CancellationToken cancellationToken)
     {
         await using var transaction = context.Database.CurrentTransaction is null ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        var locked = await context.Workouts
+            .Where(workout => workout.Id == id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(workout => workout.Name, workout => workout.Name), cancellationToken);
+
+        if (locked == 0)
+        {
+            return ReplaceExercisesResult.WorkoutNotFound;
+        }
+
+        if (previousExerciseIds is not null)
+        {
+            var stored = await context.WorkoutExercises
+                .Where(entry => entry.WorkoutId == id)
+                .OrderBy(entry => entry.Position)
+                .Select(entry => entry.ExerciseId)
+                .ToListAsync(cancellationToken);
+
+            if (!stored.SequenceEqual(previousExerciseIds) && !stored.SequenceEqual(exercises.Select(entry => entry.ExerciseId)))
+            {
+                return ReplaceExercisesResult.Changed;
+            }
+        }
 
         await context.WorkoutExercises
             .Where(entry => entry.WorkoutId == id)
@@ -81,6 +130,8 @@ public class WorkoutsRepository(GymRatDbContext context) : IWorkoutsRepository
         {
             await transaction.CommitAsync(cancellationToken);
         }
+
+        return ReplaceExercisesResult.Replaced;
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)
