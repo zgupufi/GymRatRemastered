@@ -191,7 +191,7 @@ describe('workout in progress bar', () => {
   })
 
   it('ends the rest of another workout and on logout', async () => {
-    startRest(60, 'Bench press', 'other-session')
+    startRest(60, 'Bench press', 'other-session', null)
     renderShell()
     await screen.findByRole('link', { name: /Push day/ })
     expect(getRestSnapshot().remaining).toBeNull()

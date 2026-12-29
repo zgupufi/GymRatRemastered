@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { spring } from '../../lib/motion'
-import { formatClock, restOverAgo } from '../../lib/clock'
+import { formatClock } from '../../lib/clock'
+import { RestOverAgo } from './RestOverAgo'
 
 interface RestTimerPillProps {
   remaining: number | null
@@ -9,15 +9,6 @@ interface RestTimerPillProps {
   onExtend: () => void
   onReduce: () => void
   onSkip: () => void
-}
-
-function RestOverAgo({ finishedAt }: { finishedAt: number }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(id)
-  }, [])
-  return <strong className="rest-pill__time">{restOverAgo(finishedAt, now)}</strong>
 }
 
 export function RestTimerPill({ remaining, finishedAt, onExtend, onReduce, onSkip }: RestTimerPillProps) {
@@ -55,7 +46,7 @@ export function RestTimerPill({ remaining, finishedAt, onExtend, onReduce, onSki
               </>
             ) : (
               <>
-                {finishedAt !== null ? <RestOverAgo finishedAt={finishedAt} /> : null}
+                {finishedAt !== null ? <RestOverAgo className="rest-pill__time" finishedAt={finishedAt} /> : null}
                 <button type="button" className="rest-pill__skip" onClick={onSkip}>
                   Dismiss
                 </button>

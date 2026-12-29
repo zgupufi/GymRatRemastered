@@ -174,7 +174,7 @@ export function RunningWorkout({
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
-  const rest = useRestTimer(sessionId)
+  const rest = useRestTimer(sessionId, userId)
   useScreenWakeLock()
   const targetsVersion = useRef(0)
   const refreshTargets = async () => {

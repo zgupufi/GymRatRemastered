@@ -1,3 +1,4 @@
+import { restOverHaptic } from './haptics'
 import { prepareRestSignal, readSoundEnabled, signalRestOver, writeSoundEnabled } from './restSignal'
 import { hideRestNowPlaying, showRestNowPlaying, updateRestNowPlaying } from './restNowPlaying'
 
@@ -11,6 +12,7 @@ export interface RestSnapshot {
   finishedAt: number | null
   soundEnabled: boolean
   sessionId: string | null
+  userId: string | null
   subtitle: string
 }
 
@@ -19,12 +21,14 @@ interface RestState {
   totalSeconds: number
   subtitle: string
   sessionId: string | null
+  userId: string | null
   finishedAt: number | null
   soundEnabled: boolean
 }
 
 interface StoredRest {
-  sessionId: string
+  sessionId: string | null
+  userId: string | null
   endAt: number
   totalSeconds: number
   subtitle: string
@@ -34,6 +38,7 @@ const listeners = new Set<() => void>()
 let state: RestState | null = null
 let snapshot: RestSnapshot | null = null
 let ticker: number | undefined
+let tapRestore = false
 
 function secondsLeft(endAt: number, now: number): number {
   return Math.max(0, Math.ceil((endAt - now) / 1000))
@@ -49,14 +54,15 @@ function readStored(): StoredRest | null {
     if (typeof value !== 'object' || value === null) {
       return null
     }
-    const { sessionId, endAt, totalSeconds, subtitle } = value as Partial<StoredRest>
+    const { sessionId, userId = null, endAt, totalSeconds, subtitle } = value as Partial<StoredRest>
     if (
-      typeof sessionId === 'string' &&
+      (typeof sessionId === 'string' || sessionId === null) &&
+      (typeof userId === 'string' || userId === null) &&
       typeof endAt === 'number' &&
       typeof totalSeconds === 'number' &&
       typeof subtitle === 'string'
     ) {
-      return { sessionId, endAt, totalSeconds, subtitle }
+      return { sessionId, userId, endAt, totalSeconds, subtitle }
     }
   } catch {
     return null
@@ -66,9 +72,10 @@ function readStored(): StoredRest | null {
 
 function writeStored(current: RestState): void {
   try {
-    if (current.endAt !== null && current.sessionId !== null) {
+    if (current.endAt !== null) {
       const stored: StoredRest = {
         sessionId: current.sessionId,
+        userId: current.userId,
         endAt: current.endAt,
         totalSeconds: current.totalSeconds,
         subtitle: current.subtitle,
@@ -91,6 +98,7 @@ function ensure(): RestState {
     totalSeconds: 0,
     subtitle: '',
     sessionId: null,
+    userId: null,
     finishedAt: null,
     soundEnabled: readSoundEnabled(),
   }
@@ -100,7 +108,10 @@ function ensure(): RestState {
     state.totalSeconds = stored.totalSeconds
     state.subtitle = stored.subtitle
     state.sessionId = stored.sessionId
+    state.userId = stored.userId
     startTicker()
+    tapRestore = true
+    document.addEventListener('click', restoreOnTap)
   } else if (stored) {
     writeStored(state)
   }
@@ -113,6 +124,7 @@ function build(current: RestState): RestSnapshot {
     finishedAt: current.finishedAt,
     soundEnabled: current.soundEnabled,
     sessionId: current.sessionId,
+    userId: current.userId,
     subtitle: current.subtitle,
   }
 }
@@ -123,6 +135,7 @@ function same(a: RestSnapshot, b: RestSnapshot): boolean {
     a.finishedAt === b.finishedAt &&
     a.soundEnabled === b.soundEnabled &&
     a.sessionId === b.sessionId &&
+    a.userId === b.userId &&
     a.subtitle === b.subtitle
   )
 }
@@ -145,13 +158,34 @@ function nowPlaying(current: RestState) {
   }
 }
 
+function claimedElsewhere(endAt: number | null): boolean {
+  try {
+    return readStored()?.endAt !== endAt
+  } catch {
+    return false
+  }
+}
+
+function restoreOnTap(): void {
+  tapRestore = false
+  const current = ensure()
+  if (current.endAt !== null) {
+    showRestNowPlaying(nowPlaying(current))
+  }
+}
+
 function finish(endedAt: number): void {
   const current = ensure()
+  const taken = claimedElsewhere(current.endAt)
   current.endAt = null
   current.finishedAt = endedAt
   stopTicker()
   writeStored(current)
-  signalRestOver(current.soundEnabled, endedAt)
+  if (taken) {
+    restOverHaptic()
+  } else {
+    signalRestOver(current.soundEnabled, endedAt)
+  }
   hideRestNowPlaying()
   publish()
 }
@@ -198,7 +232,12 @@ export function getRestSnapshot(): RestSnapshot {
   return snapshot
 }
 
-export function startRest(seconds: number, subtitle = '', sessionId: string | null = null): void {
+export function startRest(
+  seconds: number,
+  subtitle = '',
+  sessionId: string | null = null,
+  userId: string | null = null,
+): void {
   const current = ensure()
   current.finishedAt = null
   if (seconds > 0) {
@@ -207,6 +246,7 @@ export function startRest(seconds: number, subtitle = '', sessionId: string | nu
     current.totalSeconds = seconds
     current.subtitle = subtitle
     current.sessionId = sessionId
+    current.userId = userId
     writeStored(current)
     startTicker()
     showRestNowPlaying(nowPlaying(current))
@@ -257,10 +297,10 @@ export function skipRest(): void {
   publish()
 }
 
-export function stopRestUnlessSession(sessionId: string | null): void {
+export function stopRestUnlessSession(sessionId: string | null, userId: string | null): void {
   const current = ensure()
   const running = current.endAt !== null || current.finishedAt !== null
-  if (running && current.sessionId !== sessionId) {
+  if (running && (current.sessionId !== sessionId || current.userId !== userId)) {
     skipRest()
   }
 }
@@ -277,6 +317,10 @@ export function toggleRestSound(): void {
 
 export function resetRestTimer(): void {
   stopTicker()
+  if (tapRestore) {
+    document.removeEventListener('click', restoreOnTap)
+    tapRestore = false
+  }
   state = null
   snapshot = null
   listeners.clear()

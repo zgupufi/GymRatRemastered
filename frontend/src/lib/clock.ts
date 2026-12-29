@@ -9,5 +9,5 @@ const AGO_LIMIT_SECONDS = 600
 
 export function restOverAgo(finishedAt: number, now: number): string {
   const seconds = Math.max(0, Math.floor((now - finishedAt) / 1000))
-  return seconds >= AGO_LIMIT_SECONDS ? 'Rest over, over 10 min ago' : `Rest over, ${formatClock(seconds)} ago`
+  return seconds >= AGO_LIMIT_SECONDS ? 'Rest over, 10+ min ago' : `Rest over, ${formatClock(seconds)} ago`
 }
