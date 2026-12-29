@@ -1,20 +1,40 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import { getActiveSession, saveExerciseSets, type SessionSetEntry } from '../../api/sessions'
+import { getActiveSession, saveCorrectedSets, saveExerciseSets, type SessionSetEntry } from '../../api/sessions'
+import { getSessionDetail } from '../../api/sessionHistory'
 import {
+  adoptTheirs,
   entriesForSession,
+  keepMine,
   listEntries,
   parseSummaryKey,
   readEntry,
+  rememberConfirmed,
+  retryRefused,
   summaryKey,
   writeSets,
   type OutboxWrite,
 } from './setOutbox'
-import { configureSetSync, flushSets, onSessionOver } from './setSync'
+import { configureSetSync, flushSets, onLateSets, onSessionOver, reconcile } from './setSync'
 
 vi.mock('../../api/sessions')
+vi.mock('../../api/sessionHistory')
 
 const SET: SessionSetEntry = { reps: 8, weightKg: 60 }
+
+const SECOND: SessionSetEntry = { reps: 7, weightKg: 60 }
+const OTHER: SessionSetEntry = { reps: 5, weightKg: 80 }
+const SETS_CHANGED = 'BLException_SessionsService_SetsChanged'
+
+function activeWith(sets: SessionSetEntry[]) {
+  return {
+    sessionId: 's1',
+    workoutId: 'w1',
+    startedAt: '2026-12-26T10:00:00Z',
+    readiness: null,
+    exercises: [{ exerciseId: 'e1', sets: sets.map((set, index) => ({ setNumber: index + 1, ...set })) }],
+  }
+}
 
 function write(overrides: Partial<OutboxWrite> = {}) {
   return writeSets({
@@ -32,6 +52,7 @@ function write(overrides: Partial<OutboxWrite> = {}) {
 describe('setSync', () => {
   beforeEach(() => {
     vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
+    vi.mocked(saveCorrectedSets).mockResolvedValue(undefined)
     vi.mocked(getActiveSession).mockResolvedValue({
       sessionId: null,
       workoutId: null,
@@ -52,7 +73,7 @@ describe('setSync', () => {
 
     await flushSets()
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET])
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET], undefined, expect.anything())
     expect(listEntries()).toEqual([])
   })
 
@@ -63,7 +84,7 @@ describe('setSync', () => {
 
     await flushSets()
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET], target)
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET], target, expect.anything())
   })
 
   it('sends an empty list, so an undone set cannot stay on the server', async () => {
@@ -72,7 +93,7 @@ describe('setSync', () => {
 
     await flushSets()
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [])
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [], undefined, expect.anything())
   })
 
   it('keeps a list that could not be sent and sends it on the next round', async () => {
@@ -140,10 +161,22 @@ describe('setSync', () => {
     expect(saveExerciseSets).toHaveBeenCalledTimes(2)
   })
 
-  it('keeps the sets and tells listeners when the workout is already over', async () => {
+  it('sends the list the phone believes the server has as previousSets', async () => {
+    configureSetSync(true, 'ana')
+    rememberConfirmed('s1', 'e1', [SET])
+    write({ sets: [SET, SECOND] })
+
+    await flushSets()
+
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET, SECOND], undefined, [SET])
+  })
+
+  it('adds the sets to the finished workout when it was ended elsewhere, and says so', async () => {
     configureSetSync(true, 'ana')
     const heard = vi.fn()
+    const late = vi.fn()
     onSessionOver(heard)
+    onLateSets(late)
     vi.mocked(saveExerciseSets).mockRejectedValueOnce(
       new ApiError(409, 'Over', 'BLException_SessionsService_SessionAlreadyFinished'),
     )
@@ -152,7 +185,204 @@ describe('setSync', () => {
     await flushSets()
 
     expect(heard).toHaveBeenCalledWith('s1')
+    expect(saveCorrectedSets).toHaveBeenCalledWith('s1', 'e1', [SET], [])
+    expect(late).toHaveBeenCalledWith('Push', 1)
+    expect(listEntries()).toEqual([])
+  })
+
+  it('keeps the sets of a workout that no longer exists and does not try them again', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(
+      new ApiError(404, 'Gone', 'BLException_SessionsService_SessionNotFound'),
+    )
+    write()
+
+    await flushSets()
+    retryRefused()
+    await flushSets()
+
+    expect(saveExerciseSets).toHaveBeenCalledTimes(1)
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'refused', gone: true })
+  })
+
+  it('sends the list again on top of what the server has when that was an earlier answer that got lost', async () => {
+    configureSetSync(true, 'ana')
+    rememberConfirmed('s1', 'e1', [])
+    vi.mocked(saveExerciseSets)
+      .mockRejectedValueOnce(new ApiError(0, 'Network request failed'))
+      .mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    write({ sets: [SET] })
+    await flushSets()
+    write({ sets: [] })
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([SET]))
+
+    await flushSets()
+
+    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [], undefined, [SET])
+    expect(listEntries()).toEqual([])
+  })
+
+  it('takes the server list and drops the entry when the other device logged more sets', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([SET, SECOND]))
+    const heard = vi.fn()
+    window.addEventListener('gymrat:server-sets', heard)
+    write()
+
+    await flushSets()
+    window.removeEventListener('gymrat:server-sets', heard)
+
+    expect(listEntries()).toEqual([])
+    expect(heard).toHaveBeenCalled()
+    expect(saveExerciseSets).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps both lists and waits for a decision when two devices logged different sets', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([OTHER]))
+    write()
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'conflict', sets: [SET], theirs: [OTHER] })
+    expect(saveExerciseSets).toHaveBeenCalledTimes(1)
+    await flushSets()
+    expect(saveExerciseSets).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the sets of this phone on top of the other list when asked to keep them', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([OTHER]))
+    write()
+    await flushSets()
+
+    keepMine('s1', 'e1')
+    await flushSets()
+
+    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [SET], undefined, [OTHER])
+    expect(listEntries()).toEqual([])
+  })
+
+  it('drops the sets of this phone and takes the other list when asked to', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([OTHER]))
+    write()
+    await flushSets()
+
+    expect(adoptTheirs('s1', 'e1')).toEqual([OTHER])
+    expect(listEntries()).toEqual([])
+  })
+
+  it('reads a finished workout when the late sets were based on old sets', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(
+      new ApiError(409, 'Over', 'BLException_SessionsService_SessionAlreadyFinished'),
+    )
+    vi.mocked(saveCorrectedSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getSessionDetail).mockResolvedValue({
+      id: 's1',
+      workoutName: 'Push',
+      startedAt: '2026-12-26T10:00:00Z',
+      durationSeconds: 3000,
+      exercises: [{ exerciseId: 'e1', exerciseName: 'Bench Press', sets: [{ setNumber: 1, reps: 8, weightKg: 60 }] }],
+    })
+    write({ sets: [SET, SECOND] })
+
+    await flushSets()
+
+    expect(saveCorrectedSets).toHaveBeenLastCalledWith('s1', 'e1', [SET, SECOND], [SET])
+    expect(listEntries()).toEqual([])
+  })
+
+  it('stops after three sends in one flush and tries again later', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValue(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([SET]))
+    rememberConfirmed('s1', 'e1', [OTHER])
+    write({ sets: [SET, SECOND] })
+
+    await flushSets()
+
+    expect(vi.mocked(saveExerciseSets).mock.calls.length).toBeLessThanOrEqual(3)
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'waiting' })
+    expect(parseSummaryKey(summaryKey('s1', 'ana')).trouble).toBe(true)
+  })
+
+  it('asks when this phone removed all sets and the other device has some', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([OTHER]))
+    write({ sets: [] })
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'conflict', theirs: [OTHER] })
+  })
+
+  it('asks when the other device removed all sets and this phone has some', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([]))
+    write()
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'conflict', theirs: [] })
+  })
+
+  it('refuses the entry when reading the server list is refused for good', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockRejectedValue(new ApiError(403, 'Forbidden'))
+    write()
+
+    await flushSets()
+
     expect(readEntry('s1', 'e1')).toMatchObject({ state: 'refused' })
+  })
+
+  it('keeps the sets as gone when reading the workout finds it deleted', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockRejectedValue(
+      new ApiError(404, 'Gone', 'BLException_SessionsService_SessionNotFound'),
+    )
+    write()
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'refused', gone: true })
+  })
+
+  describe('reconcile', () => {
+    it('sends again when the server list is one this phone sent', () => {
+      expect(reconcile([SET], [SECOND], [[SECOND]])).toBe('resend')
+    })
+
+    it('sends again when this phone list starts with the server list', () => {
+      expect(reconcile([SET, SECOND], [SET], [])).toBe('resend')
+    })
+
+    it('takes the server list when it starts with this phone list', () => {
+      expect(reconcile([SET], [SET, SECOND], [])).toBe('adopt')
+    })
+
+    it('asks when either list is empty and they differ', () => {
+      expect(reconcile([], [SET], [])).toBe('conflict')
+      expect(reconcile([SET], [], [])).toBe('conflict')
+    })
+
+    it('asks when the lists differ', () => {
+      expect(reconcile([SET], [OTHER], [])).toBe('conflict')
+    })
+
+    it('treats a missing and a null reps in reserve as equal', () => {
+      expect(reconcile([{ ...SET, repsInReserve: null }], [SET, SECOND], [])).toBe('adopt')
+    })
   })
 
   it('sends a list that changed during a save after it, and the older answer does not remove it', async () => {
@@ -173,7 +403,13 @@ describe('setSync', () => {
     await Promise.all([first, second])
 
     expect(saveExerciseSets).toHaveBeenCalledTimes(2)
-    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [SET, { reps: 7, weightKg: 60 }])
+    expect(saveExerciseSets).toHaveBeenLastCalledWith(
+      's1',
+      'e1',
+      [SET, { reps: 7, weightKg: 60 }],
+      undefined,
+      expect.anything(),
+    )
     expect(listEntries()).toEqual([])
   })
 
@@ -191,7 +427,7 @@ describe('setSync', () => {
     configureSetSync(true, 'ana')
     await flushSets()
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET])
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET], undefined, expect.anything())
     expect(listEntries()).toEqual([])
   })
 
@@ -218,7 +454,7 @@ describe('setSync', () => {
 
       await flushSets()
 
-      expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET])
+      expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [SET], undefined, expect.anything())
     })
 
     it('is claimed by the user while it is still waiting', async () => {

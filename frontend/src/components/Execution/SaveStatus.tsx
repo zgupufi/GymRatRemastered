@@ -8,13 +8,14 @@ const SLOW_SAVE_MS = 2000
 interface SaveStatusProps {
   sessionId: string
   userId: string | null
+  onReview?: () => void
 }
 
 function plural(count: number): string {
   return `${count} ${count === 1 ? 'set' : 'sets'}`
 }
 
-export function SaveStatus({ sessionId, userId }: SaveStatusProps) {
+export function SaveStatus({ sessionId, userId, onReview }: SaveStatusProps) {
   const key = useSyncExternalStore(subscribeOutbox, () => summaryKey(sessionId, userId))
   const summary = parseSummaryKey(key)
   const waiting = summary.waiting > 0
@@ -52,6 +53,11 @@ export function SaveStatus({ sessionId, userId }: SaveStatusProps) {
         <p className="save-status__line">
           <CloudOff size={16} aria-hidden="true" />
           <span>{lines.join(' ')}</span>
+          {summary.conflict > 0 && onReview ? (
+            <button type="button" className="save-status__review" onClick={onReview}>
+              Review
+            </button>
+          ) : null}
         </p>
       ) : null}
     </div>
