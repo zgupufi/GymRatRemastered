@@ -19,6 +19,7 @@ public static class ServiceLayerExtensions
         services.AddSingleton<ITokenGenerator, JwtTokenGenerator>();
         services.AddSingleton<IRefreshTokenGenerator, RefreshTokenGenerator>();
         services.AddScoped<IChatUsageLimiter, ChatUsageLimiter>();
+        services.AddScoped<IChatAppLimiter, ChatAppLimiter>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ILoginAttemptLimiter, LoginAttemptLimiter>();
         services.AddSingleton<IDeletedAccountRegistry, DeletedAccountRegistry>();

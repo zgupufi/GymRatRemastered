@@ -29,7 +29,13 @@ public sealed class ScriptedChatClient : IChatClient
             .Select(result => result.Result);
 
     public static List<JsonElement> ToolResultElements(IEnumerable<ChatMessage> messages) =>
-        [.. ToolResults(messages).Select(result => JsonSerializer.SerializeToElement(result))];
+        [.. ToolResults(messages).Select(ToElement)];
+
+    public static JsonElement ToElement(object? result) =>
+        result is string text ? JsonDocument.Parse(text).RootElement.Clone() : JsonSerializer.SerializeToElement(result);
+
+    public static JsonElement LastToolElement(IEnumerable<ChatMessage> messages) =>
+        ToElement(ToolResults(messages).Last());
 
     public static JsonElement LastToolResult(IEnumerable<ChatMessage> messages) =>
         JsonSerializer.SerializeToElement(ToolResults(messages).Last());

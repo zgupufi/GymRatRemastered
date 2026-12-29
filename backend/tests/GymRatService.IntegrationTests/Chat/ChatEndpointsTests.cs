@@ -321,7 +321,7 @@ public sealed class ChatEndpointsTests : IDisposable
         // Assert
         var body = await response.Content.ReadFromJsonAsync<ChatMessageResponse>();
         Assert.Equivalent(new ChatMessageResponse("Created Push.", true, []), body);
-        var listed = ScriptedChatClient.LastToolResult(chat.Calls[^1]);
+        var listed = ScriptedChatClient.LastToolElement(chat.Calls[^1]);
         Assert.Equal("Push", listed[0].GetProperty("name").GetString());
         Assert.Equal(2, listed[0].GetProperty("exerciseCount").GetInt32());
         var workouts = await client.GetFromJsonAsync<JsonElement>("/api/workouts");

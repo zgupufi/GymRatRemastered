@@ -35,4 +35,12 @@ public sealed class AiCoachSettings
     public int DailyTokenBudget { get; set; } = 30000;
 
     public int MaximumOutputTokens { get; set; } = 1200;
+
+    public int MaximumTokensPerMessage { get; set; } = 30000;
+
+    public int AppDailyCallLimit { get; set; } = 1000;
+
+    public int AppCallsPerMinute { get; set; } = 20;
+
+    public int AppPauseSeconds { get; set; } = 60;
 }

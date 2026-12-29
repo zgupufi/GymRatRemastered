@@ -587,7 +587,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest(message, null));
         response.EnsureSuccessStatusCode();
         var reply = (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())!;
-        var result = JsonSerializer.SerializeToElement(ToolResults(_chat.Calls[^1]).Last());
+        var result = ScriptedChatClient.ToElement(ToolResults(_chat.Calls[^1]).Last());
         var error = result.ValueKind == JsonValueKind.Object && result.TryGetProperty("error", out var value)
             ? value.ValueKind == JsonValueKind.String ? value.GetString() : value.GetRawText()
             : reply.Suggestions.Count == 0 ? result.GetRawText() : null;
