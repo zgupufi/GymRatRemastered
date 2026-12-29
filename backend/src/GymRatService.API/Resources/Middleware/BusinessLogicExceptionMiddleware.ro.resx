@@ -112,7 +112,7 @@
     <value>Tiparul detectat nu susține această modificare la acest exercițiu.</value>
   </data>
   <data name="BLException_CoachService_UserRequestRequired" xml:space="preserve">
-    <value>Înlocuirea exercițiilor unui antrenament are nevoie de o cerere de la tine.</value>
+    <value>Această modificare are nevoie de o cerere de la tine.</value>
   </data>
   <data name="BLException_CoachService_InvalidVariant" xml:space="preserve">
     <value>Acest exercițiu nu este o variantă care îl poate înlocui pe acesta.</value>

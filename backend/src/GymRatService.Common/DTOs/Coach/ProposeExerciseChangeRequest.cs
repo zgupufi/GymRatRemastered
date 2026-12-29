@@ -10,4 +10,4 @@ public sealed record ProposeExerciseChangeRequest(
     string Rationale,
     int? RirMin = null,
     int? RirMax = null,
-    bool UserRequested = false);
+    string? RequestQuote = null);
