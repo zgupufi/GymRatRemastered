@@ -283,7 +283,7 @@ public class SessionsService(
             exerciseId,
             sets,
             request.PreviousSets,
-            token => SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, sets.Count > 0, token),
+            token => SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, sets.Count > 0, request.Target?.Reason, token),
             cancellationToken);
 
         if (result == SetsSaveResult.SessionNotOpen)
@@ -361,7 +361,7 @@ public class SessionsService(
             {
                 foreach (var exercise in request.Exercises)
                 {
-                    await SyncDeloadWindowAsync(userId, exercise.ExerciseId, session.StartedAt, true, token);
+                    await SyncDeloadWindowAsync(userId, exercise.ExerciseId, session.StartedAt, true, exercise.Target?.Reason, token);
                 }
             },
             cancellationToken);
@@ -442,7 +442,7 @@ public class SessionsService(
             {
                 if (wasEmpty && !isEmpty)
                 {
-                    await SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, true, token);
+                    await SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, true, null, token);
                 }
                 else if (!wasEmpty && isEmpty)
                 {
@@ -483,11 +483,18 @@ public class SessionsService(
     }
 
     private async Task SyncDeloadWindowAsync(
-        Guid userId, Guid exerciseId, DateTimeOffset sessionStartedAt, bool hasSets, CancellationToken cancellationToken)
+        Guid userId, Guid exerciseId, DateTimeOffset sessionStartedAt, bool hasSets, ProgressionReason? servedReason, CancellationToken cancellationToken)
     {
         if (!hasSets)
         {
             await deloadsRepository.ClearStartAsync(userId, exerciseId, sessionStartedAt, cancellationToken);
+
+            return;
+        }
+
+        if (servedReason == ProgressionReason.NoHistory)
+        {
+            await deloadsRepository.ExpirePendingAsync(userId, exerciseId, sessionStartedAt, cancellationToken);
 
             return;
         }
