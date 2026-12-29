@@ -468,7 +468,7 @@ public class CoachService(
             insight.Target,
             insight.Trend,
             failures,
-            FatigueContext.From(load, exerciseId).HasRisingLoad,
+            FatigueContext.IsLoadRising(load),
             insight.HasRepeatedJointAche,
             TrainingLoadSettings.Default.BaselineWindow.Days,
             CoachProposalSettings.Default);

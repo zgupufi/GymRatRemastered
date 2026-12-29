@@ -12,6 +12,10 @@ public static class WeightSteps
 
     public const decimal Other = 1.25m;
 
+    public const decimal LightDumbbell = 1m;
+
+    public const decimal LightDumbbellKg = 10m;
+
     public static IReadOnlyList<decimal> Allowed { get; } = [0.5m, 1m, 1.25m, 2m, 2.5m, 5m];
 
     public static decimal ForEquipment(Equipment equipment) => equipment switch

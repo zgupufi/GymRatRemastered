@@ -3173,6 +3173,12 @@
               "number"
             ],
             "format": "double"
+          },
+          "isAssisted": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -4385,6 +4391,16 @@
             "items": {
               "$ref": "#/components/schemas/WorkoutExerciseRequest"
             }
+          },
+          "previousExerciseIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },
@@ -4962,7 +4978,8 @@
           "LowerBoundOnly",
           "NoHighQualitySets",
           "InconsistentSessions",
-          "LongBreak"
+          "LongBreak",
+          "RepsTooHighForEffort"
         ]
       },
       "StrengthEstimateBasis": {

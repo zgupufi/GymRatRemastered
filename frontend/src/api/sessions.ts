@@ -121,6 +121,26 @@ export function saveCorrectedSets(
   )
 }
 
+export interface RecoveredExercise {
+  exerciseId: string
+  sets: SessionSetEntry[]
+  target?: ServedTarget
+}
+
+export function recoverSession(
+  sessionId: string,
+  workoutId: string,
+  workoutName: string,
+  startedAt: string,
+  exercises: RecoveredExercise[],
+): Promise<void> {
+  return apiClient.post(
+    '/api/sessions/recovered',
+    { sessionId, workoutId, workoutName, startedAt, exercises } satisfies Schema<'RecoveredSessionRequest'>,
+    AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  )
+}
+
 export function finishSession(sessionId: string): Promise<void> {
   return apiClient.post(`/api/sessions/${sessionId}/finish`, {}, AbortSignal.timeout(WRITE_TIMEOUT_MS))
 }
