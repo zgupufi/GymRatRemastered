@@ -386,7 +386,7 @@ describe('WorkoutExecutionPage', () => {
     expect(screen.getByLabelText('Set 1 weight')).toHaveAttribute('placeholder', '100')
     expect(screen.getByLabelText('Set 1 reps')).toHaveAttribute('placeholder', '8')
     expect(screen.getByLabelText('Set 2 weight')).toHaveAttribute('placeholder', '-')
-    expect(screen.getByRole('progressbar', { name: 'Workout progress' })).toHaveAttribute('aria-valuenow', '1')
+    expect(screen.getByRole('progressbar', { name: 'Workout progress' })).toHaveAttribute('aria-valuenow', '0')
     expect(screen.getByLabelText('Elapsed time')).toHaveTextContent('00:00')
   })
 
@@ -527,7 +527,7 @@ describe('WorkoutExecutionPage', () => {
     await user.click(within(timer).getByRole('button', { name: '−10s' }))
     expect(timer).toHaveTextContent('01:20')
     await user.click(within(timer).getByRole('button', { name: 'Skip' }))
-    await waitFor(() => expect(screen.queryByRole('timer')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('timer', { name: 'Rest timer' })).not.toBeInTheDocument())
   })
 
   it('ticks the stopwatch and the rest countdown', async () => {
@@ -542,7 +542,7 @@ describe('WorkoutExecutionPage', () => {
     })
 
     expect(screen.getByLabelText('Elapsed time')).toHaveTextContent(/00:0[5-9]/)
-    expect(screen.getByRole('timer')).toHaveTextContent(/00:5[0-5]/)
+    expect(screen.getByRole('timer', { name: 'Rest timer' })).toHaveTextContent(/00:5[0-5]/)
   })
 
   it('shows rest over when the rest ends and lets the sound be muted', async () => {
@@ -564,9 +564,9 @@ describe('WorkoutExecutionPage', () => {
       vi.advanceTimersByTime(61_000)
     })
 
-    expect(screen.getByRole('timer')).toHaveTextContent('Rest over')
+    expect(screen.getByRole('timer', { name: 'Rest timer' })).toHaveTextContent('Rest over')
     await user.click(screen.getByRole('button', { name: 'Dismiss' }))
-    await waitFor(() => expect(screen.queryByRole('timer')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('timer', { name: 'Rest timer' })).not.toBeInTheDocument())
     localStorage.clear()
   })
 
@@ -599,7 +599,7 @@ describe('WorkoutExecutionPage', () => {
     await screen.findByText('Exercise 2 of 2')
     expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
     expect(screen.getAllByLabelText(/Set \d weight/)).toHaveLength(3)
-    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '2')
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
 
     await user.click(screen.getByRole('button', { name: 'Previous' }))
 
@@ -1829,6 +1829,52 @@ describe('WorkoutExecutionPage', () => {
 
     await waitFor(() => expect(screen.queryByText('Targets could not be loaded.')).not.toBeInTheDocument())
     expect(getTargets).toHaveBeenCalledTimes(2)
+  })
+  it('scrolls to the top and focuses the exercise name when the exercise changes, not when it opens', async () => {
+    const scrollTo = vi.fn()
+    Object.defineProperty(window, 'scrollTo', { value: scrollTo, configurable: true })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    expect(scrollTo).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+
+    await screen.findByText('Exercise 2 of 2')
+    expect(scrollTo).toHaveBeenCalledWith({ top: 0 })
+    expect(screen.getByRole('heading', { level: 2, name: 'Cable Fly' })).toHaveFocus()
+  })
+
+  it('counts logged sets in the progress bar and names the clock', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    const bar = screen.getByRole('progressbar', { name: 'Workout progress' })
+    expect(bar).toHaveAttribute('aria-valuenow', '0')
+    const total = Number(bar.getAttribute('aria-valuemax'))
+    expect(total).toBeGreaterThan(1)
+
+    await fillSet(user, 1, '60', '8')
+
+    expect(bar).toHaveAttribute('aria-valuenow', '1')
+    expect(bar).toHaveAttribute('aria-valuetext', `1 of ${total} sets logged`)
+    expect(screen.getByRole('timer', { name: 'Elapsed time' })).toBeInTheDocument()
+  })
+
+  it('keeps typed values of open sets when the workout is opened again', async () => {
+    const server = fakeServer()
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await user.type(screen.getByLabelText('Set 1 weight'), '42.5')
+    await user.type(screen.getByLabelText('Set 1 reps'), '9')
+    expect(server.open).toBe(true)
+    cleanup()
+
+    renderPage()
+
+    expect(await screen.findByLabelText('Set 1 weight')).toHaveValue('42.5')
+    expect(screen.getByLabelText('Set 1 reps')).toHaveValue(9)
   })
 })
 

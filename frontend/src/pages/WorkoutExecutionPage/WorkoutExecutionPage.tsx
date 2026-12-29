@@ -1,3 +1,4 @@
+import { forgetOtherDrafts } from '../../components/Execution/draftStore'
 import { useEffect, useState } from 'react'
 import { Check, Play, Target } from 'lucide-react'
 import { useLocation, useNavigate } from 'react-router-dom'
@@ -91,6 +92,7 @@ export function WorkoutExecutionPage() {
       void flushSets()
       await Promise.all([waitForPendingSaves(), waitForReadinessSave()])
       const active = await getActiveSession(controller.signal)
+      forgetOtherDrafts(active.sessionId)
       if (!active.sessionId || !active.workoutId) {
         return null
       }

@@ -4809,7 +4809,8 @@
           "HarderThanTargetEffort",
           "RepsBelowRange",
           "RepeatedLimitSets",
-          "LoadReduced"
+          "LoadReduced",
+          "StepTooLarge"
         ]
       },
       "TrainingLevel": {
