@@ -39,6 +39,8 @@ public static class AiCoachExtensions
                 RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
             });
 
-        return client.GetChatClient(settings.Model).AsIChatClient();
+        var chatClient = client.GetChatClient(settings.Model).AsIChatClient();
+
+        return settings.DenyDataCollection ? new DataCollectionChatClient(chatClient) : chatClient;
     }
 }
