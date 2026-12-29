@@ -267,7 +267,7 @@ public sealed class CoachEngineStateEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task Targets_KeepTheTrendOfAWeightIncreaseThatWasOnlyHeldForReadiness()
+    public async Task Targets_KeepTheTrendOfAWeightIncrease_WhenLowReadinessKeepsTheNextStep()
     {
         // Arrange
         var (client, workoutId, bench) = await ArrangeWorkoutAsync();
@@ -288,8 +288,8 @@ public sealed class CoachEngineStateEndpointsTests : IDisposable
         var normal = Assert.Single(before.GetProperty("exercises").EnumerateArray());
         var held = Assert.Single(after.GetProperty("exercises").EnumerateArray());
         Assert.Equal(nameof(ProgressionReason.IncreaseWeight), normal.GetProperty("target").GetProperty("reason").GetString());
-        Assert.Equal(nameof(ProgressionReason.Hold), held.GetProperty("target").GetProperty("reason").GetString());
-        Assert.Contains(nameof(TargetModifier.ReadinessHeldWeight), Strings(held.GetProperty("target").GetProperty("modifiers")));
+        Assert.Equal(nameof(ProgressionReason.IncreaseWeight), held.GetProperty("target").GetProperty("reason").GetString());
+        Assert.Contains(nameof(TargetModifier.ReadinessKeptStep), Strings(held.GetProperty("target").GetProperty("modifiers")));
         Assert.Equal("Flat", normal.GetProperty("trend").GetProperty("state").GetString());
         Assert.Equal("Flat", held.GetProperty("trend").GetProperty("state").GetString());
     }

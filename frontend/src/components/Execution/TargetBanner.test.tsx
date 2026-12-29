@@ -483,7 +483,7 @@ describe('TargetBanner readiness and fatigue', () => {
       }),
     )
 
-    expect(screen.getByText('Your recent sessions are strong, so the step up stays.')).toBeInTheDocument()
+    expect(screen.getByText('The next step still fits today, so it stays.')).toBeInTheDocument()
     expect(screen.getByText('Stop with more reps left.')).toBeInTheDocument()
   })
 

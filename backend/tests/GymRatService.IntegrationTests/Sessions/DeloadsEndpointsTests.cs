@@ -604,11 +604,12 @@ public sealed class DeloadsEndpointsTests : IDisposable
     {
         // Arrange
         var (client, workoutId, bench) = await ArrangeWorkoutAsync("ana@example.com");
-        await CompleteSessionAsync(client, workoutId, bench, Sets(12, 2, 3));
+        (await client.PutAsJsonAsync($"/api/workouts/{workoutId}/exercises", new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench, 3, 5, 5)]))).EnsureSuccessStatusCode();
+        await CompleteSessionAsync(client, workoutId, bench, Sets(5, 2, 3));
         var other = await client.PostAsJsonAsync("/api/workouts", new CreateWorkoutRequest("Other"));
         var otherId = (await other.Content.ReadFromJsonAsync<CreateWorkoutResponse>())!.Id;
         await client.PutAsJsonAsync(
-            $"/api/workouts/{otherId}/exercises", new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench, 3)]));
+            $"/api/workouts/{otherId}/exercises", new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench, 3, 5, 5)]));
         var normal = await GetSingleTargetAsync(client, workoutId);
 
         // Act
@@ -625,12 +626,12 @@ public sealed class DeloadsEndpointsTests : IDisposable
             [normal, unrated, high, elsewhere],
             target =>
             {
-                Assert.Equal((102.5m, 8, ProgressionReason.IncreaseWeight), (target.WeightKg!.Value, target.Reps, target.Reason));
+                Assert.Equal((102.5m, 5, ProgressionReason.IncreaseWeight), (target.WeightKg!.Value, target.Reps, target.Reason));
                 Assert.Empty(target.Modifiers!);
                 Assert.Null(target.AdjustedRirMin);
                 Assert.Null(target.AdjustedRirMax);
             });
-        Assert.Equal((100m, 12, ProgressionReason.Hold), (low.WeightKg!.Value, low.Reps, low.Reason));
+        Assert.Equal((100m, 5, ProgressionReason.Hold), (low.WeightKg!.Value, low.Reps, low.Reason));
         Assert.Equal([TargetModifier.ReadinessHeldWeight, TargetModifier.ReadinessRaisedEffort], low.Modifiers);
         Assert.Equal((2, 3), (low.AdjustedRirMin!.Value, low.AdjustedRirMax!.Value));
         Assert.All(low.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
