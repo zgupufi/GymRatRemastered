@@ -3,6 +3,7 @@ using GymRatService.Common.Errors;
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
 using GymRatService.Service.Exceptions;
+using GymRatService.Service.Interfaces;
 using GymRatService.Service.Services;
 using NSubstitute;
 
@@ -20,7 +21,7 @@ public class SessionRatingsServiceTests
 
     public SessionRatingsServiceTests()
     {
-        _service = new SessionRatingsService(_sessions, _workouts, new AdjustableTimeProvider(Now));
+        _service = new SessionRatingsService(_sessions, _workouts, Substitute.For<IAbandonedSessionsService>(), new AdjustableTimeProvider(Now));
     }
 
     [Fact]
@@ -233,6 +234,24 @@ public class SessionRatingsServiceTests
         // Assert
         Assert.Equal(code, exception.Code);
         await _sessions.DidNotReceiveWithAnyArgs().SetRatingAsync(default, default, default, default, default);
+    }
+
+    [Fact]
+    public async Task GetPendingRatingAsync_ReturnsTheCorrectionAndRatingOfTheRecentSessionInMinutes()
+    {
+        // Arrange
+        var rated = Session(Now.AddHours(-2));
+        rated.SessionRpe = 7;
+        rated.DurationOverrideSeconds = 3900;
+        _sessions.GetLatestFinishedIdSinceAsync(_userId, Now.AddHours(-48), CancellationToken.None).Returns(_sessionId);
+        _sessions.GetFinishedAsync(_userId, _sessionId, CancellationToken.None).Returns(rated);
+
+        // Act
+        var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);
+
+        // Assert
+        Assert.Null(pending.SessionId);
+        Assert.Equal((_sessionId, 7, 65), (pending.Recent!.SessionId, pending.Recent.SessionRpe, pending.Recent.DurationMinutes));
     }
 
     private WorkoutSession Session(DateTimeOffset finishedAt) => new()

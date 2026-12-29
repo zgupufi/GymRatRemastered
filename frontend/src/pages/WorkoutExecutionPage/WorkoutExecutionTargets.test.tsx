@@ -193,11 +193,17 @@ describe('WorkoutExecutionPage targets and effort', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
     await screen.findByText('Exercise 2 of 2')
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 62.5, repsInReserve: 1 }], {
-      weightKg: 62.5,
-      reps: 8,
-      reason: 'IncreaseWeight',
-    })
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [{ reps: 8, weightKg: 62.5, repsInReserve: 1 }],
+      {
+        weightKg: 62.5,
+        reps: 8,
+        reason: 'IncreaseWeight',
+      },
+      expect.anything(),
+    )
     expect(screen.queryByRole('region', { name: "Today's target" })).not.toBeInTheDocument()
   })
 
@@ -220,11 +226,17 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     await user.click(screen.getByRole('button', { name: 'Log 62.5 kg × 8' }))
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 62.5 }], {
-      weightKg: 62.5,
-      reps: 8,
-      reason: 'ReducedVolume',
-    })
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [{ reps: 8, weightKg: 62.5 }],
+      {
+        weightKg: 62.5,
+        reps: 8,
+        reason: 'ReducedVolume',
+      },
+      expect.anything(),
+    )
   })
 
   it('keeps the suggested set count when a session is resumed', async () => {
@@ -261,11 +273,17 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     await user.click(screen.getByRole('button', { name: 'Log 62.5 kg × 8' }))
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 62.5 }], {
-      weightKg: 62.5,
-      reps: 8,
-      reason: 'IncreaseWeight',
-    })
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [{ reps: 8, weightKg: 62.5 }],
+      {
+        weightKg: 62.5,
+        reps: 8,
+        reason: 'IncreaseWeight',
+      },
+      expect.anything(),
+    )
     expect(screen.getByRole('group', { name: 'Set 2' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Set 1' })).not.toBeInTheDocument()
   })
@@ -285,7 +303,13 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     await user.click(screen.getByRole('button', { name: 'Log 60 kg × 8' }))
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }], expect.anything())
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [{ reps: 8, weightKg: 60 }],
+      expect.anything(),
+      expect.anything(),
+    )
   })
 
   it('moves the weight by the step learned for the exercise', async () => {
@@ -345,11 +369,17 @@ describe('WorkoutExecutionPage targets and effort', () => {
     await user.click(setButton(1))
 
     await vi.waitFor(() =>
-      expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60, repsInReserve: 2 }], {
-        weightKg: 62.5,
-        reps: 8,
-        reason: 'IncreaseWeight',
-      }),
+      expect(saveExerciseSets).toHaveBeenLastCalledWith(
+        's1',
+        'e1',
+        [{ reps: 8, weightKg: 60, repsInReserve: 2 }],
+        {
+          weightKg: 62.5,
+          reps: 8,
+          reason: 'IncreaseWeight',
+        },
+        expect.anything(),
+      ),
     )
 
     await user.click(
@@ -361,6 +391,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
         's1',
         'e1',
         [{ reps: 8, weightKg: 60, repsInReserve: 0 }],
+        expect.anything(),
         expect.anything(),
       ),
     )
@@ -419,6 +450,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
           { reps: 8, weightKg: 62.5, repsInReserve: 0 },
           { reps: 8, weightKg: 60 },
         ],
+        expect.anything(),
         expect.anything(),
       ),
     )

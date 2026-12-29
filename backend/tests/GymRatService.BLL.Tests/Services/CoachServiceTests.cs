@@ -37,6 +37,7 @@ public class CoachServiceTests
             exerciseCards,
             Substitute.For<ISplitRepository>(),
             Substitute.For<ISessionsRepository>(),
+            Substitute.For<IUsersRepository>(),
             _sessionsService,
             Substitute.For<IDeloadsService>(),
             TimeProvider.System,
