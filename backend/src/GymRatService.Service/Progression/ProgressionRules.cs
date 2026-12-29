@@ -28,6 +28,8 @@ public sealed record ProgressionRules
 
     public int RepsAboveRangeToRaiseAnyway { get; init; } = 4;
 
+    public int UnratedRepsBelowRangeToDropAtOnce { get; init; } = 3;
+
     public int MaximumStepsUp { get; init; } = 1;
 
     public decimal MaximumMultiStepIncreaseFraction { get; init; }
