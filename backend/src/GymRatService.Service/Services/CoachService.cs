@@ -47,16 +47,19 @@ public class CoachService(
 
     public async Task<CoachWorkoutStateDto> GetWorkoutStateAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
     {
+        await ExpireOldSuggestionsAsync(userId, cancellationToken);
+
         var workout = await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken);
         var insights = await sessionsService.GetTargetInsightsAsync(userId, workoutId, cancellationToken);
-        var awaitingTraining = await suggestionsRepository.GetExerciseIdsAwaitingTrainingAsync(userId, workoutId, cancellationToken);
+        var awaitingTraining = await suggestionsRepository.GetExerciseIdsAwaitingTrainingAsync(userId, workoutId, CoachProposalSettings.Default.MinimumSessionsAfterChange, cancellationToken);
+        var refused = await GetRefusedChangesAsync(userId, workoutId, cancellationToken);
         var proposals = new Dictionary<Guid, CoachProposalOptionsDto>();
 
         foreach (var group in insights.Exercises.GroupBy(insight => insight.Target.ExerciseId))
         {
             var finding = Find(group.First(), insights.TrainingLoad, awaitingTraining);
 
-            if (await GetProposalOptionsAsync(userId, workout, group.First(), finding, cancellationToken) is { } options)
+            if (await GetProposalOptionsAsync(userId, workout, group.First(), finding, RefusedFor(refused, group.Key), cancellationToken) is { } options)
             {
                 proposals[group.Key] = options;
             }
@@ -67,11 +70,13 @@ public class CoachService(
             .GroupBy(entry => entry.ExerciseId)
             .ToDictionary(group => group.Key, group => group.First().Exercise!.LocalizedName());
 
-        return insights.ToCoachState(TrainingLoadSettings.Default, CoachStateSettings.Default, proposals, names);
+        var recentCards = await GetRecentCardsAsync(userId, workoutId, cancellationToken);
+
+        return insights.ToCoachState(TrainingLoadSettings.Default, CoachStateSettings.Default, proposals, names, recentCards);
     }
 
     public async Task<CoachSuggestionDto> ProposeExerciseChangeAsync(
-        Guid userId, ProposeExerciseChangeRequest request, string userMessage, CancellationToken cancellationToken)
+        Guid userId, ProposeExerciseChangeRequest request, IReadOnlyList<string> userMessages, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
         var current = GetSingleSettings(workout, request.ExerciseId);
@@ -91,24 +96,26 @@ public class CoachService(
             throw new BusinessLogicException(ErrorCodes.CoachSuggestionInvalidChange);
         }
 
-        var isBacked = CoachProposalPolicy.Allows(finding.Pattern, before, proposed, CoachProposalSettings.Default);
-        var basis = GetBasis(isBacked, request.UserRequested, finding.Pattern, request.ExerciseId);
+        var refused = RefusedFor(await GetRefusedChangesAsync(userId, workout.Id, cancellationToken), request.ExerciseId);
+        var isBacked = CoachProposalPolicy.Allows(finding.Pattern, before, proposed, CoachProposalSettings.Default, refused);
+        var quote = FindRequest(request.RequestQuote, userMessages);
+        var basis = GetBasis(isBacked, quote is not null, finding.Pattern, request.ExerciseId);
 
         var suggestion = NewExerciseSuggestion(userId, workout.Id, SuggestionKind.ExerciseChange, current, request.Rationale);
-        suggestion.TargetSets = request.TargetSets;
-        suggestion.RepsMin = request.RepsMin;
-        suggestion.RepsMax = request.RepsMax;
-        suggestion.WeightStepKg = request.WeightStepKg;
+        suggestion.TargetSets = request.TargetSets == before.Sets ? null : request.TargetSets;
+        suggestion.RepsMin = request.RepsMin == before.RepsMin ? null : request.RepsMin;
+        suggestion.RepsMax = request.RepsMax == before.RepsMax ? null : request.RepsMax;
+        suggestion.WeightStepKg = request.WeightStepKg == before.WeightStepKg ? null : request.WeightStepKg;
         suggestion.BeforeEffectiveWeightStepKg = before.WeightStepKg;
-        suggestion.RirMin = request.RirMin;
-        suggestion.RirMax = request.RirMax;
-        SetBasis(suggestion, basis, finding, userMessage);
+        suggestion.RirMin = request.RirMin == before.RirMin ? null : request.RirMin;
+        suggestion.RirMax = request.RirMax == before.RirMax ? null : request.RirMax;
+        SetBasis(suggestion, basis, finding, quote);
 
         return await StoreExerciseSuggestionAsync(userId, suggestion, workout.Name, cancellationToken);
     }
 
     public async Task<CoachSuggestionDto> ProposeExerciseSwapAsync(
-        Guid userId, ProposeExerciseSwapRequest request, string userMessage, CancellationToken cancellationToken)
+        Guid userId, ProposeExerciseSwapRequest request, IReadOnlyList<string> userMessages, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
         var current = GetSingleSettings(workout, request.ExerciseId);
@@ -122,14 +129,16 @@ public class CoachService(
         }
 
         var (_, finding) = await GetFindingAsync(userId, workout.Id, request.ExerciseId, cancellationToken);
-        var isBacked = AllowsSwap(finding, ToCoachSettings(current));
-        var basis = GetBasis(isBacked, request.UserRequested, finding.Pattern, request.ExerciseId);
+        var refused = RefusedFor(await GetRefusedChangesAsync(userId, workout.Id, cancellationToken), request.ExerciseId);
+        var isBacked = !refused.Contains(CoachChangeType.SwapVariant) && AllowsSwap(finding, ToCoachSettings(current));
+        var quote = FindRequest(request.RequestQuote, userMessages);
+        var basis = GetBasis(isBacked, quote is not null, finding.Pattern, request.ExerciseId);
         var variantStepKg = WeightSteps.ForEquipment(variant.Equipment);
 
         var suggestion = NewExerciseSuggestion(userId, workout.Id, SuggestionKind.SwapExercise, current, request.Rationale);
         suggestion.NewExerciseId = variant.Id;
         suggestion.WeightStepKg = variant.Equipment != source.Equipment && variantStepKg != current.WeightStepKg ? variantStepKg : null;
-        SetBasis(suggestion, basis, finding, userMessage);
+        SetBasis(suggestion, basis, finding, quote);
 
         return await StoreExerciseSuggestionAsync(userId, suggestion, workout.Name, cancellationToken);
     }
@@ -150,14 +159,12 @@ public class CoachService(
     }
 
     public async Task<CoachSuggestionDto> ProposeWorkoutReplacementAsync(
-        Guid userId, ProposeWorkoutReplacementRequest request, string userMessage, CancellationToken cancellationToken)
+        Guid userId, ProposeWorkoutReplacementRequest request, IReadOnlyList<string> userMessages, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
 
-        if (!request.UserRequested)
-        {
-            throw new BusinessLogicException(ErrorCodes.CoachUserRequestRequired);
-        }
+        var quote = FindRequest(request.RequestQuote, userMessages)
+            ?? throw new BusinessLogicException(ErrorCodes.CoachUserRequestRequired);
 
         var requestedIds = request.Exercises.Select(entry => entry.ExerciseId).ToList();
         var exerciseIds = requestedIds.Distinct().ToList();
@@ -185,7 +192,7 @@ public class CoachService(
 
         var now = timeProvider.GetUtcNow();
 
-        await suggestionsRepository.DismissPendingAsync(userId, workout.Id, SuggestionKind.ReplaceExercises, null, now, cancellationToken);
+        await suggestionsRepository.ExpirePendingAsync(userId, workout.Id, SuggestionKind.ReplaceExercises, null, now, cancellationToken);
 
         var suggestion = new CoachSuggestion
         {
@@ -195,7 +202,7 @@ public class CoachService(
             BeforeExercises = SuggestionSnapshots.Serialize(before),
             AfterExercises = SuggestionSnapshots.Serialize(after),
             Basis = CoachProposalBasis.UserRequest,
-            UserMessage = TrimUserMessage(userMessage),
+            UserMessage = TrimUserMessage(quote),
             Rationale = TrimRationale(request.Rationale),
             Status = SuggestionStatus.Pending,
             CreatedAt = now,
@@ -208,13 +215,16 @@ public class CoachService(
         return await ToDtoAsync(userId, suggestion, workout.Name, cancellationToken);
     }
 
-    public async Task<CoachSuggestionDto> ProposeWorkoutDeletionAsync(Guid userId, ProposeWorkoutDeletionRequest request, CancellationToken cancellationToken)
+    public async Task<CoachSuggestionDto> ProposeWorkoutDeletionAsync(Guid userId, ProposeWorkoutDeletionRequest request, IReadOnlyList<string> userMessages, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
 
+        var quote = FindRequest(request.RequestQuote, userMessages)
+            ?? throw new BusinessLogicException(ErrorCodes.CoachUserRequestRequired);
+
         var now = timeProvider.GetUtcNow();
 
-        await suggestionsRepository.DismissPendingAsync(userId, workout.Id, SuggestionKind.DeleteWorkout, null, now, cancellationToken);
+        await suggestionsRepository.ExpirePendingAsync(userId, workout.Id, SuggestionKind.DeleteWorkout, null, now, cancellationToken);
 
         var suggestion = new CoachSuggestion
         {
@@ -222,6 +232,8 @@ public class CoachService(
             WorkoutId = workout.Id,
             Kind = SuggestionKind.DeleteWorkout,
             BeforeExercises = SuggestionSnapshots.Serialize(ToSnapshots(workout)),
+            Basis = CoachProposalBasis.UserRequest,
+            UserMessage = TrimUserMessage(quote),
             Rationale = TrimRationale(request.Rationale),
             Status = SuggestionStatus.Pending,
             CreatedAt = now,
@@ -236,30 +248,62 @@ public class CoachService(
 
     public async Task ApplySuggestionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
     {
+        if (await IsInStatusAsync(userId, id, SuggestionStatus.Applied, cancellationToken))
+        {
+            return;
+        }
+
         var suggestion = await GetPendingSuggestionAsync(userId, id, cancellationToken);
 
-        switch (suggestion.Kind)
+        try
         {
-            case SuggestionKind.ReplaceExercises:
-                await ApplyReplacementAsync(userId, suggestion, cancellationToken);
-                break;
-            case SuggestionKind.DeleteWorkout:
-                await ApplyDeletionAsync(userId, suggestion, cancellationToken);
-                break;
-            case SuggestionKind.Deload:
-                await ApplyDeloadAsync(userId, suggestion, cancellationToken);
-                break;
-            default:
-                await ApplyExerciseChangeAsync(userId, suggestion, cancellationToken);
-                break;
+            switch (suggestion.Kind)
+            {
+                case SuggestionKind.ReplaceExercises:
+                    await ApplyReplacementAsync(userId, suggestion, cancellationToken);
+                    break;
+                case SuggestionKind.DeleteWorkout:
+                    await ApplyDeletionAsync(userId, suggestion, cancellationToken);
+                    break;
+                case SuggestionKind.Deload:
+                    await ApplyDeloadAsync(userId, suggestion, cancellationToken);
+                    break;
+                default:
+                    await ApplyExerciseChangeAsync(userId, suggestion, cancellationToken);
+                    break;
+            }
+        }
+        catch (BusinessLogicException exception) when (exception.Code == ErrorCodes.CoachSuggestionNotPending)
+        {
+            if (!await IsInStatusAsync(userId, id, SuggestionStatus.Applied, cancellationToken))
+            {
+                throw;
+            }
         }
     }
 
     public async Task DismissSuggestionAsync(Guid userId, Guid id, CancellationToken cancellationToken)
     {
+        if (await IsInStatusAsync(userId, id, SuggestionStatus.Dismissed, cancellationToken))
+        {
+            return;
+        }
+
         var suggestion = await GetPendingSuggestionAsync(userId, id, cancellationToken);
 
-        await suggestionsRepository.SetStatusAsync([suggestion.Id], SuggestionStatus.Dismissed, timeProvider.GetUtcNow(), cancellationToken);
+        var changed = await suggestionsRepository.SetStatusAsync([suggestion.Id], SuggestionStatus.Dismissed, timeProvider.GetUtcNow(), cancellationToken);
+
+        if (changed == 0 && !await IsInStatusAsync(userId, id, SuggestionStatus.Dismissed, cancellationToken))
+        {
+            throw new BusinessLogicException(ErrorCodes.CoachSuggestionNotPending, id);
+        }
+    }
+
+    private async Task<bool> IsInStatusAsync(Guid userId, Guid id, SuggestionStatus status, CancellationToken cancellationToken)
+    {
+        var stored = await suggestionsRepository.GetByIdAsync(id, cancellationToken);
+
+        return stored is not null && stored.UserId == userId && stored.Status == status;
     }
 
     private async Task ApplyExerciseChangeAsync(Guid userId, CoachSuggestion suggestion, CancellationToken cancellationToken)
@@ -358,19 +402,19 @@ public class CoachService(
         var insights = await sessionsService.GetTargetInsightsAsync(userId, workoutId, cancellationToken);
         var insight = insights.Exercises.First(entry => entry.Target.ExerciseId == exerciseId);
 
-        var awaitingTraining = await suggestionsRepository.GetExerciseIdsAwaitingTrainingAsync(userId, workoutId, cancellationToken);
+        var awaitingTraining = await suggestionsRepository.GetExerciseIdsAwaitingTrainingAsync(userId, workoutId, CoachProposalSettings.Default.MinimumSessionsAfterChange, cancellationToken);
 
         return (insight, Find(insight, insights.TrainingLoad, awaitingTraining));
     }
 
     private async Task<CoachProposalOptionsDto?> GetProposalOptionsAsync(
-        Guid userId, Workout workout, TargetInsight insight, CoachFinding finding, CancellationToken cancellationToken)
+        Guid userId, Workout workout, TargetInsight insight, CoachFinding finding, IReadOnlySet<CoachChangeType> refused, CancellationToken cancellationToken)
     {
         var settings = CoachProposalSettings.Default;
         var occurrences = GetOccurrences(workout, insight.Target.ExerciseId);
         var current = occurrences[0];
         List<CoachChangeType> changes = occurrences.All(entry => HasSameSettings(entry, current))
-            ? [.. CoachProposalPolicy.AllowedChanges(finding.Pattern, ToCoachSettings(current, insight), settings)]
+            ? [.. CoachProposalPolicy.AllowedChanges(finding.Pattern, ToCoachSettings(current, insight), settings).Except(refused)]
             : [];
         IReadOnlyList<CoachVariantDto>? variants = null;
 
@@ -394,7 +438,7 @@ public class CoachService(
 
         var pattern = changes.Count > 0 ? finding.Pattern : null;
 
-        if (insight.Target.DeloadOffer is not null)
+        if (insight.Target.DeloadOffer is not null && !refused.Contains(CoachChangeType.Deload))
         {
             changes.Add(CoachChangeType.Deload);
             pattern ??= CoachPattern.DeloadOffered;
@@ -421,6 +465,89 @@ public class CoachService(
         return awaitingTraining.Contains(exerciseId) ? finding with { Pattern = null } : finding;
     }
 
+    private static string? FindRequest(string? quote, IReadOnlyList<string> userMessages)
+    {
+        var words = (quote ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+        if (string.Join(' ', words).Length < CoachProposalSettings.Default.MinimumRequestQuoteLength)
+        {
+            return null;
+        }
+
+        var sought = string.Concat(words);
+
+        return userMessages.Any(message => WithoutSpaces(message).Contains(sought, StringComparison.OrdinalIgnoreCase))
+            ? quote
+            : null;
+    }
+
+    private static string WithoutSpaces(string text) =>
+        string.Concat(text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private async Task<ILookup<Guid, CoachChangeType>> GetRefusedChangesAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    {
+        var dismissed = await suggestionsRepository.GetDismissedAwaitingTrainingAsync(userId, workoutId, cancellationToken);
+
+        return dismissed
+            .SelectMany(card => ChangeTypesOf(card).Select(change => (ExerciseId: card.ExerciseId.GetValueOrDefault(), Change: change)))
+            .ToLookup(entry => entry.ExerciseId, entry => entry.Change);
+    }
+
+    private static HashSet<CoachChangeType> RefusedFor(ILookup<Guid, CoachChangeType> refused, Guid exerciseId) =>
+        [.. refused[exerciseId]];
+
+    private static IEnumerable<CoachChangeType> ChangeTypesOf(CoachSuggestion card)
+    {
+        if (card.Kind == SuggestionKind.SwapExercise)
+        {
+            yield return CoachChangeType.SwapVariant;
+        }
+
+        if (card.Kind == SuggestionKind.Deload)
+        {
+            yield return CoachChangeType.Deload;
+        }
+
+        if (card.TargetSets < card.BeforeTargetSets)
+        {
+            yield return CoachChangeType.FewerSets;
+        }
+
+        if (card.RepsMin is not null || card.RepsMax is not null)
+        {
+            yield return CoachChangeType.WiderReps;
+            yield return CoachChangeType.ShiftReps;
+        }
+
+        if (card.RirMin > card.BeforeRirMin || card.RirMax > card.BeforeRirMax)
+        {
+            yield return CoachChangeType.RaiseEffortTarget;
+        }
+
+        if (card.Kind == SuggestionKind.ExerciseChange && card.WeightStepKg < card.BeforeEffectiveWeightStepKg)
+        {
+            yield return CoachChangeType.SmallerStep;
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<Guid, IReadOnlyList<CoachRecentCardDto>>> GetRecentCardsAsync(
+        Guid userId, Guid workoutId, CancellationToken cancellationToken)
+    {
+        var settings = CoachProposalSettings.Default;
+        var cards = await suggestionsRepository.GetCreatedSinceAsync(userId, workoutId, timeProvider.GetUtcNow() - settings.RecentCardAge, cancellationToken);
+
+        return cards
+            .SelectMany(card => new[] { card.ExerciseId, card.NewExerciseId }.OfType<Guid>().Select(exerciseId => (ExerciseId: exerciseId, Card: card)))
+            .GroupBy(entry => entry.ExerciseId, entry => entry.Card)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<CoachRecentCardDto>)group
+                    .OrderByDescending(card => card.CreatedAt)
+                    .Take(settings.RecentCardCount)
+                    .Select(card => card.ToRecentCard())
+                    .ToList());
+    }
+
     private static bool AllowsSwap(CoachFinding finding, CoachExerciseSettings current) =>
         CoachProposalPolicy.AllowedChanges(finding.Pattern, current, CoachProposalSettings.Default).Contains(CoachChangeType.SwapVariant);
 
@@ -439,12 +566,12 @@ public class CoachService(
         throw new BusinessLogicException(pattern is null ? ErrorCodes.CoachNoDetectedPattern : ErrorCodes.CoachChangeNotSupported, exerciseId);
     }
 
-    private static void SetBasis(CoachSuggestion suggestion, CoachProposalBasis basis, CoachFinding finding, string userMessage)
+    private static void SetBasis(CoachSuggestion suggestion, CoachProposalBasis basis, CoachFinding finding, string? quote)
     {
         suggestion.Basis = basis;
         suggestion.Pattern = basis == CoachProposalBasis.Pattern ? finding.Pattern : null;
         suggestion.Evidence = CoachEvidenceSerializer.Serialize(finding.Evidence);
-        suggestion.UserMessage = basis == CoachProposalBasis.UserRequest ? TrimUserMessage(userMessage) : null;
+        suggestion.UserMessage = basis == CoachProposalBasis.UserRequest && quote is not null ? TrimUserMessage(quote) : null;
     }
 
     private CoachSuggestion NewExerciseSuggestion(
@@ -468,7 +595,7 @@ public class CoachService(
     private async Task<CoachSuggestionDto> StoreExerciseSuggestionAsync(
         Guid userId, CoachSuggestion suggestion, string workoutName, CancellationToken cancellationToken)
     {
-        await suggestionsRepository.DismissPendingAsync(
+        await suggestionsRepository.ExpirePendingAsync(
             userId, suggestion.WorkoutId, suggestion.Kind, suggestion.ExerciseId, suggestion.CreatedAt, cancellationToken);
 
         await suggestionsRepository.AddAsync(suggestion, cancellationToken);

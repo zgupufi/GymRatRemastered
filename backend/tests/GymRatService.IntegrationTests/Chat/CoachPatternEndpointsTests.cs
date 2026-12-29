@@ -273,7 +273,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal(
-            (SuggestionKind.SwapExercise, CoachProposalBasis.Pattern, CoachPattern.Stalled, (Guid?)bench, "Bench Press", (Guid?)dumbbell, "Dumbbell Press", (decimal?)2m, (decimal?)2.5m),
+            (SuggestionKind.SwapExercise, CoachProposalBasis.Pattern, CoachPattern.Stalled, (Guid?)bench, "Bench Press", (Guid?)dumbbell, "Dumbbell Press", (decimal?)null, (decimal?)2.5m),
             (card.Kind, card.Basis, card.Pattern, card.ExerciseId, card.ExerciseName, card.NewExerciseId, card.NewExerciseName, card.WeightStepKg, card.CurrentWeightStepKg));
         Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
         var entry = await ReadEntryAsync(client, workoutId);
@@ -299,7 +299,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         var errors = new List<string?>();
         foreach (var variantExerciseId in new[] { fly, row, bench, customId, Guid.CreateVersion7() })
         {
-            errors.Add((await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId, userRequested = true })).Error);
+            errors.Add((await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId, requestQuote = Message })).Error);
         }
 
         // Assert
@@ -315,7 +315,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
 
         // Act
         var rejected = await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId = press });
-        var requested = await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId = press, userRequested = true });
+        var requested = await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId = press, requestQuote = Message });
         var card = Assert.Single(requested.Reply.Suggestions);
         var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
 
@@ -332,7 +332,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         // Arrange
         var (client, workoutId, bench) = await ArrangeAsync(3, string.Empty);
         var press = await SeedAsync("Machine Press", Equipment.Barbell);
-        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId = press, userRequested = true })).Reply.Suggestions);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId = press, requestQuote = Message })).Reply.Suggestions);
         await ReplaceAsync(client, workoutId, new WorkoutExerciseRequest(bench, 3), new WorkoutExerciseRequest(press, 3));
 
         // Act
@@ -458,7 +458,10 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         var (client, workoutId, bench) = await ArrangeAsync(3, FrequentFailure);
         var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, rirMin = 2 })).Reply.Suggestions);
         (await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null)).EnsureSuccessStatusCode();
-        await LogAsync(client, workoutId, bench, "10:0,2,2");
+        for (var session = 0; session < 3; session++)
+        {
+            await LogAsync(client, workoutId, bench, "10:0,2,2");
+        }
 
         // Act
         var result = await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, rirMin = 3 });
@@ -516,7 +519,10 @@ public sealed class CoachPatternEndpointsTests : IDisposable
 
         // Act
         var reverted = await ReadProposalsAsync(client, workoutId);
-        await LogAsync(client, workoutId, bench, "10:2");
+        for (var session = 0; session < 3; session++)
+        {
+            await LogAsync(client, workoutId, bench, "10:2");
+        }
         var trained = await ReadProposalsAsync(client, workoutId);
 
         // Assert
@@ -533,7 +539,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         var rationale = new string('b', 499) + "\U0001F4AA more";
         _chat.Script = (messages, _) => ToolResults(messages).Any()
             ? ScriptedChatClient.Reply("Done.")
-            : ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench, targetSets = 4, userRequested = true, rationale });
+            : ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench, targetSets = 4, requestQuote = message, rationale });
 
         // Act
         var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest(message, null));
@@ -554,7 +560,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
 
         // Act
         var rejected = await ProposeAsync(client, "propose_workout_replacement", new { workoutId, exercises });
-        var requested = await ProposeAsync(client, "propose_workout_replacement", new { workoutId, exercises, userRequested = true }, longMessage);
+        var requested = await ProposeAsync(client, "propose_workout_replacement", new { workoutId, exercises, requestQuote = longMessage }, longMessage);
 
         // Assert
         Assert.Equal(ErrorCodes.CoachUserRequestRequired, rejected.Error);
@@ -563,13 +569,183 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         Assert.Equal((CoachProposalBasis.UserRequest, new string('a', 299) + "…"), (card.Basis, card.UserMessage));
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Propose_WaitsForThreeSessions_AfterAnAppliedChange(int sessions)
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, FrequentFailure);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, rirMin = 2 })).Reply.Suggestions);
+        (await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null)).EnsureSuccessStatusCode();
+        for (var session = 0; session < sessions; session++)
+        {
+            await LogAsync(client, workoutId, bench, "10:0,2,2");
+        }
+
+        // Act
+        var result = await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, rirMin = 3 });
+
+        // Assert
+        Assert.Equal(ErrorCodes.CoachNoDetectedPattern, result.Error);
+    }
+
+    [Fact]
+    public async Task ApplySwap_StillWorks_AfterTheDeloadCardWasApplied()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, RepeatedDeclines);
+        await LogWithAcheAsync(client, workoutId, bench, 2);
+        var press = await SeedAsync("Machine Press", Equipment.Barbell);
+        _factory.Time.Advance(TimeSpan.FromHours(1));
+        var deload = Assert.Single((await ProposeAsync(client, "propose_deload", new { workoutId, exerciseId = bench })).Reply.Suggestions);
+        var swap = Assert.Single((await ProposeAsync(client, "propose_exercise_swap", new { workoutId, exerciseId = bench, variantExerciseId = press })).Reply.Suggestions);
+
+        // Act
+        var deloaded = await client.PostAsync($"/api/coach/suggestions/{deload.Id}/apply", null);
+        var swapped = await client.PostAsync($"/api/coach/suggestions/{swap.Id}/apply", null);
+
+        // Assert
+        Assert.Equal(CoachProposalBasis.Pattern, swap.Basis);
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (deloaded.StatusCode, swapped.StatusCode));
+    }
+
+    [Fact]
+    public async Task Dismiss_LeavesTheChangeOutUntilTheExerciseIsTrained_AndGetTargetsShowsTheCard()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, FrequentFailure);
+        var change = new { workoutId, exerciseId = bench, rirMin = 2 };
+        var replaced = Assert.Single((await ProposeAsync(client, "propose_exercise_change", change)).Reply.Suggestions);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", change)).Reply.Suggestions);
+        _factory.Time.Advance(TimeSpan.FromMinutes(1));
+
+        // Act
+        var dismiss = await client.PostAsync($"/api/coach/suggestions/{card.Id}/dismiss", null);
+        var again = await client.PostAsync($"/api/coach/suggestions/{card.Id}/dismiss", null);
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+        var proposals = await ReadProposalsAsync(client, workoutId);
+        var exercise = await ReadExerciseStateAsync(client, workoutId);
+        var unasked = await ProposeAsync(client, "propose_exercise_change", change);
+        _factory.Time.Advance(TimeSpan.FromMinutes(1));
+        await LogAsync(client, workoutId, bench, "10:0,2,2");
+        var trained = await ReadProposalsAsync(client, workoutId);
+
+        // Assert
+        Assert.NotEqual(replaced.Id, card.Id);
+        Assert.Equal((HttpStatusCode.NoContent, HttpStatusCode.NoContent), (dismiss.StatusCode, again.StatusCode));
+        await AssertErrorAsync(apply, ErrorCodes.CoachSuggestionNotPending);
+        Assert.Null(proposals);
+        Assert.Equal(ErrorCodes.CoachChangeNotSupported, unasked.Error);
+        Assert.Equal(
+            [("Dismissed", "reps in reserve 1-3 to 2-3"), ("Expired", "reps in reserve 1-3 to 2-3")],
+            exercise.GetProperty("recentCards").EnumerateArray()
+                .Select(entry => (entry.GetProperty("status").GetString()!, entry.GetProperty("change").GetString()!)));
+        Assert.NotNull(trained);
+    }
+
+    [Fact]
+    public async Task Dismiss_ReturnsNotPending_ForAnAppliedCard()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, FrequentFailure);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, rirMin = 2 })).Reply.Suggestions);
+        (await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null)).EnsureSuccessStatusCode();
+
+        // Act
+        var dismiss = await client.PostAsync($"/api/coach/suggestions/{card.Id}/dismiss", null);
+
+        // Assert
+        await AssertErrorAsync(dismiss, ErrorCodes.CoachSuggestionNotPending);
+    }
+
+    [Fact]
+    public async Task Apply_ReturnsNotPending_AfterTheCardExpired()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, FrequentFailure);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, rirMin = 2 })).Reply.Suggestions);
+        _factory.Time.Advance(TimeSpan.FromDays(8));
+        var login = await _factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("ana@example.com", "password123"));
+        client = _factory.CreateBearerClient((await login.Content.ReadFromJsonAsync<LoginResponse>())!.AccessToken);
+
+        // Act
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        await AssertErrorAsync(apply, ErrorCodes.CoachSuggestionNotPending);
+    }
+
+    [Fact]
+    public async Task Apply_DoesNotMarkTheStepAsChosen_WhenTheCardRepeatsTheCurrentStep()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, string.Empty);
+        var step = (await ReadEntryAsync(client, workoutId)).WeightStepKg;
+        var change = new { workoutId, exerciseId = bench, targetSets = 4, weightStepKg = step, requestQuote = Message };
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", change)).Reply.Suggestions);
+
+        // Act
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        Assert.Null(card.WeightStepKg);
+        DateTimeOffset? chosenAt = DateTimeOffset.MaxValue;
+        await _factory.SeedAsync(context => chosenAt = context.WorkoutExercises.Single().WeightStepChosenAt);
+        Assert.Null(chosenAt);
+    }
+
+    [Theory]
+    [InlineData("give me ONE more   set", true)]
+    [InlineData("please remove a set", false)]
+    [InlineData("Shall I add a set for you?", false)]
+    [InlineData("Push.", false)]
+    public async Task Propose_AcceptsOnlyWordsTheUserWroteInThisChat(string quote, bool accepted)
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(3, string.Empty);
+        var history = new[]
+        {
+            new ChatHistoryItem(GymRatService.Common.Enums.ChatRole.User, "Give me one more set of bench."),
+            new ChatHistoryItem(GymRatService.Common.Enums.ChatRole.Assistant, "Shall I add a set for you? In which workout?"),
+        };
+        _chat.Script = (messages, _) => ToolResults(messages).Any()
+            ? ScriptedChatClient.Reply("Done.")
+            : ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench, targetSets = 4, requestQuote = quote, rationale = "Asked." });
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Push.", history));
+
+        // Assert
+        var reply = (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())!;
+        Assert.Equal(accepted ? [quote] : [], reply.Suggestions.Select(card => card.UserMessage!));
+    }
+
+    [Fact]
+    public async Task ProposeDeletion_NeedsARequestFromTheUser_AndShowsTheirWords()
+    {
+        // Arrange
+        var (client, workoutId, _) = await ArrangeAsync(3, string.Empty);
+
+        // Act
+        var rejected = await ProposeAsync(client, "propose_workout_deletion", new { workoutId });
+        var requested = await ProposeAsync(client, "propose_workout_deletion", new { workoutId, requestQuote = Message });
+
+        // Assert
+        Assert.Equal(ErrorCodes.CoachUserRequestRequired, rejected.Error);
+        Assert.Empty(rejected.Reply.Suggestions);
+        var card = Assert.Single(requested.Reply.Suggestions);
+        Assert.Equal((CoachProposalBasis.UserRequest, Message), (card.Basis, card.UserMessage));
+    }
+
     private static Dictionary<string, object> Arguments(string change, Guid workoutId, Guid exerciseId, bool userRequested)
     {
         var arguments = JsonDocument.Parse(change).RootElement.EnumerateObject()
             .ToDictionary(property => property.Name, property => (object)property.Value.Clone());
         arguments["workoutId"] = workoutId;
         arguments["exerciseId"] = exerciseId;
-        arguments["userRequested"] = userRequested;
+        arguments["requestQuote"] = userRequested ? Message : string.Empty;
 
         return arguments;
     }
@@ -597,7 +773,10 @@ public sealed class CoachPatternEndpointsTests : IDisposable
 
     private static IEnumerable<object?> ToolResults(IEnumerable<ChatMessage> messages) => ScriptedChatClient.ToolResults(messages);
 
-    private async Task<JsonElement?> ReadProposalsAsync(HttpClient client, Guid workoutId)
+    private async Task<JsonElement?> ReadProposalsAsync(HttpClient client, Guid workoutId) =>
+        (await ReadExerciseStateAsync(client, workoutId)).TryGetProperty("proposals", out var proposals) ? proposals : null;
+
+    private async Task<JsonElement> ReadExerciseStateAsync(HttpClient client, Guid workoutId)
     {
         _chat.Script = (messages, _) => ToolResults(messages).Any()
             ? ScriptedChatClient.Reply("Done.")
@@ -608,7 +787,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
 
         using var state = JsonDocument.Parse(ScriptedChatClient.LastToolResult(_chat.Calls[^1]).GetString()!);
 
-        return state.RootElement.GetProperty("exercises")[0].TryGetProperty("proposals", out var proposals) ? proposals.Clone() : null;
+        return state.RootElement.GetProperty("exercises")[0].Clone();
     }
 
     private async Task<(HttpClient Client, Guid WorkoutId, Guid ExerciseId)> ArrangeAsync(int plannedSets, string history)
@@ -646,6 +825,19 @@ public sealed class CoachPatternEndpointsTests : IDisposable
             var sessionId = (await started.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
             (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/exercises/{exerciseId}/sets", new SaveExerciseSetsRequest(sets))).EnsureSuccessStatusCode();
             (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        }
+    }
+
+    private static async Task LogWithAcheAsync(HttpClient client, Guid workoutId, Guid exerciseId, int count)
+    {
+        for (var session = 0; session < count; session++)
+        {
+            var started = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+            var sessionId = (await started.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+            var sets = Enumerable.Range(0, 3).Select(_ => new SessionSetRequest(8, 100, 0)).ToArray();
+            (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/exercises/{exerciseId}/sets", new SaveExerciseSetsRequest(sets))).EnsureSuccessStatusCode();
+            (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+            (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/joint-aches", new SaveJointAchesRequest([exerciseId]))).EnsureSuccessStatusCode();
         }
     }
 
