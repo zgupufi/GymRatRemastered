@@ -1,10 +1,14 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { sendChatMessage } from '../../api/chat'
+import { applySuggestion } from '../../api/coach'
+import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { saveChatEntries } from './chatStorage'
 import { type ChatEntry, toHistory, useChat } from './useChat'
 
 vi.mock('../../api/chat')
+vi.mock('../../api/coach')
+vi.mock('../../lib/workoutsChanged', () => ({ announceWorkoutsChanged: vi.fn() }))
 
 function entry(id: number, kind: ChatEntry['kind'], content = `m${id}`): ChatEntry {
   return { id, kind, content }
@@ -98,6 +102,35 @@ describe('useChat persistence', () => {
 
     expect(sessionStorage.getItem('gymrat_chat_history')).toBeNull()
     expect(first.result.current.entries.map((item) => item.content)).toEqual(['Hi'])
+  })
+
+  it('writes nothing when a card action finishes after unmount', async () => {
+    saveChatEntries('ana', [
+      { id: 0, kind: 'user', content: 'Hi' },
+      {
+        id: 1,
+        kind: 'assistant',
+        content: 'Try',
+        suggestions: [{ id: 's1', kind: 'ExerciseChange', status: 'Pending' } as never],
+      },
+    ])
+    let finish: () => void = () => {}
+    vi.mocked(applySuggestion).mockReturnValue(new Promise((done) => (finish = () => done(undefined))))
+    const { result, unmount } = renderHook(() => useChat('ana'))
+    let resolving: Promise<void> = Promise.resolve()
+    act(() => {
+      resolving = result.current.resolveSuggestion('s1', 'apply')
+    })
+    unmount()
+    sessionStorage.clear()
+
+    await act(async () => {
+      finish()
+      await resolving
+    })
+
+    expect(sessionStorage.getItem('gymrat_chat_history')).toBeNull()
+    expect(announceWorkoutsChanged).not.toHaveBeenCalled()
   })
 
   it('ignores a conversation stored for another owner', () => {
