@@ -593,7 +593,7 @@ public class SessionsService(
             .Select((entry, index) =>
             {
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
-                var fatigue = FatigueContext.From(load, entry.ExerciseId);
+                var fatigue = FatigueContext.From(load, entry.ExerciseId, entry.RirMin);
                 var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt, JointAcheSettings.Default, now);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
                 var (state, isFirstInThisRange) = RepRangeScope.Scope(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline.TrendRestartsAt, rules.RepRangeTolerance);
@@ -695,7 +695,39 @@ public class SessionsService(
         ProgressionRules rules,
         DateTimeOffset now)
     {
+        if (AssistedExercises.Contains(entry.ExerciseId))
+        {
+            var assisted = AssistedProgression.Calculate(ToProgressionSettings(entry, weightStepKg), state, rules, open?.StartedAt ?? now);
+
+            return new ExerciseTargetDto(
+                order,
+                entry.ExerciseId,
+                entry.TargetSets,
+                entry.RepsMin,
+                entry.RepsMax,
+                RoundWeight(assisted.WeightKg),
+                assisted.Reps,
+                assisted.Reason,
+                assisted.LastWeightKg,
+                assisted.LastReps,
+                null,
+                null,
+                [],
+                assisted.Details,
+                null,
+                entry.TargetSets,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                weightStepKg,
+                true);
+        }
+
         var settings = ToProgressionSettings(entry, weightStepKg);
+        state = state.WithPlannedSets(entry.TargetSets);
         var asOf = open?.StartedAt ?? now;
         var isAfterBreak = ProgressionCalculator.IsAfterBreak(state, asOf, rules);
         var normal = ProgressionCalculator.AfterBreakIfAway(
@@ -715,7 +747,7 @@ public class SessionsService(
             ? new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt)
             : isFirstInThisRange || isAfterBreak
                 ? new ReliefPlan(normal, entry.TargetSets, null)
-                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules);
+                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, asOf, rules);
         var offer = current is null && !isFirstInThisRange && !isAfterBreak
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules, deloads.AcheDeclinedAt)
             : null;

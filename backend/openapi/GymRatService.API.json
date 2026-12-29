@@ -3173,6 +3173,12 @@
               "number"
             ],
             "format": "double"
+          },
+          "isAssisted": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -4962,7 +4968,8 @@
           "LowerBoundOnly",
           "NoHighQualitySets",
           "InconsistentSessions",
-          "LongBreak"
+          "LongBreak",
+          "RepsTooHighForEffort"
         ]
       },
       "StrengthEstimateBasis": {

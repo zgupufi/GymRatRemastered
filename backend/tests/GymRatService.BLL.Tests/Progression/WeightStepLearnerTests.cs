@@ -1,3 +1,4 @@
+using GymRatService.Common.Constants;
 using GymRatService.Common.Enums;
 using GymRatService.Service.Progression;
 
@@ -8,6 +9,22 @@ public class WeightStepLearnerTests
     private static readonly DateTimeOffset FirstDay = new(2026, 12, 10, 18, 0, 0, TimeSpan.Zero);
 
     private static readonly WeightStepSettings Settings = WeightStepSettings.Default;
+
+    [Theory]
+    [InlineData(Equipment.Barbell)]
+    [InlineData(Equipment.Dumbbells)]
+    [InlineData(Equipment.Machine)]
+    [InlineData(Equipment.Cable)]
+    [InlineData(Equipment.Bodyweight)]
+    [InlineData(Equipment.Bench)]
+    public void DefaultStep_AgreesWithTheSharedWeightStepTable(Equipment equipment)
+    {
+        // Act
+        var step = Settings.DefaultStep(equipment, 100, WeightUnit.Kilograms);
+
+        // Assert
+        Assert.Equal(WeightSteps.ForEquipment(equipment), step);
+    }
 
     [Theory]
     [InlineData(Equipment.Machine, 110, 5)]

@@ -1,12 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import { getActiveSession, saveCorrectedSets, saveExerciseSets, type SessionSetEntry } from '../../api/sessions'
+import {
+  getActiveSession,
+  recoverSession,
+  saveCorrectedSets,
+  saveExerciseSets,
+  type SessionSetEntry,
+} from '../../api/sessions'
 import { getSessionDetail } from '../../api/sessionHistory'
 import {
   adoptTheirs,
   entriesForSession,
   keepMine,
   listEntries,
+  markEntry,
   parseSummaryKey,
   readEntry,
   rememberConfirmed,
@@ -53,6 +60,7 @@ describe('setSync', () => {
   beforeEach(() => {
     vi.mocked(saveExerciseSets).mockResolvedValue(undefined)
     vi.mocked(saveCorrectedSets).mockResolvedValue(undefined)
+    vi.mocked(recoverSession).mockResolvedValue(undefined)
     vi.mocked(getActiveSession).mockResolvedValue({
       sessionId: null,
       workoutId: null,
@@ -296,6 +304,98 @@ describe('setSync', () => {
 
     expect(saveCorrectedSets).toHaveBeenLastCalledWith('s1', 'e1', [SET, SECOND], [SET])
     expect(listEntries()).toEqual([])
+  })
+
+  describe('a workout that no longer exists', () => {
+    const recoverable = { workoutId: 'w1', startedAt: '2026-12-26T10:00:00Z' }
+
+    function missing() {
+      vi.mocked(saveExerciseSets).mockRejectedValue(
+        new ApiError(404, 'Gone', 'BLException_SessionsService_SessionNotFound'),
+      )
+    }
+
+    it('saves the sets of every exercise of it as a finished workout in one request', async () => {
+      configureSetSync(true, 'ana')
+      const late = vi.fn()
+      onLateSets(late)
+      missing()
+      write({ ...recoverable })
+      write({ exerciseId: 'e2', exerciseName: 'Fly', sets: [SET, SECOND], ...recoverable })
+
+      await flushSets()
+
+      expect(recoverSession).toHaveBeenCalledTimes(1)
+      expect(recoverSession).toHaveBeenCalledWith('s1', 'w1', 'Push', '2026-12-26T10:00:00Z', [
+        { exerciseId: 'e1', sets: [SET] },
+        { exerciseId: 'e2', sets: [SET, SECOND] },
+      ])
+      expect(listEntries()).toEqual([])
+      expect(late).toHaveBeenCalledWith('Push', 3)
+    })
+
+    it('sends only the waiting exercises and leaves one refused for its own reason in the card', async () => {
+      configureSetSync(true, 'ana')
+      missing()
+      write({ ...recoverable })
+      const refused = write({ exerciseId: 'e2', exerciseName: 'Fly', ...recoverable })
+      markEntry('s1', 'e2', refused.change, 'refused', 'This exercise was removed.')
+
+      await flushSets()
+
+      expect(recoverSession).toHaveBeenCalledWith('s1', 'w1', 'Push', '2026-12-26T10:00:00Z', [
+        { exerciseId: 'e1', sets: [SET] },
+      ])
+      expect(readEntry('s1', 'e2')).toMatchObject({ state: 'refused', message: 'This exercise was removed.' })
+      expect(readEntry('s1', 'e2')?.gone).toBeUndefined()
+    })
+
+    it('adds the sets to the workout that already exists when the server says the sets changed', async () => {
+      configureSetSync(true, 'ana')
+      missing()
+      vi.mocked(recoverSession).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+      write({ ...recoverable })
+
+      await flushSets()
+
+      expect(saveCorrectedSets).toHaveBeenCalledWith('s1', 'e1', [SET], [])
+      expect(listEntries()).toEqual([])
+    })
+
+    it('keeps the sets with the reason when the server refuses to recover them', async () => {
+      configureSetSync(true, 'ana')
+      missing()
+      vi.mocked(recoverSession).mockRejectedValue(
+        new ApiError(400, 'Too old', 'BLException_SessionsService_RecoveredSessionOutOfRange'),
+      )
+      write({ ...recoverable })
+
+      await flushSets()
+
+      expect(readEntry('s1', 'e1')).toMatchObject({ state: 'refused', gone: true, message: 'Too old' })
+    })
+
+    it('tries again later when the connection fails', async () => {
+      configureSetSync(true, 'ana')
+      missing()
+      vi.mocked(recoverSession).mockRejectedValue(new ApiError(0, 'Network request failed'))
+      write({ ...recoverable })
+
+      await flushSets()
+
+      expect(readEntry('s1', 'e1')).toMatchObject({ state: 'waiting' })
+    })
+
+    it('keeps the sets in the card when the start of the workout is not known', async () => {
+      configureSetSync(true, 'ana')
+      missing()
+      write()
+
+      await flushSets()
+
+      expect(recoverSession).not.toHaveBeenCalled()
+      expect(readEntry('s1', 'e1')).toMatchObject({ gone: true })
+    })
   })
 
   it('stops after three sends in one flush and tries again later', async () => {

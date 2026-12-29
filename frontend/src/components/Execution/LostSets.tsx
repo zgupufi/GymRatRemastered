@@ -23,7 +23,7 @@ export function LostSets({ unit }: LostSetsProps) {
   const [removing, setRemoving] = useState<string | null>(null)
   const key = useSyncExternalStore(subscribeOutbox, () =>
     listEntries()
-      .filter((entry) => shown(entry) && entry.owner !== null && entry.owner === userId)
+      .filter((entry) => shown(entry) && (entry.owner === userId || (entry.owner === null && entry.gone)))
       .map((entry) => `${entry.sessionId}:${entry.exerciseId}`)
       .join(','),
   )

@@ -181,6 +181,22 @@ public class DeloadCalculatorTests
         Assert.Equal(DeloadTrigger.StallAfterRelief, offer);
     }
 
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    public void Offer_SuggestsADeload_WhenTheStallOutlastsALighterWeekThatWasDoneInFull(int sessionsAfter, bool offered)
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(5, Flat()), new(Sets(100, 2, 10, 10, 10), ProgressionReason.ReducedVolume), .. Repeat(sessionsAfter, Flat())];
+        var state = State(history).WithPlannedSets(3);
+
+        // Act
+        var offer = DeloadCalculator.Offer(Settings, state, ProgressionCalculator.Calculate(Settings, state), null, StartOf(history, history.Length));
+
+        // Assert
+        Assert.Equal(offered ? DeloadTrigger.StallAfterRelief : null, offer);
+    }
+
     [Fact]
     public void Offer_SuggestsNothing_ForAStallThatNoLighterSessionHasMet()
     {
