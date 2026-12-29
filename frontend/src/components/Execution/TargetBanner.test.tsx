@@ -144,7 +144,15 @@ describe('TargetBanner', () => {
   it('explains an added rep, also when lighter sets keep the weight', () => {
     const { rerender } = render(banner({ reason: 'AddRep', weightKg: 60, reps: 10, lastReps: [9, 9, 8] }))
 
-    expect(screen.getByText('Same weight. Build up to 12 reps, or go heavier sooner if your sets feel easy.')).toBeInTheDocument()
+    expect(
+      screen.getByText('Same weight. Build up to 12 reps, or go heavier sooner if your sets feel easy.'),
+    ).toBeInTheDocument()
+
+    rerender(banner({ reason: 'AddRep', weightKg: 60, reps: 7, repsMin: 6, repsMax: 8, lastReps: [6, 6, 6] }))
+
+    expect(
+      screen.getByText('Same weight. Build up to 8 reps, or go heavier sooner if your sets feel easy.'),
+    ).toBeInTheDocument()
 
     rerender(banner({ reason: 'AddRep', weightKg: 60, reps: 12 }))
 

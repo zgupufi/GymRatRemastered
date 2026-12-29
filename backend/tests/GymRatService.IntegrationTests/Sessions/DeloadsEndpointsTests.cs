@@ -10,6 +10,10 @@ using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
 using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
+using GymRatService.Repository.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
 
 namespace GymRatService.IntegrationTests.Sessions;
 
@@ -682,6 +686,49 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.Equal(ProgressionReason.NoHistory, first.Reason);
         Assert.NotEqual(ProgressionReason.NoHistory, second.Reason);
         Assert.Null(second.Deload);
+    }
+
+    [Fact]
+    public async Task AcceptedDeload_StillStarts_WhenTheFirstSessionAfterDeletedSessionsSendsNoServedReason()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        await AcceptAsync(client, workoutId, bench);
+        await _factory.SeedAsync(context => context.WorkoutSessions.RemoveRange(context.WorkoutSessions));
+
+        // Act
+        await CompleteSessionAsync(client, workoutId, bench, [new(10, 60, 2)]);
+        var next = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.NotNull(next.Deload!.EndsAt);
+    }
+
+    [Fact]
+    public async Task TryAddAsync_ThrowsInsteadOfReturningFalse_WhenTheDatabaseErrorIsNotAUniqueViolation()
+    {
+        // Arrange
+        await _factory.SeedAsync(context => context.Exercises.Add(new ExerciseCard { Name = "Bench Press", MainMuscle = MuscleGroup.Chest, Equipment = Equipment.Barbell }));
+        var client = await CreateClientAsync("ana@example.com");
+        var accessToken = client.DefaultRequestHeaders.Authorization!.Parameter!;
+        var deload = new Deload
+        {
+            Id = Guid.CreateVersion7(),
+            UserId = Guid.Parse(new JsonWebToken(accessToken).Subject),
+            ExerciseId = Guid.CreateVersion7(),
+            Status = DeloadStatus.Accepted,
+            Trigger = DeloadTrigger.RepeatedDeclines,
+            CreatedAt = DateTimeOffset.UtcNow,
+            AvailableFrom = DateTimeOffset.UtcNow,
+        };
+        using var scope = _factory.Services.CreateScope();
+        var repository = scope.ServiceProvider.GetRequiredService<IDeloadsRepository>();
+
+        // Act
+        var exception = await Record.ExceptionAsync(() => repository.TryAddAsync(deload, CancellationToken.None));
+
+        // Assert
+        Assert.IsType<DbUpdateException>(exception);
     }
 
     [Fact]
