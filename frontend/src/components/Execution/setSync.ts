@@ -32,7 +32,7 @@ const NOT_FINISHED_CODE = 'BLException_SessionRatingsService_SessionNotFinished'
 const TOO_MANY_REQUESTS_CODE = 'BLException_AuthService_TooManyAttempts'
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000]
 const LOOKUP_TIMEOUT_MS = 15_000
-const MAX_SENDS_PER_ENTRY = 3
+const MAX_RETRIES_PER_ENTRY = 3
 
 type Outcome = 'sent' | 'later' | 'refused' | 'over'
 type Reconciled = 'resend' | 'adopt' | 'conflict'
@@ -201,12 +201,8 @@ async function settleChanged(entry: OutboxEntry): Promise<'again' | Outcome> {
 
 async function sendEntry(first: OutboxEntry): Promise<Outcome> {
   let entry: OutboxEntry | null = first
-  let sends = 0
+  let retries = 0
   while (entry && entry.state === 'waiting') {
-    if (sends >= MAX_SENDS_PER_ENTRY) {
-      return 'later'
-    }
-    sends += 1
     const { sessionId, exerciseId, change } = entry
     recordSent(sessionId, exerciseId, change)
     try {
@@ -216,12 +212,17 @@ async function sendEntry(first: OutboxEntry): Promise<Outcome> {
       if (code === SETS_CHANGED_CODE) {
         const settled = await settleChanged(entry)
         if (settled === 'again') {
+          retries += 1
+          if (retries >= MAX_RETRIES_PER_ENTRY) {
+            return 'later'
+          }
           entry = readEntry(sessionId, exerciseId)
           continue
         }
         return settled
       }
       if (code === ALREADY_FINISHED_CODE && !entry.finished) {
+        retries += 1
         patchEntry(sessionId, exerciseId, change, { finished: true })
         announceOver(sessionId)
         entry = readEntry(sessionId, exerciseId)

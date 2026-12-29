@@ -34,3 +34,20 @@
   gap: var(--space-3);
   font-size: 0.875rem;
 }
+
+.lost-sets__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.lost-sets__confirm {
+  margin: 0 0 var(--space-4);
+  color: var(--text-2);
+}
+
+.lost-sets__confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

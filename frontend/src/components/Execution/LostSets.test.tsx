@@ -65,6 +65,11 @@ describe('LostSets', () => {
     )
     await expectNoA11yViolations()
     await user.click(screen.getByRole('button', { name: 'Remove Bench Press sets of Push' }))
+    await user.click(await screen.findByRole('button', { name: 'Keep them' }))
+    expect(listEntries()).toHaveLength(1)
+
+    await user.click(screen.getByRole('button', { name: 'Remove Bench Press sets of Push' }))
+    await user.click(await screen.findByRole('button', { name: 'Remove them' }))
 
     expect(screen.queryByRole('region')).not.toBeInTheDocument()
     expect(listEntries()).toEqual([])
