@@ -141,6 +141,21 @@ public class StallResponseCalculatorTests
     }
 
     [Theory]
+    [InlineData(20, ProgressionReason.Stalled)]
+    [InlineData(29, ProgressionReason.ReducedVolume)]
+    public void Apply_PausesTheNextLighterWeek_ForTwentyEightDaysFromARefusedOne(int daysBack, ProgressionReason reason)
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(5, Flat()), Served(3), .. Repeat(daysBack - 1, Flat())];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal(reason, plan.Target.Reason);
+    }
+
+    [Theory]
     [InlineData(0)]
     [InlineData(10)]
     public void Apply_GivesTheNormalTarget_OnTheSameWeekdayOfTheNextWeek_WhateverTheMinute(int minutesAfterTheStart)

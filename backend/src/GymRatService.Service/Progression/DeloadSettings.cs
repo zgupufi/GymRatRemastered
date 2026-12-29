@@ -16,6 +16,8 @@ public sealed record DeloadSettings
 
     public int SessionsAfterDecline { get; init; } = 3;
 
+    public int SessionsAfterRefusedLighterWeek { get; init; } = 6;
+
     public decimal VolumeReductionFraction { get; init; } = 0.5m;
 
     public int RepReduction { get; init; } = 2;

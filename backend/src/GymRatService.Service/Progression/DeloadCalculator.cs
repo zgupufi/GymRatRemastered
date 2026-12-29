@@ -54,7 +54,7 @@ public static class DeloadCalculator
                 return DeloadTrigger.RepeatedDeclines;
             }
 
-            if (ProgressionCalculator.IsUnbeatenSinceTheLatestLighterSession(settings, state, rules)
+            if ((ProgressionCalculator.IsUnbeatenSinceTheLatestLighterSession(settings, state, rules) || HasRefusedALighterWeek(points, rules.Deload))
                 && StallResponseCalculator.HasLastingStall(settings, state, rules))
             {
                 return DeloadTrigger.StallAfterRelief;
@@ -64,6 +64,13 @@ public static class DeloadCalculator
         return rules.Readiness.IsLow(readiness) && StallDetector.HasRepeatedDeclines(exposures, rules.StallDetection)
             ? DeloadTrigger.DeclinesWithLowReadiness
             : null;
+    }
+
+    private static bool HasRefusedALighterWeek(IReadOnlyList<SessionStrengthPoint> points, DeloadSettings settings)
+    {
+        var refused = points.ToList().FindIndex(point => point.ServedReason == ProgressionReason.ReducedVolume && !point.WasLighter);
+
+        return refused >= 0 && points.Count - refused - 1 >= settings.SessionsAfterRefusedLighterWeek;
     }
 
     public static DeloadPlan? Plan(ProgressionSettings settings, int plannedSets, StrengthState state, ProgressionTarget target) =>
