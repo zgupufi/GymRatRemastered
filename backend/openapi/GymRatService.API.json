@@ -4778,7 +4778,8 @@
           "SparseEffortData",
           "LowerBoundOnly",
           "NoHighQualitySets",
-          "InconsistentSessions"
+          "InconsistentSessions",
+          "LongBreak"
         ]
       },
       "StrengthEstimateBasis": {
@@ -4885,7 +4886,8 @@
           "RepsBelowRange",
           "RepeatedLimitSets",
           "LoadReduced",
-          "StepTooLarge"
+          "StepTooLarge",
+          "NewRepRange"
         ]
       },
       "TrainingLevel": {

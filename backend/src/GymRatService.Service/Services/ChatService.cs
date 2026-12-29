@@ -4,6 +4,7 @@ using GymRatService.Common.DTOs.Chat;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
 using GymRatService.Common.Settings;
+using GymRatService.Repository.Interfaces;
 using GymRatService.Service.Exceptions;
 using GymRatService.Service.Interfaces;
 using GymRatService.Service.Usage;
@@ -26,6 +27,7 @@ public class ChatService(
     IChatUsageLimiter usageLimiter,
     IChatAppLimiter appLimiter,
     IChatNotices notices,
+    IUsersRepository usersRepository,
     TimeProvider timeProvider,
     IOptions<AiCoachSettings> options,
     ILogger<ChatService> logger) : IChatService
@@ -36,12 +38,12 @@ public class ChatService(
         "Use the provided tools to read the workouts and weekly split of the user and to create or rename workouts; never invent workout or exercise ids, look them up first. " +
         "You can never delete a workout or replace its exercises yourself: use propose_workout_deletion or propose_workout_replacement, which only create a card that the user applies or dismisses, so say that it waits for their confirmation. " +
         "To change the sets, rep range, weight step or target effort of an exercise, swap it or start a deload, use the propose tools: they only create a proposal that the user applies or dismisses, so say that it waits for their confirmation. " +
-        "Suggest a change of your own only when get_targets lists it in proposals; set userRequested only for a change the user's latest message itself asks for, never for agreeing to your idea. " +
+        "Suggest a change of your own only when get_targets lists it in proposals; set requestQuote only for a change the user asked for in this chat, copying their exact words, never for agreeing to your idea. " +
         "Base progression advice on get_targets and get_exercise_history. get_targets holds the findings of the app engine: explain them, never recompute or contradict them. " +
         "trend.comparedOldestFirst shows the sessions behind trend.state. NotEnoughEffortData means effort was logged too rarely, or as too easy, to call a stall. " +
         "failures count sets and sets at failure (0 reps in reserve). Training load is session effort rating times minutes: sessions without a load are unknown, not zero; compare recent with baseline only when comparison is Available, and never present the ratio as an injury risk. " +
         "When confidence is Low or missing, or data or logged effort is thin, say that the advice is uncertain and why. " +
-        "Never invent or estimate measurements: quote only numbers from tool results or the user. " +
+        "A field name that ends in Kg or Lb names the unit of its weight. Never invent or estimate measurements: quote only numbers from tool results or the user. " +
         "When the reason is ReducedVolume, ReducedLoadAndVolume or Deload, or a deload is present, the engine is already responding and the trend describes earlier sessions, so propose no further cut for it. " +
         "A deload starts only when the user accepts it. " +
         "deloadTrigger is why the current deload was offered: RepeatedDeclines (declines in a row at high effort), StallAfterRelief (a stall that outlasted a lighter week), DeclinesWithLowReadiness (declines and low readiness that day) or JointAche (the user flagged joint ache or soreness in 2 of their last 3 sessions of this exercise). " +
@@ -54,9 +56,10 @@ public class ChatService(
     public async Task<ChatMessageResponse> SendMessageAsync(Guid userId, ChatMessageRequest request, CancellationToken cancellationToken)
     {
         var settings = options.Value;
-        var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, coachService, inputValidator, request.Message, cancellationToken);
+        var unit = (await usersRepository.GetByIdAsync(userId, cancellationToken))?.WeightUnit ?? WeightUnit.Kilograms;
+        var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, coachService, inputValidator, UserMessages(request), unit, cancellationToken);
 
-        var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt), new(AiChatRole.System, TodayNotice(request.TimeZone)) };
+        var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt), new(AiChatRole.System, TodayNotice(request.TimeZone) + UnitNotice(unit)) };
         messages.AddRange(RecentHistory(request.History ?? [], settings)
             .Select(item => new ChatMessage(item.Role == ChatRole.User ? AiChatRole.User : AiChatRole.Assistant, item.Content)));
         messages.Add(new ChatMessage(AiChatRole.User, request.Message));
@@ -137,6 +140,14 @@ public class ChatService(
 
         return new ChatMessageResponse(reply, tools.WorkoutsChanged, tools.Suggestions);
     }
+
+    private static IReadOnlyList<string> UserMessages(ChatMessageRequest request) =>
+        [.. (request.History ?? []).Where(item => item.Role == ChatRole.User).Select(item => item.Content), request.Message];
+
+    private static string UnitNotice(WeightUnit unit) =>
+        unit == WeightUnit.Pounds
+            ? " The user works in pounds: weights and weight steps in tool results are in lb, give them in lb and pass weight steps to tools in lb."
+            : string.Empty;
 
     private string TodayNotice(string? timeZone)
     {

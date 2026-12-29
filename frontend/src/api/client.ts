@@ -41,9 +41,11 @@ function isApiErrorBody(value: unknown): value is ApiErrorBody {
 
 const INVALID_REFRESH_TOKEN_CODE = 'BLException_AuthService_InvalidRefreshToken'
 
-export type RefreshOutcome = 'refreshed' | 'rejected' | 'unavailable'
+export type RefreshOutcome = 'refreshed' | 'rejected' | 'unavailable' | 'userChanged'
 
 let accessToken: string | null = null
+let tokenUserId: string | null = null
+let userChangedHandler: (() => void) | null = null
 let unauthorizedHandler: (() => void) | null = null
 let refreshInFlight: Promise<RefreshOutcome> | null = null
 
@@ -51,8 +53,28 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler
 }
 
+export function setUserChangedHandler(handler: (() => void) | null): void {
+  userChangedHandler = handler
+}
+
+function readSubject(token: string | null): string | null {
+  const payload = token?.split('.')[1]
+  if (!payload) {
+    return null
+  }
+  try {
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const claims: unknown = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')))
+    const subject = (claims as { sub?: unknown } | null)?.sub
+    return typeof subject === 'string' ? subject : null
+  } catch {
+    return null
+  }
+}
+
 export function setAccessToken(token: string | null): void {
   accessToken = token
+  tokenUserId = readSubject(token)
 }
 
 const REFRESH_TIMEOUT_MS = 10_000
@@ -85,7 +107,13 @@ async function readRefresh(signal: AbortSignal): Promise<RefreshOutcome> {
     return rejected ? 'rejected' : 'unavailable'
   }
   if (typeof body === 'object' && body !== null && typeof (body as Schema<'LoginResponse'>).accessToken === 'string') {
-    accessToken = (body as Schema<'LoginResponse'>).accessToken
+    const nextToken = (body as Schema<'LoginResponse'>).accessToken
+    const nextUserId = readSubject(nextToken)
+    if (tokenUserId && nextUserId && tokenUserId !== nextUserId) {
+      return 'userChanged'
+    }
+    accessToken = nextToken
+    tokenUserId = nextUserId
     return 'refreshed'
   }
   return 'unavailable'
@@ -164,6 +192,10 @@ async function send(path: string, init?: ApiRequestInit, retried = false): Promi
       }
       if (outcome === 'rejected') {
         unauthorizedHandler?.()
+      }
+      if (outcome === 'userChanged') {
+        userChangedHandler?.()
+        throw new ApiError(0, 'Network request failed')
       }
       if (outcome === 'unavailable') {
         throw new ApiError(0, 'Network request failed')

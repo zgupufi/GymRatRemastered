@@ -2453,7 +2453,7 @@ export interface components {
         /** @enum {unknown} */
         StrengthConfidence: "Low" | "Medium" | "High" | null;
         /** @enum {unknown} */
-        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions";
+        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions" | "LongBreak";
         /** @enum {unknown} */
         StrengthEstimateBasis: "RirAdjusted" | "RepsAndLoad" | null;
         /** @enum {unknown} */
@@ -2481,7 +2481,7 @@ export interface components {
         /** @enum {unknown} */
         TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
         /** @enum {unknown} */
-        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "StepTooLarge";
+        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "StepTooLarge" | "NewRepRange";
         /** @enum {unknown} */
         TrainingLevel: "Beginner" | "Intermediate" | "Advanced" | null;
         UpdateUserSettingsRequest: {

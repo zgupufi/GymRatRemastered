@@ -364,7 +364,7 @@ public sealed class ChatEndpointsTests : IDisposable
             0 => ScriptedChatClient.CallTool("get_workout", new { workoutId }),
             1 => ScriptedChatClient.CallTool("rename_workout", new { workoutId, name = "Legs" }),
             2 => ScriptedChatClient.CallTool("get_workout", new { workoutId }),
-            3 => ScriptedChatClient.CallTool("propose_workout_deletion", new { workoutId, rationale = "Never used." }),
+            3 => ScriptedChatClient.CallTool("propose_workout_deletion", new { workoutId, rationale = "Never used.", requestQuote = "Rename my workout then drop it" }),
             _ => ScriptedChatClient.Reply("Done."),
         });
 
@@ -493,7 +493,7 @@ public sealed class ChatEndpointsTests : IDisposable
         var workoutId = await CreateWorkoutAsync(ana, "Push");
         var chat = UseChatClient((messages, _) => ToolCount(messages) switch
         {
-            0 => ScriptedChatClient.CallTool("propose_workout_deletion", new { workoutId, rationale = "Unused." }),
+            0 => ScriptedChatClient.CallTool("propose_workout_deletion", new { workoutId, rationale = "Unused.", requestQuote = "Delete workout" }),
             1 => ScriptedChatClient.CallTool("list_workouts"),
             _ => ScriptedChatClient.Reply("Done."),
         });

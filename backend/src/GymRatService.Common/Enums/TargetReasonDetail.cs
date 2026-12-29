@@ -12,4 +12,5 @@ public enum TargetReasonDetail
     RepeatedLimitSets,
     LoadReduced,
     StepTooLarge,
+    NewRepRange,
 }

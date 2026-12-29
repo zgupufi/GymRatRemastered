@@ -744,6 +744,264 @@ public class ProgressionCalculatorTests
         Assert.Equal(((decimal)expectedKg, 8, reason), (target.WeightKg, target.Reps, target.Reason));
     }
 
+    [Theory]
+    [InlineData(8, 12, 3, 100, 5, 92.5, 8)]
+    [InlineData(3, 5, 8, 80, 10, 87.5, 3)]
+    [InlineData(15, 20, 8, 80, 10, 70, 15)]
+    public void FirstInThisRange_FitsTheWeightFromTheEstimate_WhenNoSessionBelongsToTheRange(
+        int repsMin, int repsMax, int plannedRepsMin, int weightKg, int reps, double expectedKg, int expectedReps)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(repsMin, repsMax, 2.5m, 1, 3);
+        var sessions = Enumerable.Range(0, 5)
+            .Select(index => new ExerciseSession(
+                FirstDay.AddDays(-index),
+                [Set(reps, weightKg, 2), Set(reps, weightKg, 2), Set(reps, weightKg, 2)],
+                PlannedRepsMin: plannedRepsMin))
+            .ToList();
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var scoped = RepRangeScope.Comparable(sessions, repsMin, ProgressionRules.Default.RepRangeTolerance);
+        var target = ProgressionCalculator.FirstInThisRange(settings, state, ProgressionRules.Default);
+
+        // Assert
+        Assert.Empty(scoped);
+        Assert.Equal(((decimal)expectedKg, expectedReps, ProgressionReason.Hold), (target.WeightKg!.Value, target.Reps, target.Reason));
+        Assert.Equal([TargetReasonDetail.NewRepRange], target.Details);
+    }
+
+    [Fact]
+    public void FirstInThisRange_KeepsTheLastWeight_WhenTheEstimateIsNotReliable()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(3, 5, 2.5m, 1, 3);
+        var sessions = new[] { new ExerciseSession(FirstDay, [Set(10, 80), Set(10, 80), Set(10, 80)], PlannedRepsMin: 8) };
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.FirstInThisRange(settings, state, ProgressionRules.Default);
+
+        // Assert
+        Assert.Equal((80m, 3, ProgressionReason.Hold), (target.WeightKg!.Value, target.Reps, target.Reason));
+    }
+
+    [Fact]
+    public void Calculate_ReportsAStall_WhenTheComparableSessionsAreTakenBeforeTheWindow()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        var sessions = Enumerable.Range(0, 12)
+            .Select(index => index % 2 == 0
+                ? new ExerciseSession(FirstDay.AddDays(-index), [Set(10, 80, 2), Set(10, 80, 2), Set(10, 80, 2)], PlannedRepsMin: 8)
+                : new ExerciseSession(FirstDay.AddDays(-index), [Set(5, 100, 2), Set(5, 100, 2), Set(5, 100, 2)], PlannedRepsMin: 3))
+            .ToList();
+        var comparable = RepRangeScope.Comparable(sessions, 8, 2);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, StrengthStateCalculator.Calculate(comparable, StrengthStateSettings.Default));
+
+        // Assert
+        Assert.Equal(6, comparable.Count);
+        Assert.Equal(ProgressionReason.Stalled, target.Reason);
+    }
+
+    [Fact]
+    public void Scope_KeepsTheEstimateOfAllSessions_WhenOnlySomeSessionsAreComparable()
+    {
+        // Arrange
+        var sessions = Enumerable.Range(0, 6)
+            .Select(index => index % 3 == 0
+                ? new ExerciseSession(FirstDay.AddDays(-index), [Set(10, 80, 2), Set(10, 80, 2), Set(10, 80, 2)], PlannedRepsMin: 8)
+                : new ExerciseSession(FirstDay.AddDays(-index), [Set(5, 100, 2), Set(5, 100, 2), Set(5, 100, 2)], PlannedRepsMin: 3))
+            .ToList();
+        var all = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var (state, isFirstInThisRange) = RepRangeScope.Scope(all, sessions, 8, null, 2);
+
+        // Assert
+        Assert.False(isFirstInThisRange);
+        Assert.Equal(2, state.PointsOldestFirst.Count);
+        Assert.All(state.PointsOldestFirst, point => Assert.Equal(8, point.PlannedRepsMin));
+        Assert.Equal(all.Estimate, state.Estimate);
+        Assert.Equal(all.Confidence, state.Confidence);
+    }
+
+    [Fact]
+    public void Comparable_KeepsSessionsWithoutARangeAndWithinTwoReps()
+    {
+        // Arrange
+        var sessions = new[] { 3, 4, 6, 10, 8 }
+            .Select((planned, index) => new ExerciseSession(FirstDay.AddDays(-index), [Set(5, 100, 2)], PlannedRepsMin: planned))
+            .Append(new ExerciseSession(FirstDay.AddDays(-5), [Set(5, 100, 2)]))
+            .ToList();
+
+        // Act
+        var scoped = RepRangeScope.Comparable(sessions, 4, 2);
+
+        // Assert
+        Assert.Equal([null, 3, 4, 6], scoped.Select(session => session.PlannedRepsMin).Order().ToArray());
+    }
+
+    [Theory]
+    [InlineData(21, 102.5, ProgressionReason.IncreaseWeight)]
+    [InlineData(30, 100, ProgressionReason.Hold)]
+    [InlineData(60, 90, ProgressionReason.Hold)]
+    [InlineData(182, 80, ProgressionReason.Hold)]
+    [InlineData(365, 80, ProgressionReason.Hold)]
+    public void Calculate_StartsLighterAfterABreak(int daysAway, double expectedKg, ProgressionReason expectedReason)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        var sessions = Enumerable.Range(0, 5)
+            .Select(index => new ExerciseSession(FirstDay.AddDays(-index * 2), [Set(12, 100, 2), Set(12, 100, 2), Set(12, 100, 2)]))
+            .ToList();
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(daysAway));
+
+        // Assert
+        Assert.Equal(((decimal)expectedKg, 8, expectedReason), (target.WeightKg!.Value, target.Reps, target.Reason));
+    }
+
+    [Theory]
+    [InlineData(27, 102.5, ProgressionReason.IncreaseWeight)]
+    [InlineData(28, 100, ProgressionReason.Hold)]
+    [InlineData(55, 100, ProgressionReason.Hold)]
+    [InlineData(56, 90, ProgressionReason.Hold)]
+    [InlineData(181, 90, ProgressionReason.Hold)]
+    [InlineData(182, 80, ProgressionReason.Hold)]
+    public void Calculate_SwitchesTheBreakRuleAtTheDayLimits(int daysAway, double expectedKg, ProgressionReason expectedReason)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        var sessions = Enumerable.Range(0, 5)
+            .Select(index => new ExerciseSession(FirstDay.AddDays(-index * 2), [Set(12, 100, 2), Set(12, 100, 2), Set(12, 100, 2)]))
+            .ToList();
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(daysAway));
+
+        // Assert
+        Assert.Equal(((decimal)expectedKg, expectedReason), (target.WeightKg!.Value, target.Reason));
+    }
+
+    [Fact]
+    public void Calculate_NeverStartsHeavierThanTheNormalTarget_AfterABreak()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 5m);
+        LoggedSet[] far = [Set(16, 20, 2), Set(16, 20, 2), Set(16, 20, 2)];
+        LoggedSet[] failed = [Set(7, 25, 0), Set(7, 25, 0), Set(6, 25, 0)];
+        var sessions = new[] { new ExerciseSession(FirstDay, failed), new ExerciseSession(FirstDay.AddDays(-2), far) };
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(30));
+
+        // Assert
+        Assert.Equal((20m, 8), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_CountsTheBreakFromTheNewestSessionInAnyRange()
+    {
+        // Arrange
+        var sessions = new[]
+        {
+            new ExerciseSession(FirstDay.AddDays(100), [Set(5, 100, 2), Set(5, 100, 2), Set(5, 100, 2)], PlannedRepsMin: 3),
+            new ExerciseSession(FirstDay, [Set(10, 80, 2), Set(10, 80, 2), Set(10, 80, 2)], PlannedRepsMin: 8),
+        };
+        var all = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+        var (scoped, _) = RepRangeScope.Scope(all, sessions, 8, null, 2);
+
+        // Act
+        var daysAway = ProgressionCalculator.DaysAway(scoped, FirstDay.AddDays(101));
+
+        // Assert
+        Assert.Equal(1, daysAway);
+        Assert.False(ProgressionCalculator.IsAfterBreak(scoped, FirstDay.AddDays(101), ProgressionRules.Default));
+    }
+
+    [Fact]
+    public void Calculate_KeepsTheWeightAfterABreak_WhenOneStepIsMoreThanAQuarterOfIt()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 5m);
+        var state = StrengthStateCalculator.Calculate([new ExerciseSession(FirstDay, [Set(12, 10, 2), Set(12, 10, 2), Set(12, 10, 2)])], StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(200));
+
+        // Assert
+        Assert.Equal((10m, 8), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_LowersTheRepsByTheSameShare_ForAnExerciseWithoutWeight()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 1m);
+        var state = StrengthStateCalculator.Calculate([new ExerciseSession(FirstDay, [Set(10, 0, 2), Set(10, 0, 2), Set(10, 0, 2)])], StrengthStateSettings.Default);
+
+        // Act
+        var target = ProgressionCalculator.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(200));
+
+        // Assert
+        Assert.Equal((0m, 8), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_DoesNotReadTheSessionsBeforeABreakAsADecline()
+    {
+        // Arrange
+        var sessions = new[]
+        {
+            new ExerciseSession(FirstDay, [Set(8, 80, 2), Set(8, 80, 2), Set(8, 80, 2)]),
+            new ExerciseSession(FirstDay.AddDays(-100), [Set(12, 100, 2), Set(12, 100, 2), Set(12, 100, 2)]),
+            new ExerciseSession(FirstDay.AddDays(-102), [Set(12, 100, 2), Set(12, 100, 2), Set(12, 100, 2)]),
+        };
+
+        // Act
+        var state = StrengthStateCalculator.Calculate(sessions, StrengthStateSettings.Default);
+
+        // Assert
+        Assert.Equal(FirstDay, state.TrendRestartsAt);
+        Assert.Single(state.TrendPointsOldestFirst);
+    }
+
+    [Fact]
+    public void Calculate_UsesTheHeaviestWorkingLoad_WhenTheRangeIsOneToThree()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(1, 3, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(2, 140, 1), Set(2, 140, 1), Set(2, 140, 1)], [Set(5, 100, 3), Set(3, 130, 2)]);
+
+        // Assert
+        Assert.Equal(140m, target.LastWeightKg!.Value);
+        Assert.Equal((140m, 3), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
+    public void Calculate_NeverAsksForMoreThanTheApiAccepts()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(12, 2000, 2), Set(12, 2000, 2), Set(12, 2000, 2)]);
+
+        // Assert
+        Assert.InRange(target.WeightKg!.Value, 0m, 2000m);
+        Assert.InRange(target.Reps, 1, 1000);
+    }
+
+
     private static ProgressionTarget Calculate(ProgressionSettings settings, params LoggedSet[][] newestFirst)
     {
         var sessions = newestFirst.Select((sets, index) => new ExerciseSession(FirstDay.AddDays(-index), sets)).ToList();
