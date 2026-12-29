@@ -44,6 +44,7 @@ export function SetsCard({
   const card = useRef<HTMLElement>(null)
   const toggled = useRef<number | null>(null)
   const firstOpen = drafts.findIndex((draft) => !draft.done)
+  const lastLogged = drafts.map((draft) => draft.done).lastIndexOf(true)
   const step = weightStep(weightStepKg, unit)
   const flaggedSet = earlyLimitSet(drafts, target)
   const openDraft = drafts[firstOpen]
@@ -150,6 +151,8 @@ export function SetsCard({
               <EffortPicker
                 setNumber={number}
                 value={draft.effort}
+                collapsible
+                openWhenUnrated={index === lastLogged}
                 onChange={(effort) => onChange(index, { effort })}
               />
             ) : null}
