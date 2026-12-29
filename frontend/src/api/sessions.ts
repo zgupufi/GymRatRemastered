@@ -87,10 +87,36 @@ export function saveExerciseSets(
   exerciseId: string,
   sets: SessionSetEntry[],
   target?: ServedTarget,
+  previousSets?: SessionSetEntry[],
 ): Promise<void> {
+  const body: Schema<'SaveExerciseSetsRequest'> = { sets }
+  if (target) {
+    body.target = target
+  }
+  if (previousSets) {
+    body.previousSets = previousSets
+  }
   return apiClient.put(
     `/api/sessions/${sessionId}/exercises/${exerciseId}/sets`,
-    (target ? { sets, target } : { sets }) satisfies Schema<'SaveExerciseSetsRequest'>,
+    body,
+    AbortSignal.timeout(WRITE_TIMEOUT_MS),
+  )
+}
+
+export function saveCorrectedSets(
+  sessionId: string,
+  exerciseId: string,
+  sets: SessionSetEntry[],
+  previousSets: SessionSetEntry[],
+  target?: ServedTarget,
+): Promise<void> {
+  const body: Schema<'CorrectedSetsRequest'> = { sets, previousSets }
+  if (target) {
+    body.target = target
+  }
+  return apiClient.put(
+    `/api/sessions/${sessionId}/exercises/${exerciseId}/corrected-sets`,
+    body,
     AbortSignal.timeout(WRITE_TIMEOUT_MS),
   )
 }

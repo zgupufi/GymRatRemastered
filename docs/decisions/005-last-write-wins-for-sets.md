@@ -1,6 +1,6 @@
 # 005: Saving sets replaces them, and the last write wins
 
-Status: accepted
+Status: replaced by [010](010-sets-carry-the-list-they-replace.md)
 
 ## Context
 
