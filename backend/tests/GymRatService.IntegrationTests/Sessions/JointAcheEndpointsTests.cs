@@ -111,7 +111,8 @@ public sealed class JointAcheEndpointsTests : IDisposable
         Assert.Null(none.DeloadOffer);
         Assert.Null(one.DeloadOffer);
         Assert.Equal(DeloadTrigger.JointAche, two.DeloadOffer?.Trigger);
-        Assert.Equal(ProgressionReason.IncreaseWeight, two.Reason);
+        Assert.Equal(ProgressionReason.Hold, two.Reason);
+        Assert.Contains(TargetModifier.JointAcheHeldWeight, two.Modifiers);
         Assert.Null(benchTarget.DeloadOffer);
         Assert.NotEqual(Guid.Empty, second);
     }
@@ -237,7 +238,7 @@ public sealed class JointAcheEndpointsTests : IDisposable
 
         _factory.Time.Advance(TimeSpan.FromMinutes(45));
         (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
-        _factory.Time.Advance(TimeSpan.FromHours(1));
+        _factory.Time.Advance(TimeSpan.FromHours(24));
 
         return sessionId;
     }

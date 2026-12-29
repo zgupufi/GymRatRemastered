@@ -720,7 +720,7 @@ public class SessionsService(
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules, deloads.AcheDeclinedAt)
             : null;
         var modified = TargetModifierCalculator.Apply(
-            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null, rules);
+            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null, rules, hasJointAche);
         var target = modified.Target;
         var isEffortRaised = modified.Modifiers.Contains(TargetModifier.ReadinessRaisedEffort);
         var hasHistory = target.Reason != ProgressionReason.NoHistory;

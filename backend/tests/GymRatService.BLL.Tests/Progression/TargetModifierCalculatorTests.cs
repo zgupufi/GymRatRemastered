@@ -469,6 +469,24 @@ public class TargetModifierCalculatorTests
             Settings, state, ProgressionCalculator.Calculate(Settings, state), null, FirstDay.AddDays(reps.Length), readiness);
     }
 
+    [Theory]
+    [InlineData(true, 100, ProgressionReason.Hold)]
+    [InlineData(false, 102.5, ProgressionReason.IncreaseWeight)]
+    public void Apply_HoldsTheWeight_WhileTheExerciseKeepsHurting(bool hasJointAche, double expectedKg, ProgressionReason expectedReason)
+    {
+        // Arrange
+        var state = State(Session(Sets(100, 2, 12, 12, 12)), Session(Sets(100, 2, 12, 12, 12)), Session(Sets(100, 2, 12, 12, 12)));
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var modified = TargetModifierCalculator.Apply(Settings, state, target, null, FatigueContext.None, true, ProgressionRules.Default, hasJointAche);
+
+        // Assert
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.Equal(((decimal)expectedKg, expectedReason), (modified.Target.WeightKg!.Value, modified.Target.Reason));
+        Assert.Equal(hasJointAche, modified.Modifiers.Contains(TargetModifier.JointAcheHeldWeight));
+    }
+
     private static ModifiedTarget Apply(
         StrengthState state, ProgressionTarget target, int? readiness, FatigueContext? fatigue = null) =>
         TargetModifierCalculator.Apply(Settings, state, target, readiness, fatigue ?? FatigueContext.None, false);

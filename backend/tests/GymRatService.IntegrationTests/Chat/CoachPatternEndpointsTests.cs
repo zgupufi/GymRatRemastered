@@ -931,7 +931,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         }
     }
 
-    private static async Task LogWithAcheAsync(HttpClient client, Guid workoutId, Guid exerciseId, int count)
+    private async Task LogWithAcheAsync(HttpClient client, Guid workoutId, Guid exerciseId, int count)
     {
         for (var session = 0; session < count; session++)
         {
@@ -941,6 +941,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
             (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/exercises/{exerciseId}/sets", new SaveExerciseSetsRequest(sets))).EnsureSuccessStatusCode();
             (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
             (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/joint-aches", new SaveJointAchesRequest([exerciseId]))).EnsureSuccessStatusCode();
+            _factory.Time.Advance(TimeSpan.FromDays(1));
         }
     }
 

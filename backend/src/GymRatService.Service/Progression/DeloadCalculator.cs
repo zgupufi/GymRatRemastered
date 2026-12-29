@@ -11,8 +11,9 @@ public static class DeloadCalculator
         DateTimeOffset? declinedAt,
         DateTimeOffset now,
         int? readiness = null,
-        bool hasRepeatedJointAche = false) =>
-        Offer(settings, state, target, declinedAt, now, readiness, ProgressionRules.Default, hasRepeatedJointAche);
+        bool hasRepeatedJointAche = false,
+        DateTimeOffset? acheDeclinedAt = null) =>
+        Offer(settings, state, target, declinedAt, now, readiness, ProgressionRules.Default, hasRepeatedJointAche, acheDeclinedAt);
 
     public static DeloadTrigger? Offer(
         ProgressionSettings settings,
