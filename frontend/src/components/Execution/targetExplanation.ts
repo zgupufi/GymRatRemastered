@@ -219,7 +219,7 @@ function readinessLines(modifiers: Modifier[]): string[] {
   } else if (modifiers.includes('ReadinessHeldReps')) {
     lines.push('No extra rep today.')
   } else if (modifiers.includes('ReadinessKeptStep')) {
-    lines.push('Your recent sessions are strong, so the step up stays.')
+    lines.push('The next step still fits today, so it stays.')
   }
   if (raised) {
     lines.push('Stop with more reps left.')
