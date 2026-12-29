@@ -67,7 +67,7 @@ function addRepWhy(target: ExerciseTarget): string {
   const reachedTop = Boolean(target.lastReps?.length) && target.lastReps.every((reps) => reps >= target.repsMax)
   return reachedTop
     ? 'Same weight for now, because some lighter sets were a struggle.'
-    : `Same weight. Build up to ${target.repsMax} reps before adding weight.`
+    : `Same weight. Build up to ${target.repsMax} reps, or go heavier sooner if your sets feel easy.`
 }
 
 function fewerSetsAction(target: ExerciseTarget): string {
