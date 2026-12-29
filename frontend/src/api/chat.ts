@@ -12,7 +12,11 @@ export const MAX_CHAT_MESSAGE_LENGTH = 1000
 export function sendChatMessage(message: string, history: ChatHistoryItem[], signal?: AbortSignal): Promise<ChatReply> {
   return apiClient.post<ChatReply>(
     '/api/chat/messages',
-    { message, history } satisfies Schema<'ChatMessageRequest'>,
+    {
+      message,
+      history,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    } satisfies Schema<'ChatMessageRequest'>,
     signal,
   )
 }
