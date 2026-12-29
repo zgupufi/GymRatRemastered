@@ -1,12 +1,14 @@
 using GymRatService.Repository.Entities;
-using GymRatService.Repository.Interfaces;
 using GymRatService.Repository.Extensions;
+using GymRatService.Repository.Interfaces;
 using Microsoft.EntityFrameworkCore;
 
 namespace GymRatService.Repository.Repositories;
 
 public class SplitRepository(GymRatDbContext context) : ISplitRepository
 {
+    private const int SetDayAttempts = 3;
+
     public async Task<IReadOnlyList<SplitDay>> GetByUserAsync(Guid userId, CancellationToken cancellationToken)
     {
         return await context.SplitDays
@@ -21,24 +23,29 @@ public class SplitRepository(GymRatDbContext context) : ISplitRepository
 
     public async Task SetDayAsync(Guid userId, int day, Guid workoutId, CancellationToken cancellationToken)
     {
-        if (await UpdateDayAsync(userId, day, workoutId, cancellationToken))
+        for (var attempt = 0; attempt < SetDayAttempts; attempt++)
         {
-            return;
+            if (await UpdateDayAsync(userId, day, workoutId, cancellationToken))
+            {
+                return;
+            }
+
+            var added = new SplitDay { UserId = userId, Day = day, WorkoutId = workoutId };
+            context.SplitDays.Add(added);
+
+            try
+            {
+                await context.SaveChangesAsync(cancellationToken);
+
+                return;
+            }
+            catch (DbUpdateException exception) when (exception.IsUniqueViolation())
+            {
+                context.Entry(added).State = EntityState.Detached;
+            }
         }
 
-        var added = new SplitDay { UserId = userId, Day = day, WorkoutId = workoutId };
-        context.SplitDays.Add(added);
-
-        try
-        {
-            await context.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
-        {
-            context.Entry(added).State = EntityState.Detached;
-
-            await UpdateDayAsync(userId, day, workoutId, cancellationToken);
-        }
+        throw new InvalidOperationException("Could not assign the split day because it kept changing.");
     }
 
     private async Task<bool> UpdateDayAsync(Guid userId, int day, Guid workoutId, CancellationToken cancellationToken) =>
