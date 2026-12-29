@@ -144,4 +144,10 @@
   <data name="Chat_ReplyCutOff" xml:space="preserve">
     <value>Răspunsul meu a fost întrerupt. Cere-mi să continui.</value>
   </data>
+  <data name="BLException_ChatService_AppLimitReached" xml:space="preserve">
+    <value>Antrenorul AI a atins limita pentru astăzi. Te rugăm să încerci din nou mâine.</value>
+  </data>
+  <data name="BLException_CoachService_TooManyWorkoutEdits" xml:space="preserve">
+    <value>Antrenorul poate crea sau redenumi cel mult șapte antrenamente pe răspuns.</value>
+  </data>
 </root>

@@ -23,6 +23,7 @@ public class ChatService(
     ICoachService coachService,
     IInputValidator inputValidator,
     IChatUsageLimiter usageLimiter,
+    IChatAppLimiter appLimiter,
     IChatNotices notices,
     IOptions<AiCoachSettings> options,
     ILogger<ChatService> logger) : IChatService
@@ -64,8 +65,8 @@ public class ChatService(
             MaxOutputTokens = settings.MaximumOutputTokens,
         };
 
-        using var tracker = new UsageTrackingChatClient(chatClient);
-        var client = new ChatClientBuilder(new FailoverChatClient(tracker, options, logger))
+        using var tracker = new UsageTrackingChatClient(chatClient, Math.Min(settings.MaximumTokensPerMessage, settings.DailyTokenBudget));
+        var client = new ChatClientBuilder(new FailoverChatClient(new AppLimitChatClient(tracker, appLimiter), options, logger))
             .UseFunctionInvocation(configure: invocation => invocation.MaximumIterationsPerRequest = settings.MaximumToolIterations)
             .Build();
 
@@ -83,11 +84,26 @@ public class ChatService(
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
-            logger.LogError(exception, "AI coach request failed");
+            if (exception is BusinessLogicException refusal)
+            {
+                logger.LogWarning("AI coach request refused: {Code}", refusal.Code);
+            }
+            else
+            {
+                logger.LogError(exception, "AI coach request failed");
+            }
 
-            return RecoverOrThrow(tools, exception is ClientResultException { Status: 429 }
-                ? ErrorCodes.ChatProviderBusy
-                : ErrorCodes.ChatProviderUnavailable);
+            if (exception is ClientResultException { Status: 429 })
+            {
+                await TryPauseAsync();
+            }
+
+            return RecoverOrThrow(tools, exception switch
+            {
+                BusinessLogicException known => known.Code,
+                ClientResultException { Status: 429 } => ErrorCodes.ChatProviderBusy,
+                _ => ErrorCodes.ChatProviderUnavailable,
+            });
         }
         finally
         {
@@ -133,6 +149,18 @@ public class ChatService(
         }
 
         throw new BusinessLogicException(errorCode);
+    }
+
+    private async Task TryPauseAsync()
+    {
+        try
+        {
+            await appLimiter.PauseAsync(CancellationToken.None);
+        }
+        catch (Exception exception)
+        {
+            logger.LogError(exception, "AI coach pause could not be saved");
+        }
     }
 
     private async Task TrySettleAsync(ChatUsageReservation reservation, long usedTokens)

@@ -144,4 +144,10 @@
   <data name="Chat_ReplyCutOff" xml:space="preserve">
     <value>My answer was cut off. Ask me to continue.</value>
   </data>
+  <data name="BLException_ChatService_AppLimitReached" xml:space="preserve">
+    <value>The AI coach has reached its limit for today. Please try again tomorrow.</value>
+  </data>
+  <data name="BLException_CoachService_TooManyWorkoutEdits" xml:space="preserve">
+    <value>The coach can create or rename at most seven workouts per reply.</value>
+  </data>
 </root>
