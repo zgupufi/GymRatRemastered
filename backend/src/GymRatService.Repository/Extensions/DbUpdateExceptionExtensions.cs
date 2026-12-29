@@ -14,4 +14,27 @@ public static class DbUpdateExceptionExtensions
             _ => false,
         };
     }
+
+    public static bool IsForeignKeyViolation(this DbUpdateException exception)
+    {
+        return exception.InnerException switch
+        {
+            PostgresException postgresException => postgresException.SqlState == PostgresErrorCodes.ForeignKeyViolation,
+            { } inner => inner.Message.Contains("FOREIGN KEY constraint failed", StringComparison.Ordinal),
+            _ => false,
+        };
+    }
+
+    public static bool IsUnstorableText(this Exception exception)
+    {
+        for (var current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException { SqlState: PostgresErrorCodes.CharacterNotInRepertoire })
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

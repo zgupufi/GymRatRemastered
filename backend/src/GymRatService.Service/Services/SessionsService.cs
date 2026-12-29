@@ -29,6 +29,8 @@ public class SessionsService(
 
     private const int StartSessionAttempts = 3;
 
+    private static readonly TimeSpan RecoveredSessionMaximumAge = TimeSpan.FromDays(30);
+
     public async Task<SessionHistoryDto> GetHistoryAsync(Guid userId, SessionHistoryFilter filter, CancellationToken cancellationToken)
     {
         await abandonedSessions.CloseAsync(userId, cancellationToken);
@@ -190,6 +192,11 @@ public class SessionsService(
             {
                 return new StartSessionResponse(session.Id);
             }
+
+            if (await workoutsRepository.GetByIdAsync(request.WorkoutId, cancellationToken) is null)
+            {
+                throw new BusinessLogicException(ErrorCodes.WorkoutNotFound, request.WorkoutId);
+            }
         }
 
         var existing = await sessionsRepository.GetOpenAsync(userId, cancellationToken);
@@ -238,6 +245,8 @@ public class SessionsService(
 
         var exercise = await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
         if (exercise.ArchivedAt.HasValue &&
+            request.Sets.Count > 0 &&
+            session.Sets.All(set => set.ExerciseId != exerciseId) &&
             (session.WorkoutId is not { } workoutId ||
                 await workoutsRepository.GetEntryAsync(userId, workoutId, exerciseId, cancellationToken) is null))
         {
@@ -285,6 +294,104 @@ public class SessionsService(
         if (result == SetsSaveResult.SetsChanged)
         {
             throw new BusinessLogicException(ErrorCodes.SetsChanged, id);
+        }
+    }
+
+    public async Task RecoverSessionAsync(Guid userId, RecoveredSessionRequest request, CancellationToken cancellationToken)
+    {
+        var now = timeProvider.GetUtcNow();
+
+        var existing = await sessionsRepository.GetByIdAsync(request.SessionId, cancellationToken);
+        if (existing is not null)
+        {
+            CheckRecoveredSessionRepeat(userId, existing, request);
+
+            return;
+        }
+
+        if (request.StartedAt > now.AddMinutes(5) || request.StartedAt < now - RecoveredSessionMaximumAge)
+        {
+            throw new BusinessLogicException(ErrorCodes.RecoveredSessionOutOfRange, request.SessionId);
+        }
+
+        var workout = request.WorkoutId is { } workoutId ? await workoutsRepository.GetByIdAsync(workoutId, cancellationToken) : null;
+        var owned = workout is not null && workout.UserId == userId ? workout : null;
+
+        var session = new WorkoutSession
+        {
+            Id = request.SessionId,
+            UserId = userId,
+            WorkoutId = owned?.Id,
+            WorkoutName = owned?.Name ?? request.WorkoutName?.Trim(),
+            StartedAt = request.StartedAt,
+        };
+
+        var finishedAt = request.StartedAt + ActiveSessions.MaximumAge < now ? request.StartedAt + ActiveSessions.MaximumAge : now;
+        session.FinishedAt = finishedAt < request.StartedAt ? request.StartedAt : finishedAt;
+
+        foreach (var exercise in request.Exercises)
+        {
+            await GetVisibleExerciseAsync(userId, exercise.ExerciseId, cancellationToken);
+
+            var (snapshot, plannedRepsMin) = await EarlyLimitSnapshotOfAsync(userId, session, exercise.ExerciseId, exercise.Target, cancellationToken);
+            foreach (var (set, index) in exercise.Sets.Select((set, index) => (set, index)))
+            {
+                var stored = new SessionSet
+                {
+                    ExerciseId = exercise.ExerciseId,
+                    SetNumber = index + 1,
+                    Reps = set.Reps,
+                    WeightKg = set.WeightKg,
+                    RepsInReserve = set.RepsInReserve,
+                    TargetWeightKg = RoundWeight(exercise.Target?.WeightKg),
+                    TargetReps = exercise.Target?.Reps,
+                    TargetReason = exercise.Target?.Reason,
+                    PlannedSets = snapshot?.PlannedSets,
+                    PlannedRepsMin = plannedRepsMin,
+                    PlannedRirMin = snapshot?.RirMin,
+                };
+                stored.HitLimitEarly = stored.ReachedLimitEarly();
+                session.Sets.Add(stored);
+            }
+        }
+
+        var result = await sessionsRepository.AddRecoveredAsync(
+            session,
+            async token =>
+            {
+                foreach (var exercise in request.Exercises)
+                {
+                    await SyncDeloadWindowAsync(userId, exercise.ExerciseId, session.StartedAt, true, token);
+                }
+            },
+            cancellationToken);
+
+        if (result == RecoveredSessionResult.Exists)
+        {
+            var stored = await sessionsRepository.GetByIdAsync(request.SessionId, cancellationToken)
+                ?? throw new BusinessLogicException(ErrorCodes.SessionNotFound, request.SessionId);
+            CheckRecoveredSessionRepeat(userId, stored, request);
+        }
+    }
+
+    private static void CheckRecoveredSessionRepeat(Guid userId, WorkoutSession stored, RecoveredSessionRequest request)
+    {
+        if (stored.UserId != userId)
+        {
+            throw new BusinessLogicException(ErrorCodes.SessionNotFound, request.SessionId);
+        }
+
+        var sameSets = stored.FinishedAt is not null
+            && stored.Sets.Count == request.Exercises.Sum(exercise => exercise.Sets.Count)
+            && request.Exercises.All(exercise => stored.Sets
+                .Where(set => set.ExerciseId == exercise.ExerciseId)
+                .OrderBy(set => set.SetNumber)
+                .Select(set => (set.Reps, set.WeightKg, set.RepsInReserve))
+                .SequenceEqual(exercise.Sets.Select(set => (set.Reps, set.WeightKg, set.RepsInReserve))));
+
+        if (!sameSets)
+        {
+            throw new BusinessLogicException(ErrorCodes.SetsChanged, request.SessionId);
         }
     }
 
@@ -495,7 +602,7 @@ public class SessionsService(
             .Select((entry, index) =>
             {
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
-                var fatigue = FatigueContext.From(load, entry.ExerciseId);
+                var fatigue = FatigueContext.From(load, entry.ExerciseId, entry.RirMin);
                 var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
                 var (state, isFirstInThisRange) = RepRangeScope.Scope(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline.TrendRestartsAt, rules.RepRangeTolerance);
@@ -597,7 +704,39 @@ public class SessionsService(
         ProgressionRules rules,
         DateTimeOffset now)
     {
+        if (AssistedExercises.Contains(entry.ExerciseId))
+        {
+            var assisted = AssistedProgression.Calculate(ToProgressionSettings(entry, weightStepKg), state, rules, open?.StartedAt ?? now);
+
+            return new ExerciseTargetDto(
+                order,
+                entry.ExerciseId,
+                entry.TargetSets,
+                entry.RepsMin,
+                entry.RepsMax,
+                RoundWeight(assisted.WeightKg),
+                assisted.Reps,
+                assisted.Reason,
+                assisted.LastWeightKg,
+                assisted.LastReps,
+                null,
+                null,
+                [],
+                assisted.Details,
+                null,
+                entry.TargetSets,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                weightStepKg,
+                true);
+        }
+
         var settings = ToProgressionSettings(entry, weightStepKg);
+        state = state.WithPlannedSets(entry.TargetSets);
         var asOf = open?.StartedAt ?? now;
         var isAfterBreak = ProgressionCalculator.IsAfterBreak(state, asOf, rules);
         var normal = ProgressionCalculator.AfterBreakIfAway(
@@ -617,7 +756,7 @@ public class SessionsService(
             ? new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt)
             : isFirstInThisRange || isAfterBreak
                 ? new ReliefPlan(normal, entry.TargetSets, null)
-                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules);
+                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, asOf, rules);
         var offer = current is null && !isFirstInThisRange && !isAfterBreak
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
             : null;

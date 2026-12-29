@@ -181,6 +181,21 @@ public class SessionsServiceTests
     }
 
     [Fact]
+    public async Task StartSessionAsync_ThrowsWorkoutNotFound_WhenTheWorkoutWasDeletedWhileTheSessionWasAdded()
+    {
+        // Arrange
+        _workouts.GetByIdAsync(_workoutId, Arg.Any<CancellationToken>()).Returns(new Workout { Id = _workoutId, UserId = _userId }, (Workout?)null);
+        _sessions.TryAddAsync(Arg.Any<WorkoutSession>(), Arg.Any<CancellationToken>()).Returns(false);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.StartSessionAsync(_userId, new StartSessionRequest(_workoutId), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.WorkoutNotFound, exception.Code);
+    }
+
+    [Fact]
     public async Task StartSessionAsync_ReturnsTheOpenSession_WhenItIsForTheSameWorkoutAndRecent()
     {
         // Arrange
@@ -486,10 +501,10 @@ public class SessionsServiceTests
     }
 
     [Theory]
-    [InlineData(DeloadStatus.Accepted, false, 9)]
+    [InlineData(DeloadStatus.Accepted, false, 8.5)]
     [InlineData(DeloadStatus.Accepted, true, 7)]
     [InlineData(DeloadStatus.Ended, false, 7)]
-    public async Task DeleteFinishedSessionAsync_MovesTheDeloadStart_ToTheNextSessionOfTheWindow(DeloadStatus status, bool trainedSince, int endsAfterDays)
+    public async Task DeleteFinishedSessionAsync_MovesTheDeloadStart_ToTheNextSessionOfTheWindow(DeloadStatus status, bool trainedSince, double endsAfterDays)
     {
         // Arrange
         var (session, deload) = ArrangeDeloadSession(status);

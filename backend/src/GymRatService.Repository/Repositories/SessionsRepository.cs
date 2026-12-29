@@ -2,6 +2,7 @@ using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
+using GymRatService.Repository.Extensions;
 using GymRatService.Repository.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -161,12 +162,40 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation() || exception.IsForeignKeyViolation())
         {
             context.Entry(session).State = EntityState.Detached;
 
             return false;
         }
+    }
+
+    public async Task<RecoveredSessionResult> AddRecoveredAsync(
+        WorkoutSession session, Func<CancellationToken, Task> afterAdd, CancellationToken cancellationToken)
+    {
+        await using var transaction = await BeginTransactionIfNoneAsync(cancellationToken);
+
+        context.WorkoutSessions.Add(session);
+
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
+        {
+            context.ChangeTracker.Clear();
+
+            return RecoveredSessionResult.Exists;
+        }
+
+        await afterAdd(cancellationToken);
+
+        if (transaction is not null)
+        {
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        return RecoveredSessionResult.Added;
     }
 
     public async Task<SessionCloseResult> CloseOpenAsync(

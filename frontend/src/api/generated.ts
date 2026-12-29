@@ -1131,6 +1131,45 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Sessions/recovered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["RecoveredSessionRequest"];
+                    "text/json": components["schemas"]["RecoveredSessionRequest"];
+                    "application/*+json": components["schemas"]["RecoveredSessionRequest"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Sessions/{id}/exercises/{exerciseId}/corrected-sets": {
         parameters: {
             query?: never;
@@ -2053,6 +2092,7 @@ export interface components {
             adjustedRirMax?: null | number;
             /** Format: double */
             weightStepKg?: null | number;
+            isAssisted?: null | boolean;
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */
@@ -2331,6 +2371,22 @@ export interface components {
             durationMinutes: null | number;
             exercises: components["schemas"]["PendingRatingExerciseDto"][];
         };
+        RecoveredExerciseRequest: {
+            /** Format: uuid */
+            exerciseId: string;
+            sets: components["schemas"]["SessionSetRequest"][];
+            target?: null | components["schemas"]["ServedTargetRequest"];
+        };
+        RecoveredSessionRequest: {
+            /** Format: uuid */
+            sessionId: string;
+            /** Format: uuid */
+            workoutId: null | string;
+            workoutName: null | string;
+            /** Format: date-time */
+            startedAt: string;
+            exercises: components["schemas"]["RecoveredExerciseRequest"][];
+        };
         RegisterRequest: {
             email: string;
             password: string;
@@ -2501,7 +2557,7 @@ export interface components {
         /** @enum {unknown} */
         StrengthConfidence: "Low" | "Medium" | "High" | null;
         /** @enum {unknown} */
-        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions" | "LongBreak";
+        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions" | "LongBreak" | "RepsTooHighForEffort";
         /** @enum {unknown} */
         StrengthEstimateBasis: "RirAdjusted" | "RepsAndLoad" | null;
         /** @enum {unknown} */

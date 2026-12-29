@@ -72,6 +72,9 @@
   <data name="BLException_SessionsService_LastSetOfSession" xml:space="preserve">
     <value>Session {0} must keep at least one set.</value>
   </data>
+  <data name="BLException_SessionsService_RecoveredSessionOutOfRange" xml:space="preserve">
+    <value>The start time of the recovered session is not valid.</value>
+  </data>
   <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
     <value>Session {0} is still in progress.</value>
   </data>
