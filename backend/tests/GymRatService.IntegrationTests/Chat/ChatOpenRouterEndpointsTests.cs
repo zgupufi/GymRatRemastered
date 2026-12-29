@@ -161,6 +161,33 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task SendMessage_AsksTheProviderNotToCollectData_WhenTheSettingIsOn()
+    {
+        // Arrange
+        var client = await StartAsync(_ => FakeOpenRouterReply.Text("ok"), settings => settings["AiCoach:DenyDataCollection"] = "true");
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        var body = _server!.Requests[0].Body;
+        Assert.Equal("deny", body.GetProperty("provider").GetProperty("data_collection").GetString());
+    }
+
+    [Fact]
+    public async Task SendMessage_SendsNoDataSetting_WhenTheSettingIsOff()
+    {
+        // Arrange
+        var client = await StartAsync(_ => FakeOpenRouterReply.Text("ok"));
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        Assert.False(_server!.Requests[0].Body.TryGetProperty("provider", out _));
+    }
+
+    [Fact]
     public async Task SendMessage_AnswersFromTheFallbackModel_WhenThePrimaryTimesOut()
     {
         // Arrange
