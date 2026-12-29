@@ -2,6 +2,7 @@ using GymRatService.Common.DTOs.Sessions;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
 using GymRatService.Repository.Entities;
+using GymRatService.Repository.Extensions;
 using GymRatService.Repository.Interfaces;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -158,7 +159,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation() || exception.IsForeignKeyViolation())
         {
             context.Entry(session).State = EntityState.Detached;
 

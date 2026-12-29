@@ -179,6 +179,21 @@ public class SessionsServiceTests
     }
 
     [Fact]
+    public async Task StartSessionAsync_ThrowsWorkoutNotFound_WhenTheWorkoutWasDeletedWhileTheSessionWasAdded()
+    {
+        // Arrange
+        _workouts.GetByIdAsync(_workoutId, Arg.Any<CancellationToken>()).Returns(new Workout { Id = _workoutId, UserId = _userId }, (Workout?)null);
+        _sessions.TryAddAsync(Arg.Any<WorkoutSession>(), Arg.Any<CancellationToken>()).Returns(false);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.StartSessionAsync(_userId, new StartSessionRequest(_workoutId), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.WorkoutNotFound, exception.Code);
+    }
+
+    [Fact]
     public async Task StartSessionAsync_ReturnsTheOpenSession_WhenItIsForTheSameWorkoutAndRecent()
     {
         // Arrange

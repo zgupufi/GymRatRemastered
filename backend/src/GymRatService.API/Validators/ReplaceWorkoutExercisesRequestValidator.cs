@@ -13,11 +13,11 @@ public class ReplaceWorkoutExercisesRequestValidator : AbstractValidator<Replace
             .NotNull();
 
         RuleFor(request => request.Exercises)
-            .Must(exercises => exercises is not { Count: > MaximumExercises });
+            .Must(exercises => exercises is not { Count: > MaximumExercises } && (exercises is null || exercises.All(exercise => exercise is not null)));
 
         RuleFor(request => request.Exercises)
             .Must(exercises => exercises.Select(exercise => exercise.ExerciseId).Distinct().Count() == exercises.Count)
-            .When(request => request.Exercises is not null);
+            .When(request => request.Exercises is not null && request.Exercises.All(exercise => exercise is not null));
 
         RuleForEach(request => request.Exercises)
             .SetValidator(new WorkoutExerciseRequestValidator());

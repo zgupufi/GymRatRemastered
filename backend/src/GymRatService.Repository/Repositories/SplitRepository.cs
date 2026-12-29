@@ -1,5 +1,6 @@
 using GymRatService.Repository.Entities;
 using GymRatService.Repository.Interfaces;
+using GymRatService.Repository.Extensions;
 using Microsoft.EntityFrameworkCore;
 
 namespace GymRatService.Repository.Repositories;
@@ -20,19 +21,30 @@ public class SplitRepository(GymRatDbContext context) : ISplitRepository
 
     public async Task SetDayAsync(Guid userId, int day, Guid workoutId, CancellationToken cancellationToken)
     {
-        var updated = await context.SplitDays
-            .Where(splitDay => splitDay.UserId == userId && splitDay.Day == day)
-            .ExecuteUpdateAsync(setters => setters.SetProperty(splitDay => splitDay.WorkoutId, workoutId), cancellationToken);
-
-        if (updated > 0)
+        if (await UpdateDayAsync(userId, day, workoutId, cancellationToken))
         {
             return;
         }
 
-        context.SplitDays.Add(new SplitDay { UserId = userId, Day = day, WorkoutId = workoutId });
+        var added = new SplitDay { UserId = userId, Day = day, WorkoutId = workoutId };
+        context.SplitDays.Add(added);
 
-        await context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await context.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
+        {
+            context.Entry(added).State = EntityState.Detached;
+
+            await UpdateDayAsync(userId, day, workoutId, cancellationToken);
+        }
     }
+
+    private async Task<bool> UpdateDayAsync(Guid userId, int day, Guid workoutId, CancellationToken cancellationToken) =>
+        await context.SplitDays
+            .Where(splitDay => splitDay.UserId == userId && splitDay.Day == day)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(splitDay => splitDay.WorkoutId, workoutId), cancellationToken) > 0;
 
     public async Task ClearDayAsync(Guid userId, int day, CancellationToken cancellationToken)
     {

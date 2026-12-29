@@ -173,6 +173,11 @@ public class SessionsService(
             {
                 return new StartSessionResponse(session.Id);
             }
+
+            if (await workoutsRepository.GetByIdAsync(request.WorkoutId, cancellationToken) is null)
+            {
+                throw new BusinessLogicException(ErrorCodes.WorkoutNotFound, request.WorkoutId);
+            }
         }
 
         var existing = await sessionsRepository.GetOpenAsync(userId, cancellationToken);
@@ -220,6 +225,8 @@ public class SessionsService(
 
         var exercise = await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
         if (exercise.ArchivedAt.HasValue &&
+            request.Sets.Count > 0 &&
+            session.Sets.All(set => set.ExerciseId != exerciseId) &&
             (session.WorkoutId is not { } workoutId ||
                 !(await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken)).Exercises.Any(entry => entry.ExerciseId == exerciseId)))
         {
