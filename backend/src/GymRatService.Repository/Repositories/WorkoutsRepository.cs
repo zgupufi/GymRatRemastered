@@ -65,9 +65,18 @@ public class WorkoutsRepository(GymRatDbContext context) : IWorkoutsRepository
             .ExecuteUpdateAsync(setters => setters.SetProperty(workout => workout.Name, name), cancellationToken);
     }
 
-    public async Task ReplaceExercisesAsync(Guid id, IReadOnlyList<WorkoutExercise> exercises, CancellationToken cancellationToken)
+    public async Task<bool> ReplaceExercisesAsync(Guid id, IReadOnlyList<WorkoutExercise> exercises, CancellationToken cancellationToken)
     {
         await using var transaction = context.Database.CurrentTransaction is null ? await context.Database.BeginTransactionAsync(cancellationToken) : null;
+
+        var locked = await context.Workouts
+            .Where(workout => workout.Id == id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(workout => workout.Name, workout => workout.Name), cancellationToken);
+
+        if (locked == 0)
+        {
+            return false;
+        }
 
         await context.WorkoutExercises
             .Where(entry => entry.WorkoutId == id)
@@ -81,6 +90,8 @@ public class WorkoutsRepository(GymRatDbContext context) : IWorkoutsRepository
         {
             await transaction.CommitAsync(cancellationToken);
         }
+
+        return true;
     }
 
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken)

@@ -72,7 +72,10 @@ public class WorkoutsService(
 
         var entries = await BuildEntriesAsync(userId, workout, request, cancellationToken);
 
-        await workoutsRepository.ReplaceExercisesAsync(id, entries, cancellationToken);
+        if (!await workoutsRepository.ReplaceExercisesAsync(id, entries, cancellationToken))
+        {
+            throw new BusinessLogicException(ErrorCodes.WorkoutNotFound, id);
+        }
     }
 
     private async Task<List<WorkoutExercise>> BuildEntriesAsync(Guid userId, Workout workout, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)

@@ -8,7 +8,10 @@ public class SplitDayConfiguration : IEntityTypeConfiguration<SplitDay>
 {
     public void Configure(EntityTypeBuilder<SplitDay> builder)
     {
-        builder.ToTable("SplitDays");
+        builder.ToTable("SplitDays", table =>
+        {
+            table.HasCheckConstraint("CK_SplitDays_Day", "\"Day\" >= 1 AND \"Day\" <= 7");
+        });
 
         builder.HasKey(splitDay => splitDay.Id);
 

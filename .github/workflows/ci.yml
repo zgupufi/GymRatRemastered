@@ -237,8 +237,8 @@ jobs:
           echo "$counters"
           executed=$(echo "$counters" | sed -n 's/.* executed="\([0-9]*\)".*/\1/p')
           not_executed=$(echo "$counters" | sed -n 's/.* notExecuted="\([0-9]*\)".*/\1/p')
-          if [ -z "$executed" ] || [ "$executed" -lt 26 ] || [ "${not_executed:-0}" -ne 0 ]; then
-            echo "::error::Expected at least 26 Postgres tests to run with none skipped. If you added Postgres tests, raise the number 26 in .github/workflows/ci.yml."
+          if [ -z "$executed" ] || [ "$executed" -lt 30 ] || [ "${not_executed:-0}" -ne 0 ]; then
+            echo "::error::Expected at least 30 Postgres tests to run with none skipped. If you added Postgres tests, raise the number 30 in .github/workflows/ci.yml."
             exit 1
           fi
 

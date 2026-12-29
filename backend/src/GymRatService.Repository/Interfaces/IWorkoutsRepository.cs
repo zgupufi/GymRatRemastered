@@ -13,7 +13,7 @@ public interface IWorkoutsRepository
 
     Task RenameAsync(Guid id, string name, CancellationToken cancellationToken);
 
-    Task ReplaceExercisesAsync(Guid id, IReadOnlyList<WorkoutExercise> exercises, CancellationToken cancellationToken);
+    Task<bool> ReplaceExercisesAsync(Guid id, IReadOnlyList<WorkoutExercise> exercises, CancellationToken cancellationToken);
 
     Task DeleteAsync(Guid id, CancellationToken cancellationToken);
 }
