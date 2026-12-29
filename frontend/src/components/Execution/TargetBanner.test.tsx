@@ -236,6 +236,22 @@ describe('TargetBanner', () => {
     expect(screen.getByText('The next weight is a big jump. Add reps first.')).toBeInTheDocument()
   })
 
+  it('welcomes you back after a long break', () => {
+    render(
+      banner({
+        reason: 'Hold',
+        weightKg: 90,
+        lastWeightKg: 100,
+        reps: 8,
+        lastReps: [12, 12, 12],
+        confidence: 'Low',
+        confidenceReasons: ['LongBreak'],
+      }),
+    )
+
+    expect(screen.getByText('Welcome back. Start lighter and build up again.')).toBeInTheDocument()
+  })
+
   it.each([
     [
       ['RepsBelowRange', 'HarderThanTargetEffort'],
