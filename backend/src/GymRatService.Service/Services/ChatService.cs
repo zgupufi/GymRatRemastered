@@ -1,4 +1,5 @@
 using System.ClientModel;
+using System.Globalization;
 using GymRatService.Common.DTOs.Chat;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
@@ -25,6 +26,7 @@ public class ChatService(
     IChatUsageLimiter usageLimiter,
     IChatAppLimiter appLimiter,
     IChatNotices notices,
+    TimeProvider timeProvider,
     IOptions<AiCoachSettings> options,
     ILogger<ChatService> logger) : IChatService
 {
@@ -54,7 +56,7 @@ public class ChatService(
         var settings = options.Value;
         var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, coachService, inputValidator, request.Message, cancellationToken);
 
-        var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt) };
+        var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt), new(AiChatRole.System, TodayNotice(request.TimeZone)) };
         messages.AddRange(RecentHistory(request.History ?? [], settings)
             .Select(item => new ChatMessage(item.Role == ChatRole.User ? AiChatRole.User : AiChatRole.Assistant, item.Content)));
         messages.Add(new ChatMessage(AiChatRole.User, request.Message));
@@ -134,6 +136,22 @@ public class ChatService(
         }
 
         return new ChatMessageResponse(reply, tools.WorkoutsChanged, tools.Suggestions);
+    }
+
+    private string TodayNotice(string? timeZone)
+    {
+        TimeZoneInfo? zone = null;
+
+        if (!string.IsNullOrEmpty(timeZone) && !TimeZoneInfo.TryFindSystemTimeZoneById(timeZone, out zone))
+        {
+            logger.LogWarning("AI coach time zone {TimeZone} is unknown on this server, using UTC", timeZone);
+        }
+
+        var today = TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone ?? TimeZoneInfo.Utc);
+
+        return string.Create(
+            CultureInfo.InvariantCulture,
+            $"Today is {today:dddd, yyyy-MM-dd}. Day 1 of the split is Monday.{(zone is null ? " The time zone of the user is unknown, so the date is in UTC." : string.Empty)}");
     }
 
     private ChatMessageResponse RecoverOrThrow(ChatTools tools, string errorCode)

@@ -85,31 +85,31 @@
     <value>Antrenorul AI nu a putut finaliza această cerere. Te rugăm să încerci din nou.</value>
   </data>
   <data name="BLException_CoachService_SuggestionNotFound" xml:space="preserve">
-    <value>Sugestia {0} nu există.</value>
+    <value>Această sugestie nu există.</value>
   </data>
   <data name="BLException_CoachService_SuggestionNotPending" xml:space="preserve">
-    <value>Sugestia {0} a fost deja aplicată, respinsă sau a expirat.</value>
+    <value>Această sugestie a fost deja aplicată, respinsă sau a expirat.</value>
   </data>
   <data name="BLException_CoachService_ExerciseNotInWorkout" xml:space="preserve">
-    <value>Exercițiul {0} nu face parte din acest antrenament.</value>
+    <value>Acest exercițiu nu face parte din acest antrenament.</value>
   </data>
   <data name="BLException_CoachService_SuggestionStale" xml:space="preserve">
-    <value>Antrenamentul s-a schimbat după sugestia {0}. Întreabă din nou antrenorul.</value>
+    <value>Antrenamentul s-a schimbat după această sugestie. Întreabă din nou antrenorul.</value>
   </data>
   <data name="BLException_CoachService_SuggestionOutdated" xml:space="preserve">
-    <value>Antrenamentele tale s-au schimbat după sugestia {0}. Întreabă din nou antrenorul.</value>
+    <value>Antrenamentele tale s-au schimbat după această sugestie. Întreabă din nou antrenorul.</value>
   </data>
   <data name="BLException_CoachService_NoDetectedPattern" xml:space="preserve">
-    <value>Niciun tipar detectat în antrenamente nu susține o modificare la exercițiul {0}.</value>
+    <value>Niciun tipar detectat în antrenamente nu susține o modificare la acest exercițiu.</value>
   </data>
   <data name="BLException_CoachService_ChangeNotSupportedByPattern" xml:space="preserve">
-    <value>Tiparul detectat nu susține această modificare la exercițiul {0}.</value>
+    <value>Tiparul detectat nu susține această modificare la acest exercițiu.</value>
   </data>
   <data name="BLException_CoachService_UserRequestRequired" xml:space="preserve">
     <value>Înlocuirea exercițiilor unui antrenament are nevoie de o cerere de la tine.</value>
   </data>
   <data name="BLException_CoachService_InvalidVariant" xml:space="preserve">
-    <value>Exercițiul {0} nu este o variantă care îl poate înlocui pe acesta.</value>
+    <value>Acest exercițiu nu este o variantă care îl poate înlocui pe acesta.</value>
   </data>
   <data name="BLException_CoachService_InvalidChange" xml:space="preserve">
     <value>Modificarea propusă nu este permisă.</value>

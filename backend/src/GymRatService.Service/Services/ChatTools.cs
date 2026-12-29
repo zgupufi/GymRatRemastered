@@ -3,6 +3,7 @@ using FluentValidation;
 using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Workouts;
+using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
 using GymRatService.Common.Filtering;
 using GymRatService.Service.Exceptions;
@@ -57,7 +58,7 @@ public sealed class ChatTools(
         Compact(CreateWorkoutAsync, "create_workout", "Creates a workout for the user, optionally with exercises."),
         Compact(RenameWorkoutAsync, "rename_workout", "Renames a workout of the user."),
         Compact(ReadSplitAsync, "read_split", "Reads the weekly training split of the user, days 1 to 7."),
-        Compact(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or muscle."),
+        Compact(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or main muscle group. term also finds smaller muscles such as Glutes. Returns at most 20 of total matches."),
         Compact(GetExerciseHistoryAsync, "get_exercise_history", "Gets the last sessions of one exercise with reps, weight in kg and reps in reserve (0 = max effort)."),
         AIFunctionFactory.Create(
             GetTargetsAsync,
@@ -257,23 +258,35 @@ public sealed class ChatTools(
     });
 
     private Task<object> ReadSplitAsync() => RunAsync(async () =>
-        await splitService.GetSplitAsync(userId, cancellationToken));
+        (await splitService.GetSplitAsync(userId, cancellationToken))
+            .Select(day => new { day = day.Day, dayName = ((DayOfWeek)(day.Day % 7)).ToString(), workout = day.Workout })
+            .ToList());
 
-    private Task<object> SearchExercisesAsync(string? term = null, string? muscle = null) => RunAsync(async () =>
+    private Task<object> SearchExercisesAsync(string? term = null, MuscleGroup? muscle = null) => RunAsync(async () =>
     {
         var filter = new ExerciseFilter
         {
-            Muscle = muscle,
+            Muscle = muscle?.ToString(),
             Search = new SearchFilter { Term = term },
             Pagination = new PaginationFilter { PageSize = SearchResultLimit },
         };
 
         await inputValidator.ValidateAsync(filter, cancellationToken);
 
-        return (await exercisesService.GetExercisesAsync(userId, filter, cancellationToken)).Items
-            .Select(ToolExercise.From)
-            .ToList();
+        var found = await exercisesService.GetExercisesAsync(userId, filter, cancellationToken);
+
+        return new { shown = found.Items.Count, total = found.TotalCount, exercises = found.Items.Select(ToolExercise.From).ToList() };
     });
+
+    private static string? HintFor(string code) => code switch
+    {
+        ErrorCodes.ExerciseNotFound or ErrorCodes.WorkoutExerciseNotFound => "Use search_exercises to find a valid exerciseId.",
+        ErrorCodes.CoachInvalidVariant => "Choose a variant from the swap variants listed in proposals of get_targets.",
+        ErrorCodes.CoachChangeNotSupported => "Choose a change that proposals of get_targets lists, or propose it only when the user asked for it.",
+        ErrorCodes.CoachNoDetectedPattern => "Propose a change by yourself only when proposals lists one, otherwise only when the user asked for it.",
+        ErrorCodes.CoachTooManyProposals or ErrorCodes.CoachTooManyWorkoutEdits => "Stop here and answer the user.",
+        _ => null,
+    };
 
     private static async Task<object> RunAsync(Func<Task<object>> action)
     {
@@ -283,7 +296,7 @@ public sealed class ChatTools(
         }
         catch (BusinessLogicException exception)
         {
-            return new { error = exception.Code };
+            return new { error = exception.Code, hint = HintFor(exception.Code) };
         }
         catch (ValidationException exception)
         {
