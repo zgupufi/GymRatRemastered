@@ -21,6 +21,7 @@ const CONFIDENT_LINE = 'Based on several consistent sessions with effort ratings
 const CONFIDENCE_LINES: [ConfidenceReason, string][] = [
   ['NoEstimate', 'Not enough usable sets to judge your strength yet.'],
   ['FewSessions', 'Based on only a few sessions.'],
+  ['RepsTooHighForEffort', 'Estimates above 12 reps are rough.'],
   ['EffortDataNotUsed', 'Based on weight and reps only.'],
   ['LowerBoundOnly', 'Your rated sets felt easy, so your limit is not known yet.'],
   ['SparseEffortData', 'Many recent sessions have no effort ratings.'],
@@ -252,7 +253,7 @@ export function targetFooter(target: ExerciseTarget): TargetFooter | null {
   const reasons = target.confidenceReasons ?? []
   const reasonLine =
     level === 'High' ? CONFIDENT_LINE : CONFIDENCE_LINES.find(([reason]) => reasons.includes(reason))?.[1]
-  const tip = level === 'High' ? undefined : effortTip(reasons)
+  const tip = level === 'High' || reasons.includes('RepsTooHighForEffort') ? undefined : effortTip(reasons)
   return {
     kind: 'confidence',
     level,

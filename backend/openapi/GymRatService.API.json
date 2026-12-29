@@ -4713,7 +4713,8 @@
           "LowerBoundOnly",
           "NoHighQualitySets",
           "InconsistentSessions",
-          "LongBreak"
+          "LongBreak",
+          "RepsTooHighForEffort"
         ]
       },
       "StrengthEstimateBasis": {

@@ -268,6 +268,27 @@ public class StrengthStateCalculatorTests
     }
 
     [Fact]
+    public void Calculate_AddsARepsTooHighReason_WhenRatingsExistOnlyAbove12Reps()
+    {
+        // Act
+        var state = Calculate(Repeat(6, Set(16, 40, 2), Set(16, 40, 2), Set(16, 40, 2)));
+
+        // Assert
+        Assert.Equal(StrengthEstimateBasis.RepsAndLoad, state.Estimate!.Basis);
+        Assert.Equal([StrengthConfidenceReason.EffortDataNotUsed, StrengthConfidenceReason.RepsTooHighForEffort], state.ConfidenceReasons);
+    }
+
+    [Fact]
+    public void Calculate_DoesNotAddARepsTooHighReason_WithoutAnyRating()
+    {
+        // Act
+        var state = Calculate(Repeat(6, Set(16, 40), Set(16, 40), Set(16, 40)));
+
+        // Assert
+        Assert.DoesNotContain(StrengthConfidenceReason.RepsTooHighForEffort, state.ConfidenceReasons);
+    }
+
+    [Fact]
     public void Calculate_FallsBackToRepsAndLoad_WithoutAnyEffortData()
     {
         // Act
