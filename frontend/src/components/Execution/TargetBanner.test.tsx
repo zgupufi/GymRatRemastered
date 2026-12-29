@@ -512,7 +512,7 @@ describe('TargetBanner readiness and fatigue', () => {
 
     expect(screen.getByText('Recent fatigue')).toBeInTheDocument()
     expect(screen.getByText('Your training load this week is well above your usual week.')).toBeInTheDocument()
-    expect(screen.getByText('Several sets of this exercise reached your limit this week.')).toBeInTheDocument()
+    expect(screen.getByText('You reached your limit on this exercise several times lately.')).toBeInTheDocument()
     expect(screen.getByText('Target effort: Easy–Hard · 3+ to 1 left')).toBeInTheDocument()
   })
 

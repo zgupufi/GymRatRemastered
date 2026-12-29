@@ -34,7 +34,7 @@ public static class TrainingLoadCalculator
             baseline,
             Compare(recent, baseline, hasHistoryBeforeBaseline, activeWeeks, settings),
             loads,
-            ExerciseFailures(baselineSessions, recentSessions, settings));
+            ExerciseFailures(baselineSessions, recentSessions, settings));;
     }
 
     private static bool IsWithin(DateTimeOffset startedAt, DateTimeOffset asOf, TimeSpan window) =>
@@ -81,11 +81,15 @@ public static class TrainingLoadCalculator
     }
 
     private static int EarlyLimitSessions(IEnumerable<TrainingLoadSession> sessions, Guid? exerciseId) =>
-        sessions.Sum(session => session.Sets
-            .Where(set => set.HitLimitEarly && (exerciseId is null || set.ExerciseId == exerciseId))
-            .Select(set => set.ExerciseId)
-            .Distinct()
-            .Count());
+        sessions.Count(session => session.Sets.Any(set => set.HitLimitEarly && (exerciseId is null || set.ExerciseId == exerciseId)));
+
+    private static int EarlyLimitInLatestSessions(IReadOnlyList<TrainingLoadSession> baselineSessions, Guid exerciseId, TrainingLoadSettings settings) =>
+        EarlyLimitSessions(
+            baselineSessions
+                .Where(session => session.Sets.Any(set => set.ExerciseId == exerciseId))
+                .OrderByDescending(session => session.StartedAt)
+                .Take(settings.EarlyLimitLookbackSessions),
+            exerciseId);
 
     private static List<ExerciseFailureCount> ExerciseFailures(
         IReadOnlyList<TrainingLoadSession> baselineSessions,
@@ -101,7 +105,8 @@ public static class TrainingLoadCalculator
             .Select(group => new ExerciseFailureCount(
                 group.Key,
                 Count(recentByExercise[group.Key], settings) with { EarlyLimitSessionCount = EarlyLimitSessions(recentSessions, group.Key) },
-                Count(group, settings) with { EarlyLimitSessionCount = EarlyLimitSessions(baselineSessions, group.Key) }))
+                Count(group, settings) with { EarlyLimitSessionCount = EarlyLimitSessions(baselineSessions, group.Key) },
+                EarlyLimitInLatestSessions(baselineSessions, group.Key, settings)))
             .ToList();
     }
 
@@ -134,7 +139,7 @@ public static class TrainingLoadCalculator
 
         var recentLoad = EstimatedRecentLoad(recent);
         var baselineLoad = recentLoad + EstimatedOlderLoad(recent, baseline);
-        var averageLoad = baselineLoad * settings.RecentWindow.Ticks / settings.BaselineWindow.Ticks;
+        var averageLoad = baselineLoad / activeWeeks;
 
         return averageLoad == 0
             ? Unavailable(TrainingLoadComparisonStatus.NoBaselineLoad)

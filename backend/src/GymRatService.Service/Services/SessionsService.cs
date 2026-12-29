@@ -493,7 +493,7 @@ public class SessionsService(
             .Select((entry, index) =>
             {
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
-                var fatigue = FatigueContext.From(load, entry.ExerciseId);
+                var fatigue = FatigueContext.From(load, entry.ExerciseId, entry.RirMin);
                 var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
                 var (state, isFirstInThisRange) = RepRangeScope.Scope(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline.TrendRestartsAt, rules.RepRangeTolerance);

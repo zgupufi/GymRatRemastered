@@ -14,5 +14,7 @@ public sealed record TrainingLoadSettings
 
     public int FailureRepsInReserve { get; init; }
 
+    public int EarlyLimitLookbackSessions { get; init; } = 3;
+
     public SessionRatingSettings SessionRating { get; init; } = SessionRatingSettings.Default;
 }

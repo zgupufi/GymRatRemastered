@@ -116,13 +116,45 @@ public class TrainingLoadCalculatorTests
     }
 
     [Fact]
-    public void Calculate_ComparesAWeekOfRestAsZeroLoad()
+    public void Calculate_ComparesAWeekOfRestAsZeroLoad_AgainstTheAverageOfTheActiveWeeks()
     {
         // Act
         var state = Calculate([Session(8, 5), Session(15, 5), Session(22, 5)]);
 
         // Assert
-        Assert.Equal(new LoadComparison(TrainingLoadComparisonStatus.Available, 0m, 225m, 0m), state.Comparison);
+        Assert.Equal(new LoadComparison(TrainingLoadComparisonStatus.Available, 0m, 300m, 0m), state.Comparison);
+    }
+
+    [Theory]
+    [InlineData(new[] { 3, 0, 3, 3 }, 1.0)]
+    [InlineData(new[] { 5, 3, 0, 3 }, 1.3636)]
+    [InlineData(new[] { 3, 3, 3, 3 }, 1.0)]
+    public void Calculate_ComparesAWeekWithTheAverageOfTheWeeksThatHadTraining(int[] sessionsPerWeekNewestFirst, double expectedRatio)
+    {
+        // Arrange
+        var sessions = sessionsPerWeekNewestFirst
+            .SelectMany((count, week) => Enumerable.Range(0, count).Select(index => Session((week * 7) + index + 1, 5)))
+            .ToList();
+
+        // Act
+        var state = Calculate(sessions);
+
+        // Assert
+        Assert.Equal(expectedRatio, (double)state.Comparison.RecentToBaselineRatio!.Value, 3);
+    }
+
+    [Fact]
+    public void Calculate_CountsOneSessionWithTwoEarlyLimitExercisesOnce()
+    {
+        // Arrange
+        var session = Session(1, 5) with { Sets = [EarlyLimit(Bench), EarlyLimit(Squat)] };
+
+        // Act
+        var state = Calculate([session]);
+
+        // Assert
+        Assert.Equal(1, state.Recent.Failures.EarlyLimitSessionCount);
+        Assert.Equal(1, state.Baseline.Failures.EarlyLimitSessionCount);
     }
 
     [Fact]
@@ -260,7 +292,7 @@ public class TrainingLoadCalculatorTests
     }
 
     [Fact]
-    public void Calculate_CountsSessionsWithAnEarlyLimitOncePerExercise()
+    public void Calculate_CountsSessionsWithAnEarlyLimitOnceAndOncePerExercise()
     {
         // Arrange
         var recent = Session(1, null) with { Sets = [EarlyLimit(Bench), EarlyLimit(Bench), Set(Bench, 0), EarlyLimit(Squat)] };
@@ -271,13 +303,13 @@ public class TrainingLoadCalculatorTests
         var state = Calculate([recent, older, outside]);
 
         // Assert
-        Assert.Equal([1, 2], state.SessionsOldestFirst.Select(session => session.Failures.EarlyLimitSessionCount).Order());
-        Assert.Equal(2, state.Recent.Failures.EarlyLimitSessionCount);
-        Assert.Equal(3, state.Baseline.Failures.EarlyLimitSessionCount);
+        Assert.Equal([1, 1], state.SessionsOldestFirst.Select(session => session.Failures.EarlyLimitSessionCount).Order());
+        Assert.Equal(1, state.Recent.Failures.EarlyLimitSessionCount);
+        Assert.Equal(2, state.Baseline.Failures.EarlyLimitSessionCount);
         Assert.Equal(
             [
-                new ExerciseFailureCount(Bench, new FailureCount(3, 3, 0, 1), new FailureCount(4, 4, 0, 2)),
-                new ExerciseFailureCount(Squat, new FailureCount(1, 1, 0, 1), new FailureCount(2, 2, 0, 1)),
+                new ExerciseFailureCount(Bench, new FailureCount(3, 3, 0, 1), new FailureCount(4, 4, 0, 2), 2),
+                new ExerciseFailureCount(Squat, new FailureCount(1, 1, 0, 1), new FailureCount(2, 2, 0, 1), 1),
             ],
             state.ExerciseFailures);
     }
