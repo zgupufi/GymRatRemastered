@@ -37,6 +37,7 @@ public class ChatServiceTests
             _usageLimiter,
             Substitute.For<IChatAppLimiter>(),
             Substitute.For<IChatNotices>(),
+            TimeProvider.System,
             Options.Create(new AiCoachSettings { FallbackModel = string.Empty }),
             NullLogger<ChatService>.Instance);
     }

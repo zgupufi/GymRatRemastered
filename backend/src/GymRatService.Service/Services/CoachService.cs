@@ -62,7 +62,12 @@ public class CoachService(
             }
         }
 
-        return insights.ToCoachState(TrainingLoadSettings.Default, CoachStateSettings.Default, proposals);
+        var names = workout.Exercises
+            .Where(entry => entry.Exercise is not null)
+            .GroupBy(entry => entry.ExerciseId)
+            .ToDictionary(group => group.Key, group => group.First().Exercise!.LocalizedName());
+
+        return insights.ToCoachState(TrainingLoadSettings.Default, CoachStateSettings.Default, proposals, names);
     }
 
     public async Task<CoachSuggestionDto> ProposeExerciseChangeAsync(
