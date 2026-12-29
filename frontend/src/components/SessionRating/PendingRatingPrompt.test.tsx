@@ -43,6 +43,7 @@ async function settle() {
 }
 
 let clockOffset = 0
+let nowSpy: { mockReturnValue: (value: number) => unknown }
 
 function skipArrivalGuard() {
   clockOffset += 600
@@ -73,7 +74,7 @@ describe('PendingRatingPrompt', () => {
 
   beforeEach(() => {
     const realNow = performance.now.bind(performance)
-    vi.spyOn(performance, 'now').mockImplementation(() => realNow() + clockOffset)
+    nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => realNow() + clockOffset)
     vi.mocked(getPendingRating).mockResolvedValue(due)
     vi.mocked(saveSessionRating).mockResolvedValue()
     vi.mocked(saveJointAches).mockResolvedValue()
@@ -307,6 +308,7 @@ describe('PendingRatingPrompt', () => {
   })
 
   it('ignores taps for half a second after the card arrives, but not the keyboard', async () => {
+    nowSpy.mockReturnValue(1000)
     const user = userEvent.setup()
     renderPrompt()
     await screen.findByRole('heading', { name: title })
@@ -407,6 +409,49 @@ describe('PendingRatingPrompt', () => {
         expect(screen.getByRole('button', { name: /Back Squat/ })).toHaveAttribute('aria-pressed', 'false'),
       )
       expect(await screen.findByText('Could not save your note.')).toBeInTheDocument()
+    })
+
+    it('keeps the ache list after the effort rating is skipped and removes it with Done', async () => {
+      vi.mocked(getPendingRating).mockResolvedValue(withExercises)
+      const user = userEvent.setup()
+      renderPrompt()
+      await findCard()
+
+      await user.click(option('Skip'))
+
+      await waitFor(() => expect(screen.queryByRole('heading', { name: title })).not.toBeInTheDocument())
+      expect(screen.getByText(/Push day/)).toBeInTheDocument()
+      await user.click(screen.getByRole('button', { name: /Back Squat/ }))
+      await waitFor(() => expect(saveJointAches).toHaveBeenLastCalledWith('s1', ['e2', 'e1']))
+      await user.click(option('Done'))
+      await waitFor(() => expect(screen.queryByText(/Joint ache or soreness/)).not.toBeInTheDocument())
+    })
+
+    it('keeps the ache list while it is used and the next refresh skips the session', async () => {
+      vi.mocked(getPendingRating).mockResolvedValueOnce(withExercises).mockResolvedValue(noPendingRating)
+      const user = userEvent.setup()
+      renderPrompt()
+      await findCard()
+      await user.click(option('Skip'))
+
+      await act(async () => {
+        document.dispatchEvent(new Event('visibilitychange'))
+        await Promise.resolve()
+      })
+
+      expect(screen.getByText(/Joint ache or soreness/)).toBeInTheDocument()
+    })
+
+    it('ignores an early tap on an exercise', async () => {
+      nowSpy.mockReturnValue(1000)
+      vi.mocked(getPendingRating).mockResolvedValue(withExercises)
+      const user = userEvent.setup()
+      renderPrompt()
+      await screen.findByRole('heading', { name: title })
+
+      await user.click(screen.getByRole('button', { name: /Back Squat/ }))
+
+      expect(saveJointAches).not.toHaveBeenCalled()
     })
 
     it('is not shown for a session without exercises', async () => {
