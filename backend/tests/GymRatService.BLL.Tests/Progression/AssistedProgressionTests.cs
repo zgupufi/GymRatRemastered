@@ -93,6 +93,23 @@ public class AssistedProgressionTests
     }
 
     [Fact]
+    public void Calculate_KeepsTheExtraHelpOfTheNormalTarget_AfterABreak()
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 5m, IsAssisted: true);
+        var state = State([
+            new ExerciseSession(FirstDay, [Set(6, 30, 1), Set(6, 30, 1), Set(6, 30, 1)]),
+            new ExerciseSession(FirstDay.AddDays(-3), [Set(6, 30, 1), Set(6, 30, 1), Set(6, 30, 1)]),
+        ]);
+
+        // Act
+        var target = AssistedProgression.Calculate(settings, state, ProgressionRules.Default, FirstDay.AddDays(40));
+
+        // Assert
+        Assert.Equal((35m, 8), (target.WeightKg!.Value, target.Reps));
+    }
+
+    [Fact]
     public void Calculate_LowersTheRepsAfterALongBreak_WhenThereIsNoHelpLeft()
     {
         // Arrange

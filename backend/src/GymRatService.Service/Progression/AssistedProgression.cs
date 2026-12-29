@@ -14,10 +14,12 @@ public static class AssistedProgression
 
     private static ProgressionTarget AfterBreak(ProgressionSettings settings, ProgressionTarget target, int daysAway, ProgressionRules rules)
     {
-        if (target.LastWeightKg is not { } lastKg || target.Reason == ProgressionReason.NoHistory)
+        if (target.LastWeightKg is not { } lastWeightKg || target.Reason == ProgressionReason.NoHistory)
         {
             return target;
         }
+
+        var lastKg = Math.Max(target.WeightKg ?? lastWeightKg, lastWeightKg);
 
         var share = daysAway >= rules.BreakDaysMuchLighter ? rules.BreakMuchLighterFraction
             : daysAway >= rules.BreakDaysLighter ? rules.BreakLighterFraction
