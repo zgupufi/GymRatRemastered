@@ -34,7 +34,7 @@ public static class TrainingLoadCalculator
             baseline,
             Compare(recent, baseline, hasHistoryBeforeBaseline, activeWeeks, settings),
             loads,
-            ExerciseFailures(baselineSessions, recentSessions, settings));;
+            ExerciseFailures(baselineSessions, recentSessions, settings));
     }
 
     private static bool IsWithin(DateTimeOffset startedAt, DateTimeOffset asOf, TimeSpan window) =>

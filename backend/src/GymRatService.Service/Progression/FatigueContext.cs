@@ -6,11 +6,8 @@ public sealed record FatigueContext(bool HasRisingLoad, bool HasRepeatedFailures
 
     public bool IsPresent => HasRisingLoad || HasRepeatedFailures;
 
-    public static FatigueContext From(TrainingLoadState load, Guid exerciseId) =>
-        From(load, exerciseId, FatigueSettings.Default);
-
-    public static FatigueContext From(TrainingLoadState load, Guid exerciseId, FatigueSettings settings) =>
-        From(load, exerciseId, 1, settings);
+    public static bool IsLoadRising(TrainingLoadState load) =>
+        load.Comparison.RecentToBaselineRatio >= FatigueSettings.Default.RisingLoadRatio;
 
     public static FatigueContext From(TrainingLoadState load, Guid exerciseId, int repsInReserveMin) =>
         From(load, exerciseId, repsInReserveMin, FatigueSettings.Default);

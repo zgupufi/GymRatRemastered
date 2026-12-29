@@ -143,6 +143,26 @@ public class TrainingLoadCalculatorTests
         Assert.Equal(expectedRatio, (double)state.Comparison.RecentToBaselineRatio!.Value, 3);
     }
 
+    [Theory]
+    [InlineData(new[] { 1, 2, 3, 4 }, 3)]
+    [InlineData(new[] { 1, 3, 4, 5 }, 2)]
+    [InlineData(new[] { 3, 4, 5, 6 }, 1)]
+    [InlineData(new[] { 5, 6, 7, 8 }, 0)]
+    public void Calculate_CountsTheEarlyLimitOnlyInTheLatestThreeSessionsOfTheExercise(int[] flaggedDaysAgo, int expected)
+    {
+        // Arrange
+        var sessions = new[] { 1, 2, 3, 4, 5, 6, 7, 8 }
+            .Select(daysAgo => Session(daysAgo, 5) with { Sets = [flaggedDaysAgo.Contains(daysAgo) ? EarlyLimit(Bench) : Set(Bench, 2)] })
+            .Append(Session(0, 5) with { Sets = [EarlyLimit(Squat)] })
+            .ToList();
+
+        // Act
+        var state = Calculate(sessions);
+
+        // Assert
+        Assert.Equal(expected, Assert.Single(state.ExerciseFailures, failures => failures.ExerciseId == Bench).EarlyLimitInLatestSessions);
+    }
+
     [Fact]
     public void Calculate_CountsOneSessionWithTwoEarlyLimitExercisesOnce()
     {
