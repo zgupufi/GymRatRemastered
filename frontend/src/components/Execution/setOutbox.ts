@@ -18,6 +18,11 @@ export interface OutboxEntry {
   change: number
   state: OutboxState
   message: string | null
+  theirs?: SessionSetEntry[]
+  finished?: boolean
+  gone?: boolean
+  workoutId?: string
+  startedAt?: string
 }
 
 export interface OutboxWrite {
@@ -28,6 +33,8 @@ export interface OutboxWrite {
   exerciseName: string
   sets: SessionSetEntry[]
   target: ServedTarget | null
+  workoutId?: string
+  startedAt?: string
 }
 
 export interface OutboxSummary {
@@ -179,6 +186,7 @@ export function writeSets(write: OutboxWrite): OutboxEntry {
     change: (existing?.change ?? 0) + 1,
     state: 'waiting',
     message: null,
+    ...(existing?.finished ? { finished: true } : {}),
   }
   save(key, entry)
   notify()
@@ -204,6 +212,46 @@ export function removeEntry(sessionId: string, exerciseId: string, change: numbe
   drop(key)
   notify()
   return true
+}
+
+export function setBase(sessionId: string, exerciseId: string, sets: SessionSetEntry[]): void {
+  const key = keyOf(sessionId, exerciseId)
+  const entry = load(key)
+  if (entry) {
+    save(key, { ...entry, base: sets })
+  }
+}
+
+export function patchEntry(sessionId: string, exerciseId: string, change: number, patch: Partial<OutboxEntry>): void {
+  const key = keyOf(sessionId, exerciseId)
+  const entry = load(key)
+  if (!entry || entry.change !== change) {
+    return
+  }
+  save(key, { ...entry, ...patch })
+  notify()
+}
+
+export function keepMine(sessionId: string, exerciseId: string): void {
+  const key = keyOf(sessionId, exerciseId)
+  const entry = load(key)
+  if (entry?.state === 'conflict' && entry.theirs) {
+    const { theirs, ...rest } = entry
+    save(key, { ...rest, base: theirs, state: 'waiting', message: null })
+    notify()
+  }
+}
+
+export function adoptTheirs(sessionId: string, exerciseId: string): SessionSetEntry[] | null {
+  const key = keyOf(sessionId, exerciseId)
+  const entry = load(key)
+  if (entry?.state !== 'conflict' || !entry.theirs) {
+    return null
+  }
+  confirmed.set(key, entry.theirs)
+  drop(key)
+  notify()
+  return entry.theirs
 }
 
 export function discardEntry(sessionId: string, exerciseId: string): void {
@@ -239,7 +287,7 @@ export function adoptOwner(sessionId: string, exerciseId: string, owner: string)
 export function retryRefused(): void {
   let changed = false
   for (const entry of listEntries()) {
-    if (entry.state === 'refused') {
+    if (entry.state === 'refused' && !entry.gone) {
       save(keyOf(entry.sessionId, entry.exerciseId), { ...entry, state: 'waiting', message: null })
       changed = true
     }

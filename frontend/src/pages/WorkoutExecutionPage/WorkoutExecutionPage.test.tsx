@@ -327,10 +327,16 @@ describe('WorkoutExecutionPage', () => {
     await fillSet(user, 2, '65', '6')
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
 
-    expect(saveExerciseSets).toHaveBeenLastCalledWith('s9', 'e1', [
-      { reps: 8, weightKg: 60, repsInReserve: 2 },
-      { reps: 6, weightKg: 65 },
-    ])
+    expect(saveExerciseSets).toHaveBeenLastCalledWith(
+      's9',
+      'e1',
+      [
+        { reps: 8, weightKg: 60, repsInReserve: 2 },
+        { reps: 6, weightKg: 65 },
+      ],
+      undefined,
+      expect.anything(),
+    )
   })
 
   it('shows the error state instead of the start screen when the unfinished session cannot be loaded', async () => {
@@ -401,7 +407,13 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }))
     await screen.findByText('Exercise 2 of 2')
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 5, weightKg: 99.75 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [{ reps: 5, weightKg: 99.75 }],
+      undefined,
+      expect.anything(),
+    )
   })
 
   it('logs 62.5 kg typed with a dot or a comma and keeps reps whole', async () => {
@@ -416,10 +428,16 @@ describe('WorkoutExecutionPage', () => {
     await fillSet(user, 2, '62,5', '5')
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [
-      { reps: 5, weightKg: 62.5 },
-      { reps: 5, weightKg: 62.5 },
-    ])
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [
+        { reps: 5, weightKg: 62.5 },
+        { reps: 5, weightKg: 62.5 },
+      ],
+      undefined,
+      expect.anything(),
+    )
   })
 
   it('disables logging while a typed value is invalid and can undo a set', async () => {
@@ -452,7 +470,13 @@ describe('WorkoutExecutionPage', () => {
     expect(within(screen.getByRole('group', { name: 'Set 1' })).getByText('Last time')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Log 100 kg × 8' }))
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 100 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [{ reps: 8, weightKg: 100 }],
+      undefined,
+      expect.anything(),
+    )
     expect(screen.getByLabelText('Set 1 weight')).toHaveValue('100')
     expect(screen.getByLabelText('Set 1 reps')).toHaveValue(8)
   })
@@ -477,7 +501,13 @@ describe('WorkoutExecutionPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Log 2.5 kg × 1' }))
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 2.5 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [{ reps: 1, weightKg: 2.5 }],
+      undefined,
+      expect.anything(),
+    )
     expect(screen.getByLabelText('Set 2 weight')).toHaveAttribute('placeholder', '2.5')
   })
 
@@ -489,7 +519,7 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Increase set 1 reps' }))
     await user.click(screen.getByRole('button', { name: 'Log bodyweight × 1' }))
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 0 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 0 }], undefined, expect.anything())
   })
 
   it('logs added weight on a bodyweight exercise', async () => {
@@ -499,7 +529,13 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Increase set 1 weight by 2.5 kg' }))
     await user.click(screen.getByRole('button', { name: 'Log bodyweight + 2.5 kg × 1' }))
 
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 1, weightKg: 2.5 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [{ reps: 1, weightKg: 2.5 }],
+      undefined,
+      expect.anything(),
+    )
   })
 
   it('steps the weight in pounds', async () => {
@@ -597,7 +633,7 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Next' }))
 
     await screen.findByText('Exercise 2 of 2')
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }], undefined, expect.anything())
     expect(screen.getAllByLabelText(/Set \d weight/)).toHaveLength(3)
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
 
@@ -614,10 +650,18 @@ describe('WorkoutExecutionPage', () => {
     await startToday(user)
 
     await fillSet(user, 1, '60', '8')
-    await waitFor(() => expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
+    await waitFor(() =>
+      expect(saveExerciseSets).toHaveBeenLastCalledWith(
+        's1',
+        'e1',
+        [{ reps: 8, weightKg: 60 }],
+        undefined,
+        expect.anything(),
+      ),
+    )
 
     await user.click(screen.getByRole('button', { name: 'Undo set 1' }))
-    await waitFor(() => expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', []))
+    await waitFor(() => expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [], undefined, expect.anything()))
     expect(saveExerciseSets).toHaveBeenCalledTimes(2)
   })
 
@@ -642,7 +686,13 @@ describe('WorkoutExecutionPage', () => {
     const view = renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
-    expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
+    expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith(
+      's1',
+      'e1',
+      [{ reps: 8, weightKg: 60 }],
+      undefined,
+      expect.anything(),
+    )
 
     view.unmount()
     await act(async () => {
@@ -846,9 +896,13 @@ describe('WorkoutExecutionPage', () => {
 
     expect(rating).toHaveAttribute('aria-pressed', 'true')
     await waitFor(() =>
-      expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith('s1', 'e1', [
-        { reps: 8, weightKg: 60, repsInReserve: 2 },
-      ]),
+      expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith(
+        's1',
+        'e1',
+        [{ reps: 8, weightKg: 60, repsInReserve: 2 }],
+        undefined,
+        expect.anything(),
+      ),
     )
   })
 
@@ -867,10 +921,16 @@ describe('WorkoutExecutionPage', () => {
 
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
     await waitFor(() =>
-      expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [
-        { reps: 8, weightKg: 60 },
-        { reps: 7, weightKg: 60, repsInReserve: 2 },
-      ]),
+      expect(saveExerciseSets).toHaveBeenLastCalledWith(
+        's1',
+        'e1',
+        [
+          { reps: 8, weightKg: 60 },
+          { reps: 7, weightKg: 60, repsInReserve: 2 },
+        ],
+        undefined,
+        expect.anything(),
+      ),
     )
   })
 
@@ -893,14 +953,26 @@ describe('WorkoutExecutionPage', () => {
     await act(async () => completeSave())
 
     await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledTimes(2))
-    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e2', [{ reps: 12, weightKg: 20 }])
+    expect(saveExerciseSets).toHaveBeenLastCalledWith(
+      's1',
+      'e2',
+      [{ reps: 12, weightKg: 20 }],
+      undefined,
+      expect.anything(),
+    )
   })
   it('leaves the workout active when opening exercise details after saving a set', async () => {
     const user = userEvent.setup()
     renderPage()
     await startToday(user)
     await fillSet(user, 1, '60', '8')
-    expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
+    expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith(
+      's1',
+      'e1',
+      [{ reps: 8, weightKg: 60 }],
+      undefined,
+      expect.anything(),
+    )
 
     await user.click(screen.getByRole('link', { name: 'Bench Press' }))
     expect(await screen.findByRole('heading', { name: 'Exercise details' })).toBeInTheDocument()
@@ -967,7 +1039,9 @@ describe('WorkoutExecutionPage', () => {
 
     await fillSet(user, 2, '60', '7')
 
-    expect(await screen.findByText('This workout was already finished. Check your history.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('This workout was ended on another device. Your sets are being added to it.'),
+    ).toBeInTheDocument()
     expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument()
   })
   it('moves on when saving fails and sends the unsaved sets again when finishing', async () => {
@@ -989,8 +1063,14 @@ describe('WorkoutExecutionPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
-    expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e2', [{ reps: 12, weightKg: 20 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }], undefined, expect.anything())
+    expect(saveExerciseSets).toHaveBeenLastCalledWith(
+      's1',
+      'e2',
+      [{ reps: 12, weightKg: 20 }],
+      undefined,
+      expect.anything(),
+    )
     expect(finishSession).toHaveBeenCalledWith('s1')
   })
   it('advances at once after the last set of an exercise', async () => {
@@ -1001,10 +1081,16 @@ describe('WorkoutExecutionPage', () => {
     await fillSet(user, 2, '60', '7')
 
     expect(screen.getByText('Exercise 2 of 2')).toBeInTheDocument()
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [
-      { reps: 8, weightKg: 60 },
-      { reps: 7, weightKg: 60 },
-    ])
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e1',
+      [
+        { reps: 8, weightKg: 60 },
+        { reps: 7, weightKg: 60 },
+      ],
+      undefined,
+      expect.anything(),
+    )
   })
 
   it('advances at once and reports a failure to save in the background', async () => {
@@ -1032,7 +1118,15 @@ describe('WorkoutExecutionPage', () => {
     await user.click(screen.getByRole('button', { name: 'Previous' }))
 
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
-    await waitFor(() => expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
+    await waitFor(() =>
+      expect(saveExerciseSets).toHaveBeenCalledWith(
+        's1',
+        'e1',
+        [{ reps: 8, weightKg: 60 }],
+        undefined,
+        expect.anything(),
+      ),
+    )
     await waitFor(() =>
       expect(screen.queryByText('1 set not sent yet. They are kept on this phone.')).not.toBeInTheDocument(),
     )
@@ -1097,7 +1191,13 @@ describe('WorkoutExecutionPage', () => {
     Reflect.deleteProperty(navigator, 'vibrate')
     expect(screen.getByText('Push day')).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Best set per exercise' })).toHaveTextContent('Cable Fly20 kg × 12')
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e2', [{ reps: 12, weightKg: 20 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith(
+      's1',
+      'e2',
+      [{ reps: 12, weightKg: 20 }],
+      undefined,
+      expect.anything(),
+    )
     expect(finishSession).toHaveBeenCalledWith('s1')
     expect(screen.queryByRole('timer')).not.toBeInTheDocument()
 
@@ -1136,7 +1236,7 @@ describe('WorkoutExecutionPage', () => {
     await endWorkout(user)
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Workout finished' })).toBeInTheDocument()
-    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }])
+    expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }], undefined, expect.anything())
   })
 
   it('stays on the workout when finishing fails', async () => {
@@ -1182,7 +1282,15 @@ describe('WorkoutExecutionPage', () => {
 
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
     expect(setButton(2)).toBeEnabled()
-    await waitFor(() => expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
+    await waitFor(() =>
+      expect(saveExerciseSets).toHaveBeenLastCalledWith(
+        's1',
+        'e1',
+        [{ reps: 8, weightKg: 60 }],
+        undefined,
+        expect.anything(),
+      ),
+    )
   })
 
   it('asks before ending and keeps going when asked to', async () => {
@@ -1211,7 +1319,15 @@ describe('WorkoutExecutionPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    await waitFor(() => expect(saveExerciseSets).toHaveBeenLastCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
+    await waitFor(() =>
+      expect(saveExerciseSets).toHaveBeenLastCalledWith(
+        's1',
+        'e1',
+        [{ reps: 8, weightKg: 60 }],
+        undefined,
+        expect.anything(),
+      ),
+    )
     expect(finishSession).not.toHaveBeenCalled()
   })
 
@@ -1875,6 +1991,52 @@ describe('WorkoutExecutionPage', () => {
 
     expect(await screen.findByLabelText('Set 1 weight')).toHaveValue('42.5')
     expect(screen.getByLabelText('Set 1 reps')).toHaveValue(9)
+  })
+  it('asks which sets to keep when another device logged different sets, and can keep this phone', async () => {
+    const server = fakeServer()
+    vi.mocked(saveExerciseSets).mockImplementation(async (_, exerciseId, sets, __, previous) => {
+      const stored = server.sets[exerciseId] ?? []
+      if (JSON.stringify(stored) !== JSON.stringify(previous ?? [])) {
+        throw new ApiError(400, 'Changed', 'BLException_SessionsService_SetsChanged')
+      }
+      server.sets[exerciseId] = sets
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    server.sets.e1 = [{ reps: 5, weightKg: 80 }]
+
+    await fillSet(user, 1, '60', '8')
+
+    const dialog = await screen.findByRole('dialog', { name: 'Bench Press was logged on two devices' })
+    expect(within(dialog).getByRole('region', { name: 'This phone' })).toHaveTextContent('60 kg × 8')
+    expect(within(dialog).getByRole('region', { name: 'Other device' })).toHaveTextContent('80 kg × 5')
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByText(/1 set need your decision/)).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Review' }))
+    await user.click(await screen.findByRole('button', { name: "Keep this phone's sets" }))
+
+    await waitFor(() => expect(server.sets.e1).toEqual([{ reps: 8, weightKg: 60 }]))
+  })
+
+  it('takes the other sets when asked to', async () => {
+    const server = fakeServer()
+    vi.mocked(saveExerciseSets).mockRejectedValue(
+      new ApiError(400, 'Changed', 'BLException_SessionsService_SetsChanged'),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    server.sets.e1 = [{ reps: 5, weightKg: 80 }]
+
+    await fillSet(user, 1, '60', '8')
+    await user.click(await screen.findByRole('button', { name: 'Use the other sets' }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(listEntries()).toEqual([])
+    await waitFor(() => expect(screen.getByLabelText('Set 1 weight')).toHaveValue('80'))
   })
 })
 
