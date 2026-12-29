@@ -179,7 +179,7 @@ function isHeldForReadiness(target: ExerciseTarget): boolean {
 }
 
 const FLAT_WITHOUT_EFFORT =
-  'The same for six sessions. Rate your sets, so the app can tell a plateau from sets that are too easy.'
+  'The same for several sessions. Rate your sets, so the app can tell a plateau from sets that are too easy.'
 
 const BODYWEIGHT_FIRST_TIME =
   'No logged sets yet. Do reps in this range at the target effort. Extra weight is optional.'

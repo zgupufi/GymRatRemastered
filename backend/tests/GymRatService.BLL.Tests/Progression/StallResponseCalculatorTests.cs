@@ -541,6 +541,23 @@ public class StallResponseCalculatorTests
     }
 
     [Fact]
+    public void Apply_DoesNotNameAFlatRun_ForARaiseOrForSetsRatedEasy()
+    {
+        // Arrange
+        var rated = Repeat(8, new SessionSpec(Sets(60, 3, 12, 12, 12)));
+        var raise = Repeat(8, new SessionSpec(Sets(60, null, 12, 12, 12)));
+
+        // Act
+        var ratedPlan = Apply(3, DayAfter(rated), rated);
+        var raisePlan = Apply(3, DayAfter(raise), raise);
+
+        // Assert
+        Assert.DoesNotContain(TargetReasonDetail.FlatWithoutEffort, ratedPlan.Target.Details);
+        Assert.Equal(ProgressionReason.IncreaseWeight, raisePlan.Target.Reason);
+        Assert.DoesNotContain(TargetReasonDetail.FlatWithoutEffort, raisePlan.Target.Details);
+    }
+
+    [Fact]
     public void Apply_DoesNotNameAFlatRun_WhenTheSetsWereRated()
     {
         // Arrange
