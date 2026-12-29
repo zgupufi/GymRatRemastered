@@ -208,7 +208,7 @@ export function targetWhy(target: ExerciseTarget, bodyweight = false): string | 
 
 const FATIGUE_LINES: [Modifier, string][] = [
   ['RisingLoad', 'Your training load this week is well above your usual week.'],
-  ['RepeatedFailures', 'Several sets of this exercise reached your limit this week.'],
+  ['RepeatedFailures', 'You reached your limit on this exercise several times lately.'],
 ]
 
 function readinessLines(modifiers: Modifier[]): string[] {

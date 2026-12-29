@@ -445,10 +445,38 @@ public class TargetModifierCalculatorTests
             ]);
 
         // Act
-        var context = FatigueContext.From(load, exerciseId);
+        var context = FatigueContext.From(load, exerciseId, 1);
 
         // Assert
         Assert.Equal(new FatigueContext(isRising, hasFailures), context);
+    }
+
+    [Theory]
+    [InlineData(0, 0, 2, true)]
+    [InlineData(0, 1, 1, false)]
+    [InlineData(3, 0, 0, true)]
+    [InlineData(3, 0, 0, false, 0)]
+    [InlineData(3, 1, 0, false, 0)]
+    public void FatigueContext_JudgesTheEarlyLimitOverTheLatestSessions_AndIgnoresFailureSetsInAZoneThatReachesZero(
+        int failureSets, int earlyLimitSessions, int latestSessions, bool hasFailures, int repsInReserveMin = 1)
+    {
+        // Arrange
+        var exerciseId = Guid.CreateVersion7();
+        var empty = new FailureCount(0, 0, 0);
+        var window = new LoadWindow(0, 0, 0, 0, null, empty);
+        var load = new TrainingLoadState(
+            FirstDay,
+            window,
+            window,
+            new LoadComparison(TrainingLoadComparisonStatus.Available, null, null, null),
+            [],
+            [new ExerciseFailureCount(exerciseId, new FailureCount(failureSets, failureSets, 0, earlyLimitSessions), empty, latestSessions)]);
+
+        // Act
+        var context = FatigueContext.From(load, exerciseId, repsInReserveMin);
+
+        // Assert
+        Assert.Equal(hasFailures, context.HasRepeatedFailures);
     }
 
     [Theory]
