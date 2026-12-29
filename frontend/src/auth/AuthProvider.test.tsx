@@ -544,6 +544,56 @@ describe('AuthProvider', () => {
       expect(vi.mocked(logout).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(login).mock.invocationCallOrder[0])
     })
 
+    it('gives up on a logout that never answers after 10 seconds, keeps the marker and lets the login go on', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      localStorage.setItem('gymrat.logoutPending', '1')
+      vi.mocked(logout).mockImplementation(
+        (signal?: AbortSignal) =>
+          new Promise<void>((_resolve, reject) => {
+            signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+          }),
+      )
+      renderProvider()
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
+
+      await userEvent
+        .setup({ advanceTimers: vi.advanceTimersByTime })
+        .click(screen.getByRole('button', { name: 'login' }))
+      await act(() => vi.advanceTimersByTimeAsync(10_000))
+
+      expect(await screen.findByText('status:authenticated')).toBeInTheDocument()
+      expect(login).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the marker again when the login that came after a failed logout fails too', async () => {
+      localStorage.setItem('gymrat.logoutPending', '1')
+      vi.mocked(logout).mockRejectedValue(new ApiError(0, 'Network request failed'))
+      vi.mocked(login).mockRejectedValue(new ApiError(0, 'Network request failed'))
+      renderProvider()
+      await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
+
+      await userEvent.click(screen.getByRole('button', { name: 'login' }))
+
+      await waitFor(() => expect(login).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(localStorage.getItem('gymrat.logoutPending')).toBe('1'))
+      expect(screen.getByText('status:anonymous')).toBeInTheDocument()
+    })
+
+    it.each([408, 429])(
+      'keeps the marker when the server answers %i, because the logout was not delivered',
+      async (status) => {
+        vi.mocked(logout).mockRejectedValueOnce(new ApiError(status, 'try later'))
+        renderProvider()
+        await userEvent.click(screen.getByRole('button', { name: 'login' }))
+        await screen.findByText('status:authenticated')
+
+        await userEvent.click(screen.getByRole('button', { name: 'logout' }))
+
+        await waitFor(() => expect(logout).toHaveBeenCalledTimes(1))
+        expect(localStorage.getItem('gymrat.logoutPending')).toBe('1')
+      },
+    )
+
     it('does not keep the marker when the server answers with a refusal', async () => {
       vi.mocked(logout).mockRejectedValueOnce(new ApiError(400, 'Origin not allowed'))
       renderProvider()

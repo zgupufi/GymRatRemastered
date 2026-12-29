@@ -161,8 +161,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     await flushPendingLogout()
+    const hadPending = hasLogoutPending()
     clearLogoutPending()
-    const { accessToken } = await loginRequest({ email, password })
+    let accessToken: string
+    try {
+      ;({ accessToken } = await loginRequest({ email, password }))
+    } catch (error) {
+      if (hadPending) {
+        markLogoutPending()
+      }
+      throw error
+    }
     setAccessToken(accessToken)
     setSessionExpired(false)
     let profile: UserProfile
