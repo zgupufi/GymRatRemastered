@@ -4,6 +4,7 @@ using GymRatService.Common.DTOs.Chat;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
 using GymRatService.Common.Settings;
+using GymRatService.Repository.Interfaces;
 using GymRatService.Service.Exceptions;
 using GymRatService.Service.Interfaces;
 using GymRatService.Service.Usage;
@@ -26,6 +27,7 @@ public class ChatService(
     IChatUsageLimiter usageLimiter,
     IChatAppLimiter appLimiter,
     IChatNotices notices,
+    IUsersRepository usersRepository,
     TimeProvider timeProvider,
     IOptions<AiCoachSettings> options,
     ILogger<ChatService> logger) : IChatService
@@ -41,7 +43,7 @@ public class ChatService(
         "trend.comparedOldestFirst shows the sessions behind trend.state. NotEnoughEffortData means effort was logged too rarely, or as too easy, to call a stall. " +
         "failures count sets and sets at failure (0 reps in reserve). Training load is session effort rating times minutes: sessions without a load are unknown, not zero; compare recent with baseline only when comparison is Available, and never present the ratio as an injury risk. " +
         "When confidence is Low or missing, or data or logged effort is thin, say that the advice is uncertain and why. " +
-        "Never invent or estimate measurements: quote only numbers from tool results or the user. " +
+        "A field name that ends in Kg or Lb names the unit of its weight. Never invent or estimate measurements: quote only numbers from tool results or the user. " +
         "When the reason is ReducedVolume, ReducedLoadAndVolume or Deload, or a deload is present, the engine is already responding and the trend describes earlier sessions, so propose no further cut for it. " +
         "A deload starts only when the user accepts it. " +
         "deloadTrigger is why the current deload was offered: RepeatedDeclines (declines in a row at high effort), StallAfterRelief (a stall that outlasted a lighter week), DeclinesWithLowReadiness (declines and low readiness that day) or JointAche (the user flagged joint ache or soreness in 2 of their last 3 sessions of this exercise). " +
@@ -54,9 +56,10 @@ public class ChatService(
     public async Task<ChatMessageResponse> SendMessageAsync(Guid userId, ChatMessageRequest request, CancellationToken cancellationToken)
     {
         var settings = options.Value;
-        var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, coachService, inputValidator, UserMessages(request), cancellationToken);
+        var unit = (await usersRepository.GetByIdAsync(userId, cancellationToken))?.WeightUnit ?? WeightUnit.Kilograms;
+        var tools = new ChatTools(userId, workoutsService, splitService, exercisesService, sessionsService, coachService, inputValidator, UserMessages(request), unit, cancellationToken);
 
-        var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt), new(AiChatRole.System, TodayNotice(request.TimeZone)) };
+        var messages = new List<ChatMessage> { new(AiChatRole.System, SystemPrompt), new(AiChatRole.System, TodayNotice(request.TimeZone) + UnitNotice(unit)) };
         messages.AddRange(RecentHistory(request.History ?? [], settings)
             .Select(item => new ChatMessage(item.Role == ChatRole.User ? AiChatRole.User : AiChatRole.Assistant, item.Content)));
         messages.Add(new ChatMessage(AiChatRole.User, request.Message));
@@ -140,6 +143,11 @@ public class ChatService(
 
     private static IReadOnlyList<string> UserMessages(ChatMessageRequest request) =>
         [.. (request.History ?? []).Where(item => item.Role == ChatRole.User).Select(item => item.Content), request.Message];
+
+    private static string UnitNotice(WeightUnit unit) =>
+        unit == WeightUnit.Pounds
+            ? " The user works in pounds: weights and weight steps in tool results are in lb, give them in lb and pass weight steps to tools in lb."
+            : string.Empty;
 
     private string TodayNotice(string? timeZone)
     {

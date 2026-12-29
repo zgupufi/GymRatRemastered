@@ -11,7 +11,8 @@ public sealed record StrengthState(
     int MaximumEffortSetCount,
     DateTimeOffset? TrendRestartsAt = null,
     IReadOnlyList<SessionStrengthPoint>? TrendWindowOldestFirst = null,
-    IReadOnlyList<ServedSession>? ServedOldestFirst = null)
+    IReadOnlyList<ServedSession>? ServedOldestFirst = null,
+    DateTimeOffset? LastSessionAt = null)
 {
     public IReadOnlyList<SessionStrengthPoint> TrendPointsOldestFirst =>
         TrendRestartsAt is { } restartsAt
