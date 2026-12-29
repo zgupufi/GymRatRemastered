@@ -402,7 +402,7 @@ describe('restNowPlaying', () => {
   describe('end of the rest', () => {
     const shown = async (enabled = true) => {
       localStorage.setItem('gymrat.restNowPlaying', enabled ? 'on' : 'off')
-      vi.mocked(URL.createObjectURL).mockReset().mockReturnValueOnce('blob:silence').mockReturnValue('blob:tone')
+      vi.spyOn(URL, 'createObjectURL').mockReset().mockReturnValueOnce('blob:silence').mockReturnValue('blob:tone')
       const lib = await load()
       lib.showRestNowPlaying(rest())
       await Promise.resolve()
