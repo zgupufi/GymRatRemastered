@@ -14,4 +14,5 @@ public enum StrengthConfidenceReason
     NoHighQualitySets,
     InconsistentSessions,
     LongBreak,
+    RepsTooHighForEffort,
 }

@@ -1,0 +1,30 @@
+.conflict__lists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.conflict__list h3 {
+  margin: 0 0 var(--space-2);
+  font-size: 0.875rem;
+  color: var(--text-2);
+}
+
+.conflict__list ol,
+.conflict__list p {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+  font-size: 0.9375rem;
+  color: var(--text);
+}
+
+.conflict__list p {
+  padding-inline-start: 0;
+}
+
+.conflict__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

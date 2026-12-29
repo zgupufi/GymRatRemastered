@@ -360,6 +360,7 @@ describe('TargetBanner', () => {
         'Rate a set Good, Hard or Max when it feels that way.',
       ],
     ],
+    ['Low', 1, ['EffortDataNotUsed', 'RepsTooHighForEffort'], ['Estimates above 12 reps are rough.']],
     [
       'Medium',
       2,

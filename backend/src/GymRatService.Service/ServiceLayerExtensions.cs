@@ -31,6 +31,7 @@ public static class ServiceLayerExtensions
         services.AddScoped<IExportService, ExportService>();
         services.AddScoped<IWorkoutsService, WorkoutsService>();
         services.AddScoped<ISplitService, SplitService>();
+        services.AddScoped<IAbandonedSessionsService, AbandonedSessionsService>();
         services.AddScoped<ISessionsService, SessionsService>();
         services.AddScoped<ISessionRatingsService, SessionRatingsService>();
         services.AddScoped<IDeloadsService, DeloadsService>();
