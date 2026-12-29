@@ -11,12 +11,15 @@ namespace GymRatService.Service.Services;
 public class SessionRatingsService(
     ISessionsRepository sessionsRepository,
     IWorkoutsRepository workoutsRepository,
+    IAbandonedSessionsService abandonedSessions,
     TimeProvider timeProvider) : ISessionRatingsService
 {
     private const int SecondsPerMinute = 60;
 
     public async Task<PendingRatingDto> GetPendingRatingAsync(Guid userId, PendingRatingRequest request, CancellationToken cancellationToken)
     {
+        await abandonedSessions.CloseAsync(userId, cancellationToken);
+
         var settings = SessionRatingSettings.Default;
         var now = timeProvider.GetUtcNow();
         var since = now - settings.RatingWindow;
@@ -87,6 +90,8 @@ public class SessionRatingsService(
     {
         ArgumentNullException.ThrowIfNull(request.SessionRpe);
 
+        await abandonedSessions.CloseAsync(userId, cancellationToken);
+
         var session = await sessionsRepository.GetByIdAsync(sessionId, cancellationToken);
 
         if (session is null || session.UserId != userId)
@@ -117,6 +122,8 @@ public class SessionRatingsService(
     public async Task SaveJointAchesAsync(Guid userId, Guid sessionId, SaveJointAchesRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request.ExerciseIds);
+
+        await abandonedSessions.CloseAsync(userId, cancellationToken);
 
         var session = await sessionsRepository.GetByIdAsync(sessionId, cancellationToken);
 

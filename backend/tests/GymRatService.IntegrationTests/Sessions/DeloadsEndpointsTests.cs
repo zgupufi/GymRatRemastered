@@ -270,6 +270,34 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.Null(target.Deload.EndsAt);
     }
 
+    [Fact]
+    public async Task CorrectedSets_EmptyingAndRefillingTheExerciseOfADeload_ReleasesAndRestartsItsStart()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var id = await AcceptAsync(client, workoutId, bench);
+        var squat = new ExerciseCard { Name = "Squat", MainMuscle = MuscleGroup.Legs };
+        await _factory.SeedAsync(context => context.Exercises.Add(squat));
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(6, 90, 3)], ProgressionReason.Deload);
+        await SaveSetsAsync(client, sessionId, squat.Id, [new(5, 100, 2)]);
+        (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
+        var path = $"/api/sessions/{sessionId}/exercises/{bench}/corrected-sets";
+
+        // Act
+        var emptied = await client.PutAsJsonAsync(path, new CorrectedSetsRequest([], [new(6, 90, 3)]));
+        var waiting = await GetSingleTargetAsync(client, workoutId);
+        var refilled = await client.PutAsJsonAsync(path, new CorrectedSetsRequest([new(6, 90, 3)], []));
+        var started = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, emptied.StatusCode);
+        Assert.Equal(id, waiting.Deload!.Id);
+        Assert.Null(waiting.Deload.EndsAt);
+        Assert.Equal(HttpStatusCode.NoContent, refilled.StatusCode);
+        Assert.NotNull(started.Deload!.EndsAt);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

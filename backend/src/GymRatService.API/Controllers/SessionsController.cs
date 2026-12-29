@@ -109,6 +109,16 @@ public class SessionsController(ISessionsService sessionsService, ISessionRating
         return NoContent();
     }
 
+    [HttpPut("{id}/exercises/{exerciseId}/corrected-sets")]
+    public async Task<IActionResult> SaveCorrectedSetsAsync(Guid id, Guid exerciseId, CorrectedSetsRequest request, CancellationToken cancellationToken)
+    {
+        var userId = User.GetUserId();
+
+        await sessionsService.SaveCorrectedSetsAsync(userId, id, exerciseId, request, cancellationToken);
+
+        return NoContent();
+    }
+
     [HttpPost("{id}/finish")]
     public async Task<IActionResult> FinishSessionAsync(Guid id, CancellationToken cancellationToken)
     {

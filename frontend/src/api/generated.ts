@@ -1131,6 +1131,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/Sessions/{id}/exercises/{exerciseId}/corrected-sets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                    exerciseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CorrectedSetsRequest"];
+                    "text/json": components["schemas"]["CorrectedSetsRequest"];
+                    "application/*+json": components["schemas"]["CorrectedSetsRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/Sessions/{id}/finish": {
         parameters: {
             query?: never;
@@ -1868,6 +1910,11 @@ export interface components {
         };
         /** @enum {integer} */
         CoachSuggestionSortField: 0;
+        CorrectedSetsRequest: {
+            sets: components["schemas"]["SessionSetRequest"][];
+            previousSets: components["schemas"]["SessionSetRequest"][];
+            target?: null | components["schemas"]["ServedTargetRequest"];
+        };
         CorrectSessionRequest: {
             sets: components["schemas"]["SessionSetCorrection"][];
         };

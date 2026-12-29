@@ -1334,6 +1334,58 @@
         }
       }
     },
+    "/api/Sessions/{id}/exercises/{exerciseId}/corrected-sets": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "exerciseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectedSetsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectedSetsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectedSetsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Sessions/{id}/finish": {
       "post": {
         "tags": [
@@ -2508,6 +2560,37 @@
           0
         ],
         "type": "integer"
+      },
+      "CorrectedSetsRequest": {
+        "required": [
+          "sets",
+          "previousSets"
+        ],
+        "type": "object",
+        "properties": {
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
+          },
+          "previousSets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServedTargetRequest"
+              }
+            ]
+          }
+        }
       },
       "CorrectSessionRequest": {
         "required": [

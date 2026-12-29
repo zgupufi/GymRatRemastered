@@ -29,7 +29,20 @@ public interface ISessionsRepository
     Task<bool> TryAddAsync(WorkoutSession session, CancellationToken cancellationToken);
 
     Task<SessionCloseResult> CloseOpenAsync(
-        Guid userId, Guid id, Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)> end, CancellationToken cancellationToken);
+        Guid userId, Guid id, Func<WorkoutSession, IReadOnlyList<Guid>, (DateTimeOffset FinishedAt, int DurationSeconds)> end, CancellationToken cancellationToken);
+
+    Task<WorkoutSession?> GetOpenHeaderAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<CorrectedSetsResult> SaveCorrectedSetsAsync(
+        Guid userId,
+        Guid sessionId,
+        Guid exerciseId,
+        IReadOnlyList<SessionSetRequest> sets,
+        IReadOnlyList<SessionSetRequest> previousSets,
+        SessionSet template,
+        Func<SessionSet, bool> hitLimitEarly,
+        Func<bool, bool, CancellationToken, Task> afterChange,
+        CancellationToken cancellationToken);
 
     Task<bool> SetReadinessAsync(Guid userId, Guid id, int readiness, CancellationToken cancellationToken);
 
@@ -90,4 +103,12 @@ public enum SetsSaveResult
     Saved,
     SessionNotOpen,
     SetsChanged,
+}
+
+public enum CorrectedSetsResult
+{
+    Saved,
+    SessionNotFound,
+    SetsChanged,
+    LastSet,
 }

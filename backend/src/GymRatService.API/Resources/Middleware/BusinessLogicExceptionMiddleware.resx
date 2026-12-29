@@ -63,6 +63,9 @@
   <data name="BLException_SessionsService_SetsChanged" xml:space="preserve">
     <value>The sets of session {0} were changed on another device.</value>
   </data>
+  <data name="BLException_SessionsService_LastSetOfSession" xml:space="preserve">
+    <value>Session {0} must keep at least one set.</value>
+  </data>
   <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
     <value>Session {0} is still in progress.</value>
   </data>
