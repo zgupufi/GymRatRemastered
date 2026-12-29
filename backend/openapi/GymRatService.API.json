@@ -4219,6 +4219,15 @@
                 "$ref": "#/components/schemas/ServedTargetRequest"
               }
             ]
+          },
+          "previousSets": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
           }
         }
       },

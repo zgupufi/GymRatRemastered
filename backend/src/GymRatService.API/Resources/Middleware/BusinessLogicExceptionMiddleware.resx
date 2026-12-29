@@ -60,6 +60,9 @@
   <data name="BLException_SessionsService_SessionAlreadyFinished" xml:space="preserve">
     <value>Session {0} has already been finished.</value>
   </data>
+  <data name="BLException_SessionsService_SetsChanged" xml:space="preserve">
+    <value>The sets of session {0} were changed on another device.</value>
+  </data>
   <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
     <value>Session {0} is still in progress.</value>
   </data>
