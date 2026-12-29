@@ -327,7 +327,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
         var current = new List<SessionSet>();
         foreach (var group in stored.GroupBy(set => set.SetNumber))
         {
-            var keep = group.MaxBy(set => set.Id)!;
+            var keep = group.OrderByDescending(set => set.Id).First();
             current.Add(keep);
             context.SessionSets.RemoveRange(group.Where(set => set != keep));
         }
@@ -378,8 +378,9 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 
     private static bool SameValues(IReadOnlyList<SessionSet> stored, IReadOnlyList<SessionSetRequest> expected) =>
         stored.Count == expected.Count
-        && stored.Select((set, index) => (set, expected: expected[index]))
-            .All(pair => pair.set.Reps == pair.expected.Reps
+        && stored.Select((set, index) => (set, index, expected: expected[index]))
+            .All(pair => pair.set.SetNumber == pair.index + 1
+                && pair.set.Reps == pair.expected.Reps
                 && Math.Round(pair.set.WeightKg, 2) == Math.Round(pair.expected.WeightKg, 2)
                 && pair.set.RepsInReserve == pair.expected.RepsInReserve);
 

@@ -40,6 +40,34 @@ public sealed class SessionConcurrencyPostgresTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task SaveSets_StoresOneListAndRefusesTheOther_WhenTwoSavesWithPreviousSetsOverlap()
+    {
+        // Arrange
+        var (client, exerciseId, workoutId) = await ArrangeAsync();
+        var sessionId = await StartAsync(client, workoutId);
+        (await SaveAsync(client, sessionId, exerciseId, new SessionSetRequest(8, 60))).EnsureSuccessStatusCode();
+        await using var holder = await HoldAsync("""SELECT 1 FROM "WorkoutSessions" WHERE "Id" = @id FOR UPDATE""", sessionId);
+        var previous = new[] { new SessionSetRequest(8, 60) };
+
+        // Act
+        var first = client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{exerciseId}/sets",
+            new SaveExerciseSetsRequest([new(8, 60), new(8, 65)], null, previous));
+        var second = client.PutAsJsonAsync(
+            $"/api/sessions/{sessionId}/exercises/{exerciseId}/sets",
+            new SaveExerciseSetsRequest([new(8, 60), new(6, 70)], null, previous));
+        await WaitUntilSettledAsync(2, first, second);
+        await holder.CommitAsync();
+        var responses = await Task.WhenAll(first, second);
+
+        // Assert
+        Assert.Equal(1, responses.Count(response => response.StatusCode == HttpStatusCode.NoContent));
+        var refused = Assert.Single(responses, response => response.StatusCode == HttpStatusCode.BadRequest);
+        Assert.Equal("BLException_SessionsService_SetsChanged", (await refused.Content.ReadFromJsonAsync<GymRatService.Common.Errors.ErrorResponse>())!.Code);
+        Assert.Equal(2, await CountAsync("""SELECT count(*) FROM "SessionSets" WHERE "SessionId" = @id""", sessionId));
+    }
+
+    [PostgresFact]
     public async Task SaveSets_IsKeptOrRefused_WhenFinishOverlaps()
     {
         // Arrange
@@ -202,6 +230,8 @@ public sealed class SessionConcurrencyPostgresTests : IDisposable
 
             await Task.Delay(50);
         }
+
+        throw new TimeoutException("The requests did not overlap on the held lock.");
     }
 
     private static async Task<int> CountLockWaitersAsync()
@@ -209,7 +239,7 @@ public sealed class SessionConcurrencyPostgresTests : IDisposable
         await using var connection = new NpgsqlConnection(GymRatApiFactory.PostgresConnection);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'", connection);
+            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%WorkoutSessions%'", connection);
 
         return Convert.ToInt32(await command.ExecuteScalarAsync());
     }
