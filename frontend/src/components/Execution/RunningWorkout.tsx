@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ArrowRight, Check, ChevronDown, Volume2, VolumeX } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 import type { WeightUnit } from '../../api/auth'
@@ -47,18 +47,23 @@ import {
   type WorkoutResult,
 } from './sets'
 import type { SetValues } from './setEntry'
+import { ConflictDialog } from './ConflictDialog'
 import { SaveStatus } from './SaveStatus'
 import { SetsCard } from './SetsCard'
 import {
+  adoptTheirs,
   entriesForSession,
   entriesFromServer,
+  keepMine,
+  readEntry,
   rememberConfirmed,
   setsToSession,
+  subscribeOutbox,
   waitingCount,
   writeSets,
   type OutboxEntry,
 } from './setOutbox'
-import { flushSets, flushSetsInQueue, isSessionOver, onSessionOver } from './setSync'
+import { announceServerSets, flushSets, flushSetsInQueue, isSessionOver, onSessionOver } from './setSync'
 import { TargetBanner } from './TargetBanner'
 import { TargetsNotice } from './TargetsNotice'
 import { withTimeLimit } from './timeLimit'
@@ -151,6 +156,13 @@ export function RunningWorkout({
   const [targetsFailed, setTargetsFailed] = useState(initialTargetsFailed)
   const [retryingTargets, setRetryingTargets] = useState(false)
   const finishLost = useRef(false)
+  const [dismissedConflicts, setDismissedConflicts] = useState<string[]>([])
+  const conflictIds = useSyncExternalStore(subscribeOutbox, () =>
+    entriesForSession(sessionId, userId)
+      .filter((entry) => entry.state === 'conflict')
+      .map((entry) => entry.exerciseId)
+      .join(','),
+  )
   const workoutOver = useRef(false)
   const headingRef = useRef<HTMLHeadingElement>(null)
   const shownIndex = useRef(index)
@@ -229,6 +241,13 @@ export function RunningWorkout({
     }
   }, [sessionId, unit, drafts])
 
+  const openConflict =
+    conflictIds
+      .split(',')
+      .filter((id) => id !== '' && !dismissedConflicts.includes(id))
+      .map((id) => readEntry(sessionId, id))
+      .find((entry) => entry?.state === 'conflict') ?? null
+
   const total = workout.exercises.length
   const exercise = workout.exercises[index].exercise
   const isLast = index === total - 1
@@ -255,7 +274,13 @@ export function RunningWorkout({
     workoutOver.current = true
     forgetDrafts(sessionId)
     rest.skip()
-    showToast('error', 'This workout was already finished. Check your history.')
+    const kept = entriesForSession(sessionId, userId).length
+    showToast(
+      'error',
+      kept > 0
+        ? 'This workout was ended on another device. Your sets are being added to it.'
+        : 'This workout was already finished. Check your history.',
+    )
     if (mounted.current) {
       void navigate('/')
     }
@@ -306,11 +331,18 @@ export function RunningWorkout({
         void refresh()
       }
     }
+    const onAdopted = (event: Event) => {
+      if ((event as CustomEvent<string>).detail === sessionId) {
+        void refresh()
+      }
+    }
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('storage', onStorage)
+    window.addEventListener('gymrat:server-sets', onAdopted)
     return () => {
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('storage', onStorage)
+      window.removeEventListener('gymrat:server-sets', onAdopted)
     }
   })
 
@@ -325,6 +357,8 @@ export function RunningWorkout({
       exerciseId: entry.exercise.id,
       workoutName: workout.name,
       exerciseName: entry.exercise.name,
+      workoutId: workout.id,
+      ...(resume?.startedAt ? { startedAt: resume.startedAt } : {}),
       sets: entries,
       target:
         served && entries.length > 0
@@ -422,7 +456,11 @@ export function RunningWorkout({
       if (left.length > 0 && !skipRefused) {
         finishing.current = false
         setBusy(false)
-        setRefusedLeft(left)
+        if (left.some((entry) => entry.state === 'conflict')) {
+          setDismissedConflicts([])
+        } else {
+          setRefusedLeft(left)
+        }
         return
       }
       await enqueueSave(async () => {
@@ -609,7 +647,7 @@ export function RunningWorkout({
           </span>
         </div>
       </header>
-      <SaveStatus sessionId={sessionId} userId={userId} />
+      <SaveStatus sessionId={sessionId} userId={userId} onReview={() => setDismissedConflicts([])} />
       {targetsFailed ? <TargetsNotice busy={retryingTargets} onRetry={() => void retryTargets()} /> : null}
       {readiness.hidden ? null : (
         <ReadinessPrompt value={readiness.value} onSelect={readiness.select} onSkip={readiness.dismiss} />
@@ -739,6 +777,29 @@ export function RunningWorkout({
           </Button>
         </div>
       </Modal>
+      <ConflictDialog
+        entry={openConflict}
+        unit={unit}
+        busy={false}
+        onClose={() => openConflict && setDismissedConflicts((current) => [...current, openConflict.exerciseId])}
+        onKeepMine={() => {
+          if (openConflict) {
+            keepMine(sessionId, openConflict.exerciseId)
+            void flushSets()
+          }
+        }}
+        onUseTheirs={() => {
+          const theirs = openConflict ? adoptTheirs(sessionId, openConflict.exerciseId) : null
+          if (openConflict && theirs) {
+            loggedVersion.current += 1
+            setDrafts((current) => ({
+              ...current,
+              [openConflict.exerciseId]: mergeServerSets(current[openConflict.exerciseId], setsToSession(theirs), unit),
+            }))
+            announceServerSets(sessionId)
+          }
+        }}
+      />
       <Modal open={refusedLeft !== null} title="Some sets could not be saved" onClose={() => setRefusedLeft(null)}>
         <ul className="execution__muted">
           {(refusedLeft ?? []).map((entry) => (

@@ -23,6 +23,7 @@ public class CoachService(
     IExerciseCardsRepository exerciseCardsRepository,
     ISplitRepository splitRepository,
     ISessionsRepository sessionsRepository,
+    IUsersRepository usersRepository,
     ISessionsService sessionsService,
     IDeloadsService deloadsService,
     TimeProvider timeProvider,
@@ -54,12 +55,13 @@ public class CoachService(
         var awaitingTraining = await suggestionsRepository.GetExerciseIdsAwaitingTrainingAsync(userId, workoutId, CoachProposalSettings.Default.MinimumSessionsAfterChange, cancellationToken);
         var refused = await GetRefusedChangesAsync(userId, workoutId, cancellationToken);
         var proposals = new Dictionary<Guid, CoachProposalOptionsDto>();
+        var unit = await GetWeightUnitAsync(userId, cancellationToken);
 
         foreach (var group in insights.Exercises.GroupBy(insight => insight.Target.ExerciseId))
         {
             var finding = Find(group.First(), insights.TrainingLoad, awaitingTraining);
 
-            if (await GetProposalOptionsAsync(userId, workout, group.First(), finding, RefusedFor(refused, group.Key), cancellationToken) is { } options)
+            if (await GetProposalOptionsAsync(userId, workout, group.First(), finding, RefusedFor(refused, group.Key), unit, cancellationToken) is { } options)
             {
                 proposals[group.Key] = options;
             }
@@ -70,9 +72,9 @@ public class CoachService(
             .GroupBy(entry => entry.ExerciseId)
             .ToDictionary(group => group.Key, group => group.First().Exercise!.LocalizedName());
 
-        var recentCards = await GetRecentCardsAsync(userId, workoutId, cancellationToken);
+        var recentCards = await GetRecentCardsAsync(userId, workoutId, unit, cancellationToken);
 
-        return insights.ToCoachState(TrainingLoadSettings.Default, CoachStateSettings.Default, proposals, names, recentCards);
+        return insights.ToCoachState(TrainingLoadSettings.Default, CoachStateSettings.Default, proposals, names, recentCards, unit);
     }
 
     public async Task<CoachSuggestionDto> ProposeExerciseChangeAsync(
@@ -83,11 +85,15 @@ public class CoachService(
         var (insight, finding) = await GetFindingAsync(userId, workout.Id, request.ExerciseId, cancellationToken);
 
         var before = ToCoachSettings(current, insight);
+        var unit = await GetWeightUnitAsync(userId, cancellationToken);
+        var isSameStep = request.WeightStepKg is { } step
+            && WeightUnitConversion.FromKilograms(step, unit) == WeightUnitConversion.FromKilograms(before.WeightStepKg, unit);
+        var requestedStepKg = isSameStep ? null : request.WeightStepKg;
         var proposed = new CoachExerciseSettings(
             request.TargetSets ?? before.Sets,
             request.RepsMin ?? before.RepsMin,
             request.RepsMax ?? before.RepsMax,
-            request.WeightStepKg ?? before.WeightStepKg,
+            requestedStepKg ?? before.WeightStepKg,
             request.RirMin ?? before.RirMin,
             request.RirMax ?? before.RirMax);
 
@@ -97,7 +103,7 @@ public class CoachService(
         }
 
         var refused = RefusedFor(await GetRefusedChangesAsync(userId, workout.Id, cancellationToken), request.ExerciseId);
-        var isBacked = CoachProposalPolicy.Allows(finding.Pattern, before, proposed, CoachProposalSettings.Default, refused);
+        var isBacked = CoachProposalPolicy.Allows(finding.Pattern, before, proposed, CoachProposalSettings.Default, refused, unit);
         var quote = FindRequest(request.RequestQuote, userMessages);
         var basis = GetBasis(isBacked, quote is not null, finding.Pattern, request.ExerciseId);
 
@@ -105,7 +111,7 @@ public class CoachService(
         suggestion.TargetSets = request.TargetSets == before.Sets ? null : request.TargetSets;
         suggestion.RepsMin = request.RepsMin == before.RepsMin ? null : request.RepsMin;
         suggestion.RepsMax = request.RepsMax == before.RepsMax ? null : request.RepsMax;
-        suggestion.WeightStepKg = request.WeightStepKg == before.WeightStepKg ? null : request.WeightStepKg;
+        suggestion.WeightStepKg = requestedStepKg;
         suggestion.BeforeEffectiveWeightStepKg = before.WeightStepKg;
         suggestion.RirMin = request.RirMin == before.RirMin ? null : request.RirMin;
         suggestion.RirMax = request.RirMax == before.RirMax ? null : request.RirMax;
@@ -348,7 +354,8 @@ public class CoachService(
             var after = ToCoachSettings(settings) with { WeightStepKg = suggestion.WeightStepKg ?? before.WeightStepKg };
             var isBacked = suggestion.Kind == SuggestionKind.SwapExercise
                 ? AllowsSwap(finding, before)
-                : CoachProposalPolicy.Allows(finding.Pattern, before, after, CoachProposalSettings.Default);
+                : CoachProposalPolicy.Allows(
+                    finding.Pattern, before, after, CoachProposalSettings.Default, unit: await GetWeightUnitAsync(userId, cancellationToken));
 
             if (!isBacked)
             {
@@ -408,13 +415,13 @@ public class CoachService(
     }
 
     private async Task<CoachProposalOptionsDto?> GetProposalOptionsAsync(
-        Guid userId, Workout workout, TargetInsight insight, CoachFinding finding, IReadOnlySet<CoachChangeType> refused, CancellationToken cancellationToken)
+        Guid userId, Workout workout, TargetInsight insight, CoachFinding finding, IReadOnlySet<CoachChangeType> refused, WeightUnit unit, CancellationToken cancellationToken)
     {
         var settings = CoachProposalSettings.Default;
         var occurrences = GetOccurrences(workout, insight.Target.ExerciseId);
         var current = occurrences[0];
         List<CoachChangeType> changes = occurrences.All(entry => HasSameSettings(entry, current))
-            ? [.. CoachProposalPolicy.AllowedChanges(finding.Pattern, ToCoachSettings(current, insight), settings).Except(refused)]
+            ? [.. CoachProposalPolicy.AllowedChanges(finding.Pattern, ToCoachSettings(current, insight), settings, unit).Except(refused)]
             : [];
         IReadOnlyList<CoachVariantDto>? variants = null;
 
@@ -444,7 +451,11 @@ public class CoachService(
             pattern ??= CoachPattern.DeloadOffered;
         }
 
-        return pattern is { } detected ? new CoachProposalOptionsDto(detected, changes, variants) : null;
+        var smallerStepKg = changes.Contains(CoachChangeType.SmallerStep)
+            ? CoachProposalPolicy.NextSmallerStep(ToCoachSettings(current, insight).WeightStepKg, unit)
+            : null;
+
+        return pattern is { } detected ? new CoachProposalOptionsDto(detected, changes, variants, smallerStepKg) : null;
     }
 
     private static CoachFinding Find(TargetInsight insight, TrainingLoadState load, IReadOnlyList<Guid> awaitingTraining)
@@ -457,7 +468,7 @@ public class CoachService(
             insight.Target,
             insight.Trend,
             failures,
-            FatigueContext.From(load, exerciseId).HasRisingLoad,
+            FatigueContext.IsLoadRising(load),
             insight.HasRepeatedJointAche,
             TrainingLoadSettings.Default.BaselineWindow.Days,
             CoachProposalSettings.Default);
@@ -531,7 +542,7 @@ public class CoachService(
     }
 
     private async Task<IReadOnlyDictionary<Guid, IReadOnlyList<CoachRecentCardDto>>> GetRecentCardsAsync(
-        Guid userId, Guid workoutId, CancellationToken cancellationToken)
+        Guid userId, Guid workoutId, WeightUnit unit, CancellationToken cancellationToken)
     {
         var settings = CoachProposalSettings.Default;
         var cards = await suggestionsRepository.GetCreatedSinceAsync(userId, workoutId, timeProvider.GetUtcNow() - settings.RecentCardAge, cancellationToken);
@@ -544,9 +555,12 @@ public class CoachService(
                 group => (IReadOnlyList<CoachRecentCardDto>)group
                     .OrderByDescending(card => card.CreatedAt)
                     .Take(settings.RecentCardCount)
-                    .Select(card => card.ToRecentCard())
+                    .Select(card => card.ToRecentCard(unit))
                     .ToList());
     }
+
+    private async Task<WeightUnit> GetWeightUnitAsync(Guid userId, CancellationToken cancellationToken) =>
+        (await usersRepository.GetByIdAsync(userId, cancellationToken))?.WeightUnit ?? WeightUnit.Kilograms;
 
     private static bool AllowsSwap(CoachFinding finding, CoachExerciseSettings current) =>
         CoachProposalPolicy.AllowedChanges(finding.Pattern, current, CoachProposalSettings.Default).Contains(CoachChangeType.SwapVariant);
