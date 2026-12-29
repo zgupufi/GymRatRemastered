@@ -545,6 +545,43 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.NotNull(heavy.Deload);
     }
 
+    [Theory]
+    [InlineData("01a17eb2-f807-7e3c-a4ac-1c1dacfa3216", true)]
+    [InlineData("01a17eb2-f837-750f-a94b-6ecfb2d41104", true)]
+    public async Task GetTargets_MarksAssistedExercisesAndLowersTheHelp(string exerciseId, bool expectedAssisted)
+    {
+        // Arrange
+        var exercise = Guid.Parse(exerciseId);
+        await _factory.SeedAsync(context => context.Exercises.Add(new ExerciseCard { Id = exercise, Name = "Assisted", MainMuscle = MuscleGroup.Back, Equipment = Equipment.Machine }));
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(exercise, 3));
+        await CompleteSessionAsync(client, workoutId, new() { [exercise] = [new(12, 40, 2), new(12, 40, 2), new(12, 40, 2)] });
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((expectedAssisted, 35m, 8, ProgressionReason.IncreaseWeight), (target.IsAssisted, target.WeightKg!.Value, target.Reps, target.Reason));
+        Assert.Null(target.Confidence);
+        Assert.Null(target.DeloadOffer);
+    }
+
+    [Fact]
+    public async Task GetTargets_DoesNotMarkOtherExercisesAsAssisted()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(10, 60, 2), new(10, 60, 2), new(10, 60, 2)] });
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.NotEqual(true, target.IsAssisted);
+    }
+
     [Fact]
     public async Task GetTargets_StartsLighterWithLowConfidence_AfterALongBreak()
     {

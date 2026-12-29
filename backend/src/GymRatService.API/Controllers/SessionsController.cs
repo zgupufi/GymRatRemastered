@@ -109,6 +109,15 @@ public class SessionsController(ISessionsService sessionsService, ISessionRating
         return NoContent();
     }
 
+    [HttpPost("recovered")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> RecoverSessionAsync(RecoveredSessionRequest request, CancellationToken cancellationToken)
+    {
+        await sessionsService.RecoverSessionAsync(User.GetUserId(), request, cancellationToken);
+
+        return NoContent();
+    }
+
     [HttpPut("{id}/exercises/{exerciseId}/corrected-sets")]
     public async Task<IActionResult> SaveCorrectedSetsAsync(Guid id, Guid exerciseId, CorrectedSetsRequest request, CancellationToken cancellationToken)
     {

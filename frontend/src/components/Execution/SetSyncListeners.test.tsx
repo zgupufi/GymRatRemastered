@@ -158,6 +158,8 @@ describe('SetSync', () => {
 
     renderSync(auth('authenticated'))
 
-    expect(await screen.findByText('1 set was added to your finished Push workout.')).toBeInTheDocument()
+    expect(
+      await screen.findByText('1 set from this phone was added to your finished Push workout.'),
+    ).toBeInTheDocument()
   })
 })
