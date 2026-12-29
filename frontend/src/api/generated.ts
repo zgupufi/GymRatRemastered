@@ -2437,7 +2437,7 @@ export interface components {
         /** @enum {unknown} */
         StrengthConfidence: "Low" | "Medium" | "High" | null;
         /** @enum {unknown} */
-        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions";
+        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions" | "LongBreak";
         /** @enum {unknown} */
         StrengthEstimateBasis: "RirAdjusted" | "RepsAndLoad" | null;
         /** @enum {unknown} */

@@ -8,6 +8,48 @@ public static class ProgressionCalculator
     public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state) =>
         Calculate(settings, state, ProgressionRules.Default);
 
+    public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state, ProgressionRules rules, DateTimeOffset asOf)
+    {
+        return AfterBreakIfAway(settings, state, Calculate(settings, state, rules), asOf, rules);
+    }
+
+    public static ProgressionTarget AfterBreakIfAway(
+        ProgressionSettings settings, StrengthState state, ProgressionTarget target, DateTimeOffset asOf, ProgressionRules rules) =>
+        IsAfterBreak(state, asOf, rules) ? AfterBreak(settings, target, DaysAway(state, asOf) ?? 0, rules) : target;
+
+    public static int? DaysAway(StrengthState state, DateTimeOffset asOf) =>
+        (state.LastSessionAt ?? (state.Served.Count == 0 ? null : state.Served[^1].StartedAt)) is { } lastAt ? (int)Math.Floor((asOf - lastAt).TotalDays) : null;
+
+    public static bool IsAfterBreak(StrengthState state, DateTimeOffset asOf, ProgressionRules rules) =>
+        DaysAway(state, asOf) >= rules.BreakDaysWithoutRaise;
+
+    private static ProgressionTarget AfterBreak(ProgressionSettings settings, ProgressionTarget target, int daysAway, ProgressionRules rules)
+    {
+        if (target.LastWeightKg is not { } lastWeightKg || target.Reason == ProgressionReason.NoHistory)
+        {
+            return target;
+        }
+
+        var lastKg = Math.Min(target.WeightKg ?? lastWeightKg, lastWeightKg);
+
+        var share = daysAway >= rules.BreakDaysMuchLighter ? rules.BreakMuchLighterFraction
+            : daysAway >= rules.BreakDaysLighter ? rules.BreakLighterFraction
+            : 0m;
+
+        if (lastKg == 0)
+        {
+            var typicalReps = target.LastReps.Count == 0 ? settings.RepsMin : target.LastReps.Order().ElementAt(target.LastReps.Count / 2);
+
+            return target with { Reps = Math.Max(1, (int)Math.Floor(typicalReps * (1 - share))), Reason = ProgressionReason.Hold, Details = [] };
+        }
+
+        var weightKg = share == 0 || settings.WeightStepKg > lastKg * rules.MaximumSingleStepDropFraction
+            ? lastKg
+            : Math.Max(0, WeightGrid.Floor(lastKg * (1 - share), lastKg, settings.WeightStepKg));
+
+        return target with { WeightKg = weightKg, Reps = settings.RepsMin, Reason = ProgressionReason.Hold, Details = [] };
+    }
+
     public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
     {
         var exposures = state.PointsOldestFirst

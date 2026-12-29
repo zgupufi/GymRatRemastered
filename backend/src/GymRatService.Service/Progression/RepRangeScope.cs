@@ -24,6 +24,6 @@ public static class RepRangeScope
 
         var scoped = StrengthStateCalculator.Calculate(comparable, StrengthStateSettings.Default, trendRestartsAt);
 
-        return (scoped with { Estimate = all.Estimate, Confidence = all.Confidence, ConfidenceReasons = all.ConfidenceReasons }, false);
+        return (scoped with { Estimate = all.Estimate, Confidence = all.Confidence, ConfidenceReasons = all.ConfidenceReasons, LastSessionAt = all.LastSessionAt }, false);
     }
 }
