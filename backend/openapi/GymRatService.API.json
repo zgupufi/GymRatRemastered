@@ -3058,6 +3058,10 @@
               "number"
             ],
             "format": "double"
+          },
+          "isAssisted": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

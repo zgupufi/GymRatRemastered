@@ -156,6 +156,22 @@ describe('TargetBanner', () => {
     expect(screen.getByText('Aim for one more rep than your typical set.')).toBeInTheDocument()
   })
 
+  it('says less help for an assisted exercise', () => {
+    render(
+      banner({
+        reason: 'IncreaseWeight',
+        weightKg: 35,
+        lastWeightKg: 40,
+        reps: 8,
+        lastReps: [12, 12, 12],
+        reasonDetails: ['TopOfRangeReached'],
+        isAssisted: true,
+      }),
+    )
+
+    expect(screen.getByText('All your sets reached the top of the range, so you get less help.')).toBeInTheDocument()
+  })
+
   it('explains a first time in a rep range', () => {
     render(
       banner({
