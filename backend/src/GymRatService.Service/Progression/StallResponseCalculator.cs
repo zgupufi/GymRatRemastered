@@ -75,7 +75,9 @@ public static class StallResponseCalculator
         DateTimeOffset now,
         StallResponseSettings settings)
     {
-        var served = points.Select(point => new ServedSession(point.StartedAt, point.ServedReason)).ToList();
+        var served = points
+            .Select(point => new ServedSession(point.StartedAt, point.ServedReason == ProgressionReason.ReducedVolume && !point.WasLighter ? null : point.ServedReason))
+            .ToList();
 
         if (LastLighterWeekFirstIndex(served, settings) is not { } firstServed)
         {

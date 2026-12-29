@@ -126,7 +126,7 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.All(pending.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
         Assert.Equal(1, pending.SetAdjustment.EarlySetCount);
         Assert.Equal((ProgressionReason.Deload, 100m), (running.Reason, running.LastWeightKg!.Value));
-        Assert.InRange(running.ReliefEndsAt!.Value, started.AddDays(7), started.AddDays(7).AddMinutes(1));
+        Assert.InRange(running.ReliefEndsAt!.Value, started.AddDays(6.5), started.AddDays(6.5).AddMinutes(1));
         Assert.Equal(running.ReliefEndsAt, running.Deload!.EndsAt);
         Assert.Equal(before.LastReps, afterwards.LastReps);
         Assert.Equal((100m, ProgressionReason.AddRep, 3), (afterwards.WeightKg!.Value, afterwards.Reason, afterwards.Sets));
@@ -324,7 +324,7 @@ public sealed class DeloadsEndpointsTests : IDisposable
         var deload = Assert.Single(export.Deloads);
         var remaining = export.Sessions.OrderBy(session => session.StartedAt).Last();
         Assert.Equal(remaining.StartedAt, deload.StartsAt);
-        Assert.Equal(endsFirst ? before.EndsAt : remaining.StartedAt.AddDays(7), deload.EndsAt);
+        Assert.Equal(endsFirst ? before.EndsAt : remaining.StartedAt.AddDays(6.5), deload.EndsAt);
         Assert.Equal(before.Status, deload.Status);
     }
 

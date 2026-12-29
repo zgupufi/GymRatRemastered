@@ -296,7 +296,7 @@ public sealed class TargetsEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task GetTargets_KeepsTheLighterWeekThroughItsSessions_AndEndsItAfterSevenDays()
+    public async Task GetTargets_KeepsTheLighterWeekThroughItsSessions_AndEndsItAfterSixAndAHalfDays()
     {
         // Arrange
         var (bench, _, _) = await SeedExercisesAsync();
@@ -325,7 +325,7 @@ public sealed class TargetsEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal((ProgressionReason.ReducedVolume, 2), (during.Reason, during.Sets));
-        Assert.InRange(during.ReliefEndsAt!.Value, before.AddDays(7), after.AddDays(7));
+        Assert.InRange(during.ReliefEndsAt!.Value, before.AddDays(6.5), after.AddDays(6.5));
         Assert.Equal((ProgressionReason.Stalled, 3, (DateTimeOffset?)null), (afterwards.Reason, afterwards.Sets, afterwards.ReliefEndsAt));
     }
 

@@ -727,6 +727,7 @@ public class SessionsService(
         }
 
         var settings = ToProgressionSettings(entry, weightStepKg);
+        state = state.WithPlannedSets(entry.TargetSets);
         var asOf = open?.StartedAt ?? now;
         var isAfterBreak = ProgressionCalculator.IsAfterBreak(state, asOf, rules);
         var normal = ProgressionCalculator.AfterBreakIfAway(
@@ -746,7 +747,7 @@ public class SessionsService(
             ? new ReliefPlan(deload.Target, deload.Sets, current?.EndsAt)
             : isFirstInThisRange || isAfterBreak
                 ? new ReliefPlan(normal, entry.TargetSets, null)
-                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, now, rules);
+                : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, asOf, rules);
         var offer = current is null && !isFirstInThisRange && !isAfterBreak
             ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
             : null;
