@@ -209,31 +209,34 @@ public class SessionsServiceTests
         };
         _sessions.GetOpenAsync(_userId, Arg.Any<CancellationToken>()).Returns(stale);
         _sessions.TryAddAsync(Arg.Any<WorkoutSession>(), Arg.Any<CancellationToken>()).Returns(true);
+        var end = CaptureClose(stale.Id, SessionCloseResult.Finished);
 
         // Act
         await _service.StartSessionAsync(_userId, new StartSessionRequest(_workoutId), CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).FinishAsync(stale.Id, stale.StartedAt.AddHours(12), 12 * 3600, Arg.Any<CancellationToken>());
-        await _sessions.DidNotReceive().DeleteAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        var (finishedAt, durationSeconds) = end(stale);
+        Assert.Equal(stale.StartedAt.AddHours(12), finishedAt);
+        Assert.Equal(12 * 3600, durationSeconds);
         await _sessions.Received(1).TryAddAsync(Arg.Any<WorkoutSession>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
-    public async Task StartSessionAsync_DeletesAnOpenSessionWithoutSets_WhenItIsForAnotherWorkout()
+    public async Task StartSessionAsync_ClosesAnOpenSessionForAnotherWorkoutThroughTheLockedRepositoryMethod()
     {
         // Arrange
         _workouts.GetByIdAsync(_workoutId, Arg.Any<CancellationToken>()).Returns(new Workout { Id = _workoutId, UserId = _userId });
         var empty = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, WorkoutId = Guid.CreateVersion7(), StartedAt = Now.AddMinutes(-5) };
         _sessions.GetOpenAsync(_userId, Arg.Any<CancellationToken>()).Returns(empty);
         _sessions.TryAddAsync(Arg.Any<WorkoutSession>(), Arg.Any<CancellationToken>()).Returns(true);
+        _sessions.CloseOpenAsync(_userId, empty.Id, Arg.Any<Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)>>(), Arg.Any<CancellationToken>())
+            .Returns(SessionCloseResult.Removed);
 
         // Act
         await _service.StartSessionAsync(_userId, new StartSessionRequest(_workoutId), CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).DeleteAsync(empty.Id, Arg.Any<CancellationToken>());
-        await _sessions.DidNotReceive().FinishAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await _sessions.Received(1).CloseOpenAsync(_userId, empty.Id, Arg.Any<Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)>>(), Arg.Any<CancellationToken>());
         await _sessions.Received(1).TryAddAsync(Arg.Any<WorkoutSession>(), Arg.Any<CancellationToken>());
     }
 
@@ -267,13 +270,16 @@ public class SessionsServiceTests
         await _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, request, CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).ReplaceSetsAsync(
+        await _sessions.Received(1).SaveSetsAsync(
+            _userId,
             session.Id,
             _exerciseId,
             Arg.Is<IReadOnlyList<SessionSet>>(sets =>
                 sets.Count == 2
                 && sets[0].SetNumber == 1 && sets[0].Reps == 8 && sets[0].WeightKg == 60 && sets[0].SessionId == session.Id && sets[0].ExerciseId == _exerciseId
                 && sets[1].SetNumber == 2 && sets[1].Reps == 6 && sets[1].WeightKg == 62.5m),
+            Arg.Any<IReadOnlyList<SessionSetRequest>?>(),
+            Arg.Any<Func<CancellationToken, Task>>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -300,7 +306,8 @@ public class SessionsServiceTests
         await _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, request, CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).ReplaceSetsAsync(
+        await _sessions.Received(1).SaveSetsAsync(
+            _userId,
             session.Id,
             _exerciseId,
             Arg.Is<IReadOnlyList<SessionSet>>(sets =>
@@ -308,6 +315,8 @@ public class SessionsServiceTests
                 && sets.All(set => snapshotted
                     ? set.PlannedSets == 3 && set.PlannedRepsMin == 8 && set.PlannedRirMin == 1
                     : set.PlannedSets == null && set.PlannedRepsMin == 8 && set.PlannedRirMin == null)),
+            Arg.Any<IReadOnlyList<SessionSetRequest>?>(),
+            Arg.Any<Func<CancellationToken, Task>>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -334,10 +343,13 @@ public class SessionsServiceTests
         await _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, request, CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).ReplaceSetsAsync(
+        await _sessions.Received(1).SaveSetsAsync(
+            _userId,
             session.Id,
             _exerciseId,
             Arg.Is<IReadOnlyList<SessionSet>>(sets => sets[0].HitLimitEarly == flagged && sets.All(set => set.PlannedRirMin == storedRirMin)),
+            Arg.Any<IReadOnlyList<SessionSetRequest>?>(),
+            Arg.Any<Func<CancellationToken, Task>>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -354,10 +366,13 @@ public class SessionsServiceTests
         await _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, request, CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).ReplaceSetsAsync(
+        await _sessions.Received(1).SaveSetsAsync(
+            _userId,
             session.Id,
             _exerciseId,
             Arg.Is<IReadOnlyList<SessionSet>>(sets => sets.All(set => !set.HitLimitEarly && set.PlannedSets == null)),
+            Arg.Any<IReadOnlyList<SessionSetRequest>?>(),
+            Arg.Any<Func<CancellationToken, Task>>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -408,7 +423,7 @@ public class SessionsServiceTests
 
         // Assert
         Assert.Equal(ErrorCodes.ExerciseNotFound, exception.Code);
-        await _sessions.DidNotReceive().ReplaceSetsAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<IReadOnlyList<SessionSet>>(), Arg.Any<CancellationToken>());
+        await _sessions.DidNotReceive().SaveSetsAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<IReadOnlyList<SessionSet>>(), Arg.Any<IReadOnlyList<SessionSetRequest>?>(), Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -417,12 +432,13 @@ public class SessionsServiceTests
         // Arrange
         var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now };
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+        _sessions.SetReadinessAsync(_userId, session.Id, 4, Arg.Any<CancellationToken>()).Returns(true);
 
         // Act
         await _service.SaveReadinessAsync(_userId, session.Id, new SaveReadinessRequest(4), CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).SetReadinessAsync(session.Id, 4, Arg.Any<CancellationToken>());
+        await _sessions.Received(1).SetReadinessAsync(_userId, session.Id, 4, Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -438,7 +454,7 @@ public class SessionsServiceTests
 
         // Assert
         Assert.Equal(ErrorCodes.SessionNotFound, exception.Code);
-        await _sessions.DidNotReceive().SetReadinessAsync(Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await _sessions.DidNotReceive().SetReadinessAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -447,12 +463,15 @@ public class SessionsServiceTests
         // Arrange
         var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(-45).AddSeconds(-30), Sets = [new SessionSet()] };
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+        var end = CaptureClose(session.Id, SessionCloseResult.Finished);
 
         // Act
         await _service.FinishSessionAsync(_userId, session.Id, CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).FinishAsync(session.Id, Arg.Is<DateTimeOffset>(at => at >= Now), Arg.Is<int>(seconds => seconds >= 2730 && seconds < 2740), Arg.Any<CancellationToken>());
+        var (finishedAt, seconds) = end(session);
+        Assert.True(finishedAt >= Now);
+        Assert.InRange(seconds, 2730, 2739);
     }
 
     [Fact]
@@ -461,12 +480,15 @@ public class SessionsServiceTests
         // Arrange
         var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(5), Sets = [new SessionSet()] };
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+        var end = CaptureClose(session.Id, SessionCloseResult.Finished);
 
         // Act
         await _service.FinishSessionAsync(_userId, session.Id, CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).FinishAsync(session.Id, Arg.Is<DateTimeOffset>(at => at >= Now), 0, Arg.Any<CancellationToken>());
+        var (finishedAt, seconds) = end(session);
+        Assert.True(finishedAt >= Now);
+        Assert.Equal(0, seconds);
     }
 
     [Theory]
@@ -548,27 +570,113 @@ public class SessionsServiceTests
         // Arrange
         var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddHours(-30), Sets = [new SessionSet()] };
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+        var end = CaptureClose(session.Id, SessionCloseResult.Finished);
 
         // Act
         await _service.FinishSessionAsync(_userId, session.Id, CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).FinishAsync(session.Id, session.StartedAt.AddHours(12), 43200, Arg.Any<CancellationToken>());
+        var (finishedAt, seconds) = end(session);
+        Assert.Equal(session.StartedAt.AddHours(12), finishedAt);
+        Assert.Equal(43200, seconds);
     }
 
     [Fact]
-    public async Task FinishSessionAsync_DeletesTheSession_WhenNoSetsWereSaved()
+    public async Task FinishSessionAsync_ClosesTheSessionThroughTheLockedRepositoryMethod_WhenNoSetsWereSaved()
     {
         // Arrange
         var session = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(-10) };
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
+        _sessions.CloseOpenAsync(_userId, session.Id, Arg.Any<Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)>>(), Arg.Any<CancellationToken>())
+            .Returns(SessionCloseResult.Removed);
 
         // Act
         await _service.FinishSessionAsync(_userId, session.Id, CancellationToken.None);
 
         // Assert
-        await _sessions.Received(1).DeleteAsync(session.Id, Arg.Any<CancellationToken>());
-        await _sessions.DidNotReceive().FinishAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await _sessions.Received(1).CloseOpenAsync(_userId, session.Id, Arg.Any<Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)>>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task FinishSessionAsync_ThrowsSessionAlreadyFinished_WhenTheSessionWasFinishedBetweenTheCheckAndTheLock()
+    {
+        // Arrange
+        var open = new WorkoutSession { Id = Guid.CreateVersion7(), UserId = _userId, StartedAt = Now.AddMinutes(-10) };
+        var finished = new WorkoutSession { Id = open.Id, UserId = _userId, StartedAt = open.StartedAt, FinishedAt = Now };
+        _sessions.GetByIdAsync(open.Id, Arg.Any<CancellationToken>()).Returns(open, finished);
+        _sessions.CloseOpenAsync(_userId, open.Id, Arg.Any<Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)>>(), Arg.Any<CancellationToken>())
+            .Returns(SessionCloseResult.NotOpen);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.FinishSessionAsync(_userId, open.Id, CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.SessionAlreadyFinished, exception.Code);
+    }
+
+    [Fact]
+    public async Task SaveExerciseSetsAsync_ThrowsSessionAlreadyFinished_WhenTheSessionWasFinishedBetweenTheCheckAndTheLock()
+    {
+        // Arrange
+        var open = ArrangeOpenSession();
+        var finished = new WorkoutSession { Id = open.Id, UserId = _userId, StartedAt = open.StartedAt, FinishedAt = Now };
+        _sessions.GetByIdAsync(open.Id, Arg.Any<CancellationToken>()).Returns(open, finished);
+        _sessions.SaveSetsAsync(
+                _userId,
+                open.Id,
+                _exerciseId,
+                Arg.Any<IReadOnlyList<SessionSet>>(),
+                Arg.Any<IReadOnlyList<SessionSetRequest>?>(),
+                Arg.Any<Func<CancellationToken, Task>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(SetsSaveResult.SessionNotOpen);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.SaveExerciseSetsAsync(_userId, open.Id, _exerciseId, new SaveExerciseSetsRequest([new SessionSetRequest(8, 60)]), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.SessionAlreadyFinished, exception.Code);
+    }
+
+    [Fact]
+    public async Task SaveExerciseSetsAsync_ThrowsSetsChanged_WhenTheStoredSetsAreNotTheOnesTheClientKnew()
+    {
+        // Arrange
+        var session = ArrangeOpenSession();
+        _sessions.SaveSetsAsync(
+                _userId,
+                session.Id,
+                _exerciseId,
+                Arg.Any<IReadOnlyList<SessionSet>>(),
+                Arg.Any<IReadOnlyList<SessionSetRequest>?>(),
+                Arg.Any<Func<CancellationToken, Task>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(SetsSaveResult.SetsChanged);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, new SaveExerciseSetsRequest([new SessionSetRequest(8, 60)], null, []), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.SetsChanged, exception.Code);
+    }
+
+    [Fact]
+    public async Task SaveExerciseSetsAsync_PassesThePreviousSetsAndTheDeloadStepToTheRepository()
+    {
+        // Arrange
+        var session = ArrangeOpenSession();
+        IReadOnlyList<SessionSetRequest> previous = [new SessionSetRequest(8, 60, 2)];
+
+        // Act
+        await _service.SaveExerciseSetsAsync(_userId, session.Id, _exerciseId, new SaveExerciseSetsRequest([new SessionSetRequest(8, 60, 2), new SessionSetRequest(8, 60, 1)], null, previous), CancellationToken.None);
+
+        // Assert
+        await _sessions.Received(1).SaveSetsAsync(
+            _userId, session.Id, _exerciseId, Arg.Any<IReadOnlyList<SessionSet>>(), previous, Arg.Any<Func<CancellationToken, Task>>(), Arg.Any<CancellationToken>());
+        await _deloads.Received(1).StartPendingAsync(_userId, _exerciseId, session.StartedAt, Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -584,7 +692,7 @@ public class SessionsServiceTests
 
         // Assert
         Assert.Equal(ErrorCodes.SessionAlreadyFinished, exception.Code);
-        await _sessions.DidNotReceive().FinishAsync(Arg.Any<Guid>(), Arg.Any<DateTimeOffset>(), Arg.Any<int>(), Arg.Any<CancellationToken>());
+        await _sessions.DidNotReceive().CloseOpenAsync(Arg.Any<Guid>(), Arg.Any<Guid>(), Arg.Any<Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)>>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -832,6 +940,30 @@ public class SessionsServiceTests
         _sessions.GetByIdAsync(session.Id, Arg.Any<CancellationToken>()).Returns(session);
         _exercises.GetByIdAsync(_userId, _exerciseId, Arg.Any<CancellationToken>()).Returns(new ExerciseCard { Id = _exerciseId });
 
+        _sessions.SaveSetsAsync(
+                Arg.Any<Guid>(),
+                Arg.Any<Guid>(),
+                Arg.Any<Guid>(),
+                Arg.Any<IReadOnlyList<SessionSet>>(),
+                Arg.Any<IReadOnlyList<SessionSetRequest>?>(),
+                Arg.Any<Func<CancellationToken, Task>>(),
+                Arg.Any<CancellationToken>())
+            .Returns(async call =>
+            {
+                await call.ArgAt<Func<CancellationToken, Task>>(5)(CancellationToken.None);
+
+                return SetsSaveResult.Saved;
+            });
+
         return session;
+    }
+
+    private Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)> CaptureClose(Guid sessionId, SessionCloseResult result)
+    {
+        Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)>? end = null;
+        _sessions.CloseOpenAsync(_userId, sessionId, Arg.Do<Func<WorkoutSession, (DateTimeOffset FinishedAt, int DurationSeconds)>>(captured => end = captured), Arg.Any<CancellationToken>())
+            .Returns(result);
+
+        return session => end!(session);
     }
 }

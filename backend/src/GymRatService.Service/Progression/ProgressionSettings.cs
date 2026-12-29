@@ -7,7 +7,8 @@ public sealed record ProgressionSettings(
     int RepsMax,
     decimal WeightStepKg,
     int RirMin = EffortZones.DefaultMin,
-    int RirMax = EffortZones.DefaultMax)
+    int RirMax = EffortZones.DefaultMax,
+    bool IsAddedToBodyweight = false)
 {
     public int TargetRepsInReserve => (RirMin + RirMax + 1) / 2;
 }

@@ -1763,6 +1763,7 @@ export interface components {
         ChatMessageRequest: {
             message: string;
             history: null | components["schemas"]["ChatHistoryItem"][];
+            timeZone?: null | string;
         };
         ChatMessageResponse: {
             reply: string;
@@ -2295,6 +2296,7 @@ export interface components {
         SaveExerciseSetsRequest: {
             sets: components["schemas"]["SessionSetRequest"][];
             target?: null | components["schemas"]["ServedTargetRequest"];
+            previousSets?: null | components["schemas"]["SessionSetRequest"][];
         };
         SaveJointAchesRequest: {
             exerciseIds: null | string[];
@@ -2463,7 +2465,7 @@ export interface components {
         /** @enum {unknown} */
         TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
         /** @enum {unknown} */
-        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "NewRepRange";
+        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "StepTooLarge" | "NewRepRange";
         /** @enum {unknown} */
         TrainingLevel: "Beginner" | "Intermediate" | "Advanced" | null;
         UpdateUserSettingsRequest: {

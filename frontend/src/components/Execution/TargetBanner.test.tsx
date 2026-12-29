@@ -173,6 +173,53 @@ describe('TargetBanner', () => {
     ).toBeInTheDocument()
   })
 
+  it('holds the weight and explains the big jump', () => {
+    render(
+      banner({
+        reason: 'Hold',
+        weightKg: 10,
+        lastWeightKg: 10,
+        reps: 16,
+        lastReps: [16, 16, 16],
+        reasonDetails: ['StepTooLarge'],
+      }),
+    )
+
+    expect(
+      screen.getByText('The next weight is a big jump. Keep this weight and these reps for now.'),
+    ).toBeInTheDocument()
+  })
+
+  it('explains the big jump when the trend is stalled', () => {
+    render(
+      banner({
+        reason: 'Stalled',
+        weightKg: 10,
+        lastWeightKg: 10,
+        reps: 13,
+        lastReps: [12, 12, 12],
+        reasonDetails: ['StepTooLarge'],
+      }),
+    )
+
+    expect(screen.getByText(/The next weight is a big jump. Add reps first./)).toBeInTheDocument()
+  })
+
+  it('explains that the next weight is a big jump', () => {
+    render(
+      banner({
+        reason: 'AddRep',
+        weightKg: 10,
+        lastWeightKg: 10,
+        reps: 13,
+        lastReps: [12, 12, 12],
+        reasonDetails: ['StepTooLarge'],
+      }),
+    )
+
+    expect(screen.getByText('The next weight is a big jump. Add reps first.')).toBeInTheDocument()
+  })
+
   it.each([
     [
       ['RepsBelowRange', 'HarderThanTargetEffort'],

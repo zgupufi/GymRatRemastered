@@ -1,5 +1,6 @@
 using FluentValidation;
 using GymRatService.Common.DTOs.Chat;
+using GymRatService.Common.Enums;
 using GymRatService.Common.Settings;
 using Microsoft.Extensions.Options;
 
@@ -17,18 +18,26 @@ public class ChatMessageRequestValidator : AbstractValidator<ChatMessageRequest>
             .NotEmpty()
             .MaximumLength(options.Value.MaximumMessageLength);
 
+        RuleFor(request => request.TimeZone)
+            .MaximumLength(100);
+
         RuleFor(request => request.History)
             .Must(history => history is not { Count: > MaximumHistoryItems });
 
         RuleForEach(request => request.History)
+            .NotNull()
             .ChildRules(item =>
             {
                 item.RuleFor(historyItem => historyItem.Role)
                     .IsInEnum();
 
                 item.RuleFor(historyItem => historyItem.Content)
-                    .NotEmpty()
+                    .NotNull()
                     .MaximumLength(MaximumHistoryContentLength);
+
+                item.RuleFor(historyItem => historyItem.Content)
+                    .NotEmpty()
+                    .When(historyItem => historyItem.Role == ChatRole.User);
             });
     }
 }

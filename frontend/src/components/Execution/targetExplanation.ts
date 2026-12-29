@@ -37,9 +37,13 @@ const HOLD_CAUSES: [ReasonDetail, (target: ExerciseTarget) => string][] = [
   ['RepsBelowRange', (target) => `Not every set reached ${target.repsMin} reps.`],
   ['HarderThanTargetEffort', () => 'Your sets felt harder than your target effort.'],
   ['RepeatedLimitSets', () => 'More than one recent set was at your limit.'],
+  ['StepTooLarge', () => 'The next weight is a big jump.'],
 ]
 
 function holdAction(target: ExerciseTarget): string {
+  if (target.reasonDetails?.includes('StepTooLarge')) {
+    return 'Keep this weight and these reps for now.'
+  }
   if (target.reasonDetails?.includes('LoadReduced')) {
     return 'Use the lighter weight and build back up.'
   }
@@ -52,6 +56,9 @@ function repsBelowRangeAction(target: ExerciseTarget): string {
 }
 
 function addRepWhy(target: ExerciseTarget): string {
+  if (target.reasonDetails?.includes('StepTooLarge')) {
+    return 'The next weight is a big jump. Add reps first.'
+  }
   if (target.weightKg === 0) {
     return 'Aim for one more rep than your typical set.'
   }
@@ -148,7 +155,11 @@ const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
   Stalled: (target) =>
     [
       'No clear progress over your recent sessions.',
-      target.reasonDetails?.length ? holdAction(target) : null,
+      target.reasonDetails?.includes('StepTooLarge')
+        ? 'The next weight is a big jump. Add reps first.'
+        : target.reasonDetails?.length
+          ? holdAction(target)
+          : null,
       'Open the coach after your workout for a plan.',
     ]
       .filter(Boolean)

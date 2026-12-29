@@ -62,10 +62,10 @@ public sealed class ChatEndpointsTests : IDisposable
         Assert.Equivalent(new ChatMessageResponse("Train hard.", false, []), body);
         var sent = Assert.Single(chat.Calls);
         Assert.Equal(AiChatRole.System, sent[0].Role);
-        Assert.Equal(12, sent.Count);
-        Assert.Equal("message 3", sent[1].Text);
-        Assert.Equal(AiChatRole.User, sent[1].Role);
-        Assert.Equal(AiChatRole.Assistant, sent[2].Role);
+        Assert.Equal(13, sent.Count);
+        Assert.Equal("message 3", sent[2].Text);
+        Assert.Equal(AiChatRole.User, sent[2].Role);
+        Assert.Equal(AiChatRole.Assistant, sent[3].Role);
         Assert.Equal("How do I get stronger?", sent[^1].Text);
         Assert.Equal(AiChatRole.User, sent[^1].Role);
         Assert.Equal("cheap-model", chat.Options[0]?.ModelId);
@@ -85,7 +85,7 @@ public sealed class ChatEndpointsTests : IDisposable
         // Assert
         var body = await response.Content.ReadFromJsonAsync<ChatMessageResponse>();
         Assert.Equal("Hello", body?.Reply);
-        Assert.Equal(2, chat.Calls[0].Count);
+        Assert.Equal(3, chat.Calls[0].Count);
         Assert.Equal("nvidia/nemotron-3.5-super-vl:free", chat.Options[0]?.ModelId);
     }
 
@@ -105,7 +105,7 @@ public sealed class ChatEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(AiChatRole.Assistant, chat.Calls[0][1].Role);
+        Assert.Equal(AiChatRole.Assistant, chat.Calls[0][2].Role);
     }
 
     [Theory]
@@ -321,7 +321,7 @@ public sealed class ChatEndpointsTests : IDisposable
         // Assert
         var body = await response.Content.ReadFromJsonAsync<ChatMessageResponse>();
         Assert.Equivalent(new ChatMessageResponse("Created Push.", true, []), body);
-        var listed = ScriptedChatClient.LastToolResult(chat.Calls[^1]);
+        var listed = ScriptedChatClient.LastToolElement(chat.Calls[^1]);
         Assert.Equal("Push", listed[0].GetProperty("name").GetString());
         Assert.Equal(2, listed[0].GetProperty("exerciseCount").GetInt32());
         var workouts = await client.GetFromJsonAsync<JsonElement>("/api/workouts");
@@ -452,9 +452,9 @@ public sealed class ChatEndpointsTests : IDisposable
         var results = ScriptedChatClient.ToolResultElements(chat.Calls[^1]);
         Assert.Equal(7, results[0].GetArrayLength());
         Assert.Equal("Push", results[0][1].GetProperty("workout").GetProperty("name").GetString());
-        Assert.Equal(["Squat"], results[1].EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
-        Assert.Equal(["Bench Press"], results[2].EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
-        Assert.Equal(["Bench Press", "Cable Curl", "Squat"], results[3].EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
+        Assert.Equal(["Squat"], results[1].GetProperty("exercises").EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
+        Assert.Equal(["Bench Press"], results[2].GetProperty("exercises").EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
+        Assert.Equal(["Bench Press", "Cable Curl", "Squat"], results[3].GetProperty("exercises").EnumerateArray().Select(entry => entry.GetProperty("name").GetString()));
         Assert.DoesNotContain("Private setup note", results[3].GetRawText(), StringComparison.Ordinal);
     }
 

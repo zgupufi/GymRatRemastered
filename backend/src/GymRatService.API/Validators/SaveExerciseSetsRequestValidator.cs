@@ -13,6 +13,9 @@ public class SaveExerciseSetsRequestValidator : AbstractValidator<SaveExerciseSe
             .NotNull()
             .Must(sets => sets is null || sets.Count <= MaximumSets);
 
+        RuleFor(request => request.PreviousSets)
+            .Must(sets => sets is null || (sets.Count <= MaximumSets && sets.All(set => set is not null)));
+
         RuleForEach(request => request.Sets)
             .SetValidator(new SessionSetRequestValidator());
 

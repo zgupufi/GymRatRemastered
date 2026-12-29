@@ -3,13 +3,19 @@ using Microsoft.Extensions.AI;
 
 namespace GymRatService.Service.Services;
 
-public sealed class UsageTrackingChatClient(IChatClient inner) : DelegatingChatClient(inner)
+public sealed class UsageTrackingChatClient(IChatClient inner, long tokenCeiling = long.MaxValue) : DelegatingChatClient(inner)
 {
     public long UsedTokens { get; private set; }
 
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
     {
         var sent = messages.ToList();
+
+        if (UsedTokens >= tokenCeiling && options?.Tools is { Count: > 0 })
+        {
+            options = options.Clone();
+            options.Tools = null;
+        }
 
         try
         {

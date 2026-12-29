@@ -158,7 +158,7 @@ public class SessionsService(
                     return new StartSessionResponse(open.Id);
                 }
 
-                await CloseOpenSessionAsync(open, now, cancellationToken);
+                await CloseOpenSessionAsync(userId, open, now, cancellationToken);
             }
 
             var session = new WorkoutSession
@@ -182,20 +182,18 @@ public class SessionsService(
             : throw new InvalidOperationException("Could not start a session because another one was opened at the same time.");
     }
 
-    private async Task CloseOpenSessionAsync(WorkoutSession session, DateTimeOffset now, CancellationToken cancellationToken)
-    {
-        if (session.Sets.Count == 0)
-        {
-            await sessionsRepository.DeleteAsync(session.Id, cancellationToken);
+    private async Task<SessionCloseResult> CloseOpenSessionAsync(
+        Guid userId, WorkoutSession session, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await sessionsRepository.CloseOpenAsync(
+            userId,
+            session.Id,
+            stored =>
+            {
+                var finishedAt = stored.StartedAt + ActiveSessions.MaximumAge < now ? stored.StartedAt + ActiveSessions.MaximumAge : now;
 
-            return;
-        }
-
-        var finishedAt = session.StartedAt + ActiveSessions.MaximumAge < now ? session.StartedAt + ActiveSessions.MaximumAge : now;
-        var durationSeconds = (int)Math.Max(0, (finishedAt - session.StartedAt).TotalSeconds);
-
-        await sessionsRepository.FinishAsync(session.Id, finishedAt, durationSeconds, cancellationToken);
-    }
+                return (finishedAt, (int)Math.Max(0, (finishedAt - stored.StartedAt).TotalSeconds));
+            },
+            cancellationToken);
 
     public async Task<ActiveSessionDto> GetActiveSessionAsync(Guid userId, CancellationToken cancellationToken)
     {
@@ -210,7 +208,10 @@ public class SessionsService(
     {
         var session = await GetOpenSessionAsync(userId, id, cancellationToken);
 
-        await sessionsRepository.SetReadinessAsync(session.Id, request.Readiness, cancellationToken);
+        if (!await sessionsRepository.SetReadinessAsync(userId, session.Id, request.Readiness, cancellationToken))
+        {
+            await ThrowSessionNotOpenAsync(userId, id, cancellationToken);
+        }
     }
 
     public async Task SaveExerciseSetsAsync(Guid userId, Guid id, Guid exerciseId, SaveExerciseSetsRequest request, CancellationToken cancellationToken)
@@ -249,9 +250,24 @@ public class SessionsService(
             set.HitLimitEarly = set.ReachedLimitEarly();
         }
 
-        await sessionsRepository.ReplaceSetsAsync(session.Id, exerciseId, sets, cancellationToken);
+        var result = await sessionsRepository.SaveSetsAsync(
+            userId,
+            session.Id,
+            exerciseId,
+            sets,
+            request.PreviousSets,
+            token => SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, sets.Count > 0, token),
+            cancellationToken);
 
-        await SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, sets.Count > 0, cancellationToken);
+        if (result == SetsSaveResult.SessionNotOpen)
+        {
+            await ThrowSessionNotOpenAsync(userId, id, cancellationToken);
+        }
+
+        if (result == SetsSaveResult.SetsChanged)
+        {
+            throw new BusinessLogicException(ErrorCodes.SetsChanged, id);
+        }
     }
 
     private async Task<(EarlyLimitSnapshot? Snapshot, int? RepsMin)> EarlyLimitSnapshotOfAsync(
@@ -302,7 +318,10 @@ public class SessionsService(
     {
         var session = await GetOpenSessionAsync(userId, id, cancellationToken);
 
-        await CloseOpenSessionAsync(session, timeProvider.GetUtcNow(), cancellationToken);
+        if (await CloseOpenSessionAsync(userId, session, timeProvider.GetUtcNow(), cancellationToken) == SessionCloseResult.NotOpen)
+        {
+            await ThrowSessionNotOpenAsync(userId, id, cancellationToken);
+        }
     }
 
     public async Task<LastSessionDto> GetLastSessionAsync(Guid userId, Guid workoutId, CancellationToken cancellationToken)
@@ -549,7 +568,7 @@ public class SessionsService(
             : ExerciseClassProfile.Neutral;
 
     private static ProgressionSettings ToProgressionSettings(WorkoutExercise entry, decimal weightStepKg) =>
-        new(entry.RepsMin, entry.RepsMax, weightStepKg, entry.RirMin, entry.RirMax);
+        new(entry.RepsMin, entry.RepsMax, weightStepKg, entry.RirMin, entry.RirMax, entry.Exercise?.Equipment == Equipment.Bodyweight);
 
     private static DeloadOfferDto? ToDeloadOffer(
         ProgressionSettings settings,
@@ -617,6 +636,17 @@ public class SessionsService(
         return session.FinishedAt is null
             ? session
             : throw new BusinessLogicException(ErrorCodes.SessionAlreadyFinished, id);
+    }
+
+    private async Task ThrowSessionNotOpenAsync(Guid userId, Guid id, CancellationToken cancellationToken)
+    {
+        var session = await sessionsRepository.GetByIdAsync(id, cancellationToken);
+
+        throw new BusinessLogicException(
+            session is not null && session.UserId == userId && session.FinishedAt is not null
+                ? ErrorCodes.SessionAlreadyFinished
+                : ErrorCodes.SessionNotFound,
+            id);
     }
 
     private async Task<ExerciseCard> GetVisibleExerciseAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken) =>

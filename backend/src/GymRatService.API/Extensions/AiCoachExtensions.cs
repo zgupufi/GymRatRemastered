@@ -1,6 +1,8 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
+using GymRatService.API.Middleware;
 using GymRatService.Common.Settings;
+using GymRatService.Service.Interfaces;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Options;
 using OpenAI;
@@ -12,6 +14,8 @@ public static class AiCoachExtensions
     public static IServiceCollection AddAiCoach(this IServiceCollection services, IConfiguration configuration)
     {
         services.Configure<AiCoachSettings>(configuration.GetSection(AiCoachSettings.SectionName));
+
+        services.AddScoped<IChatNotices, ChatNotices>();
 
         services.AddSingleton<IChatClient>(serviceProvider =>
             CreateChatClient(serviceProvider.GetRequiredService<IOptions<AiCoachSettings>>().Value));
@@ -35,6 +39,8 @@ public static class AiCoachExtensions
                 RetryPolicy = new ClientRetryPolicy(maxRetries: 0),
             });
 
-        return client.GetChatClient(settings.Model).AsIChatClient();
+        var chatClient = client.GetChatClient(settings.Model).AsIChatClient();
+
+        return settings.DenyDataCollection ? new DataCollectionChatClient(chatClient) : chatClient;
     }
 }
