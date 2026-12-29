@@ -312,7 +312,7 @@ public static class StrengthStateCalculator
 
     private static bool HasRatingsOnlyAboveTheLimit(IReadOnlyList<SessionStrengthPoint> estimable, StrengthStateSettings settings)
     {
-        var rated = estimable.SelectMany(point => point.Sets).Where(scored => scored.Set.RepsInReserve is not null).ToList();
+        var rated = estimable.Take(1).SelectMany(point => point.Sets).Where(scored => scored.Set.RepsInReserve is not null).ToList();
 
         return rated.Count > 0 && rated.All(scored => scored.Set.Reps > settings.SetScoring.MaximumRirEstimateReps);
     }
