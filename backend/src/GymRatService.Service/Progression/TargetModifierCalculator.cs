@@ -36,14 +36,24 @@ public static class TargetModifierCalculator
         {
             var last = ProgressionCalculator.Exposure(settings, state.PointsOldestFirst[^1], rules);
 
+            var raised = RaisedEffort(settings, rules.Readiness);
+
             if (Held(settings, target, last) is { } held)
             {
                 var hasStrongTrend = HasStrongTrend(settings, state, target.Reason, rules);
-                lostStrongTrend = hasStrongTrend && fatigue.IsPresent;
+                var step = SingleStep(settings, target, last);
+                var stepRepsLeft = RepsLeft(last, step);
 
-                if (hasStrongTrend && !fatigue.IsPresent)
+                var fitsToday = stepRepsLeft >= RepsLeft(last, held.Target) - rules.RepsLeftTolerance
+                    || (!fatigue.IsPresent && stepRepsLeft >= raised.RirMin - rules.RepsLeftTolerance);
+                var keepStep = (hasStrongTrend && !fatigue.IsPresent)
+                    || (fitsToday
+                        && (target.Reason != ProgressionReason.IncreaseWeight || stepRepsLeft >= rules.MinimumRepsLeftToKeepAStep));
+                lostStrongTrend = hasStrongTrend && fatigue.IsPresent && !keepStep;
+
+                if (keepStep)
                 {
-                    modified = SingleStep(settings, target, last);
+                    modified = step;
                     modifiers.Add(TargetModifier.ReadinessKeptStep);
                 }
                 else
@@ -53,7 +63,7 @@ public static class TargetModifierCalculator
                 }
             }
 
-            modifiedSettings = RaisedEffort(settings, rules.Readiness);
+            modifiedSettings = raised;
 
             if (modifiedSettings != settings)
             {
@@ -105,6 +115,20 @@ public static class TargetModifierCalculator
         var reason = target.Reason == ProgressionReason.AddRep ? ProgressionReason.Hold : target.Reason;
 
         return (target with { Reps = heldReps, Reason = reason }, TargetModifier.ReadinessHeldReps);
+    }
+
+    private static decimal RepsLeft(ProgressionExposure last, ProgressionTarget target)
+    {
+        var left = last.TypicalRepsInReserve ?? 0;
+
+        if (target.WeightKg is not { } weightKg || weightKg == 0)
+        {
+            return last.TypicalReps + left - target.Reps;
+        }
+
+        var strengthKg = OneRepMaxFormula.Estimate(last.WeightKg, last.TypicalReps + left);
+
+        return OneRepMaxFormula.RepsDivisor * (strengthKg / weightKg - 1) - target.Reps;
     }
 
     private static ProgressionTarget SingleStep(ProgressionSettings settings, ProgressionTarget target, ProgressionExposure last) =>
