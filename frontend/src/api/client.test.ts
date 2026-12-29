@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiClient, refreshSession, setAccessToken, setUnauthorizedHandler } from './client'
+import {
+  ApiError,
+  apiClient,
+  refreshSession,
+  setAccessToken,
+  setUnauthorizedHandler,
+  setUserChangedHandler,
+} from './client'
 
 function mockFetch(response: Response) {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response)
@@ -369,6 +376,61 @@ describe('silent refresh', () => {
       mockFetch(Response.json({ accessToken: 'fresh', expiresAt: '2999-01-01T00:00:00Z' }))
 
       expect(await refreshSession()).toBe('refreshed')
+    })
+  })
+
+  describe('when another user signs in meanwhile', () => {
+    const tokenFor = (subject: string) => `header.${btoa(JSON.stringify({ sub: subject }))}.signature`
+
+    afterEach(() => setUserChangedHandler(null))
+
+    it('never repeats the request with a token of another user', async () => {
+      setAccessToken(tokenFor('ana'))
+      const changed = vi.fn()
+      setUserChangedHandler(changed)
+      const fetchMock = stubFetch((url) =>
+        url === '/api/auth/refresh' ? refreshed(tokenFor('bogdan')) : unauthorized(),
+      )
+
+      await expect(apiClient.post('/api/settings', { weightUnit: 1 })).rejects.toMatchObject({ status: 0 })
+
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings', '/api/auth/refresh'])
+      expect(changed).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps going when the refreshed token belongs to the same user', async () => {
+      setAccessToken(tokenFor('ana'))
+      const changed = vi.fn()
+      setUserChangedHandler(changed)
+      stubFetch((url, init) => {
+        if (url === '/api/auth/refresh') {
+          return refreshed(tokenFor('ana'))
+        }
+        return new Headers(init?.headers).get('Authorization') === `Bearer ${tokenFor('ana')}`
+          ? Response.json({ id: 1 })
+          : unauthorized()
+      })
+      setAccessToken(tokenFor('ana') + 'x')
+
+      await expect(apiClient.get('/api/things')).resolves.toEqual({ id: 1 })
+      expect(changed).not.toHaveBeenCalled()
+    })
+
+    it('does not compare when a token cannot be read', async () => {
+      setAccessToken('opaque-old')
+      const changed = vi.fn()
+      setUserChangedHandler(changed)
+      stubFetch((url, init) => {
+        if (url === '/api/auth/refresh') {
+          return refreshed('opaque-new')
+        }
+        return new Headers(init?.headers).get('Authorization') === 'Bearer opaque-new'
+          ? Response.json({ id: 2 })
+          : unauthorized()
+      })
+
+      await expect(apiClient.get('/api/things')).resolves.toEqual({ id: 2 })
+      expect(changed).not.toHaveBeenCalled()
     })
   })
 

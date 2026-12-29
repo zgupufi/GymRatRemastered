@@ -20,7 +20,7 @@ public static class WeightStepLearner
             .Select(session => session.SetsInPerformedOrder
                 .Select(set => set.WeightKg)
                 .Where(weightKg => weightKg > 0)
-                .Select(weightKg => ToUnit(weightKg, unit, settings))
+                .Select(weightKg => WeightUnitConversion.FromKilograms(weightKg, unit))
                 .ToList())
             .Where(weights => weights.Count > 0)
             .ToList();
@@ -28,10 +28,10 @@ public static class WeightStepLearner
         var reference = LatestWorkingWeight(sessions, unit, settings);
         var seed = chosen is null
             ? settings.DefaultStep(equipment, reference, unit)
-            : RoundDown(ToUnit(chosen.StepKg, unit, settings), settings.CandidatesFor(unit));
+            : RoundDown(WeightUnitConversion.FromKilograms(chosen.StepKg, unit), settings.CandidatesFor(unit));
         var learned = Pick(Changes(counted), seed, chosen is not null, unit, settings);
 
-        return ToKilograms(learned, unit, settings);
+        return WeightUnitConversion.ToKilograms(learned, unit);
     }
 
     private static decimal LatestWorkingWeight(IReadOnlyList<ExerciseSession> sessions, WeightUnit unit, WeightStepSettings settings) =>
@@ -39,7 +39,7 @@ public static class WeightStepLearner
             .OrderByDescending(session => session.StartedAt)
             .Select(session => session.SetsInPerformedOrder.Select(set => set.WeightKg).DefaultIfEmpty(0).Max())
             .Where(weightKg => weightKg > 0)
-            .Select(weightKg => ToUnit(weightKg, unit, settings))
+            .Select(weightKg => WeightUnitConversion.FromKilograms(weightKg, unit))
             .FirstOrDefault();
 
     private static List<(decimal Change, bool IsBetweenSessions)> Changes(IReadOnlyList<List<decimal>> sessions)
@@ -103,12 +103,4 @@ public static class WeightStepLearner
 
     private static decimal RoundDown(decimal step, IReadOnlyList<decimal> candidates) =>
         candidates.Where(candidate => candidate <= step).DefaultIfEmpty(candidates.Min()).Max();
-
-    private static decimal ToUnit(decimal weightKg, WeightUnit unit, WeightStepSettings settings) =>
-        unit == WeightUnit.Pounds
-            ? Math.Round(weightKg * WeightStepSettings.PoundsPerKilogram / settings.PoundDisplayStep, MidpointRounding.AwayFromZero) * settings.PoundDisplayStep
-            : weightKg;
-
-    private static decimal ToKilograms(decimal step, WeightUnit unit, WeightStepSettings settings) =>
-        unit == WeightUnit.Pounds ? Math.Round(step / WeightStepSettings.PoundsPerKilogram, 4) : step;
 }
