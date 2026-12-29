@@ -21,7 +21,7 @@ public abstract class FilterValidator<TFilter, TSortField> : AbstractValidator<T
             .IsInEnum();
 
         RuleFor(filter => filter.Pagination.Page)
-            .GreaterThanOrEqualTo(1);
+            .InclusiveBetween(1, PaginationFilter.MaximumPage);
 
         RuleFor(filter => filter.Pagination.PageSize)
             .InclusiveBetween(1, PaginationFilter.MaximumPageSize);

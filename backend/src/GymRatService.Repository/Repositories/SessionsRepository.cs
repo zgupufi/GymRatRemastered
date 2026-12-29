@@ -35,7 +35,10 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .ThenByDescending(session => session.Id)
             .Skip(pagination.Skip)
             .Take(pagination.PageSize)
-            .Select(session => new SessionHistoryRow(session.Id, session.WorkoutName, session.StartedAt, session.DurationSeconds, session.DurationOverrideSeconds))
+            .Select(session => new SessionHistoryRow(
+                session.Id,
+                context.Workouts.Where(workout => workout.Id == session.WorkoutId).Select(workout => workout.Name).FirstOrDefault() ?? session.WorkoutName,
+                session.StartedAt, session.DurationSeconds, session.DurationOverrideSeconds))
             .ToListAsync(cancellationToken);
 
         return (new PagedResult<SessionHistoryRow>(items, pagination.Page, pagination.PageSize, count), starts);
@@ -159,7 +162,7 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
 
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation() || exception.IsForeignKeyViolation())
         {
             context.Entry(session).State = EntityState.Detached;
 

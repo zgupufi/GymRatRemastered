@@ -15,7 +15,7 @@ public static class TrendSummarizer
         ProgressionRules rules)
     {
         var dated = state.TrendPointsOldestFirst
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Zip(
                 ProgressionCalculator.TrendExposures(settings, state, rules),
                 (point, exposure) => new DatedExposure(point.StartedAt, exposure))
