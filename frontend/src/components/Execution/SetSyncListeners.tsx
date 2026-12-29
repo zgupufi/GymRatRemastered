@@ -12,7 +12,7 @@ export function SetSync() {
       onLateSets((workoutName, count) =>
         showToast(
           'success',
-          `${count} ${count === 1 ? 'set was' : 'sets were'} added to your finished ${workoutName} workout.`,
+          `${count} ${count === 1 ? 'set' : 'sets'} from this phone ${count === 1 ? 'was' : 'were'} added to your finished ${workoutName} workout.`,
         ),
       ),
     [showToast],
