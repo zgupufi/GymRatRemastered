@@ -1,3 +1,4 @@
+using GymRatService.Common.Constants;
 using GymRatService.Common.Enums;
 
 namespace GymRatService.Service.Progression;
@@ -162,7 +163,7 @@ public static class ProgressionCalculator
         List<LoggedSet> top,
         ProgressionRules rules)
     {
-        var candidates = top.Where(set => set.Reps >= rules.MinimumAnchorReps).ToList();
+        var candidates = top.Where(set => set.Reps >= Math.Min(rules.MinimumAnchorReps, settings.RepsMin)).ToList();
         var heaviestKg = (candidates.Count > 0 ? candidates : top).Max(set => set.WeightKg);
         var heaviestSets = all.Where(set => set.WeightKg == heaviestKg).ToList();
 
@@ -559,5 +560,5 @@ public static class ProgressionCalculator
         ProgressionReason reason,
         ProgressionExposure last,
         IReadOnlyList<TargetReasonDetail> details) =>
-        new(weightKg, reps, reason, last.WeightKg, last.Sets.Select(set => set.Reps).ToList(), details);
+        new(Math.Min(weightKg, SetLimits.MaximumWeightKg), Math.Min(reps, SetLimits.MaximumReps), reason, last.WeightKg, last.Sets.Select(set => set.Reps).ToList(), details);
 }

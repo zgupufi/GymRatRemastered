@@ -463,7 +463,8 @@ public class SessionsService(
 
         return exerciseIds.ToDictionary(
             id => id,
-            id => (IReadOnlyList<ExerciseSession>)byExercise[id]
+            id => MistypedSetFilter.Clean(
+                byExercise[id]
                 .GroupBy(set => set.SessionId)
                 .Select(group => new ExerciseSession(
                     group.First().Session!.StartedAt,
@@ -471,7 +472,8 @@ public class SessionsService(
                     group.Select(set => set.TargetReason).FirstOrDefault(reason => reason is not null),
                     aches.Contains((group.Key, id)),
                     group.Select(set => set.PlannedRepsMin).FirstOrDefault(range => range is not null)))
-                .ToArray());
+                .ToArray(),
+                StrengthStateSettings.Default));
     }
 
     private static IReadOnlyDictionary<Guid, StrengthState> ToStrengthStates(
