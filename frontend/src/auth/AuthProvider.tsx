@@ -31,6 +31,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [sessionExpired, setSessionExpired] = useState(false)
   const attempts = useRef(0)
   const [recovering, setRecovering] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const statusRef = useRef(status)
+  const onlinePending = useRef(false)
 
   const endSession = useCallback(() => {
     setRecovering(false)
@@ -54,6 +57,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const controller = new AbortController()
 
+    function failed() {
+      if (onlinePending.current) {
+        onlinePending.current = false
+        setAttempt((current) => current + 1)
+        return
+      }
+      setStatus('unreachable')
+    }
+
     async function restore() {
       const outcome = await refreshSession()
       if (controller.signal.aborted) {
@@ -64,7 +76,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return
       }
       if (outcome === 'unavailable') {
-        setStatus('unreachable')
+        failed()
         return
       }
       try {
@@ -81,14 +93,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           endSession()
         } else {
           setAccessToken(null)
-          setStatus('unreachable')
+          failed()
         }
       }
     }
 
     void restore()
     return () => controller.abort()
-  }, [status, endSession])
+  }, [status, attempt, endSession])
 
   const userId = user?.id ?? null
 
@@ -127,6 +139,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
+    statusRef.current = status
+  })
+
+  useEffect(() => {
+    const onOnline = () => {
+      if (statusRef.current === 'unreachable') {
+        retry()
+      } else if (statusRef.current === 'loading') {
+        onlinePending.current = true
+      }
+    }
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [retry])
+
+  useEffect(() => {
     if (status === 'authenticated' || status === 'anonymous') {
       attempts.current = 0
     }
@@ -150,11 +178,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         attemptNow()
       }
     }, delay)
-    window.addEventListener('online', retry)
     document.addEventListener('visibilitychange', onVisible)
     return () => {
       clearTimeout(timer)
-      window.removeEventListener('online', retry)
       document.removeEventListener('visibilitychange', onVisible)
     }
   }, [status, retry])
