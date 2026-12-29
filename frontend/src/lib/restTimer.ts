@@ -185,8 +185,9 @@ function finish(endedAt: number): void {
     restOverHaptic()
     hideRestNowPlaying()
   } else {
-    const throughLockScreen = endRestNowPlaying(current.soundEnabled, endedAt)
-    signalRestOver(current.soundEnabled && !throughLockScreen, endedAt)
+    const sound = current.soundEnabled
+    const throughLockScreen = endRestNowPlaying(sound, endedAt, () => signalRestOver(sound, endedAt, false))
+    signalRestOver(sound && !throughLockScreen, endedAt)
     if (!throughLockScreen) {
       hideRestNowPlaying()
     }

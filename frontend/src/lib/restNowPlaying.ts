@@ -18,7 +18,7 @@ const TONE_HZ = 880
 const TONE_SECONDS = 0.25
 const TONE_GAP_SECONDS = 0.1
 const TONE_COUNT = 2
-const TONE_VOLUME = 90
+const TONE_VOLUME = 25
 const TONE_END_MS = 1500
 const LATE_TONE_MS = 15_000
 
@@ -27,6 +27,7 @@ let loopUrl = ''
 let toneUrl = ''
 let toneMode = false
 let toneTimer: number | undefined
+let toneRun = 0
 let current: RestNowPlaying | null = null
 let ticker: number | undefined
 let shown = ''
@@ -237,6 +238,7 @@ export function showRestNowPlaying(rest: RestNowPlaying): void {
 }
 
 function restoreLoop(): void {
+  toneRun += 1
   window.clearTimeout(toneTimer)
   if (audio) {
     audio.onended = null
@@ -248,7 +250,7 @@ function restoreLoop(): void {
   toneMode = false
 }
 
-export function endRestNowPlaying(soundEnabled: boolean, endedAt: number): boolean {
+export function endRestNowPlaying(soundEnabled: boolean, endedAt: number, onSilent: () => void): boolean {
   if (!supported() || !audio || current === null) {
     return false
   }
@@ -264,10 +266,25 @@ export function endRestNowPlaying(soundEnabled: boolean, endedAt: number): boole
   player.loop = false
   player.src = toneUrl
   player.currentTime = 0
-  const done = () => hideRestNowPlaying()
-  player.onended = done
-  toneTimer = window.setTimeout(done, TONE_END_MS)
-  void player.play().catch(done)
+  const run = toneRun
+  let started = false
+  const silent = () => {
+    if (run === toneRun) {
+      hideRestNowPlaying()
+      onSilent()
+    }
+  }
+  player.onended = () => hideRestNowPlaying()
+  toneTimer = window.setTimeout(() => {
+    if (started) {
+      hideRestNowPlaying()
+    } else {
+      silent()
+    }
+  }, TONE_END_MS)
+  void player.play().then(() => {
+    started = true
+  }, silent)
   return true
 }
 
