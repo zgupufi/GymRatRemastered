@@ -39,12 +39,15 @@ export function useRestTimer() {
     setNow(Date.now())
   }, [])
 
-  const finish = useCallback(() => {
-    setEnd(null)
-    setFinished(true)
-    signalRestOver(soundRef.current)
-    hideRestNowPlaying()
-  }, [setEnd])
+  const finish = useCallback(
+    (endedAt: number) => {
+      setEnd(null)
+      setFinished(true)
+      signalRestOver(soundRef.current, endedAt)
+      hideRestNowPlaying()
+    },
+    [setEnd],
+  )
 
   const check = useCallback(() => {
     const end = endAtRef.current
@@ -53,7 +56,7 @@ export function useRestTimer() {
     }
     const current = Date.now()
     if (current >= end) {
-      finish()
+      finish(end)
     } else {
       setNow(current)
     }
@@ -112,7 +115,7 @@ export function useRestTimer() {
     if (endAtRef.current !== null) {
       const next = endAtRef.current - REDUCE_SECONDS * 1000
       if (next - Date.now() <= 0) {
-        finish()
+        finish(Date.now())
       } else {
         totalRef.current = Math.max(1, totalRef.current - REDUCE_SECONDS)
         setEnd(next)

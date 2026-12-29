@@ -16,6 +16,7 @@ import { acceptDeload, declineDeload, endDeload } from '../../api/deloads'
 import type { Workout } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
 import { useRestTimer } from '../../hooks/useRestTimer'
+import { useScreenWakeLock } from '../../lib/wakeLock'
 import { useStopwatch } from '../../hooks/useStopwatch'
 import { formatClock } from '../../lib/clock'
 import { setCompletedHaptic, workoutFinishedHaptic } from '../../lib/haptics'
@@ -174,6 +175,7 @@ export function RunningWorkout({
   const sessionOver = useRef(false)
   const mounted = useRef(true)
   const rest = useRestTimer()
+  useScreenWakeLock()
   const targetsVersion = useRef(0)
   const refreshTargets = async () => {
     const version = ++targetsVersion.current

@@ -7,8 +7,21 @@ const TONE_SECONDS = 0.25
 const TONE_GAP_SECONDS = 0.1
 const TONE_COUNT = 2
 const TONE_GAIN = 0.2
+const LATE_SIGNAL_MS = 15_000
 
 let audioContext: AudioContext | null = null
+let resumeRequested = false
+
+function isPaused(context: AudioContext): boolean {
+  return context.state !== 'running' && context.state !== 'closed'
+}
+
+function wakeOnVisible(): void {
+  if (document.visibilityState === 'visible' && audioContext && readSoundEnabled() && isPaused(audioContext)) {
+    resumeRequested = true
+    void audioContext.resume().catch(() => undefined)
+  }
+}
 
 function getAudioContext(): AudioContext | null {
   if (audioContext) {
@@ -19,6 +32,7 @@ function getAudioContext(): AudioContext | null {
   }
   setAudioSessionType('ambient')
   audioContext = new window.AudioContext()
+  document.addEventListener('visibilitychange', wakeOnVisible)
   return audioContext
 }
 
@@ -38,10 +52,21 @@ export function writeSoundEnabled(enabled: boolean): void {
   }
 }
 
-function resumeIfSuspended(context: AudioContext): void {
-  if (context.state === 'suspended') {
-    void context.resume().catch(() => undefined)
+function resumeIfPaused(context: AudioContext): void {
+  if (!isPaused(context)) {
+    resumeRequested = false
+    return
   }
+  if (resumeRequested) {
+    void context
+      .suspend()
+      .catch(() => undefined)
+      .then(() => context.resume())
+      .catch(() => undefined)
+    return
+  }
+  resumeRequested = true
+  void context.resume().catch(() => undefined)
 }
 
 export function prepareRestSignal(): void {
@@ -50,7 +75,7 @@ export function prepareRestSignal(): void {
   }
   const context = getAudioContext()
   if (context) {
-    resumeIfSuspended(context)
+    resumeIfPaused(context)
   }
 }
 
@@ -69,14 +94,26 @@ function playTone(context: AudioContext): void {
   }
 }
 
-export function signalRestOver(soundEnabled: boolean): void {
+export function signalRestOver(soundEnabled: boolean, endedAt: number = Date.now()): void {
   restOverHaptic()
-  if (!soundEnabled) {
+  if (!soundEnabled || Date.now() - endedAt > LATE_SIGNAL_MS) {
     return
   }
   const context = getAudioContext()
-  if (context) {
-    resumeIfSuspended(context)
-    playTone(context)
+  if (!context || context.state === 'closed') {
+    return
   }
+  if (!isPaused(context)) {
+    playTone(context)
+    return
+  }
+  resumeRequested = true
+  void context
+    .resume()
+    .then(() => {
+      if (context.state === 'running' && Date.now() - endedAt <= LATE_SIGNAL_MS) {
+        playTone(context)
+      }
+    })
+    .catch(() => undefined)
 }

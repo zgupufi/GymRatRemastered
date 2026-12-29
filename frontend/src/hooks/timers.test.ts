@@ -185,7 +185,7 @@ describe('timers', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(signal).toHaveBeenCalledTimes(1)
-    expect(signal).toHaveBeenCalledWith(true)
+    expect(signal).toHaveBeenCalledWith(true, expect.any(Number))
   })
 
   it('shows the rest as over for a few seconds then clears it', () => {
@@ -245,7 +245,7 @@ describe('timers', () => {
     act(() => {
       vi.advanceTimersByTime(1000)
     })
-    expect(signal).toHaveBeenCalledWith(false)
+    expect(signal).toHaveBeenCalledWith(false, expect.any(Number))
 
     const { result: next } = renderHook(() => useRestTimer())
     expect(next.current.soundEnabled).toBe(false)

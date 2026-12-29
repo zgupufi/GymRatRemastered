@@ -10,6 +10,10 @@ class FakeAudioContext {
     this.state = 'running'
     return Promise.resolve()
   })
+  suspend = vi.fn(() => {
+    this.state = 'suspended'
+    return Promise.resolve()
+  })
 
   constructor() {
     FakeAudioContext.instances.push(this)
@@ -71,6 +75,7 @@ describe('restSignal', () => {
     const { signalRestOver } = await import('./restSignal')
 
     signalRestOver(true)
+    await Promise.resolve()
 
     expect(vibrate).toHaveBeenCalledTimes(1)
     expect(FakeAudioContext.instances).toHaveLength(1)
@@ -100,15 +105,97 @@ describe('restSignal', () => {
   it('resumes a suspended context before the tone and ignores a rejected resume', async () => {
     const { signalRestOver } = await import('./restSignal')
     signalRestOver(true)
+    await Promise.resolve()
+    await Promise.resolve()
     const context = FakeAudioContext.instances[0]
+    expect(context.oscillators).toHaveLength(2)
     context.state = 'suspended'
     context.resume.mockImplementationOnce(() => Promise.reject(new Error('blocked')))
 
     expect(() => signalRestOver(true)).not.toThrow()
     await Promise.resolve()
+    await Promise.resolve()
 
     expect(context.resume).toHaveBeenCalledTimes(2)
-    expect(context.oscillators).toHaveLength(4)
+    expect(context.oscillators).toHaveLength(2)
+  })
+
+  it('resumes an interrupted context when a rest starts, ends and the page becomes visible', async () => {
+    const { prepareRestSignal, signalRestOver } = await import('./restSignal')
+    prepareRestSignal()
+    const context = FakeAudioContext.instances[0]
+
+    context.state = 'interrupted'
+    context.resume.mockClear()
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(context.resume).toHaveBeenCalledTimes(1)
+
+    context.state = 'interrupted'
+    signalRestOver(true)
+    expect(context.resume).toHaveBeenCalledTimes(2)
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(context.oscillators).toHaveLength(2)
+  })
+
+  it('does not resume a closed context or wake one on a muted page', async () => {
+    const { prepareRestSignal, signalRestOver, writeSoundEnabled } = await import('./restSignal')
+    prepareRestSignal()
+    const context = FakeAudioContext.instances[0]
+    context.resume.mockClear()
+
+    context.state = 'closed'
+    prepareRestSignal()
+    signalRestOver(true)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(context.resume).not.toHaveBeenCalled()
+    expect(context.oscillators).toHaveLength(0)
+
+    context.state = 'interrupted'
+    writeSoundEnabled(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(context.resume).not.toHaveBeenCalled()
+  })
+
+  it('plans no tone while the context stays paused', async () => {
+    const { prepareRestSignal, signalRestOver } = await import('./restSignal')
+    prepareRestSignal()
+    const context = FakeAudioContext.instances[0]
+    context.state = 'interrupted'
+    context.resume.mockImplementation(() => new Promise(() => undefined))
+
+    signalRestOver(true)
+    await Promise.resolve()
+
+    expect(context.oscillators).toHaveLength(0)
+  })
+
+  it('plays no tone for a rest that ended more than 15 seconds ago', async () => {
+    const { prepareRestSignal, signalRestOver } = await import('./restSignal')
+    prepareRestSignal()
+    const context = FakeAudioContext.instances[0]
+    context.state = 'running'
+
+    signalRestOver(true, Date.now() - 16_000)
+    signalRestOver(true, Date.now() - 5_000)
+
+    expect(context.oscillators).toHaveLength(2)
+    expect(vibrate).toHaveBeenCalledTimes(2)
+  })
+
+  it('restarts a context that does not wake on the next rest', async () => {
+    const { prepareRestSignal } = await import('./restSignal')
+    prepareRestSignal()
+    const context = FakeAudioContext.instances[0]
+    context.state = 'interrupted'
+    context.resume.mockImplementationOnce(() => Promise.resolve())
+
+    prepareRestSignal()
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(context.suspend).toHaveBeenCalledTimes(1)
+    expect(context.resume).toHaveBeenCalledTimes(2)
   })
 
   it('does nothing when the browser has no vibration or audio support', async () => {
