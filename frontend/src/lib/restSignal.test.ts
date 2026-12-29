@@ -180,7 +180,7 @@ describe('restSignal', () => {
     signalRestOver(true, Date.now() - 5_000)
 
     expect(context.oscillators).toHaveLength(2)
-    expect(vibrate).toHaveBeenCalledTimes(2)
+    expect(vibrate).toHaveBeenCalledTimes(1)
   })
 
   it('restarts a context that does not wake on the next rest', async () => {

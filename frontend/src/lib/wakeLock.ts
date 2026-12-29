@@ -7,6 +7,7 @@ export function useScreenWakeLock(): void {
     }
     let sentinel: WakeLockSentinel | null = null
     let pending = false
+    let again = false
     let cancelled = false
 
     const release = (lock: WakeLockSentinel) => {
@@ -14,7 +15,11 @@ export function useScreenWakeLock(): void {
     }
 
     const acquire = async () => {
-      if (cancelled || pending || sentinel || document.visibilityState !== 'visible') {
+      if (cancelled || sentinel || document.visibilityState !== 'visible') {
+        return
+      }
+      if (pending) {
+        again = true
         return
       }
       pending = true
@@ -34,6 +39,10 @@ export function useScreenWakeLock(): void {
         sentinel = null
       } finally {
         pending = false
+        if (again) {
+          again = false
+          void acquire()
+        }
       }
     }
 

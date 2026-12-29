@@ -10,7 +10,7 @@ const TONE_GAIN = 0.2
 const LATE_SIGNAL_MS = 15_000
 
 let audioContext: AudioContext | null = null
-let resumeRequested = false
+let resumeAttempted = false
 
 function isPaused(context: AudioContext): boolean {
   return context.state !== 'running' && context.state !== 'closed'
@@ -18,7 +18,7 @@ function isPaused(context: AudioContext): boolean {
 
 function wakeOnVisible(): void {
   if (document.visibilityState === 'visible' && audioContext && readSoundEnabled() && isPaused(audioContext)) {
-    resumeRequested = true
+    resumeAttempted = true
     void audioContext.resume().catch(() => undefined)
   }
 }
@@ -54,10 +54,10 @@ export function writeSoundEnabled(enabled: boolean): void {
 
 function resumeIfPaused(context: AudioContext): void {
   if (!isPaused(context)) {
-    resumeRequested = false
+    resumeAttempted = false
     return
   }
-  if (resumeRequested) {
+  if (resumeAttempted) {
     void context
       .suspend()
       .catch(() => undefined)
@@ -65,7 +65,7 @@ function resumeIfPaused(context: AudioContext): void {
       .catch(() => undefined)
     return
   }
-  resumeRequested = true
+  resumeAttempted = true
   void context.resume().catch(() => undefined)
 }
 
@@ -95,8 +95,11 @@ function playTone(context: AudioContext): void {
 }
 
 export function signalRestOver(soundEnabled: boolean, endedAt: number = Date.now()): void {
+  if (Date.now() - endedAt > LATE_SIGNAL_MS) {
+    return
+  }
   restOverHaptic()
-  if (!soundEnabled || Date.now() - endedAt > LATE_SIGNAL_MS) {
+  if (!soundEnabled) {
     return
   }
   const context = getAudioContext()
@@ -107,7 +110,7 @@ export function signalRestOver(soundEnabled: boolean, endedAt: number = Date.now
     playTone(context)
     return
   }
-  resumeRequested = true
+  resumeAttempted = true
   void context
     .resume()
     .then(() => {

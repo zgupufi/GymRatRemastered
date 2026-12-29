@@ -69,6 +69,26 @@ describe('useScreenWakeLock', () => {
     unmount()
   })
 
+  it('asks again when the page becomes visible while a request is still open', async () => {
+    let refuse: (reason: Error) => void = () => undefined
+    request
+      .mockReturnValueOnce(
+        new Promise((_, reject) => {
+          refuse = reject
+        }),
+      )
+      .mockResolvedValue(makeSentinel())
+    const { unmount } = renderHook(() => useScreenWakeLock())
+    expect(request).toHaveBeenCalledTimes(1)
+
+    setVisibility('hidden')
+    setVisibility('visible')
+    refuse(new Error('page was hidden'))
+
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    unmount()
+  })
+
   it('releases the lock on unmount', async () => {
     const sentinel = makeSentinel()
     request.mockResolvedValue(sentinel)
