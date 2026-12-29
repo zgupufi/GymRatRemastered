@@ -33,6 +33,9 @@ public interface ISessionsRepository
 
     Task<WorkoutSession?> GetOpenHeaderAsync(Guid userId, CancellationToken cancellationToken);
 
+    Task<RecoveredSessionResult> AddRecoveredAsync(
+        WorkoutSession session, Func<CancellationToken, Task> afterAdd, CancellationToken cancellationToken);
+
     Task<CorrectedSetsResult> SaveCorrectedSetsAsync(
         Guid userId,
         Guid sessionId,
@@ -103,6 +106,12 @@ public enum SetsSaveResult
     Saved,
     SessionNotOpen,
     SetsChanged,
+}
+
+public enum RecoveredSessionResult
+{
+    Added,
+    Exists,
 }
 
 public enum CorrectedSetsResult
