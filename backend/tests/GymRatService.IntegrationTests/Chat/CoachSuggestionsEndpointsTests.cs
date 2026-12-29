@@ -221,7 +221,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal(3, reply.Suggestions.Count);
-        var last = ScriptedChatClient.LastToolResult(_chat.Calls[^1]);
+        var last = ScriptedChatClient.LastToolElement(_chat.Calls[^1]);
         Assert.Equal(ErrorCodes.CoachTooManyProposals, last.GetProperty("error").GetString());
     }
 
@@ -244,7 +244,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
 
         // Assert
         Assert.Empty(reply.Suggestions);
-        var last = ScriptedChatClient.LastToolResult(_chat.Calls[^1]);
+        var last = ScriptedChatClient.LastToolElement(_chat.Calls[^1]);
         Assert.Equal(ErrorCodes.CoachTooManyProposals, last.GetProperty("error").GetString());
     }
 
@@ -345,8 +345,8 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var results = ScriptedChatClient.ToolResultElements(_chat.Calls[^1]);
         var set = results[0][0].GetProperty("sets")[0];
         Assert.Equal((8, 80m, 0), (set.GetProperty("reps").GetInt32(), set.GetProperty("weightKg").GetDecimal(), set.GetProperty("repsInReserve").GetInt32()));
-        using var state = JsonDocument.Parse(results[1].GetString()!);
-        var target = state.RootElement.GetProperty("exercises")[0].GetProperty("target");
+        var state = results[1];
+        var target = state.GetProperty("exercises")[0].GetProperty("target");
         Assert.Equal(nameof(ProgressionReason.Hold), target.GetProperty("reason").GetString());
         Assert.False(target.TryGetProperty("setAdjustment", out _));
     }

@@ -2,13 +2,13 @@ namespace GymRatService.Service.Progression;
 
 public static class OneRepMaxFormula
 {
-    private const decimal EpleyRepsDivisor = 30m;
+    internal const decimal RepsDivisor = 30m;
 
     public static decimal Estimate(decimal weightKg, int repsToFailure)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(repsToFailure, 1);
 
-        return repsToFailure == 1 ? weightKg : weightKg * (EpleyRepsDivisor + repsToFailure) / EpleyRepsDivisor;
+        return repsToFailure == 1 ? weightKg : weightKg * (RepsDivisor + repsToFailure) / RepsDivisor;
     }
 
     public static decimal LoadFor(decimal oneRepMaxKg, int reps, int repsInReserve)
@@ -18,6 +18,6 @@ public static class OneRepMaxFormula
 
         var repsToFailure = reps + repsInReserve;
 
-        return repsToFailure == 1 ? oneRepMaxKg : oneRepMaxKg * EpleyRepsDivisor / (EpleyRepsDivisor + repsToFailure);
+        return repsToFailure == 1 ? oneRepMaxKg : oneRepMaxKg * RepsDivisor / (RepsDivisor + repsToFailure);
     }
 }

@@ -556,7 +556,7 @@ public class SessionsService(
             : ExerciseClassProfile.Neutral;
 
     private static ProgressionSettings ToProgressionSettings(WorkoutExercise entry, decimal weightStepKg) =>
-        new(entry.RepsMin, entry.RepsMax, weightStepKg, entry.RirMin, entry.RirMax);
+        new(entry.RepsMin, entry.RepsMax, weightStepKg, entry.RirMin, entry.RirMax, entry.Exercise?.Equipment == Equipment.Bodyweight);
 
     private static DeloadOfferDto? ToDeloadOffer(
         ProgressionSettings settings,

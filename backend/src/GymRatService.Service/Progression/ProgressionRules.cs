@@ -22,6 +22,12 @@ public sealed record ProgressionRules
 
     public int MinimumRepeatedLimitSets { get; init; } = 2;
 
+    public decimal MaximumUnratedRaiseFraction { get; init; } = 0.05m;
+
+    public decimal MaximumRepeatedEasyRaiseFraction { get; init; } = 0.10m;
+
+    public int RepsAboveRangeToRaiseAnyway { get; init; } = 4;
+
     public int MaximumStepsUp { get; init; } = 1;
 
     public decimal MaximumMultiStepIncreaseFraction { get; init; }
