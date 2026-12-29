@@ -100,21 +100,53 @@ describe('Coach suggestions in the chat', () => {
     expect(announceWorkoutsChanged).not.toHaveBeenCalled()
   })
 
-  it('shows the server message when applying fails and keeps the buttons', async () => {
+  it.each([
+    ['BLException_CoachService_SuggestionStale', 'was edited after this was suggested'],
+    ['BLException_CoachService_SuggestionNotPending', 'Ask the coach again'],
+    ['BLException_CoachService_SuggestionNotFound', 'Ask the coach again'],
+  ])('switches the card off with an explanation for %s', async (code, text) => {
+    vi.mocked(applySuggestion).mockRejectedValue(new ApiError(400, 'raw text with id 0193c0de-1111', code))
+    const { user, card } = await askCoach()
+
+    await user.click(within(card).getByRole('button', { name: 'Apply' }))
+
+    expect(await within(card).findByText('No longer available')).toBeInTheDocument()
+    expect(within(card).getByText(new RegExp(text))).toBeInTheDocument()
+    expect(within(card).queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument()
+    expect(card.textContent).not.toContain('0193c0de')
+  })
+
+  it('shows a named message without an id when the exercise left the workout', async () => {
     vi.mocked(applySuggestion).mockRejectedValue(
-      new ApiError(
-        400,
-        'The workout changed after suggestion c1 was made.',
-        'BLException_CoachService_SuggestionStale',
-      ),
+      new ApiError(400, 'raw 0193c0de', 'BLException_CoachService_ExerciseNotInWorkout'),
     )
     const { user, card } = await askCoach()
 
     await user.click(within(card).getByRole('button', { name: 'Apply' }))
 
-    expect(await within(card).findByRole('alert')).toHaveTextContent(
-      'The workout changed after suggestion c1 was made.',
+    expect(await within(card).findByRole('alert')).toHaveTextContent('Bench Press is no longer in Push Day.')
+    expect(within(card).getByRole('button', { name: 'Not now' })).toBeEnabled()
+  })
+
+  it('never shows the server text of another coach error code', async () => {
+    vi.mocked(applySuggestion).mockRejectedValue(
+      new ApiError(400, 'raw text 0193c0de', 'BLException_CoachService_InvalidChange'),
     )
+    const { user, card } = await askCoach()
+
+    await user.click(within(card).getByRole('button', { name: 'Apply' }))
+
+    expect(await within(card).findByRole('alert')).toHaveTextContent('The coach could not do that.')
+    expect(card.textContent).not.toContain('0193c0de')
+  })
+
+  it('keeps the buttons when the server fails', async () => {
+    vi.mocked(applySuggestion).mockRejectedValue(new ApiError(500, 'boom'))
+    const { user, card } = await askCoach()
+
+    await user.click(within(card).getByRole('button', { name: 'Apply' }))
+
+    expect(await within(card).findByRole('alert')).toBeInTheDocument()
     expect(within(card).getByRole('button', { name: 'Apply' })).toBeEnabled()
   })
 
@@ -132,18 +164,28 @@ describe('Coach suggestions in the chat', () => {
     expect(await screen.findByText('No longer available')).toBeInTheDocument()
   })
 
-  it('does not ask the server when nothing is pending', async () => {
-    saveChatEntries('ana', [
-      { id: 0, kind: 'user', content: 'Help' },
-      { id: 1, kind: 'assistant', content: 'Done.', suggestions: [{ ...suggestion, status: 'Applied' }] },
-    ])
+  it('shows a pending suggestion that is not in the chat and applies it', async () => {
+    vi.mocked(getPendingSuggestions).mockResolvedValue({ items: [suggestion], page: 1, pageSize: 100, totalCount: 1 })
     const user = userEvent.setup()
     render(<ChatWidget owner="ana" hidden={false} />)
 
     await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
 
-    await waitFor(() => expect(screen.getByText('Applied')).toBeInTheDocument())
-    expect(getPendingSuggestions).not.toHaveBeenCalled()
+    expect(await screen.findByText('Waiting for your answer')).toBeInTheDocument()
+    const card = screen.getByRole('region', { name: 'Suggested change for Bench Press · Push Day' })
+    await user.click(within(card).getByRole('button', { name: 'Apply' }))
+    expect(await within(card).findByText('Applied')).toBeInTheDocument()
+  })
+
+  it('shows no waiting section when nothing is pending', async () => {
+    vi.mocked(getPendingSuggestions).mockResolvedValue({ items: [], page: 1, pageSize: 100, totalCount: 0 })
+    const user = userEvent.setup()
+    render(<ChatWidget owner="ana" hidden={false} />)
+
+    await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
+
+    await waitFor(() => expect(getPendingSuggestions).toHaveBeenCalled())
+    expect(screen.queryByText('Waiting for your answer')).not.toBeInTheDocument()
   })
 
   it('shows only the reps change when the range alone changes', async () => {

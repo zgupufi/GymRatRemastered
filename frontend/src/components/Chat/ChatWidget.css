@@ -870,3 +870,16 @@ section.coach__suggestion:focus-visible {
     flex: none;
   }
 }
+
+.coach__waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.coach__waiting-title {
+  margin: 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-3);
+}

@@ -28,7 +28,7 @@ export function ChatWidget({ owner, hidden }: { owner: string; hidden: boolean }
     setOpen(false)
   }
 
-  const { entries, pending, send, retry, clear, resolveSuggestion, refreshSuggestions } = useChat(owner)
+  const { entries, waiting, pending, send, retry, clear, resolveSuggestion, refreshSuggestions } = useChat(owner)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -52,7 +52,7 @@ export function ChatWidget({ owner, hidden }: { owner: string; hidden: boolean }
       return
     }
     const controller = new AbortController()
-    refreshSuggestions(controller.signal).catch(() => undefined)
+    refreshSuggestions(controller.signal, false).catch(() => undefined)
     return () => controller.abort()
   }, [open, refreshSuggestions])
 
@@ -150,6 +150,17 @@ export function ChatWidget({ owner, hidden }: { owner: string; hidden: boolean }
             </header>
 
             <div className="coach__messages" ref={listRef} role="log" aria-live="polite">
+              {waiting.length > 0 ? (
+                <div className="coach__waiting">
+                  <p className="coach__waiting-title">Waiting for your answer</p>
+                  {waiting
+                    .flatMap((entry) => entry.suggestions ?? [])
+                    .map((suggestion) => (
+                      <SuggestionCard key={suggestion.id} suggestion={suggestion} onResolve={resolveSuggestion} />
+                    ))}
+                </div>
+              ) : null}
+
               {entries.length === 0 ? (
                 <div className="coach__empty">
                   <span className="coach__avatar coach__avatar--large" aria-hidden="true">
