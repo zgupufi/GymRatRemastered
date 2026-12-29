@@ -985,7 +985,9 @@
 
 .execution__results li a {
   color: inherit;
-  text-decoration: none;
+  text-decoration: underline;
+  text-decoration-color: var(--emerald);
+  text-underline-offset: 0.25em;
 }
 
 .execution__results li small {

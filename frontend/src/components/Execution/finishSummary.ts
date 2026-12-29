@@ -99,17 +99,23 @@ export function compareText(item: ExerciseResult, unit: WeightUnit): string | nu
   if (item.planned) {
     return last
   }
-  if (best.weightKg === lastBest.weightKg && best.reps === lastBest.reps) {
+  const added = displayWeight(best.weightKg, unit) - displayWeight(lastBest.weightKg, unit)
+  const more = best.reps - lastBest.reps
+  if (added === 0 && more === 0) {
     return 'Same as last time'
   }
-  if (best.weightKg > lastBest.weightKg) {
-    return `+${displayWeight(best.weightKg - lastBest.weightKg, unit)} ${unitLabel(unit).toLowerCase()} since last time`
+  if (added > 0) {
+    const gain = `+${added} ${unitLabel(unit).toLowerCase()}`
+    return more < 0 ? `${gain}, ${repCount(-more)} fewer since last time` : `${gain} since last time`
   }
-  if (best.weightKg === lastBest.weightKg && best.reps > lastBest.reps) {
-    const more = best.reps - lastBest.reps
-    return `+${more} ${more === 1 ? 'rep' : 'reps'} since last time`
+  if (added === 0 && more > 0) {
+    return `+${repCount(more)} since last time`
   }
   return last
+}
+
+function repCount(count: number): string {
+  return `${count} ${count === 1 ? 'rep' : 'reps'}`
 }
 
 export function volumeCompareText(result: WorkoutResult, unit: WeightUnit): string | null {

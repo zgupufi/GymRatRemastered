@@ -72,11 +72,35 @@ describe('finishSummary', () => {
   it('says how much heavier, or how many reps more, the best set was', () => {
     const last = lastSession({ a: [{ reps: 8, weightKg: 60 }] })
 
-    expect(compareText(run([done('62.5', '6')], last).exercises[0], kg)).toBe('+2.5 kg since last time')
+    expect(compareText(run([done('62.5', '8')], last).exercises[0], kg)).toBe('+2.5 kg since last time')
     expect(compareText(run([done('60', '9')], last).exercises[0], kg)).toBe('+1 rep since last time')
     expect(compareText(run([done('60', '10')], last).exercises[0], kg)).toBe('+2 reps since last time')
     expect(compareText(run([done('60', '8')], last).exercises[0], kg)).toBe('Same as last time')
     expect(compareText(run([done('57.5', '8')], last).exercises[0], kg)).toBe('Last time 60 kg × 8')
+  })
+
+  it('says when a heavier set came with fewer reps', () => {
+    const last = lastSession({ a: [{ reps: 8, weightKg: 60 }] })
+
+    expect(compareText(run([done('62.5', '6')], last).exercises[0], kg)).toBe('+2.5 kg, 2 reps fewer since last time')
+    expect(compareText(run([done('62.5', '7')], last).exercises[0], kg)).toBe('+2.5 kg, 1 rep fewer since last time')
+  })
+
+  it('reads a repeated pound weight as the same, however the kilograms were rounded', () => {
+    const pounds = WeightUnit.Pounds
+    for (const stored of [61.25, 61.23, 61.24]) {
+      const result = summarize(bench, { a: [done('135', '8')] }, pounds, {
+        last: lastSession({ a: [{ reps: 8, weightKg: stored }] }),
+        targets: [],
+      })
+
+      expect(compareText(result.exercises[0], pounds)).toBe('Same as last time')
+    }
+    const heavier = summarize(bench, { a: [done('140', '8')] }, pounds, {
+      last: lastSession({ a: [{ reps: 8, weightKg: 61.23 }] }),
+      targets: [],
+    })
+    expect(compareText(heavier.exercises[0], pounds)).toBe('+5 lbs since last time')
   })
 
   it('compares the total volume when the same exercises were done', () => {
