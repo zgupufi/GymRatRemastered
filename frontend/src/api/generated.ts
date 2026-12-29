@@ -2092,6 +2092,7 @@ export interface components {
             adjustedRirMax?: null | number;
             /** Format: double */
             weightStepKg?: null | number;
+            isAssisted?: null | boolean;
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */

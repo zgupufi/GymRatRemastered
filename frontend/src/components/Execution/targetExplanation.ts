@@ -181,7 +181,19 @@ function isHeldForReadiness(target: ExerciseTarget): boolean {
 const BODYWEIGHT_FIRST_TIME =
   'No logged sets yet. Do reps in this range at the target effort. Extra weight is optional.'
 
+const ASSISTED_WHY: Partial<Record<ProgressionReason, string>> = {
+  NoHistory: 'No logged sets yet. Pick the help you need to do this range.',
+  IncreaseWeight: 'All your sets reached the top of the range, so you get less help.',
+  AddRep: 'Same help, aim for one more rep than your typical set.',
+  Hold: 'Same help for now. Get every set into the range.',
+}
+
 export function targetWhy(target: ExerciseTarget, bodyweight = false): string | null {
+  if (target.isAssisted) {
+    return target.reasonDetails?.includes('LoadReduced')
+      ? 'More help for now, because two sessions in a row stayed under the range.'
+      : (ASSISTED_WHY[target.reason] ?? null)
+  }
   if (bodyweight && target.reason === 'NoHistory') {
     return BODYWEIGHT_FIRST_TIME
   }

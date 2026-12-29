@@ -695,6 +695,37 @@ public class SessionsService(
         ProgressionRules rules,
         DateTimeOffset now)
     {
+        if (AssistedExercises.Contains(entry.ExerciseId))
+        {
+            var assisted = AssistedProgression.Calculate(ToProgressionSettings(entry, weightStepKg), state, rules, open?.StartedAt ?? now);
+
+            return new ExerciseTargetDto(
+                order,
+                entry.ExerciseId,
+                entry.TargetSets,
+                entry.RepsMin,
+                entry.RepsMax,
+                RoundWeight(assisted.WeightKg),
+                assisted.Reps,
+                assisted.Reason,
+                assisted.LastWeightKg,
+                assisted.LastReps,
+                null,
+                null,
+                [],
+                assisted.Details,
+                null,
+                entry.TargetSets,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                weightStepKg,
+                true);
+        }
+
         var settings = ToProgressionSettings(entry, weightStepKg);
         var asOf = open?.StartedAt ?? now;
         var isAfterBreak = ProgressionCalculator.IsAfterBreak(state, asOf, rules);

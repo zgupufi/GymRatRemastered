@@ -3173,6 +3173,12 @@
               "number"
             ],
             "format": "double"
+          },
+          "isAssisted": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
