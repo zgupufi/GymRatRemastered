@@ -43,6 +43,36 @@ describe('ChatWidget', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('offers only what the coach can do', async () => {
+    const user = await openChat()
+
+    expect(screen.getByRole('button', { name: 'How is my bench press going?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add 1 set to my squats' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /week/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Build a push day' }))
+    await screen.findByText(
+      "Hi, I'm your GymRat Coach. I can build workouts, suggest changes and explain your progress. What do you need?",
+    )
+    expect(screen.queryByText(/plan your week/i)).not.toBeInTheDocument()
+  })
+
+  it('does not claim to be online', async () => {
+    await openChat()
+
+    expect(screen.getByText('AI assistant')).toBeInTheDocument()
+    expect(screen.queryByText(/online/i)).not.toBeInTheDocument()
+  })
+
+  it('returns the focus to the coach button after Escape and the close button', async () => {
+    const user = await openChat()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open GymRat Coach' })).toHaveFocus())
+
+    await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
+    await user.click(screen.getByRole('button', { name: 'Close chat' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open GymRat Coach' })).toHaveFocus())
+  })
+
   it('closes from the close button', async () => {
     const user = await openChat()
 
