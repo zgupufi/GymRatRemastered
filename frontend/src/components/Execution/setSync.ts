@@ -1,10 +1,16 @@
 import { ApiError } from '../../api/client'
-import { getActiveSession, saveExerciseSets } from '../../api/sessions'
+import { getActiveSession, saveCorrectedSets, saveExerciseSets, type SessionSetEntry } from '../../api/sessions'
+import { getSessionDetail } from '../../api/sessionHistory'
 import { enqueueSave } from './saveQueue'
 import {
   adoptOwner,
+  entriesFromServer,
   listEntries,
   markEntry,
+  patchEntry,
+  rememberConfirmed,
+  setBase,
+  setsMatch,
   readEntry,
   recordSent,
   removeEntry,
@@ -19,11 +25,17 @@ export const SESSION_OVER_CODES = [
   'BLException_SessionsService_SessionNotFound',
 ]
 
+const SETS_CHANGED_CODE = 'BLException_SessionsService_SetsChanged'
+const ALREADY_FINISHED_CODE = 'BLException_SessionsService_SessionAlreadyFinished'
+const NOT_FOUND_CODE = 'BLException_SessionsService_SessionNotFound'
+const NOT_FINISHED_CODE = 'BLException_SessionRatingsService_SessionNotFinished'
 const TOO_MANY_REQUESTS_CODE = 'BLException_AuthService_TooManyAttempts'
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000]
 const LOOKUP_TIMEOUT_MS = 15_000
+const MAX_RETRIES_PER_ENTRY = 3
 
 type Outcome = 'sent' | 'later' | 'refused' | 'over'
+type Reconciled = 'resend' | 'adopt' | 'conflict'
 
 interface Identity {
   signedIn: boolean
@@ -36,6 +48,8 @@ let queued: Promise<void> | null = null
 let timer: ReturnType<typeof setTimeout> | null = null
 let attempt = 0
 const overListeners = new Set<(sessionId: string) => void>()
+const lateListeners = new Set<(workoutName: string, count: number) => void>()
+const announcedOver = new Set<string>()
 
 export function isSessionOver(error: unknown): boolean {
   return error instanceof ApiError && SESSION_OVER_CODES.includes(error.code ?? '')
@@ -46,6 +60,30 @@ export function onSessionOver(listener: (sessionId: string) => void): () => void
   return () => {
     overListeners.delete(listener)
   }
+}
+
+export function onLateSets(listener: (workoutName: string, count: number) => void): () => void {
+  lateListeners.add(listener)
+  return () => {
+    lateListeners.delete(listener)
+  }
+}
+
+function startsWith(list: SessionSetEntry[], start: SessionSetEntry[]): boolean {
+  return list.length >= start.length && setsMatch(list.slice(0, start.length), start)
+}
+
+export function reconcile(mine: SessionSetEntry[], server: SessionSetEntry[], sent: SessionSetEntry[][]): Reconciled {
+  if (sent.some((list) => setsMatch(list, server))) {
+    return 'resend'
+  }
+  if (mine.length === 0 || server.length === 0) {
+    return setsMatch(mine, server) ? 'resend' : 'conflict'
+  }
+  if (startsWith(mine, server)) {
+    return 'resend'
+  }
+  return startsWith(server, mine) ? 'adopt' : 'conflict'
 }
 
 function classify(error: unknown): Outcome {
@@ -85,34 +123,135 @@ function scheduleRetry(): void {
   }, delay)
 }
 
+function announceOver(sessionId: string): void {
+  if (announcedOver.has(sessionId)) {
+    return
+  }
+  announcedOver.add(sessionId)
+  for (const listener of [...overListeners]) {
+    listener(sessionId)
+  }
+}
+
+export function announceServerSets(sessionId: string): void {
+  window.dispatchEvent(new CustomEvent('gymrat:server-sets', { detail: sessionId }))
+}
+
+async function serverSetsOf(entry: OutboxEntry): Promise<SessionSetEntry[]> {
+  if (!entry.finished) {
+    const active = await getActiveSession(AbortSignal.timeout(LOOKUP_TIMEOUT_MS))
+    if (active.sessionId === entry.sessionId) {
+      return entriesFromServer(active.exercises.find((item) => item.exerciseId === entry.exerciseId)?.sets)
+    }
+  }
+  const detail = await getSessionDetail(entry.sessionId, AbortSignal.timeout(LOOKUP_TIMEOUT_MS))
+  return entriesFromServer(detail.exercises.find((item) => item.exerciseId === entry.exerciseId)?.sets)
+}
+
+function putSets(entry: OutboxEntry): Promise<void> {
+  if (entry.finished) {
+    return entry.target
+      ? saveCorrectedSets(entry.sessionId, entry.exerciseId, entry.sets, entry.base, entry.target)
+      : saveCorrectedSets(entry.sessionId, entry.exerciseId, entry.sets, entry.base)
+  }
+  return entry.target
+    ? saveExerciseSets(entry.sessionId, entry.exerciseId, entry.sets, entry.target, entry.base)
+    : saveExerciseSets(entry.sessionId, entry.exerciseId, entry.sets, undefined, entry.base)
+}
+
+function goneOutcome(entry: OutboxEntry): Outcome {
+  markEntry(entry.sessionId, entry.exerciseId, entry.change, 'refused', 'This workout no longer exists.', {
+    gone: true,
+  })
+  announceOver(entry.sessionId)
+  return 'over'
+}
+
+async function settleChanged(entry: OutboxEntry): Promise<'again' | Outcome> {
+  const { sessionId, exerciseId, change } = entry
+  let server: SessionSetEntry[]
+  try {
+    server = await serverSetsOf(entry)
+  } catch (error) {
+    if (error instanceof ApiError && error.code === NOT_FOUND_CODE) {
+      return goneOutcome(entry)
+    }
+    const outcome = classify(error)
+    if (outcome === 'later') {
+      return 'later'
+    }
+    markEntry(sessionId, exerciseId, change, 'refused', (error as Error).message)
+    return outcome
+  }
+  const verdict = reconcile(entry.sets, server, entry.sent)
+  if (verdict === 'resend') {
+    setBase(sessionId, exerciseId, server)
+    return 'again'
+  }
+  if (verdict === 'adopt') {
+    if (removeEntry(sessionId, exerciseId, change)) {
+      rememberConfirmed(sessionId, exerciseId, server)
+      announceServerSets(sessionId)
+    }
+    return 'sent'
+  }
+  markEntry(sessionId, exerciseId, change, 'conflict', 'Logged on two devices.', { theirs: server })
+  return 'refused'
+}
+
 async function sendEntry(first: OutboxEntry): Promise<Outcome> {
   let entry: OutboxEntry | null = first
+  let retries = 0
   while (entry && entry.state === 'waiting') {
     const { sessionId, exerciseId, change } = entry
     recordSent(sessionId, exerciseId, change)
     try {
-      if (entry.target) {
-        await saveExerciseSets(sessionId, exerciseId, entry.sets, entry.target)
-      } else {
-        await saveExerciseSets(sessionId, exerciseId, entry.sets)
-      }
+      await putSets(entry)
     } catch (error) {
+      const code = error instanceof ApiError ? error.code : null
+      if (code === SETS_CHANGED_CODE) {
+        const settled = await settleChanged(entry)
+        if (settled === 'again') {
+          retries += 1
+          if (retries >= MAX_RETRIES_PER_ENTRY) {
+            return 'later'
+          }
+          entry = readEntry(sessionId, exerciseId)
+          continue
+        }
+        return settled
+      }
+      if (code === ALREADY_FINISHED_CODE && !entry.finished) {
+        retries += 1
+        patchEntry(sessionId, exerciseId, change, { finished: true })
+        announceOver(sessionId)
+        entry = readEntry(sessionId, exerciseId)
+        continue
+      }
+      if (code === NOT_FINISHED_CODE && entry.finished) {
+        patchEntry(sessionId, exerciseId, change, { finished: false })
+        return 'later'
+      }
+      if (code === NOT_FOUND_CODE) {
+        return goneOutcome(entry)
+      }
       const outcome = classify(error)
       if (outcome === 'later') {
         return outcome
       }
-      const message = outcome === 'over' ? 'This workout was already finished.' : (error as Error).message
-      markEntry(sessionId, exerciseId, change, 'refused', message)
-      if (outcome === 'over') {
-        for (const listener of [...overListeners]) {
-          listener(sessionId)
-        }
-      }
+      markEntry(sessionId, exerciseId, change, 'refused', (error as Error).message)
       return outcome
     }
+    const late = entry.finished ? { name: entry.workoutName, count: entry.sets.length } : null
     if (removeEntry(sessionId, exerciseId, change)) {
+      if (late && late.count > 0) {
+        for (const listener of [...lateListeners]) {
+          listener(late.name, late.count)
+        }
+      }
       return 'sent'
     }
+    setBase(sessionId, exerciseId, entry.sets)
     entry = readEntry(sessionId, exerciseId)
   }
   return 'sent'
@@ -206,6 +345,8 @@ export function resetSetSync(): void {
   queued = null
   attempt = 0
   overListeners.clear()
+  lateListeners.clear()
+  announcedOver.clear()
 }
 
 onOutboxReset(resetSetSync)

@@ -1,10 +1,12 @@
-import { act, render } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../../api/client'
-import { getActiveSession, saveExerciseSets } from '../../api/sessions'
+import { getActiveSession, saveCorrectedSets, saveExerciseSets } from '../../api/sessions'
 import { AuthContext, type AuthApi } from '../../auth/AuthContext'
 import { listEntries, writeSets } from './setOutbox'
 import { SetSync } from './SetSyncListeners'
+
+import { ToastProvider } from '../ui/Toast'
 
 vi.mock('../../api/sessions')
 
@@ -34,7 +36,9 @@ function auth(status: AuthApi['status'], userId = 'ana'): AuthApi {
 function renderSync(value: AuthApi) {
   return render(
     <AuthContext.Provider value={value}>
-      <SetSync />
+      <ToastProvider>
+        <SetSync />
+      </ToastProvider>
     </AuthContext.Provider>,
   )
 }
@@ -73,7 +77,15 @@ describe('SetSync', () => {
 
     renderSync(auth('authenticated'))
 
-    await vi.waitFor(() => expect(saveExerciseSets).toHaveBeenCalledWith('s1', 'e1', [{ reps: 8, weightKg: 60 }]))
+    await vi.waitFor(() =>
+      expect(saveExerciseSets).toHaveBeenCalledWith(
+        's1',
+        'e1',
+        [{ reps: 8, weightKg: 60 }],
+        undefined,
+        expect.anything(),
+      ),
+    )
     expect(listEntries()).toEqual([])
   })
 
@@ -135,5 +147,17 @@ describe('SetSync', () => {
     await act(async () => window.dispatchEvent(new Event('online')))
 
     expect(saveExerciseSets).not.toHaveBeenCalled()
+  })
+
+  it('says that sets were added to the finished workout', async () => {
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(
+      new ApiError(409, 'Over', 'BLException_SessionsService_SessionAlreadyFinished'),
+    )
+    vi.mocked(saveCorrectedSets).mockResolvedValue(undefined)
+    store()
+
+    renderSync(auth('authenticated'))
+
+    expect(await screen.findByText('1 set was added to your finished Push workout.')).toBeInTheDocument()
   })
 })
