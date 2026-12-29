@@ -266,7 +266,7 @@ export function WorkoutExecutionPage() {
   return (
     <main className="page execution">
       <BackButton />
-      <LostSets />
+      <LostSets unit={unit} />
       <div className="execution__card">
         {selected ? (
           <>

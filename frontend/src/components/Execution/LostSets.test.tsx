@@ -1,10 +1,11 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
+import { WeightUnit } from '../../api/auth'
 import { AuthContext, type AuthApi } from '../../auth/AuthContext'
 import { expectNoA11yViolations } from '../../test/a11y'
 import { LostSets } from './LostSets'
-import { listEntries, markEntry, writeSets } from './setOutbox'
+import { listEntries, markEntry, readEntry, writeSets } from './setOutbox'
 
 const auth = {
   status: 'authenticated',
@@ -40,7 +41,7 @@ function store(owner: string, gone: boolean) {
 function renderCard() {
   return render(
     <AuthContext.Provider value={auth}>
-      <LostSets />
+      <LostSets unit={WeightUnit.Kilograms} />
     </AuthContext.Provider>,
   )
 }
@@ -73,5 +74,63 @@ describe('LostSets', () => {
     store('bob', true)
     renderCard()
     expect(screen.queryByRole('region')).not.toBeInTheDocument()
+  })
+
+  it('lets the user decide a conflict of a finished workout from the card', async () => {
+    const entry = writeSets({
+      owner: 'ana',
+      sessionId: 's1',
+      exerciseId: 'e1',
+      workoutName: 'Push',
+      exerciseName: 'Bench Press',
+      sets: [{ reps: 8, weightKg: 60 }],
+      target: null,
+    })
+    markEntry('s1', 'e1', entry.change, 'conflict', 'Logged on two devices.', { theirs: [{ reps: 5, weightKg: 80 }] })
+    const user = userEvent.setup()
+    renderCard()
+
+    await user.click(screen.getByRole('button', { name: 'Review Bench Press sets of Push' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog).toHaveTextContent('80 kg × 5')
+    await user.click(screen.getByRole('button', { name: "Keep this phone's sets" }))
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'waiting', base: [{ reps: 5, weightKg: 80 }] })
+  })
+
+  it('takes the other sets from the card', async () => {
+    const entry = writeSets({
+      owner: 'ana',
+      sessionId: 's1',
+      exerciseId: 'e1',
+      workoutName: 'Push',
+      exerciseName: 'Bench Press',
+      sets: [{ reps: 8, weightKg: 60 }],
+      target: null,
+    })
+    markEntry('s1', 'e1', entry.change, 'conflict', 'Logged on two devices.', { theirs: [{ reps: 5, weightKg: 80 }] })
+    const user = userEvent.setup()
+    renderCard()
+
+    await user.click(screen.getByRole('button', { name: 'Review Bench Press sets of Push' }))
+    await user.click(await screen.findByRole('button', { name: 'Use the other sets' }))
+
+    expect(listEntries()).toEqual([])
+  })
+
+  it('shows sets the server refused with the reason', () => {
+    const entry = writeSets({
+      owner: 'ana',
+      sessionId: 's1',
+      exerciseId: 'e1',
+      workoutName: 'Push',
+      exerciseName: 'Bench Press',
+      sets: [{ reps: 8, weightKg: 60 }],
+      target: null,
+    })
+    markEntry('s1', 'e1', entry.change, 'refused', 'This exercise was removed.')
+    renderCard()
+
+    expect(screen.getByRole('region')).toHaveTextContent('This exercise was removed.')
   })
 })

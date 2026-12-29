@@ -32,6 +32,7 @@ const NOT_FINISHED_CODE = 'BLException_SessionRatingsService_SessionNotFinished'
 const TOO_MANY_REQUESTS_CODE = 'BLException_AuthService_TooManyAttempts'
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000]
 const LOOKUP_TIMEOUT_MS = 15_000
+const MAX_SENDS_PER_ENTRY = 3
 
 type Outcome = 'sent' | 'later' | 'refused' | 'over'
 type Reconciled = 'resend' | 'adopt' | 'conflict'
@@ -73,7 +74,13 @@ function startsWith(list: SessionSetEntry[], start: SessionSetEntry[]): boolean 
 }
 
 export function reconcile(mine: SessionSetEntry[], server: SessionSetEntry[], sent: SessionSetEntry[][]): Reconciled {
-  if (sent.some((list) => setsMatch(list, server)) || startsWith(mine, server)) {
+  if (sent.some((list) => setsMatch(list, server))) {
+    return 'resend'
+  }
+  if (mine.length === 0 || server.length === 0) {
+    return setsMatch(mine, server) ? 'resend' : 'conflict'
+  }
+  if (startsWith(mine, server)) {
     return 'resend'
   }
   return startsWith(server, mine) ? 'adopt' : 'conflict'
@@ -152,17 +159,29 @@ function putSets(entry: OutboxEntry): Promise<void> {
     : saveExerciseSets(entry.sessionId, entry.exerciseId, entry.sets, undefined, entry.base)
 }
 
+function goneOutcome(entry: OutboxEntry): Outcome {
+  markEntry(entry.sessionId, entry.exerciseId, entry.change, 'refused', 'This workout no longer exists.', {
+    gone: true,
+  })
+  announceOver(entry.sessionId)
+  return 'over'
+}
+
 async function settleChanged(entry: OutboxEntry): Promise<'again' | Outcome> {
   const { sessionId, exerciseId, change } = entry
   let server: SessionSetEntry[]
   try {
     server = await serverSetsOf(entry)
   } catch (error) {
-    const code = error instanceof ApiError ? error.code : null
-    if (code === NOT_FOUND_CODE) {
+    if (error instanceof ApiError && error.code === NOT_FOUND_CODE) {
+      return goneOutcome(entry)
+    }
+    const outcome = classify(error)
+    if (outcome === 'later') {
       return 'later'
     }
-    return classify(error) === 'later' ? 'later' : 'later'
+    markEntry(sessionId, exerciseId, change, 'refused', (error as Error).message)
+    return outcome
   }
   const verdict = reconcile(entry.sets, server, entry.sent)
   if (verdict === 'resend') {
@@ -176,14 +195,18 @@ async function settleChanged(entry: OutboxEntry): Promise<'again' | Outcome> {
     }
     return 'sent'
   }
-  markEntry(sessionId, exerciseId, change, 'conflict', 'Logged on two devices.')
-  patchEntry(sessionId, exerciseId, change, { theirs: server })
+  markEntry(sessionId, exerciseId, change, 'conflict', 'Logged on two devices.', { theirs: server })
   return 'refused'
 }
 
 async function sendEntry(first: OutboxEntry): Promise<Outcome> {
   let entry: OutboxEntry | null = first
+  let sends = 0
   while (entry && entry.state === 'waiting') {
+    if (sends >= MAX_SENDS_PER_ENTRY) {
+      return 'later'
+    }
+    sends += 1
     const { sessionId, exerciseId, change } = entry
     recordSent(sessionId, exerciseId, change)
     try {
@@ -209,10 +232,7 @@ async function sendEntry(first: OutboxEntry): Promise<Outcome> {
         return 'later'
       }
       if (code === NOT_FOUND_CODE) {
-        markEntry(sessionId, exerciseId, change, 'refused', 'This workout no longer exists.')
-        patchEntry(sessionId, exerciseId, change, { gone: true })
-        announceOver(sessionId)
-        return 'over'
+        return goneOutcome(entry)
       }
       const outcome = classify(error)
       if (outcome === 'later') {

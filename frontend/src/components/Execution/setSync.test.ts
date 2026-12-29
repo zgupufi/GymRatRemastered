@@ -298,6 +298,66 @@ describe('setSync', () => {
     expect(listEntries()).toEqual([])
   })
 
+  it('stops after three sends in one flush and tries again later', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValue(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([SET]))
+    rememberConfirmed('s1', 'e1', [OTHER])
+    write({ sets: [SET, SECOND] })
+
+    await flushSets()
+
+    expect(vi.mocked(saveExerciseSets).mock.calls.length).toBeLessThanOrEqual(3)
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'waiting' })
+    expect(parseSummaryKey(summaryKey('s1', 'ana')).trouble).toBe(true)
+  })
+
+  it('asks when this phone removed all sets and the other device has some', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([OTHER]))
+    write({ sets: [] })
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'conflict', theirs: [OTHER] })
+  })
+
+  it('asks when the other device removed all sets and this phone has some', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockResolvedValue(activeWith([]))
+    write()
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'conflict', theirs: [] })
+  })
+
+  it('refuses the entry when reading the server list is refused for good', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockRejectedValue(new ApiError(403, 'Forbidden'))
+    write()
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'refused' })
+  })
+
+  it('keeps the sets as gone when reading the workout finds it deleted', async () => {
+    configureSetSync(true, 'ana')
+    vi.mocked(saveExerciseSets).mockRejectedValueOnce(new ApiError(400, 'Changed', SETS_CHANGED))
+    vi.mocked(getActiveSession).mockRejectedValue(
+      new ApiError(404, 'Gone', 'BLException_SessionsService_SessionNotFound'),
+    )
+    write()
+
+    await flushSets()
+
+    expect(readEntry('s1', 'e1')).toMatchObject({ state: 'refused', gone: true })
+  })
+
   describe('reconcile', () => {
     it('sends again when the server list is one this phone sent', () => {
       expect(reconcile([SET], [SECOND], [[SECOND]])).toBe('resend')
@@ -309,6 +369,11 @@ describe('setSync', () => {
 
     it('takes the server list when it starts with this phone list', () => {
       expect(reconcile([SET], [SET, SECOND], [])).toBe('adopt')
+    })
+
+    it('asks when either list is empty and they differ', () => {
+      expect(reconcile([], [SET], [])).toBe('conflict')
+      expect(reconcile([SET], [], [])).toBe('conflict')
     })
 
     it('asks when the lists differ', () => {

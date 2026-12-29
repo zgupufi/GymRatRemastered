@@ -2038,6 +2038,26 @@ describe('WorkoutExecutionPage', () => {
     expect(listEntries()).toEqual([])
     await waitFor(() => expect(screen.getByLabelText('Set 1 weight')).toHaveValue('80'))
   })
+  it('sends Finish with an open conflict to the conflict dialog', async () => {
+    const server = fakeServer()
+    vi.mocked(saveExerciseSets).mockRejectedValue(
+      new ApiError(400, 'Changed', 'BLException_SessionsService_SetsChanged'),
+    )
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    server.sets.e1 = [{ reps: 5, weightKg: 80 }]
+    await fillSet(user, 1, '60', '8')
+    const dialog = await screen.findByRole('dialog', { name: 'Bench Press was logged on two devices' })
+    await user.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: /Finish/ }))
+    await user.click(await screen.findByRole('button', { name: 'Finish anyway' }))
+
+    expect(await screen.findByRole('dialog', { name: 'Bench Press was logged on two devices' })).toBeInTheDocument()
+    expect(finishSession).not.toHaveBeenCalled()
+  })
 })
 
 describe('WorkoutExecutionPage picker', () => {

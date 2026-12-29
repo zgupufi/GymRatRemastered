@@ -265,13 +265,14 @@ export function markEntry(
   change: number,
   state: OutboxState,
   message: string | null,
+  patch: Partial<OutboxEntry> = {},
 ): void {
   const key = keyOf(sessionId, exerciseId)
   const entry = load(key)
   if (!entry || entry.change !== change) {
     return
   }
-  save(key, { ...entry, state, message })
+  save(key, { ...entry, ...patch, state, message })
   notify()
 }
 

@@ -157,7 +157,6 @@ export function RunningWorkout({
   const [retryingTargets, setRetryingTargets] = useState(false)
   const finishLost = useRef(false)
   const [dismissedConflicts, setDismissedConflicts] = useState<string[]>([])
-  const [resolving, setResolving] = useState(false)
   const conflictIds = useSyncExternalStore(subscribeOutbox, () =>
     entriesForSession(sessionId, userId)
       .filter((entry) => entry.state === 'conflict')
@@ -457,7 +456,11 @@ export function RunningWorkout({
       if (left.length > 0 && !skipRefused) {
         finishing.current = false
         setBusy(false)
-        setRefusedLeft(left)
+        if (left.some((entry) => entry.state === 'conflict')) {
+          setDismissedConflicts([])
+        } else {
+          setRefusedLeft(left)
+        }
         return
       }
       await enqueueSave(async () => {
@@ -777,7 +780,7 @@ export function RunningWorkout({
       <ConflictDialog
         entry={openConflict}
         unit={unit}
-        busy={resolving}
+        busy={false}
         onClose={() => openConflict && setDismissedConflicts((current) => [...current, openConflict.exerciseId])}
         onKeepMine={() => {
           if (openConflict) {
@@ -786,10 +789,14 @@ export function RunningWorkout({
           }
         }}
         onUseTheirs={() => {
-          if (openConflict && adoptTheirs(sessionId, openConflict.exerciseId)) {
-            setResolving(true)
+          const theirs = openConflict ? adoptTheirs(sessionId, openConflict.exerciseId) : null
+          if (openConflict && theirs) {
+            loggedVersion.current += 1
+            setDrafts((current) => ({
+              ...current,
+              [openConflict.exerciseId]: mergeServerSets(current[openConflict.exerciseId], setsToSession(theirs), unit),
+            }))
             announceServerSets(sessionId)
-            setResolving(false)
           }
         }}
       />
