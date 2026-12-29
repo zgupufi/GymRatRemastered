@@ -76,7 +76,7 @@ public static class DeloadCalculator
         ProgressionTarget target,
         ProgressionRules rules)
     {
-        var point = state.PointsOldestFirst.LastOrDefault(entry => !entry.IsRelief) ?? state.PointsOldestFirst.LastOrDefault();
+        var point = state.PointsOldestFirst.LastOrDefault(entry => !entry.WasLighter) ?? state.PointsOldestFirst.LastOrDefault();
 
         if (point is null)
         {

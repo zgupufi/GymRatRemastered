@@ -6,7 +6,7 @@ public sealed record DeloadSettings
 {
     public static DeloadSettings Default { get; } = new();
 
-    public TimeSpan Duration { get; init; } = TimeSpan.FromDays(7);
+    public TimeSpan Duration { get; init; } = TimeSpan.FromDays(6.5);
 
     public TimeSpan PendingLifetime { get; init; } = TimeSpan.FromDays(28);
 

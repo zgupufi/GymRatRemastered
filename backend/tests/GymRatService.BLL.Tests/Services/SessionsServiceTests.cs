@@ -494,10 +494,10 @@ public class SessionsServiceTests
     }
 
     [Theory]
-    [InlineData(DeloadStatus.Accepted, false, 9)]
+    [InlineData(DeloadStatus.Accepted, false, 8.5)]
     [InlineData(DeloadStatus.Accepted, true, 7)]
     [InlineData(DeloadStatus.Ended, false, 7)]
-    public async Task DeleteFinishedSessionAsync_MovesTheDeloadStart_ToTheNextSessionOfTheWindow(DeloadStatus status, bool trainedSince, int endsAfterDays)
+    public async Task DeleteFinishedSessionAsync_MovesTheDeloadStart_ToTheNextSessionOfTheWindow(DeloadStatus status, bool trainedSince, double endsAfterDays)
     {
         // Arrange
         var (session, deload) = ArrangeDeloadSession(status);

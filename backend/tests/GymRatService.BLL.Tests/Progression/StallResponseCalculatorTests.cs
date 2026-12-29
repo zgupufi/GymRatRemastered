@@ -67,9 +67,9 @@ public class StallResponseCalculatorTests
     }
 
     [Theory]
-    [InlineData(6, 23, ProgressionReason.ReducedVolume, 2)]
-    [InlineData(7, 0, ProgressionReason.Stalled, 3)]
-    public void Apply_EndsTheLighterWeek_SevenDaysAfterTheFirstSessionServedWithIt(
+    [InlineData(6, 11, ProgressionReason.ReducedVolume, 2)]
+    [InlineData(6, 12, ProgressionReason.Stalled, 3)]
+    public void Apply_EndsTheLighterWeek_SixAndAHalfDaysAfterTheFirstSessionServedWithIt(
         int days, int hours, ProgressionReason reason, int sets)
     {
         // Arrange
@@ -101,6 +101,62 @@ public class StallResponseCalculatorTests
     }
 
     [Fact]
+    public void Apply_CountsALighterWeekThatWasDoneInFull_AsANormalSession()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(5, Flat()), Served(3)];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.NotEqual(ProgressionReason.ReducedVolume, plan.Target.Reason);
+        Assert.Equal(3, plan.Sets);
+    }
+
+    [Fact]
+    public void Apply_RaisesTheTarget_AfterARecordInALighterWeekDoneInFull()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(5, Flat()), new(Sets(100, 2, 12, 12, 12), ProgressionReason.ReducedVolume)];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal((102.5m, 8, 3, ProgressionReason.IncreaseWeight), (plan.Target.WeightKg!.Value, plan.Target.Reps, plan.Sets, plan.Target.Reason));
+    }
+
+    [Fact]
+    public void Apply_StartsNoNewLighterWeekFor28Days_AfterOneThatWasDoneInFull()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(5, Flat()), Served(3), .. Repeat(4, Flat())];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.NotEqual(ProgressionReason.ReducedVolume, plan.Target.Reason);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public void Apply_GivesTheNormalTarget_OnTheSameWeekdayOfTheNextWeek_WhateverTheMinute(int minutesAfterTheStart)
+    {
+        // Arrange
+        var started = 5 + 5 / 1440.0;
+        SessionSpec[] history = [.. Repeat(5, Flat()), Served(2) with { Day = started }];
+
+        // Act
+        var plan = Apply(3, FirstDay.AddDays(started + 7).AddMinutes(minutesAfterTheStart - 5), history);
+
+        // Assert
+        Assert.Equal((ProgressionReason.Stalled, 3, (DateTimeOffset?)null), (plan.Target.Reason, plan.Sets, plan.EndsAt));
+    }
+
+    [Fact]
     public void Apply_DropsALighterWeekThatNobodyStarted_AfterFourWeeks()
     {
         // Arrange
@@ -123,7 +179,7 @@ public class StallResponseCalculatorTests
         var history = Weekly([.. Repeat(5, Flat()), Served(2)]);
 
         // Act
-        var plan = Apply(3, StartOf(35).AddDays(7).AddHours(hoursFromSevenDays), history);
+        var plan = Apply(3, StartOf(35).AddDays(6.5).AddHours(hoursFromSevenDays), history);
 
         // Assert
         Assert.Equal(reason, plan.Target.Reason);
@@ -145,7 +201,7 @@ public class StallResponseCalculatorTests
         var plan = Apply(3, DayAfter(history), history);
 
         // Assert
-        Assert.Equal((ProgressionReason.ReducedVolume, 2, StartOf(16).AddDays(7)), (plan.Target.Reason, plan.Sets, plan.EndsAt));
+        Assert.Equal((ProgressionReason.ReducedVolume, 2, StartOf(16).AddDays(6.5)), (plan.Target.Reason, plan.Sets, plan.EndsAt));
     }
 
     [Fact]
@@ -172,7 +228,7 @@ public class StallResponseCalculatorTests
 
         // Assert
         Assert.Equal((100m, 10, ProgressionReason.ReducedVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
-        Assert.Equal((2, StartOf(5).AddDays(7)), (plan.Sets, plan.EndsAt));
+        Assert.Equal((2, StartOf(5).AddDays(6.5)), (plan.Sets, plan.EndsAt));
     }
 
     [Fact]
@@ -187,7 +243,7 @@ public class StallResponseCalculatorTests
         var plan = Apply(3, DayAfter(history), history);
 
         // Assert
-        Assert.Equal((ProgressionReason.ReducedVolume, 2, StartOf(5).AddDays(7)), (plan.Target.Reason, plan.Sets, plan.EndsAt));
+        Assert.Equal((ProgressionReason.ReducedVolume, 2, StartOf(5).AddDays(6.5)), (plan.Target.Reason, plan.Sets, plan.EndsAt));
         Assert.Equal((held.WeightKg, 8), (plan.Target.WeightKg, plan.Target.Reps));
         Assert.Equal(held.Details.Contains(TargetReasonDetail.LoadReduced), plan.Target.Details.Contains(TargetReasonDetail.LoadReduced));
     }
@@ -241,7 +297,7 @@ public class StallResponseCalculatorTests
         var plan = Apply(3, DayAfter(history), history);
 
         // Assert
-        Assert.Equal((ProgressionReason.ReducedVolume, 2, StartOf(5).AddDays(7)), (plan.Target.Reason, plan.Sets, plan.EndsAt));
+        Assert.Equal((ProgressionReason.ReducedVolume, 2, StartOf(5).AddDays(6.5)), (plan.Target.Reason, plan.Sets, plan.EndsAt));
     }
 
     [Fact]
@@ -643,7 +699,7 @@ public class StallResponseCalculatorTests
 
     private static ReliefPlan Apply(ProgressionSettings settings, int plannedSets, DateTimeOffset now, SessionSpec[] history)
     {
-        var state = State(history);
+        var state = State(history).WithPlannedSets(plannedSets);
 
         return StallResponseCalculator.Apply(settings, plannedSets, state, ProgressionCalculator.Calculate(settings, state), now);
     }

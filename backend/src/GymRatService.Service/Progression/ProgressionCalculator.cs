@@ -112,12 +112,12 @@ public static class ProgressionCalculator
 
     internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>
         state.TrendPointsOldestFirst
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => TrendExposureOf(settings, point, rules))
             .ToList();
 
     internal static StallDetectionSettings TrendDetection(StrengthState state, ProgressionRules rules) =>
-        state.TrendPointsOldestFirst.Any(point => point.IsRelief)
+        state.TrendPointsOldestFirst.Any(point => point.WasLighter)
             ? rules.StallDetection with { EarlierStalledReadingsForAFlatRun = 0 }
             : rules.StallDetection;
 
@@ -125,7 +125,7 @@ public static class ProgressionCalculator
     {
         var latest = state.PointsOldestFirst.TakeLast(rules.StallDetection.ConsecutiveRisesToClimb + 1).ToList();
 
-        return !latest.Any(point => point.IsRelief)
+        return !latest.Any(point => point.WasLighter)
             && StallDetector.IsClimbing(latest.Select(point => TrendExposureOf(settings, point, rules)).ToList(), rules.StallDetection);
     }
 
@@ -136,7 +136,7 @@ public static class ProgressionCalculator
     {
         var points = state.PointsOldestFirst;
 
-        if (points.Count < 2 || points.TakeLast(2).Any(point => point.IsRelief))
+        if (points.Count < 2 || points.TakeLast(2).Any(point => point.WasLighter))
         {
             return false;
         }
@@ -157,7 +157,7 @@ public static class ProgressionCalculator
         ProgressionRules rules)
     {
         var points = state.TrendPointsOldestFirst.ToList();
-        var lighterIndex = points.FindLastIndex(point => point.IsRelief);
+        var lighterIndex = points.FindLastIndex(point => point.WasLighter);
 
         if (lighterIndex < 0)
         {
@@ -165,7 +165,7 @@ public static class ProgressionCalculator
         }
 
         var before = points.Take(lighterIndex)
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => TrendExposureOf(settings, point, rules))
             .ToList();
 
@@ -489,7 +489,7 @@ public static class ProgressionCalculator
 
     private static bool WasDoneInRange(ProgressionSettings settings, StrengthState state, decimal weightKg, ProgressionRules rules) =>
         state.PointsOldestFirst
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => Exposure(settings, point, rules))
             .Any(exposure => exposure.WeightKg == weightKg && exposure.TypicalReps >= settings.RepsMin);
 
@@ -509,7 +509,7 @@ public static class ProgressionCalculator
 
     private static bool HasFailedAtOrAbove(ProgressionSettings settings, StrengthState state, decimal weightKg, ProgressionRules rules) =>
         state.PointsOldestFirst
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => Exposure(settings, point, rules))
             .Any(exposure => exposure.WeightKg >= weightKg && exposure.TypicalReps < settings.RepsMin);
 
@@ -524,7 +524,7 @@ public static class ProgressionCalculator
         ProgressionRules rules) =>
         state.PointsOldestFirst
             .Reverse()
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => Exposure(settings, point, rules))
             .Where(exposure => exposure.WeightKg > 0 && exposure.WeightKg < last.WeightKg && exposure.TypicalReps >= settings.RepsMin)
             .Select(exposure => ((decimal WeightKg, int Reps)?)(exposure.WeightKg, Math.Min(exposure.TypicalReps, settings.RepsMax)))
@@ -538,7 +538,7 @@ public static class ProgressionCalculator
         ProgressionRules rules)
     {
         if (rules.MaximumStepsUp <= 1
-            || state.PointsOldestFirst[^1].IsRelief
+            || state.PointsOldestFirst[^1].WasLighter
             || LimitSetCount(settings, last, rules) > 0
             || StruggledAboveTheWorkingLoad(settings, state.PointsOldestFirst[^1], last)
             || !last.Sets.All(set => set.RepsInReserve >= settings.TargetRepsInReserve)
