@@ -292,14 +292,12 @@ public class SessionsRepository(GymRatDbContext context) : ISessionsRepository
             .FirstOrDefaultAsync(cancellationToken);
     }
 
-    public async Task<WorkoutSession?> GetLatestFinishedSinceAsync(Guid userId, DateTimeOffset finishedSince, CancellationToken cancellationToken)
+    public async Task<Guid?> GetLatestFinishedIdSinceAsync(Guid userId, DateTimeOffset finishedSince, CancellationToken cancellationToken)
     {
         return await context.WorkoutSessions
-            .AsNoTracking()
-            .Include(session => session.Sets)
-            .ThenInclude(set => set.Exercise)
             .Where(session => session.UserId == userId && session.FinishedAt >= finishedSince && session.DurationSeconds != null)
             .OrderByDescending(session => session.FinishedAt)
+            .Select(session => (Guid?)session.Id)
             .FirstOrDefaultAsync(cancellationToken);
     }
 

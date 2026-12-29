@@ -22,15 +22,14 @@ public class SessionRatingsService(
         var since = now - settings.RatingWindow;
 
         var session = await sessionsRepository.GetLatestUnratedAsync(userId, since, request.SkippedSessionIds, cancellationToken);
-        var latest = await sessionsRepository.GetLatestFinishedSinceAsync(userId, since, cancellationToken);
-
-        var pendingExercises = session is null ? null : await GetExercisesAsync(session, cancellationToken);
-        var recent = await ToRecentAsync(latest, session, pendingExercises, settings, cancellationToken);
+        var latestId = await sessionsRepository.GetLatestFinishedIdSinceAsync(userId, since, cancellationToken);
 
         if (session is not { FinishedAt: { } finishedAt, DurationSeconds: { } durationSeconds })
         {
-            return new PendingRatingDto(null, null, null, null, false, false, [], recent);
+            return new PendingRatingDto(null, null, null, null, false, false, [], await LoadRecentAsync(userId, latestId, null, null, settings, cancellationToken));
         }
+
+        var exercises = await GetExercisesAsync(session, cancellationToken);
 
         return new PendingRatingDto(
             session.Id,
@@ -39,17 +38,25 @@ public class SessionRatingsService(
             durationSeconds,
             SessionDuration.NeedsCheck(durationSeconds, settings),
             now - finishedAt >= settings.PromptDelay,
-            pendingExercises!,
-            recent);
+            exercises,
+            await LoadRecentAsync(userId, latestId, session, exercises, settings, cancellationToken));
     }
 
-    private async Task<RecentSessionDto?> ToRecentAsync(
-        WorkoutSession? latest,
+    private async Task<RecentSessionDto?> LoadRecentAsync(
+        Guid userId,
+        Guid? latestId,
         WorkoutSession? pending,
         IReadOnlyList<PendingRatingExerciseDto>? pendingExercises,
         SessionRatingSettings settings,
         CancellationToken cancellationToken)
     {
+        if (latestId is not { } id)
+        {
+            return null;
+        }
+
+        var reuse = pending is not null && pendingExercises is not null && pending.Id == id;
+        var latest = reuse ? pending : await sessionsRepository.GetFinishedAsync(userId, id, cancellationToken);
         if (latest is not { FinishedAt: { } finishedAt, DurationSeconds: { } durationSeconds })
         {
             return null;
@@ -62,8 +69,8 @@ public class SessionRatingsService(
             durationSeconds,
             SessionDuration.NeedsCheck(durationSeconds, settings),
             latest.SessionRpe,
-            latest.DurationOverrideSeconds / SecondsPerMinute,
-            pending is not null && pending.Id == latest.Id ? pendingExercises! : await GetExercisesAsync(latest, cancellationToken));
+            latest.DurationOverrideSeconds is { } overrideSeconds ? (int)Math.Round(overrideSeconds / (double)SecondsPerMinute, MidpointRounding.AwayFromZero) : null,
+            reuse && pendingExercises is not null ? pendingExercises : await GetExercisesAsync(latest, cancellationToken));
     }
 
     private async Task<string?> NameOfAsync(WorkoutSession session, CancellationToken cancellationToken)

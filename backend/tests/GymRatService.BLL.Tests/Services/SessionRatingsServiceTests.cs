@@ -242,7 +242,8 @@ public class SessionRatingsServiceTests
         var rated = Session(Now.AddHours(-2));
         rated.SessionRpe = 7;
         rated.DurationOverrideSeconds = 3900;
-        _sessions.GetLatestFinishedSinceAsync(_userId, Now.AddHours(-48), CancellationToken.None).Returns(rated);
+        _sessions.GetLatestFinishedIdSinceAsync(_userId, Now.AddHours(-48), CancellationToken.None).Returns(_sessionId);
+        _sessions.GetFinishedAsync(_userId, _sessionId, CancellationToken.None).Returns(rated);
 
         // Act
         var pending = await _service.GetPendingRatingAsync(_userId, new PendingRatingRequest(), CancellationToken.None);

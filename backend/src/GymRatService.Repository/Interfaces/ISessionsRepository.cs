@@ -45,7 +45,7 @@ public interface ISessionsRepository
 
     Task<WorkoutSession?> GetLatestUnratedAsync(Guid userId, DateTimeOffset finishedSince, IReadOnlyCollection<Guid> excludedIds, CancellationToken cancellationToken);
 
-    Task<WorkoutSession?> GetLatestFinishedSinceAsync(Guid userId, DateTimeOffset finishedSince, CancellationToken cancellationToken);
+    Task<Guid?> GetLatestFinishedIdSinceAsync(Guid userId, DateTimeOffset finishedSince, CancellationToken cancellationToken);
 
     Task SetRatingAsync(Guid id, int sessionRpe, DateTimeOffset recordedAt, int? durationOverrideSeconds, CancellationToken cancellationToken);
 
@@ -77,8 +77,6 @@ public enum SessionCorrectionResult
     SessionNotFound,
     SetNotFound,
 }
-
-public sealed record SessionHistoryRow(Guid Id, string? WorkoutName, DateTimeOffset StartedAt, int? DurationSeconds, int? DurationOverrideSeconds);
 
 public enum SessionCloseResult
 {
