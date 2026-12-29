@@ -6,7 +6,7 @@ const SECOND_EXERCISE = 'Incline Dumbbell Press'
 const DECIMAL_WEIGHT = '62.5'
 const SECOND_WEIGHT = '22.5'
 
-const MIN_TAP_HEIGHT = 43.5
+const MIN_TAP_HEIGHT = 43.9
 
 async function expectTapHeight(buttons: Locator) {
   const count = await buttons.count()
@@ -92,8 +92,17 @@ test('register, plan, train, resume and review progress', async ({ page }, testI
   await expectTapHeight(page.getByRole('group', { name: 'Effort for set 1' }).getByRole('button'))
   await expectTapHeight(page.getByRole('button', { name: 'Minimize workout' }))
   await expectTapHeight(page.getByRole('button', { name: 'Rest sound' }))
+  await expectTapHeight(page.getByRole('button', { name: 'Add set' }))
+  await expectTapHeight(page.getByRole('button', { name: 'Remove last' }))
   await logSet(page, DECIMAL_WEIGHT, '10')
   await expectTapHeight(page.getByRole('timer', { name: 'Rest timer' }).getByRole('button'))
+  const roomy = page.viewportSize()
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+  const dock = await page.locator('.execution__dock').boundingBox()
+  const lastRow = await page.getByRole('button', { name: 'Remove last' }).boundingBox()
+  expect((lastRow?.y ?? 0) + (lastRow?.height ?? 0)).toBeLessThanOrEqual(dock?.y ?? 0)
+  await page.setViewportSize(roomy ?? { width: 412, height: 915 })
   await expect(page.getByText('Exercise 2 of 2')).toBeVisible()
   await expect(page.getByRole('heading', { name: SECOND_EXERCISE })).toBeVisible()
   await logSet(page, SECOND_WEIGHT, '12')

@@ -348,7 +348,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     await user.click(setButton(1))
     const effort = within(screen.getByRole('group', { name: 'Effort for set 1' }))
     await user.click(effort.getByRole('button', { name: 'Max' }))
-    await user.click(screen.getByRole('button', { name: 'Effort for set 1: Max. Change' }))
+    await user.click(screen.getByRole('button', { name: 'Effort: Max, set 1' }))
     const reopened = within(screen.getByRole('group', { name: 'Effort for set 1' }))
     expect(reopened.getByRole('button', { name: 'Max' })).toHaveAttribute('aria-pressed', 'true')
     await user.click(reopened.getByRole('button', { name: 'Max' }))
@@ -386,7 +386,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
       ),
     )
 
-    await user.click(screen.getByRole('button', { name: 'Effort for set 1: Good. Change' }))
+    await user.click(screen.getByRole('button', { name: 'Effort: Good, set 1' }))
     await user.click(
       within(screen.getByRole('group', { name: 'Effort for set 1' })).getByRole('button', { name: 'Max' }),
     )
@@ -470,7 +470,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     expect(screen.getByLabelText('Set 2 weight')).toHaveValue('62.5')
     expect(advice()).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Effort for set 1: Max. Change' }))
+    await user.click(screen.getByRole('button', { name: 'Effort: Max, set 1' }))
     const effort = within(screen.getByRole('group', { name: 'Effort for set 1' }))
     await user.click(effort.getByRole('button', { name: 'Max' }))
 

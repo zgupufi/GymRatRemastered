@@ -10,13 +10,22 @@ describe('EffortPicker', () => {
     render(<EffortPicker setNumber={2} value={1} collapsible onChange={onChange} />)
 
     expect(screen.queryByRole('group', { name: 'Effort for set 2' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: 'Effort for set 2: Hard. Change' }))
+    await user.click(screen.getByRole('button', { name: 'Effort: Hard, set 2' }))
     expect(screen.getByRole('group', { name: 'Effort for set 2' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Easy' })).toHaveFocus()
 
     await user.click(screen.getByRole('button', { name: 'Good' }))
 
     expect(onChange).toHaveBeenCalledWith(2)
     expect(screen.queryByRole('group', { name: 'Effort for set 2' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Effort: Hard, set 2' })).toHaveFocus()
+  })
+
+  it('keeps the visible words in the accessible name of the summary', () => {
+    render(<EffortPicker setNumber={2} value={1} collapsible onChange={vi.fn()} />)
+
+    const button = screen.getByRole('button', { name: /Effort: Hard/ })
+    expect(button.getAttribute('aria-label')).toContain(button.textContent)
   })
 
   it('keeps the buttons open on the set logged last while it has no rating', async () => {
@@ -32,7 +41,7 @@ describe('EffortPicker', () => {
   it('offers a single button for an older set without a rating', () => {
     render(<EffortPicker setNumber={1} value={null} collapsible onChange={vi.fn()} />)
 
-    expect(screen.getByRole('button', { name: 'Rate effort for set 1' })).toHaveTextContent('Rate effort')
+    expect(screen.getByRole('button', { name: 'Rate effort, set 1' })).toHaveTextContent('Rate effort')
     expect(screen.queryByRole('group')).not.toBeInTheDocument()
   })
 
