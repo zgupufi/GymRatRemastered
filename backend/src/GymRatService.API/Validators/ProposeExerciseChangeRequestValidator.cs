@@ -38,7 +38,7 @@ public class ProposeExerciseChangeRequestValidator : AbstractValidator<ProposeEx
             .When(request => request.RirMax is not null);
 
         RuleFor(request => request.WeightStepKg)
-            .Must(ExerciseSettingsRules.IsAllowedStep);
+            .Must(ExerciseSettingsRules.IsAllowedProposedStep);
 
         RuleFor(request => request)
             .Must(request => request.TargetSets is not null || request.RepsMin is not null || request.RepsMax is not null

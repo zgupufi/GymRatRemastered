@@ -1334,6 +1334,90 @@
         }
       }
     },
+    "/api/Sessions/recovered": {
+      "post": {
+        "tags": [
+          "Sessions"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveredSessionRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveredSessionRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecoveredSessionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/Sessions/{id}/exercises/{exerciseId}/corrected-sets": {
+      "put": {
+        "tags": [
+          "Sessions"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "exerciseId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectedSetsRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectedSetsRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CorrectedSetsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/Sessions/{id}/finish": {
       "post": {
         "tags": [
@@ -2509,6 +2593,37 @@
         ],
         "type": "integer"
       },
+      "CorrectedSetsRequest": {
+        "required": [
+          "sets",
+          "previousSets"
+        ],
+        "type": "object",
+        "properties": {
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
+          },
+          "previousSets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServedTargetRequest"
+              }
+            ]
+          }
+        }
+      },
       "CorrectSessionRequest": {
         "required": [
           "sets"
@@ -3058,6 +3173,12 @@
               "number"
             ],
             "format": "double"
+          },
+          "isAssisted": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -4031,6 +4152,16 @@
             "items": {
               "$ref": "#/components/schemas/PendingRatingExerciseDto"
             }
+          },
+          "recent": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RecentSessionDto"
+              }
+            ]
           }
         }
       },
@@ -4073,6 +4204,130 @@
           2
         ],
         "type": "integer"
+      },
+      "RecentSessionDto": {
+        "required": [
+          "sessionId",
+          "workoutName",
+          "finishedAt",
+          "recordedDurationSeconds",
+          "durationNeedsCheck",
+          "sessionRpe",
+          "durationMinutes",
+          "exercises"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workoutName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "recordedDurationSeconds": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "durationNeedsCheck": {
+            "type": "boolean"
+          },
+          "sessionRpe": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "durationMinutes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PendingRatingExerciseDto"
+            }
+          }
+        }
+      },
+      "RecoveredExerciseRequest": {
+        "required": [
+          "exerciseId",
+          "sets"
+        ],
+        "type": "object",
+        "properties": {
+          "exerciseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SessionSetRequest"
+            }
+          },
+          "target": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServedTargetRequest"
+              }
+            ]
+          }
+        }
+      },
+      "RecoveredSessionRequest": {
+        "required": [
+          "sessionId",
+          "workoutId",
+          "workoutName",
+          "startedAt",
+          "exercises"
+        ],
+        "type": "object",
+        "properties": {
+          "sessionId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "workoutId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "workoutName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "exercises": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecoveredExerciseRequest"
+            }
+          }
+        }
       },
       "RegisterRequest": {
         "required": [
@@ -4135,6 +4390,16 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkoutExerciseRequest"
+            }
+          },
+          "previousExerciseIds": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string",
+              "format": "uuid"
             }
           }
         }
@@ -4712,7 +4977,9 @@
           "SparseEffortData",
           "LowerBoundOnly",
           "NoHighQualitySets",
-          "InconsistentSessions"
+          "InconsistentSessions",
+          "LongBreak",
+          "RepsTooHighForEffort"
         ]
       },
       "StrengthEstimateBasis": {

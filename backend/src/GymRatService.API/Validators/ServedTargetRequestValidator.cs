@@ -6,21 +6,13 @@ namespace GymRatService.API.Validators;
 
 public class ServedTargetRequestValidator : AbstractValidator<ServedTargetRequest>
 {
-    private const int MinimumReps = 1;
-
-    private const int MaximumReps = 1000;
-
-    private const decimal MinimumWeightKg = 0;
-
-    private const decimal MaximumWeightKg = 2000;
-
     public ServedTargetRequestValidator()
     {
         RuleFor(request => request.Reps)
-            .InclusiveBetween(MinimumReps, MaximumReps);
+            .InclusiveBetween(SetLimits.MinimumReps, SetLimits.MaximumReps);
 
         RuleFor(request => request.WeightKg)
-            .InclusiveBetween(MinimumWeightKg, MaximumWeightKg)
+            .InclusiveBetween(SetLimits.MinimumWeightKg, SetLimits.MaximumWeightKg)
             .When(request => request.WeightKg is not null);
 
         RuleFor(request => request.RirMin)

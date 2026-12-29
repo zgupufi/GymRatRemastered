@@ -139,7 +139,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         var pullSession = await StartSessionAsync(client, pullId);
         await SaveSetsAsync(client, pullSession, squat.Id, new SessionSetRequest(10, 80));
         (await client.DeleteAsync($"/api/workouts/{pullId}")).EnsureSuccessStatusCode();
-        _chat.Script = Proposal(pushId, bench.Id, new { targetSets = 2, weightStepKg = 5 });
+        _chat.Script = Proposal(pushId, bench.Id, new { targetSets = 2, weightStep = 5 });
         var card = Assert.Single((await SendChatAsync(client)).Suggestions);
 
         // Act
@@ -451,7 +451,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         arguments["workoutId"] = workoutId;
         arguments["exerciseId"] = exerciseId;
         arguments["rationale"] = "Stalled.";
-        arguments["userRequested"] = true;
+        arguments["requestQuote"] = "My bench is stuck";
 
         return (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
             ? ScriptedChatClient.Reply("Proposed. Tap Apply to confirm.")

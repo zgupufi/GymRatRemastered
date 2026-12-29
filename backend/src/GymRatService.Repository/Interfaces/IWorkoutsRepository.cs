@@ -13,7 +13,21 @@ public interface IWorkoutsRepository
 
     Task RenameAsync(Guid id, string name, CancellationToken cancellationToken);
 
-    Task<bool> ReplaceExercisesAsync(Guid id, IReadOnlyList<WorkoutExercise> exercises, CancellationToken cancellationToken);
+    Task<string?> GetNameAsync(Guid userId, Guid id, CancellationToken cancellationToken);
+
+    Task<WorkoutExercise?> GetEntryAsync(Guid userId, Guid workoutId, Guid exerciseId, CancellationToken cancellationToken);
+
+    Task<int> CountByUserAsync(Guid userId, CancellationToken cancellationToken);
+
+    Task<ReplaceExercisesResult> ReplaceExercisesAsync(
+        Guid id, IReadOnlyList<WorkoutExercise> exercises, IReadOnlyList<Guid>? previousExerciseIds, CancellationToken cancellationToken);
 
     Task DeleteAsync(Guid id, CancellationToken cancellationToken);
+}
+
+public enum ReplaceExercisesResult
+{
+    Replaced,
+    WorkoutNotFound,
+    Changed,
 }

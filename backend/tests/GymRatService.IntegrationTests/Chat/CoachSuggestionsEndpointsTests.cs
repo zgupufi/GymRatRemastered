@@ -80,7 +80,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var client = await CreateClientAsync("ana@example.com");
         var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
         await _factory.SeedAsync(context => context.WorkoutExercises.Add(new WorkoutExercise { WorkoutId = workoutId, ExerciseId = bench.Id, Position = 2, TargetSets = 4 }));
-        Script(Proposal(workoutId, bench.Id, new { targetSets = 3, weightStepKg = 5 }));
+        Script(Proposal(workoutId, bench.Id, new { targetSets = 3, weightStep = 5 }));
         var card = Assert.Single((await SendAsync(client)).Suggestions);
 
         // Act
@@ -89,7 +89,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
-        await AssertBadRequestAsync(again, ErrorCodes.CoachSuggestionNotPending);
+        Assert.Equal(HttpStatusCode.NoContent, again.StatusCode);
         var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
         Assert.All(workout!.Exercises, entry => Assert.Equal((3, 8, 12, 5m), (entry.TargetSets, entry.RepsMin, entry.RepsMax, entry.WeightStepKg)));
         var pending = await client.GetFromJsonAsync<PagedResult<CoachSuggestionDto>>("/api/coach/suggestions");
@@ -186,8 +186,8 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var workoutId = await CreateWorkoutAsync(client, bench.Id, 4);
         Script((messages, _) => ToolCount(messages) switch
         {
-            0 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 3, userRequested = true, rationale = "First." }),
-            1 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 5, userRequested = true, rationale = "Second." }),
+            0 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 3, requestQuote = "My bench is stuck", rationale = "First." }),
+            1 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 5, requestQuote = "My bench is stuck", rationale = "Second." }),
             _ => ScriptedChatClient.Reply("Two ideas."),
         });
 
@@ -213,7 +213,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         }
 
         Script((messages, _) => ToolCount(messages) < 4
-            ? ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId = workoutIds[ToolCount(messages)], exerciseId = bench.Id, targetSets = 3, userRequested = true, rationale = "Less." })
+            ? ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId = workoutIds[ToolCount(messages)], exerciseId = bench.Id, targetSets = 3, requestQuote = "My bench is stuck", rationale = "Less." })
             : ScriptedChatClient.Reply("Done."));
 
         // Act
@@ -235,7 +235,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         Script((messages, _) => ToolCount(messages) switch
         {
             < 3 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 9, rationale = "Too much." }),
-            3 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 3, userRequested = true, rationale = "Valid." }),
+            3 => ScriptedChatClient.CallTool("propose_exercise_change", new { workoutId, exerciseId = bench.Id, targetSets = 3, requestQuote = "My bench is stuck", rationale = "Valid." }),
             _ => ScriptedChatClient.Reply("Done."),
         });
 
@@ -381,7 +381,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         Assert.Equal([(row.Id, 3), (bench.Id, 2)], workout!.Exercises.Select(entry => (entry.Exercise.Id, entry.TargetSets)));
         var pending = await client.GetFromJsonAsync<PagedResult<CoachSuggestionDto>>("/api/coach/suggestions");
         Assert.Empty(pending!.Items);
-        await AssertBadRequestAsync(await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null), ErrorCodes.CoachSuggestionNotPending);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null)).StatusCode);
     }
 
     [Fact]
@@ -618,6 +618,30 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         Assert.Empty(after!.Items);
     }
 
+    [Fact]
+    public async Task ApplyDeletion_KeepsTheSetsOfTheRunningWorkoutInHistory()
+    {
+        // Arrange
+        var bench = await SeedExerciseAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, bench.Id, 3);
+        var session = await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId));
+        var sessionId = (await session.Content.ReadFromJsonAsync<StartSessionResponse>())!.Id;
+        await client.PutAsJsonAsync($"/api/sessions/{sessionId}/exercises/{bench.Id}/sets", new SaveExerciseSetsRequest([new SessionSetRequest(8, 60, 2)]));
+        Script(Deletion(workoutId));
+        var card = Assert.Single((await SendAsync(client)).Suggestions);
+
+        // Act
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+        var active = await client.GetFromJsonAsync<ActiveSessionDto>("/api/sessions/active");
+        var history = await client.GetFromJsonAsync<SessionHistoryDto>("/api/sessions");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        Assert.Null(active!.SessionId);
+        Assert.Equal(sessionId, Assert.Single(history!.Items).Id);
+    }
+
     [Theory]
     [InlineData(SuggestionKind.ReplaceExercises)]
     [InlineData(SuggestionKind.DeleteWorkout)]
@@ -659,11 +683,11 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         var unknownExercise = Guid.CreateVersion7();
         (string Tool, object Arguments)[] proposals =
         [
-            ("propose_workout_replacement", new { workoutId = foreignWorkoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 } }, rationale = "x", userRequested = true }),
-            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = unknownExercise, targetSets = 3 } }, rationale = "x", userRequested = true }),
-            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 4 } }, rationale = "x", userRequested = true }),
-            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 }, new { exerciseId = bench.Id, targetSets = 3 } }, rationale = "x", userRequested = true }),
-            ("propose_workout_replacement", new { workoutId, exercises = Enumerable.Range(0, 51).Select(_ => new { exerciseId = Guid.CreateVersion7(), targetSets = 3 }).ToArray(), rationale = "x", userRequested = true }),
+            ("propose_workout_replacement", new { workoutId = foreignWorkoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 } }, rationale = "x", requestQuote = "My bench is stuck" }),
+            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = unknownExercise, targetSets = 3 } }, rationale = "x", requestQuote = "My bench is stuck" }),
+            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 4 } }, rationale = "x", requestQuote = "My bench is stuck" }),
+            ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 }, new { exerciseId = bench.Id, targetSets = 3 } }, rationale = "x", requestQuote = "My bench is stuck" }),
+            ("propose_workout_replacement", new { workoutId, exercises = Enumerable.Range(0, 51).Select(_ => new { exerciseId = Guid.CreateVersion7(), targetSets = 3 }).ToArray(), rationale = "x", requestQuote = "My bench is stuck" }),
             ("propose_workout_replacement", new { workoutId, exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 } } }),
             ("propose_workout_deletion", new { workoutId = foreignWorkoutId, rationale = "x" }),
             ("propose_workout_deletion", new { workoutId }),
@@ -745,12 +769,12 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
 
     private static Func<IReadOnlyList<ChatMessage>, ChatOptions?, ChatResponse> Replacement(Guid workoutId, object exercises, string rationale = "Better split.") =>
         (messages, _) => ToolCount(messages) == 0
-            ? ScriptedChatClient.CallTool("propose_workout_replacement", new { workoutId, exercises, rationale, userRequested = true })
+            ? ScriptedChatClient.CallTool("propose_workout_replacement", new { workoutId, exercises, rationale, requestQuote = "My bench is stuck" })
             : ScriptedChatClient.Reply("Proposed. Tap Apply to confirm.");
 
     private static Func<IReadOnlyList<ChatMessage>, ChatOptions?, ChatResponse> Deletion(Guid workoutId, string rationale = "Never used.") =>
         (messages, _) => ToolCount(messages) == 0
-            ? ScriptedChatClient.CallTool("propose_workout_deletion", new { workoutId, rationale })
+            ? ScriptedChatClient.CallTool("propose_workout_deletion", new { workoutId, rationale, requestQuote = "My bench is stuck" })
             : ScriptedChatClient.Reply("Proposed. Tap Apply to confirm.");
 
     private static int ToolCount(IReadOnlyList<ChatMessage> messages) => ScriptedChatClient.ToolResults(messages).Count();
@@ -763,7 +787,7 @@ public sealed class CoachSuggestionsEndpointsTests : IDisposable
         arguments["workoutId"] = workoutId;
         arguments["exerciseId"] = exerciseId;
         arguments["rationale"] = "Stalled.";
-        arguments["userRequested"] = true;
+        arguments["requestQuote"] = "My bench is stuck";
 
         return (messages, _) => ToolCount(messages) == 0
             ? ScriptedChatClient.CallTool("propose_exercise_change", arguments)

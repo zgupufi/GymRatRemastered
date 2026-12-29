@@ -30,6 +30,10 @@ public static class ErrorCodes
 
     public const string WorkoutNotFound = "BLException_WorkoutsService_WorkoutNotFound";
 
+    public const string WorkoutChanged = "BLException_WorkoutsService_WorkoutChanged";
+
+    public const string TooManyWorkouts = "BLException_WorkoutsService_TooManyWorkouts";
+
     public const string WorkoutExerciseNotFound = "BLException_WorkoutsService_ExerciseNotFound";
 
     public const string SessionNotFound = "BLException_SessionsService_SessionNotFound";
@@ -37,6 +41,10 @@ public static class ErrorCodes
     public const string SessionAlreadyFinished = "BLException_SessionsService_SessionAlreadyFinished";
 
     public const string SetsChanged = "BLException_SessionsService_SetsChanged";
+
+    public const string RecoveredSessionOutOfRange = "BLException_SessionsService_RecoveredSessionOutOfRange";
+
+    public const string LastSetOfSession = "BLException_SessionsService_LastSetOfSession";
 
     public const string SessionNotFinished = "BLException_SessionRatingsService_SessionNotFinished";
 

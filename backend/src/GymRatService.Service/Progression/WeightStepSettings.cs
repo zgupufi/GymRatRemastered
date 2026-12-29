@@ -1,3 +1,4 @@
+using GymRatService.Common.Constants;
 using GymRatService.Common.Enums;
 
 namespace GymRatService.Service.Progression;
@@ -30,7 +31,7 @@ public sealed record WeightStepSettings
 
     public IReadOnlyList<decimal> PoundCandidates { get; init; } = [10m, 5m, 2.5m, 1m];
 
-    public decimal LightDumbbellKg { get; init; } = 10m;
+    public decimal LightDumbbellKg { get; init; } = WeightSteps.LightDumbbellKg;
 
     public decimal LightDumbbellLb { get; init; } = 20m;
 
@@ -41,13 +42,13 @@ public sealed record WeightStepSettings
     public decimal DefaultStep(Equipment equipment, decimal referenceWeight, WeightUnit unit) => (equipment, unit) switch
     {
         (Equipment.Machine or Equipment.Cable, WeightUnit.Pounds) => 10m,
-        (Equipment.Machine or Equipment.Cable, _) => 5m,
+        (Equipment.Machine or Equipment.Cable, _) => WeightSteps.Stack,
         (Equipment.Barbell, WeightUnit.Pounds) => 5m,
-        (Equipment.Barbell, _) => 2.5m,
+        (Equipment.Barbell, _) => WeightSteps.Barbell,
         (Equipment.Dumbbells, WeightUnit.Pounds) => IsLight(referenceWeight, LightDumbbellLb) ? 2.5m : 5m,
-        (Equipment.Dumbbells, _) => IsLight(referenceWeight, LightDumbbellKg) ? 1m : 2m,
+        (Equipment.Dumbbells, _) => IsLight(referenceWeight, LightDumbbellKg) ? WeightSteps.LightDumbbell : WeightSteps.Dumbbell,
         (_, WeightUnit.Pounds) => 2.5m,
-        _ => 1.25m,
+        _ => WeightSteps.Other,
     };
 
     private static bool IsLight(decimal referenceWeight, decimal limit) => referenceWeight > 0 && referenceWeight < limit;

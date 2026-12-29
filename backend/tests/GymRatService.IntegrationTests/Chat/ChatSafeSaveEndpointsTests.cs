@@ -61,7 +61,7 @@ public sealed class ChatSafeSaveEndpointsTests : IDisposable
         var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
         _chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
             ? throw new HttpRequestException("busy", null, HttpStatusCode.BadGateway)
-            : ScriptedChatClient.CallTool("propose_workout_deletion", new { workoutId, rationale = "Unused." });
+            : ScriptedChatClient.CallTool("propose_workout_deletion", new { workoutId, rationale = "Unused.", requestQuote = "Do I need Push?" });
 
         // Act
         var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Do I need Push?", null));

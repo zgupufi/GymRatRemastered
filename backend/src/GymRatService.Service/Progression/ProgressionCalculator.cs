@@ -1,3 +1,4 @@
+using GymRatService.Common.Constants;
 using GymRatService.Common.Enums;
 
 namespace GymRatService.Service.Progression;
@@ -6,6 +7,48 @@ public static class ProgressionCalculator
 {
     public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state) =>
         Calculate(settings, state, ProgressionRules.Default);
+
+    public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state, ProgressionRules rules, DateTimeOffset asOf)
+    {
+        return AfterBreakIfAway(settings, state, Calculate(settings, state, rules), asOf, rules);
+    }
+
+    public static ProgressionTarget AfterBreakIfAway(
+        ProgressionSettings settings, StrengthState state, ProgressionTarget target, DateTimeOffset asOf, ProgressionRules rules) =>
+        IsAfterBreak(state, asOf, rules) ? AfterBreak(settings, target, DaysAway(state, asOf) ?? 0, rules) : target;
+
+    public static int? DaysAway(StrengthState state, DateTimeOffset asOf) =>
+        (state.LastSessionAt ?? (state.Served.Count == 0 ? null : state.Served[^1].StartedAt)) is { } lastAt ? (int)Math.Floor((asOf - lastAt).TotalDays) : null;
+
+    public static bool IsAfterBreak(StrengthState state, DateTimeOffset asOf, ProgressionRules rules) =>
+        DaysAway(state, asOf) >= rules.BreakDaysWithoutRaise;
+
+    private static ProgressionTarget AfterBreak(ProgressionSettings settings, ProgressionTarget target, int daysAway, ProgressionRules rules)
+    {
+        if (target.LastWeightKg is not { } lastWeightKg || target.Reason == ProgressionReason.NoHistory)
+        {
+            return target;
+        }
+
+        var lastKg = Math.Min(target.WeightKg ?? lastWeightKg, lastWeightKg);
+
+        var share = daysAway >= rules.BreakDaysMuchLighter ? rules.BreakMuchLighterFraction
+            : daysAway >= rules.BreakDaysLighter ? rules.BreakLighterFraction
+            : 0m;
+
+        if (lastKg == 0)
+        {
+            var typicalReps = target.LastReps.Count == 0 ? settings.RepsMin : target.LastReps.Order().ElementAt(target.LastReps.Count / 2);
+
+            return target with { Reps = Math.Max(1, (int)Math.Floor(typicalReps * (1 - share))), Reason = ProgressionReason.Hold, Details = [] };
+        }
+
+        var weightKg = share == 0 || settings.WeightStepKg > lastKg * rules.MaximumSingleStepDropFraction
+            ? lastKg
+            : Math.Max(0, WeightGrid.Floor(lastKg * (1 - share), lastKg, settings.WeightStepKg));
+
+        return target with { WeightKg = weightKg, Reps = settings.RepsMin, Reason = ProgressionReason.Hold, Details = [] };
+    }
 
     public static ProgressionTarget Calculate(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
     {
@@ -69,12 +112,12 @@ public static class ProgressionCalculator
 
     internal static List<TrendExposure> TrendExposures(ProgressionSettings settings, StrengthState state, ProgressionRules rules) =>
         state.TrendPointsOldestFirst
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => TrendExposureOf(settings, point, rules))
             .ToList();
 
     internal static StallDetectionSettings TrendDetection(StrengthState state, ProgressionRules rules) =>
-        state.TrendPointsOldestFirst.Any(point => point.IsRelief)
+        state.TrendPointsOldestFirst.Any(point => point.WasLighter)
             ? rules.StallDetection with { EarlierStalledReadingsForAFlatRun = 0 }
             : rules.StallDetection;
 
@@ -82,7 +125,7 @@ public static class ProgressionCalculator
     {
         var latest = state.PointsOldestFirst.TakeLast(rules.StallDetection.ConsecutiveRisesToClimb + 1).ToList();
 
-        return !latest.Any(point => point.IsRelief)
+        return !latest.Any(point => point.WasLighter)
             && StallDetector.IsClimbing(latest.Select(point => TrendExposureOf(settings, point, rules)).ToList(), rules.StallDetection);
     }
 
@@ -93,7 +136,7 @@ public static class ProgressionCalculator
     {
         var points = state.PointsOldestFirst;
 
-        if (points.Count < 2 || points.TakeLast(2).Any(point => point.IsRelief))
+        if (points.Count < 2 || points.TakeLast(2).Any(point => point.WasLighter))
         {
             return false;
         }
@@ -114,7 +157,7 @@ public static class ProgressionCalculator
         ProgressionRules rules)
     {
         var points = state.TrendPointsOldestFirst.ToList();
-        var lighterIndex = points.FindLastIndex(point => point.IsRelief);
+        var lighterIndex = points.FindLastIndex(point => point.WasLighter);
 
         if (lighterIndex < 0)
         {
@@ -122,7 +165,7 @@ public static class ProgressionCalculator
         }
 
         var before = points.Take(lighterIndex)
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => TrendExposureOf(settings, point, rules))
             .ToList();
 
@@ -162,7 +205,7 @@ public static class ProgressionCalculator
         List<LoggedSet> top,
         ProgressionRules rules)
     {
-        var candidates = top.Where(set => set.Reps >= rules.MinimumAnchorReps).ToList();
+        var candidates = top.Where(set => set.Reps >= Math.Min(rules.MinimumAnchorReps, settings.RepsMin)).ToList();
         var heaviestKg = (candidates.Count > 0 ? candidates : top).Max(set => set.WeightKg);
         var heaviestSets = all.Where(set => set.WeightKg == heaviestKg).ToList();
 
@@ -446,7 +489,7 @@ public static class ProgressionCalculator
 
     private static bool WasDoneInRange(ProgressionSettings settings, StrengthState state, decimal weightKg, ProgressionRules rules) =>
         state.PointsOldestFirst
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => Exposure(settings, point, rules))
             .Any(exposure => exposure.WeightKg == weightKg && exposure.TypicalReps >= settings.RepsMin);
 
@@ -466,7 +509,7 @@ public static class ProgressionCalculator
 
     private static bool HasFailedAtOrAbove(ProgressionSettings settings, StrengthState state, decimal weightKg, ProgressionRules rules) =>
         state.PointsOldestFirst
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => Exposure(settings, point, rules))
             .Any(exposure => exposure.WeightKg >= weightKg && exposure.TypicalReps < settings.RepsMin);
 
@@ -481,7 +524,7 @@ public static class ProgressionCalculator
         ProgressionRules rules) =>
         state.PointsOldestFirst
             .Reverse()
-            .Where(point => !point.IsRelief)
+            .Where(point => !point.WasLighter)
             .Select(point => Exposure(settings, point, rules))
             .Where(exposure => exposure.WeightKg > 0 && exposure.WeightKg < last.WeightKg && exposure.TypicalReps >= settings.RepsMin)
             .Select(exposure => ((decimal WeightKg, int Reps)?)(exposure.WeightKg, Math.Min(exposure.TypicalReps, settings.RepsMax)))
@@ -495,7 +538,7 @@ public static class ProgressionCalculator
         ProgressionRules rules)
     {
         if (rules.MaximumStepsUp <= 1
-            || state.PointsOldestFirst[^1].IsRelief
+            || state.PointsOldestFirst[^1].WasLighter
             || LimitSetCount(settings, last, rules) > 0
             || StruggledAboveTheWorkingLoad(settings, state.PointsOldestFirst[^1], last)
             || !last.Sets.All(set => set.RepsInReserve >= settings.TargetRepsInReserve)
@@ -559,5 +602,5 @@ public static class ProgressionCalculator
         ProgressionReason reason,
         ProgressionExposure last,
         IReadOnlyList<TargetReasonDetail> details) =>
-        new(weightKg, reps, reason, last.WeightKg, last.Sets.Select(set => set.Reps).ToList(), details);
+        new(Math.Min(weightKg, SetLimits.MaximumWeightKg), Math.Min(reps, SetLimits.MaximumReps), reason, last.WeightKg, last.Sets.Select(set => set.Reps).ToList(), details);
 }

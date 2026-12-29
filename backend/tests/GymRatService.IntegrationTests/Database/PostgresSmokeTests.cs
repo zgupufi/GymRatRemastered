@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using GymRatService.API.Health;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Chat;
+using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.DTOs.Deloads;
 using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Sessions;
@@ -10,6 +12,7 @@ using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.DTOs.Workouts;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Filtering;
+using GymRatService.IntegrationTests.Chat;
 using GymRatService.Service.Interfaces;
 using GymRatService.Service.Progression;
 using Microsoft.AspNetCore.TestHost;
@@ -348,6 +351,41 @@ public sealed class PostgresSmokeTests : IDisposable
         // Assert
         Assert.All(responses, response => Assert.Equal(HttpStatusCode.NoContent, response.StatusCode));
         Assert.False((await client.GetFromJsonAsync<ExerciseDto>($"/api/exercises/{id}"))!.IsArchived);
+    }
+
+    [PostgresFact]
+    public async Task ApplyCoachCard_KeepsAPoundStep()
+    {
+        // Arrange
+        var chat = new ScriptedChatClient();
+        _factory.ChatClient = chat;
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest($"{Guid.NewGuid():N}@example.com", "password123", "Ana", null, WeightUnit.Pounds));
+        var client = _factory.CreateBearerClient(accessToken);
+        var catalog = await client.GetFromJsonAsync<PagedResult<ExerciseDto>>("/api/exercises?pagination.pageSize=100");
+        var exerciseId = catalog!.Items.First(item => !item.IsCustom && item.Equipment == Equipment.Barbell).Id;
+        var workoutId = await CreateWorkoutAsync(client, exerciseId);
+        const string message = "Use a smaller weight step";
+        chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
+            ? ScriptedChatClient.Reply("Done.")
+            : ScriptedChatClient.CallTool(
+                "propose_exercise_change",
+                new { workoutId, exerciseId, weightStep = 2.5, requestQuote = message, rationale = "Asked." });
+        var reply = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest(message, null));
+        reply.EnsureSuccessStatusCode();
+        var pending = await client.GetFromJsonAsync<PagedResult<CoachSuggestionDto>>("/api/coach/suggestions");
+        var card = Assert.Single(pending!.Items);
+
+        // Act
+        var apply = await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null);
+
+        // Assert
+        Assert.Equal(1.134m, card.WeightStepKg);
+        Assert.Equal(HttpStatusCode.NoContent, apply.StatusCode);
+        var workout = await client.GetFromJsonAsync<WorkoutDto>($"/api/workouts/{workoutId}");
+        Assert.Equal(1.13m, Assert.Single(workout!.Exercises).WeightStepKg);
+        var targets = await client.GetFromJsonAsync<List<ExerciseTargetDto>>($"/api/workouts/{workoutId}/targets");
+        Assert.Equal(1.134m, Assert.Single(targets!).WeightStepKg);
     }
 
     private static void AssertDescription(IEnumerable<ExerciseDto> exercises, string name, string fragment)

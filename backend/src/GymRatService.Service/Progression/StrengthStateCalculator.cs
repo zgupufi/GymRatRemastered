@@ -17,6 +17,7 @@ public static class StrengthStateCalculator
             .Take(settings.SessionWindow)
             .Select(session => Point(session, settings))
             .ToList();
+        trendRestartsAt = LaterOf(trendRestartsAt, LastBreakEndedAt(ordered, settings));
         var trendWindow = TrendWindow(ordered, newestFirst, settings);
         var served = Enumerable.Reverse(ordered).Select(session => new ServedSession(session.StartedAt, session.ServedReason)).ToList();
 
@@ -26,7 +27,7 @@ public static class StrengthStateCalculator
 
         if (estimable.Count == 0)
         {
-            return new StrengthState(null, StrengthConfidence.Low, [StrengthConfidenceReason.NoEstimate], pointsOldestFirst, newestFirst.Count, maximumEffortSets, trendRestartsAt, trendWindow, served);
+            return new StrengthState(null, StrengthConfidence.Low, [StrengthConfidenceReason.NoEstimate], pointsOldestFirst, newestFirst.Count, maximumEffortSets, trendRestartsAt, trendWindow, served, ordered.FirstOrDefault()?.StartedAt);
         }
 
         var (basis, rolling, isInconsistent) = SelectRolling(newestFirst, estimable, settings);
@@ -41,7 +42,24 @@ public static class StrengthStateCalculator
             maximumEffortSets,
             trendRestartsAt,
             trendWindow,
-            served);
+            served,
+            ordered.FirstOrDefault()?.StartedAt);
+    }
+
+    private static DateTimeOffset? LaterOf(DateTimeOffset? first, DateTimeOffset? second) =>
+        first is null ? second : second is null ? first : first > second ? first : second;
+
+    private static DateTimeOffset? LastBreakEndedAt(IReadOnlyList<ExerciseSession> orderedNewestFirst, StrengthStateSettings settings)
+    {
+        for (var index = 0; index < orderedNewestFirst.Count - 1; index++)
+        {
+            if ((orderedNewestFirst[index].StartedAt - orderedNewestFirst[index + 1].StartedAt).TotalDays >= settings.BreakDaysRestartingTheTrend)
+            {
+                return orderedNewestFirst[index].StartedAt;
+            }
+        }
+
+        return null;
     }
 
     private static List<SessionStrengthPoint>? TrendWindow(
@@ -259,6 +277,11 @@ public static class StrengthStateCalculator
             reasons.Add(StrengthConfidenceReason.EffortDataNotUsed);
         }
 
+        if (!isRirAdjusted && HasRatingsOnlyAboveTheLimit(estimable, settings))
+        {
+            reasons.Add(StrengthConfidenceReason.RepsTooHighForEffort);
+        }
+
         if (sessionCount >= settings.MinimumSessionsForMediumConfidence && sessionCount < settings.MinimumSessionsForHighConfidence)
         {
             reasons.Add(StrengthConfidenceReason.LimitedSessions);
@@ -285,6 +308,13 @@ public static class StrengthStateCalculator
         }
 
         return reasons;
+    }
+
+    private static bool HasRatingsOnlyAboveTheLimit(IReadOnlyList<SessionStrengthPoint> estimable, StrengthStateSettings settings)
+    {
+        var rated = estimable.Take(1).SelectMany(point => point.Sets).Where(scored => scored.Set.RepsInReserve is not null).ToList();
+
+        return rated.Count > 0 && rated.All(scored => scored.Set.Reps > settings.SetScoring.MaximumRirEstimateReps);
     }
 
     private static StrengthConfidence Confidence(IReadOnlyList<StrengthConfidenceReason> reasons)

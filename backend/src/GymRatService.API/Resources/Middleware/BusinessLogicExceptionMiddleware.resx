@@ -51,6 +51,12 @@
   <data name="BLException_WorkoutsService_WorkoutNotFound" xml:space="preserve">
     <value>Workout {0} does not exist.</value>
   </data>
+  <data name="BLException_WorkoutsService_WorkoutChanged" xml:space="preserve">
+    <value>Workout {0} was changed on another device.</value>
+  </data>
+  <data name="BLException_WorkoutsService_TooManyWorkouts" xml:space="preserve">
+    <value>You can have up to 100 workouts. Delete one you no longer use.</value>
+  </data>
   <data name="BLException_WorkoutsService_ExerciseNotFound" xml:space="preserve">
     <value>One or more of the exercises do not exist.</value>
   </data>
@@ -62,6 +68,12 @@
   </data>
   <data name="BLException_SessionsService_SetsChanged" xml:space="preserve">
     <value>The sets of session {0} were changed on another device.</value>
+  </data>
+  <data name="BLException_SessionsService_LastSetOfSession" xml:space="preserve">
+    <value>Session {0} must keep at least one set.</value>
+  </data>
+  <data name="BLException_SessionsService_RecoveredSessionOutOfRange" xml:space="preserve">
+    <value>The start time of the recovered session is not valid.</value>
   </data>
   <data name="BLException_SessionRatingsService_SessionNotFinished" xml:space="preserve">
     <value>Session {0} is still in progress.</value>
@@ -109,7 +121,7 @@
     <value>The detected pattern does not support this change to this exercise.</value>
   </data>
   <data name="BLException_CoachService_UserRequestRequired" xml:space="preserve">
-    <value>Replacing the exercises of a workout needs a request from you.</value>
+    <value>This change needs a request from you.</value>
   </data>
   <data name="BLException_CoachService_InvalidVariant" xml:space="preserve">
     <value>That exercise is not a variant that can replace this one.</value>

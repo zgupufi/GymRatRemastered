@@ -296,7 +296,7 @@ public sealed class TargetsEndpointsTests : IDisposable
     }
 
     [Fact]
-    public async Task GetTargets_KeepsTheLighterWeekThroughItsSessions_AndEndsItAfterSevenDays()
+    public async Task GetTargets_KeepsTheLighterWeekThroughItsSessions_AndEndsItAfterSixAndAHalfDays()
     {
         // Arrange
         var (bench, _, _) = await SeedExercisesAsync();
@@ -325,7 +325,7 @@ public sealed class TargetsEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal((ProgressionReason.ReducedVolume, 2), (during.Reason, during.Sets));
-        Assert.InRange(during.ReliefEndsAt!.Value, before.AddDays(7), after.AddDays(7));
+        Assert.InRange(during.ReliefEndsAt!.Value, before.AddDays(6.5), after.AddDays(6.5));
         Assert.Equal((ProgressionReason.Stalled, 3, (DateTimeOffset?)null), (afterwards.Reason, afterwards.Sets, afterwards.ReliefEndsAt));
     }
 
@@ -543,6 +543,68 @@ public sealed class TargetsEndpointsTests : IDisposable
         // Assert
         Assert.Equal(ProgressionReason.Deload, heavy.Reason);
         Assert.NotNull(heavy.Deload);
+    }
+
+    [Theory]
+    [InlineData("01a17eb2-f807-7e3c-a4ac-1c1dacfa3216", true)]
+    [InlineData("01a17eb2-f837-750f-a94b-6ecfb2d41104", true)]
+    public async Task GetTargets_MarksAssistedExercisesAndLowersTheHelp(string exerciseId, bool expectedAssisted)
+    {
+        // Arrange
+        var exercise = Guid.Parse(exerciseId);
+        await _factory.SeedAsync(context => context.Exercises.Add(new ExerciseCard { Id = exercise, Name = "Assisted", MainMuscle = MuscleGroup.Back, Equipment = Equipment.Machine }));
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(exercise, 3));
+        await CompleteSessionAsync(client, workoutId, new() { [exercise] = [new(12, 40, 2), new(12, 40, 2), new(12, 40, 2)] });
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((expectedAssisted, 35m, 8, ProgressionReason.IncreaseWeight), (target.IsAssisted, target.WeightKg!.Value, target.Reps, target.Reason));
+        Assert.Null(target.Confidence);
+        Assert.Null(target.DeloadOffer);
+    }
+
+    [Fact]
+    public async Task GetTargets_DoesNotMarkOtherExercisesAsAssisted()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(10, 60, 2), new(10, 60, 2), new(10, 60, 2)] });
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.NotEqual(true, target.IsAssisted);
+    }
+
+    [Fact]
+    public async Task GetTargets_StartsLighterWithLowConfidence_AfterALongBreak()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        for (var session = 0; session < 5; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(12, 100, 2), new(12, 100, 2), new(12, 100, 2)] });
+        }
+
+        var before = await GetSingleTargetAsync(client, workoutId);
+        _factory.Time.Advance(TimeSpan.FromDays(60));
+
+        // Act
+        var after = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((102.5m, ProgressionReason.IncreaseWeight), (before.WeightKg!.Value, before.Reason));
+        Assert.Equal((90m, 8, ProgressionReason.Hold, StrengthConfidence.Low), (after.WeightKg!.Value, after.Reps, after.Reason, after.Confidence));
+        Assert.Equal([StrengthConfidenceReason.LongBreak], after.ConfidenceReasons);
+        Assert.Null(after.DeloadOffer);
     }
 
     [Fact]

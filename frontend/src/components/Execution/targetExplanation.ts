@@ -21,11 +21,13 @@ const CONFIDENT_LINE = 'Based on several consistent sessions with effort ratings
 const CONFIDENCE_LINES: [ConfidenceReason, string][] = [
   ['NoEstimate', 'Not enough usable sets to judge your strength yet.'],
   ['FewSessions', 'Based on only a few sessions.'],
+  ['RepsTooHighForEffort', 'Estimates above 12 reps are rough.'],
   ['EffortDataNotUsed', 'Based on weight and reps only.'],
   ['LowerBoundOnly', 'Your rated sets felt easy, so your limit is not known yet.'],
   ['SparseEffortData', 'Many recent sessions have no effort ratings.'],
   ['NoHighQualitySets', 'No recent set of 3–10 reps was rated Good, Hard or Max.'],
   ['InconsistentSessions', 'Your recent sessions differ a lot.'],
+  ['LongBreak', 'Your last session was a while ago.'],
   ['LimitedSessions', 'More logged sessions will make this firmer.'],
 ]
 
@@ -179,19 +181,34 @@ function isHeldForReadiness(target: ExerciseTarget): boolean {
 const BODYWEIGHT_FIRST_TIME =
   'No logged sets yet. Do reps in this range at the target effort. Extra weight is optional.'
 
+const ASSISTED_WHY: Partial<Record<ProgressionReason, string>> = {
+  NoHistory: 'No logged sets yet. Pick the help you need to do this range.',
+  IncreaseWeight: 'All your sets reached the top of the range, so you get less help.',
+  AddRep: 'Same help, aim for one more rep than your typical set.',
+  Hold: 'Same help for now. Get every set into the range.',
+}
+
 export function targetWhy(target: ExerciseTarget, bodyweight = false): string | null {
+  if (target.isAssisted) {
+    return target.reasonDetails?.includes('LoadReduced')
+      ? 'More help for now, because two sessions in a row stayed under the range.'
+      : (ASSISTED_WHY[target.reason] ?? null)
+  }
   if (bodyweight && target.reason === 'NoHistory') {
     return BODYWEIGHT_FIRST_TIME
   }
   if (target.reason === 'Hold' && isHeldForReadiness(target)) {
     return null
   }
+  if (target.reason === 'Hold' && target.confidenceReasons?.includes('LongBreak')) {
+    return 'Welcome back. Start lighter and build up again.'
+  }
   return Object.hasOwn(WHY, target.reason) ? WHY[target.reason](target) : null
 }
 
 const FATIGUE_LINES: [Modifier, string][] = [
   ['RisingLoad', 'Your training load this week is well above your usual week.'],
-  ['RepeatedFailures', 'Several sets of this exercise reached your limit this week.'],
+  ['RepeatedFailures', 'You reached your limit on this exercise several times lately.'],
 ]
 
 function readinessLines(modifiers: Modifier[]): string[] {
@@ -202,7 +219,7 @@ function readinessLines(modifiers: Modifier[]): string[] {
   } else if (modifiers.includes('ReadinessHeldReps')) {
     lines.push('No extra rep today.')
   } else if (modifiers.includes('ReadinessKeptStep')) {
-    lines.push('Your recent sessions are strong, so the step up stays.')
+    lines.push('The next step still fits today, so it stays.')
   }
   if (raised) {
     lines.push('Stop with more reps left.')
@@ -248,7 +265,7 @@ export function targetFooter(target: ExerciseTarget): TargetFooter | null {
   const reasons = target.confidenceReasons ?? []
   const reasonLine =
     level === 'High' ? CONFIDENT_LINE : CONFIDENCE_LINES.find(([reason]) => reasons.includes(reason))?.[1]
-  const tip = level === 'High' ? undefined : effortTip(reasons)
+  const tip = level === 'High' || reasons.includes('RepsTooHighForEffort') ? undefined : effortTip(reasons)
   return {
     kind: 'confidence',
     level,

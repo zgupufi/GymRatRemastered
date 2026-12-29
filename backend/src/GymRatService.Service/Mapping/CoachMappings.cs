@@ -1,12 +1,57 @@
+using System.Globalization;
 using GymRatService.Common.Constants;
 using GymRatService.Common.DTOs.Coach;
 using GymRatService.Common.Enums;
 using GymRatService.Repository.Entities;
+using GymRatService.Service.Progression;
 
 namespace GymRatService.Service.Mapping;
 
 internal static class CoachMappings
 {
+    public static CoachRecentCardDto ToRecentCard(this CoachSuggestion card, WeightUnit unit) =>
+        new(card.Kind, DescribeChange(card, unit), card.Status, DateOnly.FromDateTime((card.ResolvedAt ?? card.CreatedAt).UtcDateTime));
+
+    private static string DescribeChange(CoachSuggestion card, WeightUnit unit)
+    {
+        if (card.Kind == SuggestionKind.Deload)
+        {
+            return "deload";
+        }
+
+        if (card.Kind == SuggestionKind.SwapExercise)
+        {
+            return $"swap {card.Exercise?.LocalizedName()} for {card.NewExercise?.LocalizedName()}";
+        }
+
+        List<string> changes = [];
+
+        if (card.TargetSets is not null)
+        {
+            changes.Add(string.Create(CultureInfo.InvariantCulture, $"sets {card.BeforeTargetSets} to {card.TargetSets}"));
+        }
+
+        if (card.RepsMin is not null || card.RepsMax is not null)
+        {
+            changes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"reps {card.BeforeRepsMin}-{card.BeforeRepsMax} to {card.RepsMin ?? card.BeforeRepsMin}-{card.RepsMax ?? card.BeforeRepsMax}"));
+        }
+
+        if (card.WeightStepKg is not null)
+        {
+            changes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"weight step {WeightUnitConversion.FromKilograms(card.BeforeEffectiveWeightStepKg ?? card.BeforeWeightStepKg ?? 0, unit):0.##} to {WeightUnitConversion.FromKilograms(card.WeightStepKg.Value, unit):0.##} {WeightUnitConversion.Symbol(unit)}"));
+        }
+
+        if (card.RirMin is not null || card.RirMax is not null)
+        {
+            changes.Add(string.Create(CultureInfo.InvariantCulture,
+                $"reps in reserve {card.BeforeRirMin}-{card.BeforeRirMax} to {card.RirMin ?? card.BeforeRirMin}-{card.RirMax ?? card.BeforeRirMax}"));
+        }
+
+        return string.Join(", ", changes);
+    }
+
     public static CoachSuggestionDto ToDto(
         this CoachSuggestion suggestion,
         string workoutName,
@@ -22,7 +67,7 @@ internal static class CoachMappings
         suggestion.TargetSets,
         suggestion.RepsMin,
         suggestion.RepsMax,
-        suggestion.WeightStepKg,
+        suggestion.Kind == SuggestionKind.SwapExercise ? null : suggestion.WeightStepKg,
         suggestion.BeforeTargetSets,
         suggestion.BeforeRepsMin,
         suggestion.BeforeRepsMax,

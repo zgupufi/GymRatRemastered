@@ -152,6 +152,29 @@ public sealed class SessionConcurrencyPostgresTests : IDisposable
     }
 
     [PostgresFact]
+    public async Task ActiveSession_ClosesAForgottenSessionOnce_WhenTwoReadsOverlap()
+    {
+        // Arrange
+        var (client, exerciseId, workoutId) = await ArrangeAsync();
+        var sessionId = await StartAsync(client, workoutId);
+        (await SaveAsync(client, sessionId, exerciseId, new SessionSetRequest(8, 60))).EnsureSuccessStatusCode();
+        _factory.Time.Advance(TimeSpan.FromHours(13));
+        await using var holder = await HoldAsync("""SELECT 1 FROM "WorkoutSessions" WHERE "Id" = @id FOR UPDATE""", sessionId);
+
+        // Act
+        var first = client.GetAsync("/api/sessions/active");
+        var second = client.GetAsync("/api/sessions/active");
+        await WaitUntilSettledAsync(2, first, second);
+        await holder.CommitAsync();
+        var responses = await Task.WhenAll(first, second);
+
+        // Assert
+        Assert.All(responses, response => Assert.Equal(HttpStatusCode.OK, response.StatusCode));
+        Assert.Equal(1, await CountAsync("""SELECT count(*) FROM "WorkoutSessions" WHERE "Id" = @id AND "FinishedAt" IS NOT NULL""", sessionId));
+        Assert.Equal(1, await CountAsync("""SELECT count(*) FROM "SessionSets" WHERE "SessionId" = @id""", sessionId));
+    }
+
+    [PostgresFact]
     public async Task SaveJointAches_Succeeds_WhenTwoSavesOverlap()
     {
         // Arrange
