@@ -276,7 +276,7 @@ public static class ProgressionCalculator
     }
 
     internal static bool ReachedTheTop(ProgressionSettings settings, ProgressionExposure exposure) =>
-        exposure.TypicalReps >= settings.RepsMax && exposure.Sets.All(set => set.Reps >= settings.RepsMax - 1);
+        exposure.TypicalReps >= settings.RepsMax && exposure.Sets.All(set => set.Reps >= Math.Max(settings.RepsMin, settings.RepsMax - 1));
 
     internal static int LimitSetCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules) =>
         exposure.Sets.Count(set => LimitSets.IsLimit(settings, set))
