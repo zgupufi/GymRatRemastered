@@ -216,7 +216,7 @@ public sealed class CoachEngineStateEndpointsTests : IDisposable
             .EnsureSuccessStatusCode();
         foreach (var _ in Enumerable.Range(0, 6))
         {
-            await LogSessionAsync(client, workoutId, assisted, [new(10, 40, 0), new(10, 40, 0), new(10, 40, 0)]);
+            await LogSessionAsync(client, workoutId, assisted, [new(10, 40, 2), new(10, 40, 2), new(10, 40, 2)]);
         }
 
         // Act

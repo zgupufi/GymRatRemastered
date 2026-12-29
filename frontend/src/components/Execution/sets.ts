@@ -266,3 +266,9 @@ export function summarize(
   })
   return { sets, volumeKg, exercises: results.filter((result) => result.best !== null) }
 }
+
+const ASSISTED_EXERCISE_IDS = new Set(['01a17eb2-f807-7e3c-a4ac-1c1dacfa3216', '01a17eb2-f837-750f-a94b-6ecfb2d41104'])
+
+export function isAssistedExercise(exerciseId: string, flagged?: boolean | null): boolean {
+  return flagged === true || ASSISTED_EXERCISE_IDS.has(exerciseId)
+}

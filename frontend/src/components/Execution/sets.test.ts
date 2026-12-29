@@ -8,6 +8,7 @@ import {
   mergeServerSets,
   parseWeight,
   previousFor,
+  isAssistedExercise,
   summarize,
   toEntries,
 } from './sets'
@@ -152,6 +153,13 @@ describe('sets', () => {
     expect(result.sets).toBe(4)
     expect(result.volumeKg).toBe(50 * 8)
     expect(result.exercises[0]).toEqual({ name: 'Assisted Pull-ups', best: { reps: 10, weightKg: 30 } })
+  })
+
+  it('knows the two assisted exercises even when no target has loaded', () => {
+    expect(isAssistedExercise('01a17eb2-f807-7e3c-a4ac-1c1dacfa3216')).toBe(true)
+    expect(isAssistedExercise('01a17eb2-f837-750f-a94b-6ecfb2d41104', undefined)).toBe(true)
+    expect(isAssistedExercise('other', true)).toBe(true)
+    expect(isAssistedExercise('other', null)).toBe(false)
   })
 
   it('treats exercises without drafts as empty', () => {

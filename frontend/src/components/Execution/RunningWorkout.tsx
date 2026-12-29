@@ -36,6 +36,7 @@ import {
   changesPrescription,
   draftsFromSaved,
   emptyDrafts,
+  isAssistedExercise,
   isUntouched,
   mergeServerSets,
   removeLastDraft,
@@ -427,7 +428,10 @@ export function RunningWorkout({
   const summaryExercises = () =>
     workout.exercises.map((entry) => ({
       ...entry.exercise,
-      isAssisted: targets.find((item) => item.exerciseId === entry.exercise.id)?.isAssisted === true,
+      isAssisted: isAssistedExercise(
+        entry.exercise.id,
+        targets.find((item) => item.exerciseId === entry.exercise.id)?.isAssisted,
+      ),
     }))
 
   const complete = () => {
