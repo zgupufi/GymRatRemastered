@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
 import { BookOpen, CalendarDays, ChevronRight, Dumbbell, LineChart, Play, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
@@ -43,10 +43,11 @@ type Plan =
   | { kind: 'today'; workout: Workout; lastSessionAt: string | null }
   | { kind: 'rest'; next: { dayName: string; workout: WorkoutSummary } | null }
 
-type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; plan: Plan }
+type State =
+  { status: 'loading' } | { status: 'error' } | { status: 'ready'; plan: Plan; date: string; dayName: string }
 
-function todayNumber(): number {
-  const jsDay = new Date().getDay()
+function dayNumber(date: Date): number {
+  const jsDay = date.getDay()
   return jsDay === 0 ? 7 : jsDay
 }
 
@@ -65,7 +66,7 @@ function formatSessionDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
 
-async function loadPlan(signal: AbortSignal): Promise<Plan> {
+async function loadPlan(signal: AbortSignal, now: Date): Promise<Plan> {
   const [days, summaries] = await Promise.all([
     getSplit(signal),
     getWorkoutSummaries({ sortBy: 'Name', direction: 'Ascending', page: 1, pageSize: 1 }, signal),
@@ -73,7 +74,7 @@ async function loadPlan(signal: AbortSignal): Promise<Plan> {
   if (summaries.totalCount === 0) {
     return { kind: 'empty' }
   }
-  const today = todayNumber()
+  const today = dayNumber(now)
   const scheduled = days.find((day) => day.day === today)?.workout
   if (!scheduled) {
     return { kind: 'rest', next: nextScheduled(days, today) }
@@ -92,21 +93,41 @@ export function DashboardPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [endedDeloads, setEndedDeloads] = useState(0)
   const [changes, setChanges] = useState(0)
+  const loadedDate = useRef<string | null>(null)
   useWorkoutsChanged(() => setChanges((count) => count + 1))
 
   useEffect(() => {
     const controller = new AbortController()
-    loadPlan(controller.signal)
-      .then((plan) => setState({ status: 'ready', plan }))
+    const now = new Date()
+    const date = now.toDateString()
+    loadPlan(controller.signal, now)
+      .then((plan) => {
+        if (!controller.signal.aborted) {
+          loadedDate.current = date
+          setState({ status: 'ready', plan, date, dayName: DAY_NAMES[dayNumber(now) - 1] })
+        }
+      })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setState({ status: 'error' })
+          setState((current) =>
+            current.status === 'ready' && current.date === new Date().toDateString() ? current : { status: 'error' },
+          )
         }
       })
     return () => controller.abort()
-  }, [reloadKey])
+  }, [reloadKey, changes])
 
-  const dayName = DAY_NAMES[todayNumber() - 1]
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && loadedDate.current !== new Date().toDateString()) {
+        setChanges((count) => count + 1)
+      }
+    }
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [])
+
+  const dayName = state.status === 'ready' ? state.dayName : ''
   const retry = () => {
     setState({ status: 'loading' })
     setReloadKey((key) => key + 1)
@@ -120,7 +141,7 @@ export function DashboardPage() {
       {loading ? <Spinner label="Loading your day…" /> : null}
       {activeWorkout.status === 'active' ? (
         <WorkoutInProgress
-          key={`${activeWorkout.sessionId}-${endedDeloads}`}
+          key={`${activeWorkout.sessionId}-${endedDeloads}-${changes}`}
           workout={activeWorkout.workout}
           startedAt={activeWorkout.startedAt}
           sessionId={activeWorkout.sessionId}
