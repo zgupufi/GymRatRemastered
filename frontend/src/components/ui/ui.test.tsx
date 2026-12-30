@@ -235,6 +235,42 @@ describe('ui components', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 
+  it('stays protected while the dialog says it holds changes and closes when it does not', async () => {
+    const onClose = vi.fn()
+    const view = render(
+      <Modal open title="Edit" dirty onClose={onClose}>
+        <button>Remove</button>
+      </Modal>,
+    )
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+
+    view.rerender(
+      <Modal open title="Edit" onClose={onClose}>
+        <button>Remove</button>
+      </Modal>,
+    )
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not treat a field that was emptied again as unsaved input', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Edit" onClose={onClose}>
+        <input aria-label="Name" />
+      </Modal>,
+    )
+    const field = screen.getByRole('textbox', { name: 'Name' })
+    await userEvent.type(field, 'x')
+    await userEvent.clear(field)
+
+    await userEvent.keyboard('{Escape}')
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('ignores a press that starts in the dialog and ends on the scrim', async () => {
     const onClose = vi.fn()
     render(<ModalHarness onClose={onClose} />)

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -458,6 +458,28 @@ describe('SettingsPage', () => {
       await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
 
       expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toBeInTheDocument()
+      expect(within(dialog).getByText('Deleting your account…')).toBeInTheDocument()
+    })
+
+    it('lets the user close the dialog when the deletion hangs', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        vi.mocked(deleteAccount).mockReturnValue(new Promise(() => undefined))
+        const dialog = await openDialog()
+        await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+        await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(31_000)
+        })
+        expect(within(dialog).getByText(/taking longer than expected/)).toBeInTheDocument()
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('asks for the password before deleting', async () => {

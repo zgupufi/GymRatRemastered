@@ -12,10 +12,21 @@ interface ModalProps {
   open: boolean
   title: string
   onClose: () => void
+  dirty?: boolean
   children: ReactNode
 }
 
-export function Modal({ open, title, onClose, children }: ModalProps) {
+function holdsInput(field: Element): boolean {
+  if (field instanceof HTMLInputElement && field.type !== 'checkbox' && field.type !== 'radio') {
+    return field.value !== ''
+  }
+  if (field instanceof HTMLTextAreaElement) {
+    return field.value !== ''
+  }
+  return true
+}
+
+export function Modal({ open, title, onClose, dirty = false, children }: ModalProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
@@ -26,7 +37,12 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
     onCloseRef.current = onClose
   })
 
-  const hasUnsavedInput = () => [...editedFields.current].some((field) => field.isConnected)
+  const dirtyRef = useRef(dirty)
+  useEffect(() => {
+    dirtyRef.current = dirty
+  }, [dirty])
+  const hasUnsavedInput = () =>
+    dirtyRef.current || [...editedFields.current].some((field) => field.isConnected && holdsInput(field))
 
   useEffect(() => {
     if (!open) {
@@ -109,7 +125,10 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: 16 }}
             transition={spring}
-            onClick={(event) => event.stopPropagation()}
+            onClick={(event) => {
+              pressedScrim.current = null
+              event.stopPropagation()
+            }}
             onInput={(event) => editedFields.current.add(event.target as Element)}
           >
             <header className="modal__header">
