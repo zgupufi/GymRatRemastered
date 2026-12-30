@@ -39,6 +39,8 @@ public sealed class ChatTools(
 {
     private const int SearchResultLimit = 20;
 
+    private const int SearchResultLimitPerMuscle = 6;
+
     private const int MaximumProposalsPerTurn = 3;
 
     private const int MaximumWorkoutEditsPerTurn = 7;
@@ -47,11 +49,15 @@ public sealed class ChatTools(
 
     private readonly List<CoachSuggestionDto> _suggestions = [];
 
+    private readonly List<string> _createdWorkouts = [];
+
     private int _proposalCount;
 
     private int _workoutEditCount;
 
     public bool WorkoutsChanged { get; private set; }
+
+    public IReadOnlyList<string> CreatedWorkouts => _createdWorkouts;
 
     public IReadOnlyList<CoachSuggestionDto> Suggestions => _suggestions;
 
@@ -68,7 +74,7 @@ public sealed class ChatTools(
             Compact(CreateWorkoutAsync, "create_workout", "Creates a workout for the user, optionally with exercises."),
             Compact(RenameWorkoutAsync, "rename_workout", "Renames a workout of the user."),
             Compact(ReadSplitAsync, "read_split", "Reads the weekly training split of the user, days 1 to 7."),
-            Compact(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or main muscle group. term also finds smaller muscles such as Glutes. Returns at most 20 of total matches."),
+            Compact(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or main muscle groups. Pass every muscle group you need in muscles in one call. term also finds smaller muscles such as Glutes. Returns at most 20 of total matches, or a few per group when you pass several."),
             Compact(GetExerciseHistoryAsync, "get_exercise_history", "Gets the last sessions of one exercise with reps, weight and reps in reserve (0 = max effort)."),
             Compact(GetTargetsAsync, "get_targets", "Gets the engine findings for a workout: per exercise today's target (weight in kg, reps, sets, rep range, reason, confidence, deload, and deloadOffer, which only the user can accept in the app), the trend and sets at failure; plus the training load. Reasons: Hold, AddRep, IncreaseWeight, NoHistory, Stalled (no progress over comparable sessions), ReducedVolume (fewer sets for one week after a lasting stall; ends at reliefEndsAt, and when that is absent it has not started and begins with the next session), ReducedLoadAndVolume (fewer sets, any lighter weight next time after repeated limit sets), Deload (a recovery week the user accepted). reasonDetails says why and LoadReduced means a lighter weight; sets is the suggested count and plannedSets the saved one. modifiers: Readiness* is what low readiness today changed (adjustedRirMin/Max: raised effort), others flag recent fatigue. recentCards: what happened to the cards of the exercise in the last 14 days (Dismissed by the user; Expired: replaced or outdated). proposals: the pattern found and what you may propose for the exercise, with swap variants and the next smaller weight step."),
             Compact(ProposeExerciseChangeAsync, "propose_exercise_change", $"Proposes new target sets (at most 1 more or fewer), rep range (1 to 30), weight step in {symbol} ({steps}) and/or target effort in reps in reserve (0 to 3) for one exercise in a workout of the user, with a short rationale. Without requestQuote, only one change from proposals: FewerSets (1 fewer), WiderReps or ShiftReps (each end moves at most 4), RaiseEffortTarget (each end at most 1 up) or SmallerStep (next smaller step). The user confirms it."),
@@ -270,6 +276,7 @@ public sealed class ChatTools(
 
         WorkoutsChanged = true;
         _workoutEditCount++;
+        _createdWorkouts.Add(createRequest.Name.Trim());
 
         return created;
     });
@@ -292,20 +299,30 @@ public sealed class ChatTools(
             .Select(day => new { day = day.Day, dayName = ((DayOfWeek)(day.Day % 7)).ToString(), workout = day.Workout })
             .ToList());
 
-    private Task<object> SearchExercisesAsync(string? term = null, MuscleGroup? muscle = null) => RunAsync(async () =>
+    private Task<object> SearchExercisesAsync(string? term = null, IReadOnlyList<MuscleGroup>? muscles = null) => RunAsync(async () =>
     {
-        var filter = new ExerciseFilter
+        IReadOnlyList<string?> wanted = muscles is { Count: > 0 } ? [.. muscles.Distinct().Select(muscle => muscle.ToString())] : [null];
+        var pageSize = Math.Max(SearchResultLimit / wanted.Count, SearchResultLimitPerMuscle);
+        var exercises = new List<ToolExercise>();
+        var total = 0;
+
+        foreach (var muscle in wanted)
         {
-            Muscle = muscle?.ToString(),
-            Search = new SearchFilter { Term = term },
-            Pagination = new PaginationFilter { PageSize = SearchResultLimit },
-        };
+            var filter = new ExerciseFilter
+            {
+                Muscle = muscle,
+                Search = new SearchFilter { Term = term },
+                Pagination = new PaginationFilter { PageSize = pageSize },
+            };
 
-        await inputValidator.ValidateAsync(filter, cancellationToken);
+            await inputValidator.ValidateAsync(filter, cancellationToken);
 
-        var found = await exercisesService.GetExercisesAsync(userId, filter, cancellationToken);
+            var found = await exercisesService.GetExercisesAsync(userId, filter, cancellationToken);
+            exercises.AddRange(found.Items.Select(ToolExercise.From));
+            total += found.TotalCount;
+        }
 
-        return new { shown = found.Items.Count, total = found.TotalCount, exercises = found.Items.Select(ToolExercise.From).ToList() };
+        return new { shown = exercises.Count, total, exercises };
     });
 
     private static string? HintFor(string code) => code switch

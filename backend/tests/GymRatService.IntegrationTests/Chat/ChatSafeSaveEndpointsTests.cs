@@ -48,7 +48,7 @@ public sealed class ChatSafeSaveEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())!;
         Assert.True(body.WorkoutsChanged);
-        Assert.NotEmpty(body.Reply);
+        Assert.Contains("Push", body.Reply);
         var workouts = await client.GetFromJsonAsync<JsonElement>("/api/workouts");
         Assert.Equal(1, workouts.GetProperty("items").GetArrayLength());
     }

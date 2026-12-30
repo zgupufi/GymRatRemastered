@@ -110,7 +110,7 @@ public sealed class ChatFactsEndpointsTests : IDisposable
             MainMuscle = MuscleGroup.Chest,
             Difficulty = Difficulty.Intermediate,
         })));
-        _chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any() ? ScriptedChatClient.Reply("ok") : ScriptedChatClient.CallTool("search_exercises", new { muscle = "Chest" });
+        _chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any() ? ScriptedChatClient.Reply("ok") : ScriptedChatClient.CallTool("search_exercises", new { muscles = new[] { "Chest" } });
         var client = await CreateClientAsync();
 
         // Act
@@ -121,7 +121,7 @@ public sealed class ChatFactsEndpointsTests : IDisposable
         Assert.Equal(20, result.GetProperty("shown").GetInt32());
         Assert.Equal(25, result.GetProperty("total").GetInt32());
         var tool = _chat.Options[0]!.Tools!.OfType<AIFunctionDeclaration>().Single(entry => entry.Name == "search_exercises");
-        var muscles = tool.JsonSchema.GetProperty("properties").GetProperty("muscle").ToString();
+        var muscles = tool.JsonSchema.GetProperty("properties").GetProperty("muscles").ToString();
         foreach (var name in Enum.GetNames<MuscleGroup>())
         {
             Assert.Contains(name, muscles);

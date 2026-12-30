@@ -167,6 +167,11 @@ public class ChatService(
 
     private ChatMessageResponse RecoverOrThrow(ChatTools tools, string errorCode)
     {
+        if (tools.CreatedWorkouts.Count > 0)
+        {
+            return new ChatMessageResponse(notices.WorkoutsSaved(tools.CreatedWorkouts), true, tools.Suggestions);
+        }
+
         if (tools.WorkoutsChanged)
         {
             return new ChatMessageResponse(notices.WorkoutsChanged, true, tools.Suggestions);
