@@ -43,6 +43,8 @@ public sealed class ChatTools(
 
     private const int MaximumWorkoutEditsPerTurn = 7;
 
+    private static readonly TimeSpan RepeatedWorkoutWindow = TimeSpan.FromMinutes(30);
+
     private static readonly JsonSerializerOptions CompactJson = new(AIJsonUtilities.DefaultOptions) { WriteIndented = false };
 
     private readonly List<CoachSuggestionDto> _suggestions = [];
@@ -255,6 +257,13 @@ public sealed class ChatTools(
         var createRequest = new CreateWorkoutRequest(name);
         await inputValidator.ValidateAsync(createRequest, cancellationToken);
 
+        var exerciseIds = exercises?.Select(entry => entry.ExerciseId).ToList() ?? [];
+
+        if (await workoutsService.FindRecentCopyAsync(userId, createRequest.Name, exerciseIds, RepeatedWorkoutWindow, cancellationToken) is { } savedId)
+        {
+            return new { error = ErrorCodes.CoachWorkoutAlreadySaved, workoutId = savedId, hint = HintFor(ErrorCodes.CoachWorkoutAlreadySaved) };
+        }
+
         CreateWorkoutResponse created;
 
         if (exercises is { Count: > 0 })
@@ -315,6 +324,7 @@ public sealed class ChatTools(
         ErrorCodes.CoachChangeNotSupported => "Choose a change that proposals of get_targets lists, or, when the user asked for it, copy their words into requestQuote.",
         ErrorCodes.CoachNoDetectedPattern => "Propose a change by yourself only when proposals lists one, otherwise only with the words of the user in requestQuote.",
         ErrorCodes.CoachUserRequestRequired => "requestQuote must copy the words of a message of the user that asks for this, at least 8 characters. Never quote yourself or a plain agreement.",
+        ErrorCodes.CoachWorkoutAlreadySaved => "This workout was saved a few minutes ago with the same name and exercises. Do not save it again; tell the user it already exists. Only if they ask for a second copy, create it under another name.",
         ErrorCodes.CoachTooManyProposals or ErrorCodes.CoachTooManyWorkoutEdits => "Stop here and answer the user.",
         _ => null,
     };

@@ -135,6 +135,9 @@
   <data name="BLException_UsersService_InvalidPassword" xml:space="preserve">
     <value>Parola este incorectă.</value>
   </data>
+  <data name="BLException_CoachService_WorkoutAlreadySaved" xml:space="preserve">
+    <value>Acest antrenament a fost salvat acum câteva minute.</value>
+  </data>
   <data name="BLException_Validation_InvalidRequest" xml:space="preserve">
     <value>Cererea nu este validă.</value>
   </data>

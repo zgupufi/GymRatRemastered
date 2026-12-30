@@ -94,6 +94,8 @@ public static class ErrorCodes
 
     public const string CoachTooManyWorkoutEdits = "BLException_CoachService_TooManyWorkoutEdits";
 
+    public const string CoachWorkoutAlreadySaved = "BLException_CoachService_WorkoutAlreadySaved";
+
     public const string InvalidRequest = "BLException_Validation_InvalidRequest";
 
     public const string InternalServerError = "InternalServerError";

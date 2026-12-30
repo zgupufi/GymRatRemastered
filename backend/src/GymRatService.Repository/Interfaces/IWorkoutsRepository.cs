@@ -17,6 +17,8 @@ public interface IWorkoutsRepository
 
     Task<WorkoutExercise?> GetEntryAsync(Guid userId, Guid workoutId, Guid exerciseId, CancellationToken cancellationToken);
 
+    Task<IReadOnlyList<Workout>> GetByNameAsync(Guid userId, string name, CancellationToken cancellationToken);
+
     Task<int> CountByUserAsync(Guid userId, CancellationToken cancellationToken);
 
     Task<ReplaceExercisesResult> ReplaceExercisesAsync(
