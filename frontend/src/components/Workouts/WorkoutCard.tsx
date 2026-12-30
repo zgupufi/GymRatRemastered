@@ -3,22 +3,25 @@ import { AnimatePresence, motion } from 'motion/react'
 import { Check, ChevronDown, Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { deleteWorkout, renameWorkout, type WorkoutSummary } from '../../api/workouts'
 import { spring } from '../../lib/motion'
+import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
+import { useActiveWorkout } from '../ActiveWorkout/ActiveWorkoutContext'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { useToast } from '../ui/ToastContext'
 import { WorkoutEditor } from './WorkoutEditor'
+import { markWorkoutDeleted } from './workoutSaveQueue'
 
 const MAX_NAME_LENGTH = 100
 
 interface WorkoutCardProps {
   workout: WorkoutSummary
   startExpanded?: boolean
-  onChanged: () => void
-  onDeleted: () => void
 }
 
-export function WorkoutCard({ workout, startExpanded = false, onChanged, onDeleted }: WorkoutCardProps) {
+export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps) {
   const { showToast } = useToast()
+  const activeWorkout = useActiveWorkout()
+  const isRunning = activeWorkout.status === 'active' && activeWorkout.workout.id === workout.id
   const [expanded, setExpanded] = useState(startExpanded)
   const [renaming, setRenaming] = useState(false)
   const [name, setName] = useState(workout.name)
@@ -73,7 +76,7 @@ export function WorkoutCard({ workout, startExpanded = false, onChanged, onDelet
     try {
       await renameWorkout(workout.id, trimmed)
       setRenaming(false)
-      onChanged()
+      announceWorkoutsChanged('page')
     } catch {
       showToast('error', 'Could not rename the workout. Try again.')
     } finally {
@@ -99,7 +102,8 @@ export function WorkoutCard({ workout, startExpanded = false, onChanged, onDelet
     setBusy(true)
     try {
       await deleteWorkout(workout.id)
-      onDeleted()
+      markWorkoutDeleted(workout.id)
+      announceWorkoutsChanged('page')
     } catch {
       showToast('error', 'Could not delete the workout. Try again.')
       setBusy(false)
@@ -166,6 +170,7 @@ export function WorkoutCard({ workout, startExpanded = false, onChanged, onDelet
                     role="menuitem"
                     onClick={() => {
                       setMenuOpen(false)
+                      setName(workout.name)
                       setRenaming(true)
                     }}
                   >
@@ -194,13 +199,17 @@ export function WorkoutCard({ workout, startExpanded = false, onChanged, onDelet
         <div className="workout-card__confirm" role="alertdialog" aria-label={`Delete ${workout.name}?`}>
           <p>
             <strong>Delete “{workout.name}”?</strong>
-            <span>This can’t be undone.</span>
+            <span>
+              {isRunning
+                ? 'You are doing this workout right now. Finish it first, then delete it.'
+                : 'It is removed from your split. Your past sessions stay in History. This can’t be undone.'}
+            </span>
           </p>
           <div>
             <Button size="sm" variant="secondary" onClick={() => setConfirmingDelete(false)} disabled={busy}>
               Cancel
             </Button>
-            <Button size="sm" variant="danger" onClick={remove} loading={busy}>
+            <Button size="sm" variant="danger" onClick={remove} loading={busy} disabled={isRunning}>
               Delete
             </Button>
           </div>
