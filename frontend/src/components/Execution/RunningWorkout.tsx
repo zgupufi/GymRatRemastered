@@ -174,7 +174,7 @@ export function RunningWorkout({
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
-  const rest = useRestTimer()
+  const rest = useRestTimer(sessionId, userId)
   useScreenWakeLock()
   const targetsVersion = useRef(0)
   const refreshTargets = async () => {
@@ -714,7 +714,7 @@ export function RunningWorkout({
       <div className="execution__dock">
         <RestTimerPill
           remaining={rest.remaining}
-          finished={rest.finished}
+          finishedAt={rest.finishedAt}
           onExtend={rest.extend}
           onReduce={rest.reduce}
           onSkip={rest.skip}

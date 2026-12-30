@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { Link, MemoryRouter, Route, Routes } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { noPendingRating } from '../../test/pendingRating'
 import { getWorkout, type Workout } from '../../api/workouts'
 import { AuthContext, type AuthApi, type AuthStatus } from '../../auth/AuthContext'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
+import { getRestSnapshot, skipRest, startRest } from '../../lib/restTimer'
 import { expectNoA11yViolations } from '../../test/a11y'
 import { enqueueSave } from '../Execution/saveQueue'
 import { AppShell } from '../layout/AppShell'
@@ -156,6 +157,49 @@ describe('workout in progress bar', () => {
     await waitFor(() => expect(getActiveSession).toHaveBeenCalledTimes(2))
 
     expect(bar()).toBeInTheDocument()
+  })
+
+  it('shows the running rest, then rest over, and nothing after skip', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderShell()
+    await screen.findByRole('link', { name: /Push day/ })
+    act(() => startRest(5, 'Bench press', 's1'))
+    await waitFor(() => expect(bar()).toHaveTextContent('Rest 00:05'))
+
+    act(() => {
+      vi.advanceTimersByTime(5_500)
+    })
+    expect(bar()).toHaveTextContent('Rest over')
+
+    act(() => skipRest())
+    expect(bar()).not.toHaveTextContent('Rest')
+    vi.useRealTimers()
+  })
+
+  it('keeps a rest when the session cannot be loaded and ends it when no workout is open', async () => {
+    startRest(60, 'Bench press', 's1')
+    vi.mocked(getActiveSession).mockRejectedValue(new Error('network'))
+    renderShell()
+    await waitFor(() => expect(getActiveSession).toHaveBeenCalled())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)))
+    expect(getRestSnapshot().remaining).not.toBeNull()
+
+    cleanup()
+    vi.mocked(getActiveSession).mockResolvedValue(none)
+    renderShell()
+    await waitFor(() => expect(getRestSnapshot().remaining).toBeNull())
+  })
+
+  it('ends the rest of another workout and on logout', async () => {
+    startRest(60, 'Bench press', 'other-session', null)
+    renderShell()
+    await screen.findByRole('link', { name: /Push day/ })
+    expect(getRestSnapshot().remaining).toBeNull()
+
+    cleanup()
+    startRest(60, 'Bench press', 's1')
+    renderShell('/progress', 'anonymous')
+    await waitFor(() => expect(getRestSnapshot().remaining).toBeNull())
   })
 
   it('disappears after the workout is finished', async () => {
