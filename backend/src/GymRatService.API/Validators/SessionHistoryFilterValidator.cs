@@ -21,7 +21,7 @@ public sealed class SessionHistoryFilterValidator : AbstractValidator<SessionHis
             .Must(id => TimeZoneInfo.TryFindSystemTimeZoneById(id!, out _))
             .When(filter => !string.IsNullOrEmpty(filter.TimeZone));
 
-        RuleFor(filter => filter.Pagination.Page).InclusiveBetween(1, int.MaxValue / PaginationFilter.MaximumPageSize);
+        RuleFor(filter => filter.Pagination.Page).InclusiveBetween(1, PaginationFilter.MaximumPage);
         RuleFor(filter => filter.Pagination.PageSize).InclusiveBetween(1, PaginationFilter.MaximumPageSize);
     }
 }
