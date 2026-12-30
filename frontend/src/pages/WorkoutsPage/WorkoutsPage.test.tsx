@@ -871,6 +871,62 @@ describe('WorkoutsPage', () => {
     expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
   })
 
+  it('still saves a pending edit when deleting the workout fails', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    vi.mocked(deleteWorkout).mockRejectedValue(new Error('boom'))
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for Push day' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+    expect(await screen.findByText('Could not delete the workout. Try again.')).toBeInTheDocument()
+    await expand()
+
+    await waitFor(() =>
+      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
+        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+      ]),
+    )
+    expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
+  })
+
+  it('does not ask before the tab closes after the coach discarded a failed edit', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValue(new Error('boom'))
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await screen.findByText('Could not save', undefined, { timeout: 3000 })
+
+    act(() => announceWorkoutsChanged())
+    await screen.findAllByRole('spinbutton')
+
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    expect(event.defaultPrevented).toBe(false)
+  })
+
+  it('does not show a false error when a failed save is followed by a good one on closing', async () => {
+    let fail: (error: Error) => void = () => undefined
+    vi.mocked(replaceWorkoutExercises).mockReturnValueOnce(new Promise<void>((_, reject) => (fail = reject)))
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bench Press' }))
+    await expand()
+
+    await act(async () => fail(new Error('boom')))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(2))
+
+    expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
+  })
+
   it('asks before the tab closes while an edit is waiting to be saved', async () => {
     renderPage()
     await expand()

@@ -221,6 +221,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const showToastRef = useRef(showToast)
   const unmounted = useRef(false)
   const failed = useRef(false)
+  const closeSaveQueued = useRef(false)
   const dirty = useRef(false)
   const latest = useRef<EditItem[]>([])
   const sentEntries = useRef<Entry[]>([])
@@ -242,6 +243,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     }
     window.clearTimeout(saveTimer.current)
     dirty.current = false
+    failed.current = false
     saveSequence.current += 1
     externalChanges.current += 1
     setSaveStatus('idle')
@@ -269,6 +271,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
           }))
         window.clearTimeout(saveTimer.current)
         dirty.current = false
+        failed.current = false
         latest.current = loaded
         sentEntries.current = toEntries(loaded)
         sentKey.current = JSON.stringify(sentEntries.current)
@@ -339,7 +342,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
         }
       } catch {
         if (unmounted.current) {
-          if (!isWorkoutDeleted(workoutId)) {
+          if (!closeSaveQueued.current && !isWorkoutDeleted(workoutId)) {
             showToastRef.current('error', CLOSE_ERROR_TEXT)
           }
           return
@@ -364,6 +367,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
 
   useEffect(() => {
     unmounted.current = false
+    closeSaveQueued.current = false
     return () => {
       unmounted.current = true
       window.clearTimeout(saveTimer.current)
@@ -372,6 +376,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
       }
       const entries = nextEntries(latest.current)
       if (entries) {
+        closeSaveQueued.current = true
         send(entries).catch(() => {
           if (!isWorkoutDeleted(workoutId)) {
             showToastRef.current('error', CLOSE_ERROR_TEXT)
