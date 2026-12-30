@@ -1,6 +1,7 @@
 using System.Globalization;
 using FluentValidation;
 using GymRatService.Common.Errors;
+using GymRatService.Repository.Extensions;
 using GymRatService.Service.Exceptions;
 using Microsoft.Extensions.Localization;
 
@@ -36,6 +37,10 @@ public class BusinessLogicExceptionMiddleware(
                 .ToList();
 
             await WriteBadRequestAsync(context, new ErrorResponse(ErrorCodes.InvalidRequest, localizer[ErrorCodes.InvalidRequest], errors));
+        }
+        catch (Exception exception) when (exception.IsUnstorableText() && !context.Response.HasStarted)
+        {
+            await WriteBadRequestAsync(context, new ErrorResponse(ErrorCodes.InvalidRequest, localizer[ErrorCodes.InvalidRequest], null));
         }
     }
 

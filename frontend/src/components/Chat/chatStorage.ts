@@ -11,22 +11,29 @@ function isChatEntry(value: unknown): value is ChatEntry {
   return typeof entry.id === 'number' && KINDS.includes(entry.kind) && typeof entry.content === 'string'
 }
 
-export function loadChatEntries(): ChatEntry[] {
+export function loadChatEntries(owner: string): ChatEntry[] {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY)
     if (!raw) {
       return []
     }
     const parsed: unknown = JSON.parse(raw)
-    return Array.isArray(parsed) && parsed.every(isChatEntry) ? parsed : []
+    if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) {
+      const stored = parsed as { owner?: unknown; entries?: unknown }
+      if (stored.owner === owner && Array.isArray(stored.entries) && stored.entries.every(isChatEntry)) {
+        return stored.entries
+      }
+    }
+    clearChatEntries()
+    return []
   } catch {
     return []
   }
 }
 
-export function saveChatEntries(entries: ChatEntry[]): void {
+export function saveChatEntries(owner: string, entries: ChatEntry[]): void {
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(entries))
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ owner, entries }))
   } catch {
     return
   }
