@@ -30,8 +30,14 @@ export function SplitPage() {
   const [reloadKey, setReloadKey] = useState(0)
   const [saving, setSaving] = useState(false)
   const todayRef = useRef<HTMLLIElement>(null)
+  const selectionRef = useRef<Selection>({})
+  const savedRef = useRef<Selection | null>(null)
   const today = todayNumber()
   useWorkoutsChanged(() => setReloadKey((key) => key + 1))
+
+  useEffect(() => {
+    selectionRef.current = selection
+  }, [selection])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -47,12 +53,24 @@ export function SplitPage() {
         for (const day of days) {
           saved[day.day] = day.workout?.id ?? null
         }
-        setSelection(saved)
+        const previous = savedRef.current
+        const known = new Set(workouts.items.map((workout) => workout.id))
+        const next: Selection = { ...saved }
+        if (previous) {
+          for (const day of DAY_NAMES.map((_, index) => index + 1)) {
+            const chosen = selectionRef.current[day] ?? null
+            if (chosen !== (previous[day] ?? null) && (chosen === null || known.has(chosen))) {
+              next[day] = chosen
+            }
+          }
+        }
+        savedRef.current = saved
+        setSelection(next)
         setState({ status: 'loaded', workouts: workouts.items, saved })
       })
       .catch(() => {
         if (!controller.signal.aborted) {
-          setState({ status: 'error' })
+          setState((current) => (current.status === 'loaded' ? current : { status: 'error' }))
         }
       })
     return () => controller.abort()

@@ -115,6 +115,57 @@ describe('SplitPage', () => {
     expect(getSplit).toHaveBeenCalledTimes(2)
   })
 
+  it('keeps choices that are not saved yet when the coach changes workouts', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    await user.click(screen.getByRole('button', { name: 'Friday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Leg day' }))
+    vi.mocked(getSplit).mockResolvedValue(days({ 1: push, 2: legs }))
+
+    act(() => announceWorkoutsChanged())
+
+    await waitFor(() => expect(getSplit).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('listitem', { name: 'Tuesday' })).getByRole('button', { name: 'Tuesday workout' }),
+      ).toHaveTextContent('Leg day'),
+    )
+    expect(
+      within(screen.getByRole('listitem', { name: 'Friday' })).getByRole('button', { name: 'Friday workout' }),
+    ).toHaveTextContent('Leg day')
+    expect(screen.getByRole('button', { name: 'Save split' })).toBeEnabled()
+  })
+
+  it('drops a choice whose workout no longer exists after a change', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    await user.click(screen.getByRole('button', { name: 'Friday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Leg day' }))
+    vi.mocked(getWorkoutSummaries).mockResolvedValue({ items: [push], page: 1, pageSize: 100, totalCount: 1 })
+
+    act(() => announceWorkoutsChanged())
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('listitem', { name: 'Friday' })).getByRole('button', { name: 'Friday workout' }),
+      ).toHaveTextContent('Rest day'),
+    )
+  })
+
+  it('keeps the loaded page when a reload in the background fails', async () => {
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    vi.mocked(getSplit).mockRejectedValue(new Error('boom'))
+
+    act(() => announceWorkoutsChanged())
+
+    await waitFor(() => expect(getSplit).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('Could not load your split')).not.toBeInTheDocument()
+    expect(screen.getByRole('listitem', { name: 'Monday' })).toBeInTheDocument()
+  })
+
   it('saves only the changed days', async () => {
     const user = userEvent.setup()
     renderPage()
