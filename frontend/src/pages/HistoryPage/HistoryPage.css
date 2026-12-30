@@ -243,6 +243,33 @@
   border-top: 1px solid var(--hairline);
 }
 
+.history-exercise__remove-head,
+.history-exercise td:last-child {
+  width: 3.25rem;
+}
+
+.history-exercise__remove {
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0;
+}
+
+.history-exercise__hint,
+.history-exercise__empty {
+  margin: var(--space-2) 0;
+  color: var(--text-2);
+  font-size: 0.8125rem;
+}
+
+.history-exercise > .button {
+  margin-top: var(--space-2);
+  min-height: 2.75rem;
+}
+
+.history-list__paging .button {
+  min-height: 2.75rem;
+}
+
 .history-exercise input {
   width: 100%;
   height: 2.25rem;
