@@ -817,6 +817,23 @@ describe('WorkoutExecutionPage', () => {
     expect(getActiveSession).toHaveBeenCalledTimes(1)
   })
 
+  it('holds the screen lock while the workout runs and lets it go when the workout is finished', async () => {
+    const sentinel = Object.assign(new EventTarget(), { release: vi.fn(() => Promise.resolve()) })
+    const request = vi.fn(() => Promise.resolve(sentinel))
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await waitFor(() => expect(request).toHaveBeenCalledWith('screen'))
+    expect(sentinel.release).not.toHaveBeenCalled()
+    await fillSet(user, 1, '60', '8')
+
+    await endWorkout(user)
+
+    await waitFor(() => expect(sentinel.release).toHaveBeenCalledTimes(1))
+    Reflect.deleteProperty(navigator, 'wakeLock')
+  })
+
   it('keeps focus where the user is typing after a set tapped during a failed finish', async () => {
     let failFinish!: (reason: Error) => void
     vi.mocked(finishSession).mockReturnValueOnce(
