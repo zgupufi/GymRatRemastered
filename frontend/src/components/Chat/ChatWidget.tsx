@@ -11,21 +11,29 @@ import './ChatWidget.css'
 
 const COUNTER_THRESHOLD = 850
 
-const GREETING = "Hi, I'm your GymRat Coach. I can build workouts, change sets and plan your week. What do you need?"
+const GREETING =
+  "Hi, I'm your GymRat Coach. I can build workouts, suggest changes and explain your progress. What do you need?"
 
 const SUGGESTIONS = [
   'Build a push day',
-  'Add 1 set to every exercise',
-  'Plan my week, 4 days',
+  'How is my last workout going?',
+  'Add 1 set to my squats',
   'Swap squats for leg press',
 ]
 
-export function ChatWidget() {
+export function ChatWidget({ owner, hidden }: { owner: string; hidden: boolean }) {
   const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState('')
-  const { entries, pending, send, retry, clear, resolveSuggestion, refreshSuggestions } = useChat()
+
+  if (hidden && open) {
+    setOpen(false)
+  }
+
+  const { entries, waiting, pending, send, retry, clear, resolveSuggestion, refreshSuggestions } = useChat(owner)
   const listRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+  const fabRef = useRef<HTMLButtonElement>(null)
+  const wasOpen = useRef(false)
 
   useEffect(() => {
     const input = inputRef.current
@@ -47,7 +55,7 @@ export function ChatWidget() {
       return
     }
     const controller = new AbortController()
-    refreshSuggestions(controller.signal).catch(() => undefined)
+    refreshSuggestions(controller.signal, false).catch(() => undefined)
     return () => controller.abort()
   }, [open, refreshSuggestions])
 
@@ -64,6 +72,13 @@ export function ChatWidget() {
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [open])
+
+  useEffect(() => {
+    if (wasOpen.current && !open && !hidden) {
+      fabRef.current?.focus()
+    }
+    wasOpen.current = open
+  }, [open, hidden])
 
   const trimmed = draft.trim()
   const overLimit = draft.length > MAX_CHAT_MESSAGE_LENGTH
@@ -95,6 +110,10 @@ export function ChatWidget() {
     }
   }
 
+  if (hidden) {
+    return null
+  }
+
   return (
     <>
       <AnimatePresence>
@@ -114,10 +133,7 @@ export function ChatWidget() {
               </span>
               <div className="coach__title">
                 <h2>GymRat Coach</h2>
-                <p>
-                  <span className="coach__dot" aria-hidden="true" />
-                  AI assistant · Online
-                </p>
+                <p>AI assistant</p>
               </div>
               {entries.length > 0 ? (
                 <button
@@ -141,6 +157,17 @@ export function ChatWidget() {
             </header>
 
             <div className="coach__messages" ref={listRef} role="log" aria-live="polite">
+              {waiting.length > 0 ? (
+                <div className="coach__waiting">
+                  <p className="coach__waiting-title">Waiting for your answer</p>
+                  {waiting
+                    .flatMap((entry) => entry.suggestions ?? [])
+                    .map((suggestion) => (
+                      <SuggestionCard key={suggestion.id} suggestion={suggestion} onResolve={resolveSuggestion} />
+                    ))}
+                </div>
+              ) : null}
+
               {entries.length === 0 ? (
                 <div className="coach__empty">
                   <span className="coach__avatar coach__avatar--large" aria-hidden="true">
@@ -148,17 +175,12 @@ export function ChatWidget() {
                   </span>
                   <h3>Your digital trainer</h3>
                   <p>
-                    Ask for a workout, tweak your sets or plan your week. Replacing exercises and deleting wait for your
-                    OK.
+                    Ask for a workout, a change or an explanation. Changes to a saved workout wait for your OK. You put
+                    workouts on days in Split.
                   </p>
                   <div className="coach__suggestions">
                     {SUGGESTIONS.map((suggestion) => (
-                      <button
-                        key={suggestion}
-                        type="button"
-                        className="coach__suggestion"
-                        onClick={() => ask(suggestion)}
-                      >
+                      <button key={suggestion} type="button" className="coach__starter" onClick={() => ask(suggestion)}>
                         {suggestion}
                       </button>
                     ))}
@@ -269,6 +291,7 @@ export function ChatWidget() {
       </AnimatePresence>
 
       <motion.button
+        ref={fabRef}
         type="button"
         className={`coach__fab${open ? ' coach__fab--open' : ''}`}
         aria-label={open ? 'Close GymRat Coach' : 'Open GymRat Coach'}

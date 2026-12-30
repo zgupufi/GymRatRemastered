@@ -6,6 +6,7 @@ import { ApiError } from '../../api/client'
 import { applySuggestion, dismissSuggestion, getPendingSuggestions, type CoachSuggestion } from '../../api/coach'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { expectNoA11yViolations } from '../../test/a11y'
+import { ActiveWorkoutContext, type ActiveWorkoutState } from '../ActiveWorkout/ActiveWorkoutContext'
 import { ChatWidget } from './ChatWidget'
 import { saveChatEntries } from './chatStorage'
 
@@ -92,6 +93,10 @@ const replacement: CoachSuggestion = {
 }
 
 async function propose(...suggestions: CoachSuggestion[]) {
+  return proposeWith(null, ...suggestions)
+}
+
+async function proposeWith(active: ActiveWorkoutState | null, ...suggestions: CoachSuggestion[]) {
   vi.mocked(sendChatMessage).mockResolvedValue({ reply: 'Review it.', workoutsChanged: false, suggestions })
   vi.mocked(getPendingSuggestions).mockResolvedValue({
     items: suggestions,
@@ -100,7 +105,11 @@ async function propose(...suggestions: CoachSuggestion[]) {
     totalCount: suggestions.length,
   })
   const user = userEvent.setup()
-  render(<ChatWidget />)
+  render(
+    <ActiveWorkoutContext.Provider value={active ?? { status: 'none' }}>
+      <ChatWidget owner="ana" hidden={false} />
+    </ActiveWorkoutContext.Provider>,
+  )
   await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
   await user.type(screen.getByRole('textbox'), 'Change it{Enter}')
   await screen.findByText('Review it.')
@@ -119,6 +128,48 @@ describe('Coach workout proposals', () => {
   afterEach(() => {
     sessionStorage.clear()
     vi.resetAllMocks()
+  })
+
+  const running = (workoutId: string) =>
+    ({
+      status: 'active',
+      sessionId: 's1',
+      startedAt: 0,
+      workout: { id: workoutId, name: 'Leg Day' },
+      exercises: [],
+    }) as unknown as ActiveWorkoutState
+
+  it('warns and disables Delete while that workout is running', async () => {
+    await proposeWith(running('w1'), deletion)
+
+    expect(within(deletionCard()).getByText(/You are doing this workout right now/)).toBeInTheDocument()
+    expect(within(deletionCard()).getByRole('button', { name: 'Delete workout' })).toBeDisabled()
+    expect(within(deletionCard()).getByRole('button', { name: 'Keep it' })).toBeEnabled()
+  })
+
+  it('keeps Delete disabled while the running workout is still loading', async () => {
+    await proposeWith({ status: 'loading' }, deletion)
+
+    expect(within(deletionCard()).getByRole('button', { name: 'Delete workout' })).toBeDisabled()
+    expect(within(deletionCard()).queryByText(/right now/)).not.toBeInTheDocument()
+  })
+
+  it('changes nothing for a different running workout', async () => {
+    await proposeWith(running('other'), deletion)
+
+    expect(within(deletionCard()).queryByText(/right now/)).not.toBeInTheDocument()
+    expect(within(deletionCard()).getByRole('button', { name: 'Delete workout' })).toBeEnabled()
+  })
+
+  it('says the workout was deleted when a second apply finds nothing', async () => {
+    vi.mocked(applySuggestion).mockRejectedValue(
+      new ApiError(404, 'gone', 'BLException_CoachService_SuggestionNotFound'),
+    )
+    const user = await propose(deletion)
+
+    await user.click(within(deletionCard()).getByRole('button', { name: 'Delete workout' }))
+
+    expect(await within(deletionCard()).findByText('Leg Day was deleted.')).toBeInTheDocument()
   })
 
   it('describes what a deletion removes before anything happens', async () => {
@@ -209,7 +260,7 @@ describe('Coach workout proposals', () => {
   })
 
   it('does not expire a card that arrives while the open-chat check is in flight', async () => {
-    saveChatEntries([
+    saveChatEntries('ana', [
       { id: 0, kind: 'user', content: 'Help' },
       { id: 1, kind: 'assistant', content: 'Earlier.', suggestions: [deletion] },
     ])
@@ -221,12 +272,12 @@ describe('Coach workout proposals', () => {
       suggestions: [replacement],
     })
     const user = userEvent.setup()
-    render(<ChatWidget />)
+    render(<ChatWidget owner="ana" hidden={false} />)
     await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
     await user.type(screen.getByRole('textbox'), 'Change it{Enter}')
     await screen.findByText('Review it.')
 
-    await act(async () => answer({ items: [], page: 1, pageSize: 100, totalCount: 0 }))
+    await act(async () => answer({ items: [replacement], page: 1, pageSize: 100, totalCount: 1 }))
 
     expect(within(deletionCard()).getByText('No longer available')).toBeInTheDocument()
     expect(within(replacementCard()).getByRole('button', { name: 'Apply' })).toBeEnabled()

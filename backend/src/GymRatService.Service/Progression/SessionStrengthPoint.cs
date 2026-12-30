@@ -12,5 +12,10 @@ public sealed record SessionStrengthPoint(
     ProgressionReason? ServedReason = null,
     int? PlannedRepsMin = null)
 {
+    public int? PlannedSets { get; init; }
+
     public bool IsRelief => ReliefReasons.Contains(ServedReason);
+
+    public bool WasLighter => IsRelief
+        && !(ServedReason == ProgressionReason.ReducedVolume && PlannedSets is { } planned && Sets.Count >= planned);
 }
