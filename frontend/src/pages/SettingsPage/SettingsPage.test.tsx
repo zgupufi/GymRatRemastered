@@ -385,6 +385,32 @@ describe('SettingsPage', () => {
       expect(await screen.findByText('Password changed. Log in again with the new one.')).toBeInTheDocument()
     })
 
+    it('blames the new password and sends nothing when it equals the current one', async () => {
+      await openForm()
+      await userEvent.type(screen.getByLabelText('Current password'), 'same-password-1')
+      await userEvent.type(screen.getByLabelText('New password'), 'same-password-1')
+      await userEvent.type(screen.getByLabelText('Confirm new password'), 'same-password-1')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
+
+      expect(screen.getByText('Choose a password that differs from the current one.')).toBeInTheDocument()
+      expect(changePassword).not.toHaveBeenCalled()
+    })
+
+    it('shows a connection error above the buttons and not under a field', async () => {
+      vi.mocked(changePassword).mockRejectedValue(new TypeError('Failed to fetch'))
+      await openForm()
+      await userEvent.type(screen.getByLabelText('Current password'), 'old-password')
+      await userEvent.type(screen.getByLabelText('New password'), 'new-password-1')
+      await userEvent.type(screen.getByLabelText('Confirm new password'), 'new-password-1')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
+
+      await waitFor(() => expect(document.querySelector('.settings-page__form-error')).toHaveTextContent(/./))
+      expect(document.querySelector('.settings-page__form-error')).toHaveAttribute('role', 'alert')
+      expect(screen.getByLabelText('Current password')).not.toHaveAttribute('aria-invalid', 'true')
+    })
+
     it('shows the server error when the current password is wrong', async () => {
       vi.mocked(changePassword).mockRejectedValue(
         new ApiError(400, 'The password is not correct.', 'BLException_UsersService_InvalidPassword'),
@@ -418,6 +444,20 @@ describe('SettingsPage', () => {
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(deleteAccount).not.toHaveBeenCalled()
+    })
+
+    it('cannot be cancelled while the deletion is running', async () => {
+      vi.mocked(deleteAccount).mockReturnValue(new Promise(() => undefined))
+      const dialog = await openDialog()
+      await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+      await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+
+      expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+      await userEvent.keyboard('{Escape}')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+      expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toBeInTheDocument()
     })
 
     it('asks for the password before deleting', async () => {

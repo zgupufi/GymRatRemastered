@@ -174,6 +174,99 @@ describe('ui components', () => {
     expect(onClose).toHaveBeenCalledTimes(3)
   })
 
+  it('keeps typed text when the scrim is tapped, escape is pressed or a drag leaves a field', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Edit sets" onClose={onClose}>
+        <input aria-label="Reps" defaultValue="" />
+        <NumberHarness />
+        <select aria-label="Effort">
+          <option>Easy</option>
+          <option>Hard</option>
+        </select>
+      </Modal>,
+    )
+    const scrim = screen.getByRole('dialog').parentElement!
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reps' }), '8')
+    await userEvent.click(scrim)
+    await userEvent.keyboard('{Escape}')
+    fireEvent.pointerDown(screen.getByRole('textbox', { name: 'Reps' }))
+    fireEvent.click(scrim)
+
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a number field and a list protected too', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Edit sets" onClose={onClose}>
+        <NumberHarness />
+        <select aria-label="Effort">
+          <option>Easy</option>
+          <option>Hard</option>
+        </select>
+      </Modal>,
+    )
+    const scrim = screen.getByRole('dialog').parentElement!
+
+    await userEvent.type(screen.getByRole('spinbutton'), '5')
+    await userEvent.click(scrim)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps a changed list protected', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Edit sets" onClose={onClose}>
+        <select aria-label="Effort">
+          <option>Easy</option>
+          <option>Hard</option>
+        </select>
+      </Modal>,
+    )
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Effort' }), 'Hard')
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+    await userEvent.keyboard('{Escape}')
+
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('ignores a press that starts in the dialog and ends on the scrim', async () => {
+    const onClose = vi.fn()
+    render(<ModalHarness onClose={onClose} />)
+
+    fireEvent.pointerDown(screen.getByText('Body'))
+    fireEvent.click(screen.getByRole('dialog').parentElement!)
+
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('closes again when the edited field is no longer shown', async () => {
+    const onClose = vi.fn()
+    function Harness() {
+      const [shown, setShown] = useState(true)
+      return (
+        <Modal open title="Edit" onClose={onClose}>
+          {shown ? <input aria-label="Name" /> : null}
+          <button onClick={() => setShown(false)}>hide</button>
+        </Modal>
+      )
+    }
+    render(<Harness />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'x')
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+    expect(onClose).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'hide' }))
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the modal open when its content is clicked', async () => {
     const onClose = vi.fn()
     render(<ModalHarness onClose={onClose} />)

@@ -19,21 +19,27 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
   const titleId = useId()
   const panelRef = useRef<HTMLDivElement>(null)
   const onCloseRef = useRef(onClose)
+  const editedFields = useRef(new Set<Element>())
+  const pressedScrim = useRef<boolean | null>(null)
 
   useEffect(() => {
     onCloseRef.current = onClose
   })
 
+  const hasUnsavedInput = () => [...editedFields.current].some((field) => field.isConnected)
+
   useEffect(() => {
     if (!open) {
       return
     }
+    const edited = editedFields.current
     const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     panelRef.current?.focus()
     return () => {
       document.body.style.overflow = previousOverflow
+      edited.clear()
       previouslyFocused?.focus()
     }
   }, [open])
@@ -44,7 +50,9 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
     }
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        onCloseRef.current()
+        if (!hasUnsavedInput()) {
+          onCloseRef.current()
+        }
         return
       }
       if (event.key !== 'Tab' || !panelRef.current) {
@@ -79,7 +87,16 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={spring}
-          onClick={onClose}
+          onPointerDown={(event) => {
+            pressedScrim.current = event.target === event.currentTarget
+          }}
+          onClick={(event) => {
+            const pressedElsewhere = pressedScrim.current === false
+            pressedScrim.current = null
+            if (event.target === event.currentTarget && !pressedElsewhere && !hasUnsavedInput()) {
+              onClose()
+            }
+          }}
         >
           <motion.div
             ref={panelRef}
@@ -93,6 +110,7 @@ export function Modal({ open, title, onClose, children }: ModalProps) {
             exit={{ opacity: 0, scale: 0.96, y: 16 }}
             transition={spring}
             onClick={(event) => event.stopPropagation()}
+            onInput={(event) => editedFields.current.add(event.target as Element)}
           >
             <header className="modal__header">
               <h3 id={titleId}>{title}</h3>

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
+import { ApiError } from '../../api/client'
 import { friendlyErrorMessage } from '../../api/errors'
 import { changePassword, deleteAccount, downloadExport, downloadSetsCsv, type UserProfile } from '../../api/users'
 import { useAuth } from '../../auth/AuthContext'
@@ -228,7 +229,12 @@ interface PasswordErrors {
   current?: string
   next?: string
   confirm?: string
+  form?: string
 }
+
+const WRONG_CURRENT_PASSWORD_CODE = 'BLException_UsersService_InvalidPassword'
+const SAME_PASSWORD = 'Choose a password that differs from the current one.'
+const NEW_PASSWORD_REFUSED = 'This password can’t be used. Choose another one.'
 
 function PasswordForm({ onCancel, onChanged }: { onCancel: () => void; onChanged: () => void }) {
   const [current, setCurrent] = useState('')
@@ -241,7 +247,7 @@ function PasswordForm({ onCancel, onChanged }: { onCancel: () => void; onChanged
     event.preventDefault()
     const found: PasswordErrors = {
       current: validateLoginPassword(current),
-      next: validateNewPassword(next),
+      next: validateNewPassword(next) ?? (next === current ? SAME_PASSWORD : undefined),
       confirm: confirm === next ? undefined : 'The passwords do not match.',
     }
     setErrors(found)
@@ -253,7 +259,21 @@ function PasswordForm({ onCancel, onChanged }: { onCancel: () => void; onChanged
       await changePassword(current, next)
       onChanged()
     } catch (error) {
-      setErrors({ current: friendlyErrorMessage(error) })
+      if (error instanceof ApiError && error.code === WRONG_CURRENT_PASSWORD_CODE) {
+        setErrors({ current: friendlyErrorMessage(error) })
+      } else if (error instanceof ApiError && error.fieldErrors.length > 0) {
+        const mapped: PasswordErrors = {}
+        for (const { property, message } of error.fieldErrors) {
+          if (property.toLowerCase() === 'currentpassword') {
+            mapped.current = message
+          } else if (property.toLowerCase() === 'newpassword') {
+            mapped.next = NEW_PASSWORD_REFUSED
+          }
+        }
+        setErrors(mapped.current || mapped.next ? mapped : { form: friendlyErrorMessage(error) })
+      } else {
+        setErrors({ form: friendlyErrorMessage(error) })
+      }
       setSaving(false)
     }
   }
@@ -284,6 +304,11 @@ function PasswordForm({ onCancel, onChanged }: { onCancel: () => void; onChanged
         error={errors.confirm}
         onChange={(event) => setConfirm(event.target.value)}
       />
+      {errors.form ? (
+        <p className="settings-page__form-error" role="alert">
+          {errors.form}
+        </p>
+      ) : null}
       <div className="settings-page__actions">
         <Button variant="secondary" size="sm" onClick={onCancel}>
           Cancel
@@ -344,6 +369,9 @@ function DeleteDialog({ open, onClose }: { open: boolean; onClose: () => void })
   const [deleting, setDeleting] = useState(false)
 
   const close = () => {
+    if (deleting) {
+      return
+    }
     setPassword('')
     setError(undefined)
     onClose()
@@ -386,7 +414,7 @@ function DeleteDialog({ open, onClose }: { open: boolean; onClose: () => void })
           onChange={(event) => setPassword(event.target.value)}
         />
         <div className="settings-page__actions">
-          <Button variant="secondary" size="sm" onClick={close}>
+          <Button variant="secondary" size="sm" onClick={close} disabled={deleting}>
             Cancel
           </Button>
           <Button type="submit" variant="danger" size="sm" loading={deleting}>
