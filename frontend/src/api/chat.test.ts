@@ -17,7 +17,11 @@ describe('sendChatMessage', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('/api/chat/messages')
     expect(fetchMock.mock.calls[0][1]).toMatchObject({
       method: 'POST',
-      body: '{"message":"Build a leg day","history":[{"role":"User","content":"Hi"}]}',
+    })
+    expect(JSON.parse(fetchMock.mock.calls[0][1]?.body as string)).toEqual({
+      message: 'Build a leg day',
+      history: [{ role: 'User', content: 'Hi' }],
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     })
     expect(result).toEqual({ reply: 'Done', workoutsChanged: true })
   })

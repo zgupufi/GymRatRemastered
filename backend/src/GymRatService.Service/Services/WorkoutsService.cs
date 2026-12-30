@@ -15,6 +15,8 @@ public class WorkoutsService(
     IExerciseCardsRepository exerciseCardsRepository,
     TimeProvider timeProvider) : IWorkoutsService
 {
+    private const int MaximumWorkouts = 100;
+
     public async Task<PagedResult<WorkoutSummaryDto>> GetWorkoutSummariesAsync(Guid userId, WorkoutFilter filter, CancellationToken cancellationToken)
     {
         var workouts = await workoutsRepository.GetByUserAsync(userId, filter, cancellationToken);
@@ -31,6 +33,8 @@ public class WorkoutsService(
 
     public async Task<CreateWorkoutResponse> CreateWorkoutAsync(Guid userId, CreateWorkoutRequest request, CancellationToken cancellationToken)
     {
+        await EnsureRoomForAnotherWorkoutAsync(userId, cancellationToken);
+
         var workout = new Workout
         {
             UserId = userId,
@@ -52,6 +56,8 @@ public class WorkoutsService(
 
     public async Task<CreateWorkoutResponse> CreateWorkoutWithExercisesAsync(Guid userId, CreateWorkoutRequest request, ReplaceWorkoutExercisesRequest exercises, CancellationToken cancellationToken)
     {
+        await EnsureRoomForAnotherWorkoutAsync(userId, cancellationToken);
+
         var workout = new Workout
         {
             UserId = userId,
@@ -72,7 +78,25 @@ public class WorkoutsService(
 
         var entries = await BuildEntriesAsync(userId, workout, request, cancellationToken);
 
-        await workoutsRepository.ReplaceExercisesAsync(id, entries, cancellationToken);
+        var result = await workoutsRepository.ReplaceExercisesAsync(id, entries, request.PreviousExerciseIds, cancellationToken);
+
+        if (result == ReplaceExercisesResult.WorkoutNotFound)
+        {
+            throw new BusinessLogicException(ErrorCodes.WorkoutNotFound, id);
+        }
+
+        if (result == ReplaceExercisesResult.Changed)
+        {
+            throw new BusinessLogicException(ErrorCodes.WorkoutChanged, id);
+        }
+    }
+
+    private async Task EnsureRoomForAnotherWorkoutAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (await workoutsRepository.CountByUserAsync(userId, cancellationToken) >= MaximumWorkouts)
+        {
+            throw new BusinessLogicException(ErrorCodes.TooManyWorkouts);
+        }
     }
 
     private async Task<List<WorkoutExercise>> BuildEntriesAsync(Guid userId, Workout workout, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)

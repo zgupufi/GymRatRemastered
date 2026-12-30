@@ -2092,6 +2092,7 @@ export interface components {
             adjustedRirMax?: null | number;
             /** Format: double */
             weightStepKg?: null | number;
+            isAssisted?: null | boolean;
         };
         ExportCoachSuggestionDto: {
             /** Format: uuid */
@@ -2399,6 +2400,7 @@ export interface components {
         };
         ReplaceWorkoutExercisesRequest: {
             exercises: components["schemas"]["WorkoutExerciseRequest"][];
+            previousExerciseIds?: null | string[];
         };
         ResetPasswordRequest: {
             token: string;
@@ -2555,7 +2557,7 @@ export interface components {
         /** @enum {unknown} */
         StrengthConfidence: "Low" | "Medium" | "High" | null;
         /** @enum {unknown} */
-        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions" | "LongBreak";
+        StrengthConfidenceReason: "NoEstimate" | "FewSessions" | "EffortDataNotUsed" | "LimitedSessions" | "SparseEffortData" | "LowerBoundOnly" | "NoHighQualitySets" | "InconsistentSessions" | "LongBreak" | "RepsTooHighForEffort";
         /** @enum {unknown} */
         StrengthEstimateBasis: "RirAdjusted" | "RepsAndLoad" | null;
         /** @enum {unknown} */
