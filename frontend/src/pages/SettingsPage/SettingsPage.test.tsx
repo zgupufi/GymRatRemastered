@@ -461,6 +461,33 @@ describe('SettingsPage', () => {
       expect(within(dialog).getByText('Deleting your account…')).toBeInTheDocument()
     })
 
+    it('tells the user when a deletion fails after the dialog was closed', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        let fail: (error: Error) => void = () => undefined
+        vi.mocked(deleteAccount).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+        const dialog = await openDialog()
+        await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+        await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(31_000)
+        })
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+        await act(async () => fail(new Error('boom')))
+
+        expect(await screen.findByText('Your account could not be deleted. Try again.')).toBeInTheDocument()
+        await userEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+        const reopened = await screen.findByRole('dialog', { name: 'Delete your account?' })
+        expect(within(reopened).getByLabelText('Enter your current password to confirm')).toHaveValue('')
+        expect(within(reopened).queryByText(/Check your connection|not correct/)).not.toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('lets the user close the dialog when the deletion hangs', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true })
       try {

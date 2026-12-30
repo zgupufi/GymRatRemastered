@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
@@ -370,6 +370,11 @@ function DeleteDialog({ open, onClose }: { open: boolean; onClose: () => void })
   const [error, setError] = useState<string>()
   const [deleting, setDeleting] = useState(false)
   const [slow, setSlow] = useState(false)
+  const openRef = useRef(open)
+
+  useEffect(() => {
+    openRef.current = open
+  }, [open])
 
   useEffect(() => {
     if (!deleting) {
@@ -405,7 +410,13 @@ function DeleteDialog({ open, onClose }: { open: boolean; onClose: () => void })
       logout()
       showToast('success', 'Your account was deleted.')
     } catch (failure) {
-      setError(friendlyErrorMessage(failure))
+      if (openRef.current) {
+        setError(friendlyErrorMessage(failure))
+      } else {
+        setPassword('')
+        setError(undefined)
+        showToast('error', 'Your account could not be deleted. Try again.')
+      }
       setDeleting(false)
     }
   }
