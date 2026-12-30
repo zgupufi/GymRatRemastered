@@ -16,6 +16,7 @@ import { acceptDeload, declineDeload, endDeload } from '../../api/deloads'
 import type { Workout } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
 import { useRestTimer } from '../../hooks/useRestTimer'
+import { useScreenWakeLock } from '../../lib/wakeLock'
 import { useStopwatch } from '../../hooks/useStopwatch'
 import { formatClock } from '../../lib/clock'
 import { setCompletedHaptic, workoutFinishedHaptic } from '../../lib/haptics'
@@ -41,11 +42,10 @@ import {
   removeLastDraft,
   restoreSets,
   suggestedSets,
-  summarize,
   toEntries,
   type SetDraft,
-  type WorkoutResult,
 } from './sets'
+import { summarize, type WorkoutResult } from './finishSummary'
 import type { SetValues } from './setEntry'
 import { ConflictDialog } from './ConflictDialog'
 import { SaveStatus } from './SaveStatus'
@@ -173,7 +173,8 @@ export function RunningWorkout({
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
-  const rest = useRestTimer()
+  const rest = useRestTimer(sessionId, userId)
+  useScreenWakeLock()
   const targetsVersion = useRef(0)
   const refreshTargets = async () => {
     const version = ++targetsVersion.current
@@ -436,6 +437,7 @@ export function RunningWorkout({
         workout.exercises.map((entry) => entry.exercise),
         drafts,
         unit,
+        { last, targets },
       ),
     )
   }
@@ -712,7 +714,7 @@ export function RunningWorkout({
       <div className="execution__dock">
         <RestTimerPill
           remaining={rest.remaining}
-          finished={rest.finished}
+          finishedAt={rest.finishedAt}
           onExtend={rest.extend}
           onReduce={rest.reduce}
           onSkip={rest.skip}
