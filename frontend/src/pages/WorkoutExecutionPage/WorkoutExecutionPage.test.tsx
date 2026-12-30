@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { getRestSnapshot } from '../../lib/restTimer'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -817,6 +818,23 @@ describe('WorkoutExecutionPage', () => {
     expect(getActiveSession).toHaveBeenCalledTimes(1)
   })
 
+  it('holds the screen lock while the workout runs and lets it go when the workout is finished', async () => {
+    const sentinel = Object.assign(new EventTarget(), { release: vi.fn(() => Promise.resolve()) })
+    const request = vi.fn(() => Promise.resolve(sentinel))
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await waitFor(() => expect(request).toHaveBeenCalledWith('screen'))
+    expect(sentinel.release).not.toHaveBeenCalled()
+    await fillSet(user, 1, '60', '8')
+
+    await endWorkout(user)
+
+    await waitFor(() => expect(sentinel.release).toHaveBeenCalledTimes(1))
+    Reflect.deleteProperty(navigator, 'wakeLock')
+  })
+
   it('keeps focus where the user is typing after a set tapped during a failed finish', async () => {
     let failFinish!: (reason: Error) => void
     vi.mocked(finishSession).mockReturnValueOnce(
@@ -894,7 +912,7 @@ describe('WorkoutExecutionPage', () => {
 
     await user.click(rating)
 
-    expect(rating).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: 'Effort: Good, set 1' })).toHaveTextContent('Effort: Good')
     await waitFor(() =>
       expect(saveExerciseSets).toHaveBeenCalledExactlyOnceWith(
         's1',
@@ -1171,6 +1189,19 @@ describe('WorkoutExecutionPage', () => {
     expect(screen.getByRole('button', { name: /Finish/ })).toBeInTheDocument()
   })
 
+  it('shows bodyweight sets by name and the total reps when there is no volume', async () => {
+    const user = await startFirstPullUps()
+    await user.type(screen.getByLabelText('Set 1 reps'), '12')
+    await user.click(setButton(1))
+    await endWorkout(user)
+
+    const list = await screen.findByRole('list', { name: 'Best set per exercise' })
+    expect(list).toHaveTextContent('Pull-upBodyweight × 12')
+    expect(screen.queryByText('Volume')).not.toBeInTheDocument()
+    expect(screen.getByText('Reps').nextElementSibling).toHaveTextContent('12')
+    expect(screen.getByRole('link', { name: 'Pull-up' })).toHaveAttribute('href', '/progress?exercise=e1')
+  })
+
   it('finishes the workout from the last exercise', async () => {
     const vibrate = vi.fn().mockReturnValue(true)
     Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
@@ -1307,6 +1338,32 @@ describe('WorkoutExecutionPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(finishSession).not.toHaveBeenCalled()
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
+  })
+
+  it('keeps the rest running after minimizing', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await screen.findByRole('timer', { name: 'Rest timer' })
+
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+    await screen.findByRole('heading', { name: 'Home' })
+    expect(getRestSnapshot().remaining).not.toBeNull()
+  })
+
+  it('leaves no rest timer after Finish', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await screen.findByRole('timer', { name: 'Rest timer' })
+
+    await endWorkout(user)
+
+    await waitFor(() => expect(finishSession).toHaveBeenCalled())
+    expect(getRestSnapshot().remaining).toBeNull()
+    expect(getRestSnapshot().finishedAt).toBeNull()
   })
 
   it('minimizes to home without ending the workout', async () => {

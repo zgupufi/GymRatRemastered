@@ -188,17 +188,6 @@ export function previousFor(previous: SessionSet[] | undefined, setNumber: numbe
   return previous?.find((set) => set.setNumber === setNumber)
 }
 
-export interface ExerciseResult {
-  name: string
-  best: { weightKg: number; reps: number } | null
-}
-
-export interface WorkoutResult {
-  sets: number
-  volumeKg: number
-  exercises: ExerciseResult[]
-}
-
 const MAX_ESTIMATE_REPS = 12
 const MAX_ESTIMATE_REPS_IN_RESERVE = 3
 
@@ -245,26 +234,6 @@ function compareLoads(a: ComparableSet, b: ComparableSet): number {
 
 export function leastHelpSetOf<T extends ComparableSet>(sets: T[]): T | null {
   return pickBest(sets, (a, b) => b.weightKg - a.weightKg || a.reps - b.reps)
-}
-
-export function summarize(
-  exercises: { id: string; name: string; isAssisted?: boolean }[],
-  drafts: Record<string, SetDraft[]>,
-  unit: WeightUnit,
-): WorkoutResult {
-  let sets = 0
-  let volumeKg = 0
-  const results = exercises.map((exercise) => {
-    const entries = toEntries(drafts[exercise.id] ?? [], unit)
-    for (const entry of entries) {
-      sets += 1
-      if (!exercise.isAssisted) {
-        volumeKg += entry.weightKg * entry.reps
-      }
-    }
-    return { name: exercise.name, best: exercise.isAssisted ? leastHelpSetOf(entries) : bestSetOf(entries) }
-  })
-  return { sets, volumeKg, exercises: results.filter((result) => result.best !== null) }
 }
 
 const ASSISTED_EXERCISE_IDS = new Set(['01a17eb2-f807-7e3c-a4ac-1c1dacfa3216', '01a17eb2-f837-750f-a94b-6ecfb2d41104'])

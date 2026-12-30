@@ -14,7 +14,7 @@ vi.mock('../../lib/workoutsChanged', () => ({ announceWorkoutsChanged: vi.fn() }
 
 async function openChat() {
   const user = userEvent.setup()
-  render(<ChatWidget />)
+  render(<ChatWidget owner="ana" hidden={false} />)
   await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
   return user
 }
@@ -43,6 +43,36 @@ describe('ChatWidget', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('offers only what the coach can do', async () => {
+    const user = await openChat()
+
+    expect(screen.getByRole('button', { name: 'How is my last workout going?' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add 1 set to my squats' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /week/i })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Build a push day' }))
+    await screen.findByText(
+      "Hi, I'm your GymRat Coach. I can build workouts, suggest changes and explain your progress. What do you need?",
+    )
+    expect(screen.queryByText(/plan your week/i)).not.toBeInTheDocument()
+  })
+
+  it('does not claim to be online', async () => {
+    await openChat()
+
+    expect(screen.getByText('AI assistant')).toBeInTheDocument()
+    expect(screen.queryByText(/online/i)).not.toBeInTheDocument()
+  })
+
+  it('returns the focus to the coach button after Escape and the close button', async () => {
+    const user = await openChat()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open GymRat Coach' })).toHaveFocus())
+
+    await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
+    await user.click(screen.getByRole('button', { name: 'Close chat' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Open GymRat Coach' })).toHaveFocus())
+  })
+
   it('closes from the close button', async () => {
     const user = await openChat()
 
@@ -63,10 +93,14 @@ describe('ChatWidget', () => {
     await user.type(input, 'Build a leg day{Enter}')
 
     expect(await screen.findByText('Workouts updated')).toBeInTheDocument()
-    expect(sendChatMessage).toHaveBeenLastCalledWith('Build a leg day', [
-      { role: 'User', content: 'Hello' },
-      { role: 'Assistant', content: 'First reply' },
-    ])
+    expect(sendChatMessage).toHaveBeenLastCalledWith(
+      'Build a leg day',
+      [
+        { role: 'User', content: 'Hello' },
+        { role: 'Assistant', content: 'First reply' },
+      ],
+      expect.any(AbortSignal),
+    )
     expect(announceWorkoutsChanged).toHaveBeenCalledTimes(1)
     expect(input).toHaveValue('')
   })
@@ -77,7 +111,7 @@ describe('ChatWidget', () => {
     await user.click(screen.getByRole('button', { name: 'Build a push day' }))
 
     expect(await screen.findByText('Leg Day')).toBeInTheDocument()
-    expect(sendChatMessage).toHaveBeenCalledWith('Build a push day', [])
+    expect(sendChatMessage).toHaveBeenCalledWith('Build a push day', [], expect.any(AbortSignal))
     expect(announceWorkoutsChanged).not.toHaveBeenCalled()
   })
 
@@ -137,7 +171,7 @@ describe('ChatWidget', () => {
     expect(await screen.findByText('Back again')).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(screen.getAllByText('Plan my week')).toHaveLength(1)
-    expect(sendChatMessage).toHaveBeenLastCalledWith('Plan my week', [])
+    expect(sendChatMessage).toHaveBeenLastCalledWith('Plan my week', [], expect.any(AbortSignal))
   })
 
   it('shows a friendly message for server failures', async () => {
@@ -167,7 +201,7 @@ describe('ChatWidget', () => {
     await user.click(screen.getByRole('button', { name: 'Build a push day' }))
 
     expect(await screen.findByText(/I'm your GymRat Coach/)).toBeInTheDocument()
-    expect(sendChatMessage).toHaveBeenCalledWith('Build a push day', [])
+    expect(sendChatMessage).toHaveBeenCalledWith('Build a push day', [], expect.any(AbortSignal))
   })
 
   it('inserts a new line on Shift+Enter and sends on Enter', async () => {
@@ -179,7 +213,7 @@ describe('ChatWidget', () => {
     expect(sendChatMessage).not.toHaveBeenCalled()
 
     await user.keyboard('{Enter}')
-    await waitFor(() => expect(sendChatMessage).toHaveBeenCalledWith('Line one\nLine two', []))
+    await waitFor(() => expect(sendChatMessage).toHaveBeenCalledWith('Line one\nLine two', [], expect.any(AbortSignal)))
   })
 
   it('restores the conversation when the widget mounts again', async () => {

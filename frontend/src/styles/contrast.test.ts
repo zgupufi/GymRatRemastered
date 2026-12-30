@@ -75,3 +75,23 @@ describe('text color usage', () => {
     expect(selectors.filter((selector) => !targetsOnlyDisabled(selector))).toEqual([])
   })
 })
+
+function mix(first: string, second: string, share: number) {
+  const channels = [1, 3, 5].map((index) => {
+    const one = parseInt(first.slice(index, index + 2), 16)
+    const two = parseInt(second.slice(index, index + 2), 16)
+    return Math.round(one * share + two * (1 - share))
+  })
+  return `#${channels.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}
+
+describe('target banner labels', () => {
+  it.each(['--emerald', '--orange', '--blue', '--text-3'])('the label tinted by %s meets WCAG AA', (tone) => {
+    for (const surface of ['--bg', '--surface', '--surface-2']) {
+      const banner = mix(base[tone], base[surface], 0.14)
+      const chip = mix(base[tone], banner, 0.2)
+      const text = mix(base[tone], base['--text'], 0.5)
+      expect(contrast(text, chip)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+})

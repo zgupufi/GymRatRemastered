@@ -4,16 +4,34 @@ import {
   bestSetOf,
   draftsFromSaved,
   emptyDrafts,
+  isAssistedExercise,
   isValidDraft,
+  leastHelpSetOf,
   mergeServerSets,
   parseWeight,
   previousFor,
-  isAssistedExercise,
-  summarize,
   toEntries,
 } from './sets'
 
 describe('sets', () => {
+  it('knows the two assisted exercises even when no target has loaded', () => {
+    expect(isAssistedExercise('01a17eb2-f807-7e3c-a4ac-1c1dacfa3216')).toBe(true)
+    expect(isAssistedExercise('01a17eb2-f837-750f-a94b-6ecfb2d41104', undefined)).toBe(true)
+    expect(isAssistedExercise('other', true)).toBe(true)
+    expect(isAssistedExercise('other', null)).toBe(false)
+  })
+
+  it('picks the set with the least help, then the most reps', () => {
+    const sets = [
+      { weightKg: 40, reps: 12 },
+      { weightKg: 30, reps: 8 },
+      { weightKg: 30, reps: 10 },
+    ]
+
+    expect(leastHelpSetOf(sets)).toEqual({ weightKg: 30, reps: 10 })
+    expect(leastHelpSetOf([])).toBeNull()
+  })
+
   it('creates the target number of empty drafts', () => {
     expect(emptyDrafts(4)).toHaveLength(4)
     expect(emptyDrafts(4)[0]).toEqual({ weight: '', reps: '', done: false, effort: null })
@@ -106,68 +124,6 @@ describe('sets', () => {
     expect(previousFor(previous, 2)).toEqual(previous[0])
     expect(previousFor(previous, 1)).toBeUndefined()
     expect(previousFor(undefined, 1)).toBeUndefined()
-  })
-
-  it('summarizes sets, volume and the best set per exercise', () => {
-    const exercises = [
-      { id: 'a', name: 'Bench' },
-      { id: 'b', name: 'Row' },
-      { id: 'c', name: 'Skipped' },
-    ]
-    const drafts = {
-      a: [
-        { weight: '60', reps: '10', done: true, effort: null },
-        { weight: '80', reps: '5', done: true, effort: null },
-        { weight: '90', reps: '5', done: false, effort: null },
-      ],
-      b: [{ weight: '50', reps: '8', done: true, effort: null }],
-      c: [{ weight: '', reps: '', done: false, effort: null }],
-    }
-
-    const result = summarize(exercises, drafts, WeightUnit.Kilograms)
-
-    expect(result.sets).toBe(3)
-    expect(result.volumeKg).toBe(60 * 10 + 80 * 5 + 50 * 8)
-    expect(result.exercises).toEqual([
-      { name: 'Bench', best: { reps: 5, weightKg: 80 } },
-      { name: 'Row', best: { reps: 8, weightKg: 50 } },
-    ])
-  })
-
-  it('leaves assisted sets out of the volume and picks the set with the least help', () => {
-    const exercises = [
-      { id: 'a', name: 'Assisted Pull-ups', isAssisted: true },
-      { id: 'b', name: 'Row' },
-    ]
-    const drafts = {
-      a: [
-        { weight: '40', reps: '12', done: true, effort: null },
-        { weight: '30', reps: '8', done: true, effort: null },
-        { weight: '30', reps: '10', done: true, effort: null },
-      ],
-      b: [{ weight: '50', reps: '8', done: true, effort: null }],
-    }
-
-    const result = summarize(exercises, drafts, WeightUnit.Kilograms)
-
-    expect(result.sets).toBe(4)
-    expect(result.volumeKg).toBe(50 * 8)
-    expect(result.exercises[0]).toEqual({ name: 'Assisted Pull-ups', best: { reps: 10, weightKg: 30 } })
-  })
-
-  it('knows the two assisted exercises even when no target has loaded', () => {
-    expect(isAssistedExercise('01a17eb2-f807-7e3c-a4ac-1c1dacfa3216')).toBe(true)
-    expect(isAssistedExercise('01a17eb2-f837-750f-a94b-6ecfb2d41104', undefined)).toBe(true)
-    expect(isAssistedExercise('other', true)).toBe(true)
-    expect(isAssistedExercise('other', null)).toBe(false)
-  })
-
-  it('treats exercises without drafts as empty', () => {
-    expect(summarize([{ id: 'x', name: 'X' }], {}, WeightUnit.Kilograms)).toEqual({
-      sets: 0,
-      volumeKg: 0,
-      exercises: [],
-    })
   })
 
   it('picks the best set by estimated one rep max, then weight, then reps', () => {

@@ -58,9 +58,13 @@ public class SessionsService(
         var session = await sessionsRepository.GetFinishedAsync(userId, id, cancellationToken)
             ?? throw new BusinessLogicException(ErrorCodes.SessionNotFound, id);
 
+        var workoutName = session.WorkoutId is { } workoutId
+            ? await workoutsRepository.GetNameAsync(userId, workoutId, cancellationToken)
+            : null;
+
         return new SessionDetailDto(
             session.Id,
-            session.WorkoutName,
+            workoutName ?? session.WorkoutName,
             session.StartedAt,
             SessionDuration.Effective(session.DurationSeconds, session.DurationOverrideSeconds, SessionRatingSettings.Default),
             session.Sets.OrderBy(set => set.Id).GroupBy(set => set.ExerciseId)
@@ -158,7 +162,8 @@ public class SessionsService(
     {
         await abandonedSessions.CloseAsync(userId, cancellationToken);
 
-        var workout = await GetOwnedWorkoutAsync(userId, request.WorkoutId, cancellationToken);
+        var workoutName = await workoutsRepository.GetNameAsync(userId, request.WorkoutId, cancellationToken)
+            ?? throw new BusinessLogicException(ErrorCodes.WorkoutNotFound, request.WorkoutId);
 
         for (var attempt = 0; attempt < StartSessionAttempts; attempt++)
         {
@@ -179,13 +184,18 @@ public class SessionsService(
             {
                 UserId = userId,
                 WorkoutId = request.WorkoutId,
-                WorkoutName = workout.Name,
+                WorkoutName = workoutName,
                 StartedAt = now,
             };
 
             if (await sessionsRepository.TryAddAsync(session, cancellationToken))
             {
                 return new StartSessionResponse(session.Id);
+            }
+
+            if (await workoutsRepository.GetByIdAsync(request.WorkoutId, cancellationToken) is null)
+            {
+                throw new BusinessLogicException(ErrorCodes.WorkoutNotFound, request.WorkoutId);
             }
         }
 
@@ -235,8 +245,10 @@ public class SessionsService(
 
         var exercise = await GetVisibleExerciseAsync(userId, exerciseId, cancellationToken);
         if (exercise.ArchivedAt.HasValue &&
+            request.Sets.Count > 0 &&
+            session.Sets.All(set => set.ExerciseId != exerciseId) &&
             (session.WorkoutId is not { } workoutId ||
-                !(await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken)).Exercises.Any(entry => entry.ExerciseId == exerciseId)))
+                await workoutsRepository.GetEntryAsync(userId, workoutId, exerciseId, cancellationToken) is null))
         {
             throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exerciseId);
         }
@@ -402,7 +414,7 @@ public class SessionsService(
             && request.Sets.Count > 0
             && session.Sets.All(set => set.ExerciseId != exerciseId)
             && (session.WorkoutId is not { } workoutId
-                || !(await GetOwnedWorkoutAsync(userId, workoutId, cancellationToken)).Exercises.Any(entry => entry.ExerciseId == exerciseId)))
+                || await workoutsRepository.GetEntryAsync(userId, workoutId, exerciseId, cancellationToken) is null))
         {
             throw new BusinessLogicException(ErrorCodes.ExerciseNotFound, exerciseId);
         }
@@ -458,10 +470,7 @@ public class SessionsService(
             return (null, null);
         }
 
-        var workout = await workoutsRepository.GetByIdAsync(workoutId, cancellationToken);
-        var entry = workout is not null && workout.UserId == userId
-            ? workout.Exercises.FirstOrDefault(item => item.ExerciseId == exerciseId)
-            : null;
+        var entry = await workoutsRepository.GetEntryAsync(userId, workoutId, exerciseId, cancellationToken);
 
         if (entry is null)
         {

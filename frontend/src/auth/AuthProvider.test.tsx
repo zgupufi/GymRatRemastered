@@ -256,6 +256,40 @@ describe('AuthProvider', () => {
     release(new Response(null, { status: 401 }))
   })
 
+  it('tries again as soon as an attempt ends when the browser came back online during it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    markSessionActive()
+    let rejectSecond: (reason: Error) => void = () => undefined
+    let calls = 0
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(() => {
+      calls += 1
+      if (calls === 1) {
+        return Promise.reject(new TypeError('offline'))
+      }
+      if (calls === 2) {
+        return new Promise<Response>((_resolve, reject) => {
+          rejectSecond = reject
+        })
+      }
+      return Promise.resolve(refreshed())
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderProvider()
+    await screen.findByRole('button', { name: 'Try again' })
+    await act(() => vi.advanceTimersByTimeAsync(2_000))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
+
+    act(() => {
+      window.dispatchEvent(new Event('online'))
+    })
+    await act(async () => {
+      rejectSecond(new TypeError('offline'))
+    })
+
+    expect(await screen.findByText('status:authenticated')).toBeInTheDocument()
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+  })
+
   it('tries again at once when the browser comes back online', async () => {
     markSessionActive()
     let online = false
