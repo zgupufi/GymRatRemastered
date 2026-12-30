@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -43,7 +44,9 @@ public sealed class ChatTools(
 
     private const int MaximumWorkoutEditsPerTurn = 7;
 
-    private static readonly TimeSpan RepeatedWorkoutWindow = TimeSpan.FromMinutes(30);
+    public static readonly TimeSpan RepeatedWorkoutWindow = TimeSpan.FromMinutes(30);
+
+    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> CreateGates = new();
 
     private static readonly JsonSerializerOptions CompactJson = new(AIJsonUtilities.DefaultOptions) { WriteIndented = false };
 
@@ -257,24 +260,33 @@ public sealed class ChatTools(
         var createRequest = new CreateWorkoutRequest(name);
         await inputValidator.ValidateAsync(createRequest, cancellationToken);
 
-        var exerciseIds = exercises?.Select(entry => entry.ExerciseId).ToList() ?? [];
-
-        if (await workoutsService.FindRecentCopyAsync(userId, createRequest.Name, exerciseIds, RepeatedWorkoutWindow, cancellationToken) is { } savedId)
-        {
-            return new { error = ErrorCodes.CoachWorkoutAlreadySaved, workoutId = savedId, hint = HintFor(ErrorCodes.CoachWorkoutAlreadySaved) };
-        }
-
+        var gate = CreateGates.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
         CreateWorkoutResponse created;
 
-        if (exercises is { Count: > 0 })
+        try
         {
-            var replaceRequest = new ReplaceWorkoutExercisesRequest(WithKnownSteps(exercises));
-            await inputValidator.ValidateAsync(replaceRequest, cancellationToken);
-            created = await workoutsService.CreateWorkoutWithExercisesAsync(userId, createRequest, replaceRequest, cancellationToken);
+            var exerciseIds = exercises?.Select(entry => entry.ExerciseId).ToList() ?? [];
+
+            if (await FindRecentCopyAsync(createRequest.Name, exerciseIds) is { } savedId)
+            {
+                return new { error = ErrorCodes.CoachWorkoutAlreadySaved, workoutId = savedId, hint = HintFor(ErrorCodes.CoachWorkoutAlreadySaved) };
+            }
+
+            if (exercises is { Count: > 0 })
+            {
+                var replaceRequest = new ReplaceWorkoutExercisesRequest(WithKnownSteps(exercises));
+                await inputValidator.ValidateAsync(replaceRequest, cancellationToken);
+                created = await workoutsService.CreateWorkoutWithExercisesAsync(userId, createRequest, replaceRequest, cancellationToken);
+            }
+            else
+            {
+                created = await workoutsService.CreateWorkoutAsync(userId, createRequest, cancellationToken);
+            }
         }
-        else
+        finally
         {
-            created = await workoutsService.CreateWorkoutAsync(userId, createRequest, cancellationToken);
+            gate.Release();
         }
 
         WorkoutsChanged = true;
@@ -282,6 +294,11 @@ public sealed class ChatTools(
 
         return created;
     });
+
+    private async Task<Guid?> FindRecentCopyAsync(string name, IReadOnlyList<Guid> exerciseIds) =>
+        (await workoutsService.GetRecentWorkoutsAsync(userId, RepeatedWorkoutWindow, cancellationToken))
+            .FirstOrDefault(workout => string.Equals(workout.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) && workout.ExerciseIds.SequenceEqual(exerciseIds))
+            ?.Id;
 
     private Task<object> RenameWorkoutAsync(Guid workoutId, string name) => RunAsync(async () =>
     {

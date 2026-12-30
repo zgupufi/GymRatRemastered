@@ -13,7 +13,7 @@ public interface IWorkoutsService
 
     Task<CreateWorkoutResponse> CreateWorkoutWithExercisesAsync(Guid userId, CreateWorkoutRequest request, ReplaceWorkoutExercisesRequest exercises, CancellationToken cancellationToken);
 
-    Task<Guid?> FindRecentCopyAsync(Guid userId, string name, IReadOnlyList<Guid> exerciseIds, TimeSpan age, CancellationToken cancellationToken);
+    Task<IReadOnlyList<RecentWorkoutDto>> GetRecentWorkoutsAsync(Guid userId, TimeSpan age, CancellationToken cancellationToken);
 
     Task RenameWorkoutAsync(Guid userId, Guid id, RenameWorkoutRequest request, CancellationToken cancellationToken);
 

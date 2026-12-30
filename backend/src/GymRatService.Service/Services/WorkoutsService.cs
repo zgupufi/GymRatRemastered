@@ -17,6 +17,8 @@ public class WorkoutsService(
 {
     private const int MaximumWorkouts = 100;
 
+    private const int RecentWorkoutLimit = 20;
+
     public async Task<PagedResult<WorkoutSummaryDto>> GetWorkoutSummariesAsync(Guid userId, WorkoutFilter filter, CancellationToken cancellationToken)
     {
         var workouts = await workoutsRepository.GetByUserAsync(userId, filter, cancellationToken);
@@ -72,15 +74,14 @@ public class WorkoutsService(
         return new CreateWorkoutResponse(workout.Id);
     }
 
-    public async Task<Guid?> FindRecentCopyAsync(Guid userId, string name, IReadOnlyList<Guid> exerciseIds, TimeSpan age, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<RecentWorkoutDto>> GetRecentWorkoutsAsync(Guid userId, TimeSpan age, CancellationToken cancellationToken)
     {
         var since = timeProvider.GetUtcNow() - age;
-        var named = await workoutsRepository.GetByNameAsync(userId, name.Trim(), cancellationToken);
+        var newest = await workoutsRepository.GetNewestAsync(userId, RecentWorkoutLimit, cancellationToken);
 
-        return named
+        return [.. newest
             .Where(workout => workout.CreatedAt >= since)
-            .FirstOrDefault(workout => workout.Exercises.OrderBy(entry => entry.Position).Select(entry => entry.ExerciseId).SequenceEqual(exerciseIds))
-            ?.Id;
+            .Select(workout => new RecentWorkoutDto(workout.Id, workout.Name, [.. workout.Exercises.OrderBy(entry => entry.Position).Select(entry => entry.ExerciseId)]))];
     }
 
     public async Task ReplaceWorkoutExercisesAsync(Guid userId, Guid id, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)

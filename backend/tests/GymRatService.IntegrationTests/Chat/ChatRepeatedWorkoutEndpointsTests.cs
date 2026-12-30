@@ -5,6 +5,8 @@ using GymRatService.Common.DTOs.Chat;
 using GymRatService.Common.Enums;
 using GymRatService.Common.Errors;
 using GymRatService.Repository.Entities;
+using Microsoft.Extensions.AI;
+using ChatRole = Microsoft.Extensions.AI.ChatRole;
 
 namespace GymRatService.IntegrationTests.Chat;
 
@@ -95,6 +97,55 @@ public sealed class ChatRepeatedWorkoutEndpointsTests : IDisposable
 
         // Assert
         Assert.Equal(2, await CountWorkoutsAsync(client));
+    }
+
+    [Fact]
+    public async Task SendMessage_TellsTheModelWhatWasJustSaved()
+    {
+        // Arrange
+        var client = await ArrangeAsync();
+        await CreateThroughCoachAsync(client, "Upper", _bench, _row);
+        _chat.Script = (_, _) => ScriptedChatClient.Reply("ok");
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Make me an upper workout", null));
+
+        // Assert
+        var notices = _chat.Calls[^1].Where(message => message.Role == ChatRole.System).Select(message => message.Text);
+        Assert.Contains(notices, text => text.Contains("""[{"name":"Upper","exercises":2}]"""));
+    }
+
+    [Fact]
+    public async Task SendMessage_SaysNothingAboutOldWorkouts()
+    {
+        // Arrange
+        var client = await ArrangeAsync();
+        await CreateThroughCoachAsync(client, "Upper", _bench);
+        _factory.Time.Advance(TimeSpan.FromMinutes(31));
+        _chat.Script = (_, _) => ScriptedChatClient.Reply("ok");
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        Assert.DoesNotContain(_chat.Calls[^1], message => message.Text.Contains("Workouts saved in the last 30 minutes"));
+    }
+
+    [Fact]
+    public async Task CreateWorkoutTool_SavesOnce_WhenTwoRequestsRunAtTheSameTime()
+    {
+        // Arrange
+        var client = await ArrangeAsync();
+        _chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
+            ? ScriptedChatClient.Reply("ok")
+            : ScriptedChatClient.CallTool("create_workout", new { name = "Upper", exercises = new[] { new { exerciseId = _bench.Id, targetSets = 3 } } });
+        Task<HttpResponseMessage> Send() => client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Build it", null));
+
+        // Act
+        await Task.WhenAll(Send(), Send());
+
+        // Assert
+        Assert.Equal(1, await CountWorkoutsAsync(client));
     }
 
     private async Task CreateThroughCoachAsync(HttpClient client, string name, params ExerciseCard[] exercises)

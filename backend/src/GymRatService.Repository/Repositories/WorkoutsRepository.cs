@@ -65,13 +65,13 @@ public class WorkoutsRepository(GymRatDbContext context) : IWorkoutsRepository
             .ExecuteUpdateAsync(setters => setters.SetProperty(workout => workout.Name, name), cancellationToken);
     }
 
-    public async Task<IReadOnlyList<Workout>> GetByNameAsync(Guid userId, string name, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<Workout>> GetNewestAsync(Guid userId, int count, CancellationToken cancellationToken)
     {
-        var lowered = name.ToLower();
-
         return await context.Workouts
             .AsNoTracking()
-            .Where(workout => workout.UserId == userId && workout.Name.ToLower() == lowered)
+            .Where(workout => workout.UserId == userId)
+            .OrderByDescending(workout => workout.Id)
+            .Take(count)
             .Include(workout => workout.Exercises)
             .ToListAsync(cancellationToken);
     }
