@@ -9,6 +9,7 @@ import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 import { useToast } from '../ui/ToastContext'
 import { WorkoutEditor } from './WorkoutEditor'
+import { markWorkoutDeleted } from './workoutSaveQueue'
 
 const MAX_NAME_LENGTH = 100
 
@@ -101,6 +102,7 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
     setBusy(true)
     try {
       await deleteWorkout(workout.id)
+      markWorkoutDeleted(workout.id)
       announceWorkoutsChanged('page')
     } catch {
       showToast('error', 'Could not delete the workout. Try again.')

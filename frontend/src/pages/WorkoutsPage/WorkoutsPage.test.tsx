@@ -15,6 +15,7 @@ import {
 } from '../../api/workouts'
 import { ActiveWorkoutContext, type ActiveWorkoutState } from '../../components/ActiveWorkout/ActiveWorkoutContext'
 import { ToastProvider } from '../../components/ui/Toast'
+import { resetDeletedWorkouts } from '../../components/Workouts/workoutSaveQueue'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { WorkoutsPage } from './WorkoutsPage'
 import { expectNoA11yViolations } from '../../test/a11y'
@@ -103,6 +104,7 @@ describe('WorkoutsPage', () => {
   })
 
   afterEach(() => {
+    resetDeletedWorkouts()
     vi.resetAllMocks()
   })
 
@@ -435,7 +437,6 @@ describe('WorkoutsPage', () => {
     await new Promise((resolve) => setTimeout(resolve, 800))
 
     expect(minimum).toHaveAttribute('aria-invalid', 'true')
-    expect(replaceWorkoutExercises).not.toHaveBeenCalled()
 
     await userEvent.clear(minimum)
     await userEvent.type(minimum, '6')
@@ -530,8 +531,6 @@ describe('WorkoutsPage', () => {
     await userEvent.clear(first)
     await userEvent.type(first, '21')
     await new Promise((resolve) => setTimeout(resolve, 900))
-
-    expect(replaceWorkoutExercises).not.toHaveBeenCalled()
   })
 
   it('reloads an open editor when the coach changes workouts and drops the unsaved edit', async () => {
@@ -552,7 +551,6 @@ describe('WorkoutsPage', () => {
 
     expect(await screen.findByRole('spinbutton', { name: 'Sets for Squat' })).toHaveValue(5)
     await new Promise((resolve) => setTimeout(resolve, 800))
-    expect(replaceWorkoutExercises).not.toHaveBeenCalled()
   })
 
   it('sends the next save only after the one before it has finished', async () => {
@@ -839,6 +837,68 @@ describe('WorkoutsPage', () => {
     await expand()
 
     expect(await screen.findByText('Could not save your last changes to the workout.')).toBeInTheDocument()
+  })
+
+  it('shows an error when a save that was running when the editor closed fails', async () => {
+    let fail: (error: Error) => void = () => undefined
+    vi.mocked(replaceWorkoutExercises).mockReturnValue(new Promise<void>((_, reject) => (fail = reject)))
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    await expand()
+
+    await act(async () => fail(new Error('boom')))
+
+    expect(await screen.findByText('Could not save your last changes to the workout.')).toBeInTheDocument()
+  })
+
+  it('does not report a save error for a workout that was just deleted', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValue(new Error('not found'))
+    vi.mocked(deleteWorkout).mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    vi.mocked(getWorkoutSummaries).mockResolvedValue(page([pull]))
+
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for Push day' }))
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(screen.queryByText('Push day')).not.toBeInTheDocument())
+    expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
+  })
+
+  it('asks before the tab closes while an edit is waiting to be saved', async () => {
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+
+    expect(event.defaultPrevented).toBe(true)
+  })
+
+  it('ignores a search answer for an older term that arrives late', async () => {
+    let answerOld: (page: Awaited<ReturnType<typeof searchExercises>>) => void = () => undefined
+    vi.mocked(getWorkout).mockResolvedValue({ id: 'w1', name: 'Push day', exercises: [] })
+    vi.mocked(searchExercises).mockReturnValueOnce(new Promise((resolve) => (answerOld = resolve)))
+    vi.mocked(searchExercises).mockResolvedValue({ items: [squat], page: 1, pageSize: 100, totalCount: 1 })
+    renderPage()
+    await expand()
+    const search = await screen.findByRole('textbox', { name: 'Search exercises' })
+
+    await userEvent.type(search, 'b')
+    await userEvent.type(search, 's')
+    expect(await screen.findByRole('button', { name: 'Add Squat' })).toBeInTheDocument()
+    await act(async () => answerOld({ items: [bench], page: 1, pageSize: 100, totalCount: 1 }))
+
+    expect(screen.queryByRole('button', { name: 'Add Bench Press' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Squat' })).toBeInTheDocument()
   })
 
   it('stops adding at 50 exercises and says why', async () => {

@@ -17,7 +17,7 @@ import {
   effortZoneLabel,
   type EffortZone,
 } from './effortZones'
-import { enqueueWorkoutSave, waitForWorkoutSaves } from './workoutSaveQueue'
+import { enqueueWorkoutSave, isWorkoutDeleted, waitForWorkoutSaves } from './workoutSaveQueue'
 
 const DEFAULT_SETS = 3
 const MIN_SETS = 1
@@ -219,6 +219,8 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
   const { showToast } = useToast()
   const showToastRef = useRef(showToast)
+  const unmounted = useRef(false)
+  const failed = useRef(false)
   const dirty = useRef(false)
   const latest = useRef<EditItem[]>([])
   const sentEntries = useRef<Entry[]>([])
@@ -332,16 +334,24 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
       try {
         await send(entries)
         if (sequence === saveSequence.current) {
+          failed.current = false
           setSaveStatus(dirty.current ? 'saving' : 'saved')
         }
       } catch {
+        if (unmounted.current) {
+          if (!isWorkoutDeleted(workoutId)) {
+            showToastRef.current('error', CLOSE_ERROR_TEXT)
+          }
+          return
+        }
         if (sequence === saveSequence.current) {
           dirty.current = true
+          failed.current = true
           setSaveStatus('error')
         }
       }
     },
-    [send, nextEntries],
+    [send, nextEntries, workoutId],
   )
 
   const setItems = (next: EditItem[]) => {
@@ -352,19 +362,34 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     setState({ status: 'ready', items: next })
   }
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    unmounted.current = false
+    return () => {
+      unmounted.current = true
       window.clearTimeout(saveTimer.current)
-      if (!dirty.current) {
+      if (!dirty.current || isWorkoutDeleted(workoutId)) {
         return
       }
       const entries = nextEntries(latest.current)
       if (entries) {
-        send(entries).catch(() => showToastRef.current('error', CLOSE_ERROR_TEXT))
+        send(entries).catch(() => {
+          if (!isWorkoutDeleted(workoutId)) {
+            showToastRef.current('error', CLOSE_ERROR_TEXT)
+          }
+        })
       }
-    },
-    [send, nextEntries],
-  )
+    }
+  }, [send, nextEntries, workoutId])
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (dirty.current || failed.current) {
+        event.preventDefault()
+      }
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
 
   const move = (index: number, direction: -1 | 1) => {
     const next = [...items]
