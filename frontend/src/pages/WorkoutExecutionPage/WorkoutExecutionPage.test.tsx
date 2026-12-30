@@ -1189,6 +1189,19 @@ describe('WorkoutExecutionPage', () => {
     expect(screen.getByRole('button', { name: /Finish/ })).toBeInTheDocument()
   })
 
+  it('shows bodyweight sets by name and the total reps when there is no volume', async () => {
+    const user = await startFirstPullUps()
+    await user.type(screen.getByLabelText('Set 1 reps'), '12')
+    await user.click(setButton(1))
+    await endWorkout(user)
+
+    const list = await screen.findByRole('list', { name: 'Best set per exercise' })
+    expect(list).toHaveTextContent('Pull-upBodyweight × 12')
+    expect(screen.queryByText('Volume')).not.toBeInTheDocument()
+    expect(screen.getByText('Reps').nextElementSibling).toHaveTextContent('12')
+    expect(screen.getByRole('link', { name: 'Pull-up' })).toHaveAttribute('href', '/progress?exercise=e1')
+  })
+
   it('finishes the workout from the last exercise', async () => {
     const vibrate = vi.fn().mockReturnValue(true)
     Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true })
