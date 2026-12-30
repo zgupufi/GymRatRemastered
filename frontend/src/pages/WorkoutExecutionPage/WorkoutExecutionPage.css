@@ -979,6 +979,23 @@
   border-top: 1px solid var(--hairline);
 }
 
+.execution__results li {
+  flex-wrap: wrap;
+}
+
+.execution__results li a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--emerald);
+  text-underline-offset: 0.25em;
+}
+
+.execution__results li small {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+
 .execution__results li span:last-child {
   color: var(--text-2);
   font-variant-numeric: tabular-nums;

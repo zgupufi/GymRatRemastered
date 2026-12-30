@@ -188,17 +188,6 @@ export function previousFor(previous: SessionSet[] | undefined, setNumber: numbe
   return previous?.find((set) => set.setNumber === setNumber)
 }
 
-export interface ExerciseResult {
-  name: string
-  best: { weightKg: number; reps: number } | null
-}
-
-export interface WorkoutResult {
-  sets: number
-  volumeKg: number
-  exercises: ExerciseResult[]
-}
-
 const MAX_ESTIMATE_REPS = 12
 const MAX_ESTIMATE_REPS_IN_RESERVE = 3
 
@@ -241,22 +230,4 @@ function compareEstimates(a: ComparableSet, b: ComparableSet): number {
 
 function compareLoads(a: ComparableSet, b: ComparableSet): number {
   return a.weightKg - b.weightKg || a.reps - b.reps
-}
-
-export function summarize(
-  exercises: { id: string; name: string }[],
-  drafts: Record<string, SetDraft[]>,
-  unit: WeightUnit,
-): WorkoutResult {
-  let sets = 0
-  let volumeKg = 0
-  const results = exercises.map((exercise) => {
-    const entries = toEntries(drafts[exercise.id] ?? [], unit)
-    for (const entry of entries) {
-      sets += 1
-      volumeKg += entry.weightKg * entry.reps
-    }
-    return { name: exercise.name, best: bestSetOf(entries) }
-  })
-  return { sets, volumeKg, exercises: results.filter((result) => result.best !== null) }
 }
