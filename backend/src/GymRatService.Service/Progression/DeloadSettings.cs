@@ -6,7 +6,7 @@ public sealed record DeloadSettings
 {
     public static DeloadSettings Default { get; } = new();
 
-    public TimeSpan Duration { get; init; } = TimeSpan.FromDays(7);
+    public TimeSpan Duration { get; init; } = TimeSpan.FromDays(6.5);
 
     public TimeSpan PendingLifetime { get; init; } = TimeSpan.FromDays(28);
 
@@ -15,6 +15,8 @@ public sealed record DeloadSettings
     public TimeSpan DeclineCooldown { get; init; } = TimeSpan.FromDays(21);
 
     public int SessionsAfterDecline { get; init; } = 3;
+
+    public int SessionsAfterRefusedLighterWeek { get; init; } = 6;
 
     public decimal VolumeReductionFraction { get; init; } = 0.5m;
 

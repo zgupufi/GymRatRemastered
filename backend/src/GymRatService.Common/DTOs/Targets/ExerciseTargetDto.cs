@@ -25,4 +25,5 @@ public sealed record ExerciseTargetDto(
     IReadOnlyList<TargetModifier>? Modifiers = null,
     int? AdjustedRirMin = null,
     int? AdjustedRirMax = null,
-    decimal? WeightStepKg = null);
+    decimal? WeightStepKg = null,
+    bool? IsAssisted = null);

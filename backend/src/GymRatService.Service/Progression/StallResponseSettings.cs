@@ -6,7 +6,7 @@ public sealed record StallResponseSettings
 
     public decimal VolumeReductionFraction { get; init; } = 0.33m;
 
-    public TimeSpan VolumeReliefDuration { get; init; } = TimeSpan.FromDays(7);
+    public TimeSpan VolumeReliefDuration { get; init; } = TimeSpan.FromDays(6.5);
 
     public TimeSpan PendingVolumeReliefLifetime { get; init; } = TimeSpan.FromDays(28);
 

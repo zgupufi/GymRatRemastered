@@ -30,7 +30,7 @@ export function AppShell() {
 function ShellLayout() {
   const activeWorkout = useActiveWorkout()
   const { pathname } = useLocation()
-  const { status } = useAuth()
+  const { status, user } = useAuth()
   useEffect(() => {
     document.title = pageTitle(pathname)
   }, [pathname])
@@ -66,10 +66,10 @@ function ShellLayout() {
               startedAt={activeWorkout.startedAt}
             />
           ) : null}
-          {status === 'authenticated' && !onWorkout && pathname !== '/settings' ? (
-            <ChatErrorBoundary>
+          {status === 'authenticated' && user ? (
+            <ChatErrorBoundary key={user.id}>
               <Suspense fallback={null}>
-                <ChatWidget />
+                <ChatWidget key={user.id} owner={user.id} hidden={onWorkout || pathname === '/settings'} />
               </Suspense>
             </ChatErrorBoundary>
           ) : null}
