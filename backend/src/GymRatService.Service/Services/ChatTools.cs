@@ -305,6 +305,7 @@ public sealed class ChatTools(
         var pageSize = Math.Max(SearchResultLimit / wanted.Count, SearchResultLimitPerMuscle);
         var exercises = new List<ToolExercise>();
         var total = 0;
+        var groupsWithMore = new List<string>();
 
         foreach (var muscle in wanted)
         {
@@ -320,9 +321,14 @@ public sealed class ChatTools(
             var found = await exercisesService.GetExercisesAsync(userId, filter, cancellationToken);
             exercises.AddRange(found.Items.Select(ToolExercise.From));
             total += found.TotalCount;
+
+            if (muscle is not null && found.TotalCount > found.Items.Count)
+            {
+                groupsWithMore.Add(muscle);
+            }
         }
 
-        return new { shown = exercises.Count, total, exercises };
+        return new { shown = exercises.Count, total, groupsWithMore, exercises };
     });
 
     private static string? HintFor(string code) => code switch

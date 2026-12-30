@@ -26,6 +26,8 @@ public sealed class AiCoachSettings
 
     public int TotalTimeoutSeconds { get; set; } = 50;
 
+    public int ToolTimeoutSeconds { get; set; } = 35;
+
     public int MaximumToolIterations { get; set; } = 8;
 
     public int RateLimitRequests { get; set; } = 5;

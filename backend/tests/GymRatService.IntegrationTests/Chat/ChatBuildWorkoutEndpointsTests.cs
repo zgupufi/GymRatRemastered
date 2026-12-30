@@ -74,6 +74,50 @@ public sealed class ChatBuildWorkoutEndpointsTests : IDisposable
         Assert.Equal(UpperBody.Length * 8, result.GetProperty("total").GetInt32() - 1);
     }
 
+    [Fact]
+    public async Task SendMessage_OffersNoMoreTools_OnceTheToolTimeHasPassed()
+    {
+        // Arrange
+        var client = await ArrangeAsync();
+        _chat.Script = (_, options) =>
+        {
+            if (options?.Tools is not { Count: > 0 })
+            {
+                return ScriptedChatClient.Reply("Done.");
+            }
+
+            _factory.Time.Advance(TimeSpan.FromSeconds(36));
+
+            return ScriptedChatClient.CallTool("list_workouts");
+        };
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("What do I have?", null));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, _chat.Calls.Count);
+    }
+
+    [Fact]
+    public async Task SendMessage_KeepsTheSearchSmall_WhenEveryMuscleGroupIsAskedFor()
+    {
+        // Arrange
+        var client = await ArrangeAsync();
+        _chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
+            ? ScriptedChatClient.Reply("ok")
+            : ScriptedChatClient.CallTool("search_exercises", new { muscles = Enum.GetNames<MuscleGroup>() });
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("What can I train?", null));
+
+        // Assert
+        var result = Assert.IsType<string>(ScriptedChatClient.ToolResults(_chat.Calls[^1]).Last());
+        Assert.True(result.Length < 8000, $"{result.Length} characters");
+        var more = ScriptedChatClient.LastToolElement(_chat.Calls[^1]).GetProperty("groupsWithMore").EnumerateArray().Select(entry => entry.GetString());
+        Assert.Equal(UpperBody.Select(muscle => muscle.ToString()).Order(), more.Order());
+    }
+
     private ChatResponse CreateUpper() =>
         ScriptedChatClient.CallTool("create_workout", new { name = "Upper", exercises = new[] { new { exerciseId = _bench.Id, targetSets = 3 } } });
 
@@ -83,11 +127,11 @@ public sealed class ChatBuildWorkoutEndpointsTests : IDisposable
         {
             context.Exercises.Add(_bench);
 
-            foreach (var muscle in UpperBody)
+            foreach (var muscle in Enum.GetValues<MuscleGroup>())
             {
-                for (var number = 0; number < 8; number++)
+                for (var number = 0; number < (UpperBody.Contains(muscle) ? 8 : 6); number++)
                 {
-                    context.Exercises.Add(new ExerciseCard { Name = $"{muscle} {number}", MainMuscle = muscle, Difficulty = Difficulty.Intermediate });
+                    context.Exercises.Add(new ExerciseCard { Name = $"Incline Dumbbell {muscle} Variation {number}", MainMuscle = muscle, Difficulty = Difficulty.Intermediate });
                 }
             }
         });
