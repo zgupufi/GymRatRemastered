@@ -13,6 +13,7 @@ import {
   replaceWorkoutExercises,
   type WorkoutSummary,
 } from '../../api/workouts'
+import { ActiveWorkoutContext, type ActiveWorkoutState } from '../../components/ActiveWorkout/ActiveWorkoutContext'
 import { ToastProvider } from '../../components/ui/Toast'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { WorkoutsPage } from './WorkoutsPage'
@@ -68,12 +69,14 @@ async function expand(name = 'Push day') {
   await userEvent.click(await screen.findByRole('button', { name }))
 }
 
-function renderPage() {
+function renderPage(active: ActiveWorkoutState = { status: 'none' }) {
   return render(
     <MemoryRouter>
-      <ToastProvider>
-        <WorkoutsPage />
-      </ToastProvider>
+      <ActiveWorkoutContext.Provider value={active}>
+        <ToastProvider>
+          <WorkoutsPage />
+        </ToastProvider>
+      </ActiveWorkoutContext.Provider>
     </MemoryRouter>,
   )
 }
@@ -289,6 +292,95 @@ describe('WorkoutsPage', () => {
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => expect(deleteWorkout).toHaveBeenCalledWith('w1'))
+  })
+
+  it('says what a deletion removes', async () => {
+    renderPage()
+    await openMenu('Push day', 'Delete')
+
+    expect(
+      within(screen.getByRole('alertdialog')).getByText(
+        'It is removed from your split. Your past sessions stay in History. This can’t be undone.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('does not delete the workout that is running', async () => {
+    renderPage({
+      status: 'active',
+      sessionId: 's1',
+      startedAt: Date.now(),
+      workout: { id: 'w1', name: 'Push day', exercises: [] },
+      exercises: [],
+    })
+    await openMenu('Push day', 'Delete')
+
+    const dialog = within(screen.getByRole('alertdialog'))
+    expect(
+      dialog.getByText('You are doing this workout right now. Finish it first, then delete it.'),
+    ).toBeInTheDocument()
+    expect(dialog.getByRole('button', { name: 'Delete' })).toBeDisabled()
+  })
+
+  it('announces a rename from the page without resetting the editor of another workout', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    vi.mocked(renameWorkout).mockResolvedValue()
+    const heard: string[] = []
+    const listener = (event: Event) => heard.push((event as CustomEvent<string>).detail)
+    window.addEventListener('gymrat:workouts-changed', listener)
+    renderPage()
+    await expand()
+    const sets = await screen.findByRole('spinbutton', { name: 'Sets for Bench Press' })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '6')
+
+    await openMenu('Pull day', 'Rename')
+    const field = screen.getByRole('textbox', { name: 'Workout name' })
+    await userEvent.clear(field)
+    await userEvent.type(field, 'Back day{Enter}')
+
+    await waitFor(() => expect(renameWorkout).toHaveBeenCalledWith('w2', 'Back day'))
+    window.removeEventListener('gymrat:workouts-changed', listener)
+    expect(heard).toEqual(['page'])
+    await waitFor(
+      () =>
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          expect.arrayContaining([expect.objectContaining({ exerciseId: 'e1', targetSets: 6 })]),
+        ),
+      { timeout: 3000 },
+    )
+  })
+
+  it('shows the name the coach gave when Rename is chosen', async () => {
+    renderPage()
+    await screen.findByText('Push day')
+    vi.mocked(getWorkoutSummaries).mockResolvedValue(page([{ ...push, name: 'Upper A' }, pull]))
+    act(() => announceWorkoutsChanged())
+    await screen.findByText('Upper A')
+
+    await openMenu('Upper A', 'Rename')
+
+    expect(screen.getByRole('textbox', { name: 'Workout name' })).toHaveValue('Upper A')
+  })
+
+  it('never asks for a page below 1 after quick taps on Previous', async () => {
+    vi.mocked(getWorkoutSummaries).mockResolvedValue(page([push], { page: 2, totalCount: 25 }))
+    renderPage()
+    await screen.findByText('Push day')
+
+    const previous = screen.getByRole('button', { name: 'Previous' })
+    fireEvent.click(previous)
+    fireEvent.click(previous)
+
+    await waitFor(() =>
+      expect(getWorkoutSummaries).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1 }),
+        expect.any(AbortSignal),
+      ),
+    )
+    const pages = vi.mocked(getWorkoutSummaries).mock.calls.map(([filter]) => filter.page ?? 1)
+    expect(Math.min(...pages)).toBeGreaterThanOrEqual(1)
   })
 
   it('reports a failed deletion', async () => {
@@ -623,6 +715,149 @@ describe('WorkoutsPage', () => {
     expect(await screen.findByRole('button', { name: 'Add Squat' })).toBeInTheDocument()
     await userEvent.click(document.body)
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Add Squat' })).not.toBeInTheDocument())
+  })
+
+  it('shows the exercises of a searched muscle first and says when the list is cut', async () => {
+    const triceps = { ...bench, id: 'e4', name: 'Skull Crusher', mainMuscle: 'Triceps' as const, secondaryMuscles: [] }
+    vi.mocked(getWorkout).mockResolvedValue({ id: 'w1', name: 'Push day', exercises: [] })
+    vi.mocked(searchExercises).mockResolvedValue({
+      items: [bench, row, triceps],
+      page: 1,
+      pageSize: 100,
+      totalCount: 130,
+    })
+    renderPage()
+    await expand()
+
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Search exercises' }), 'triceps')
+
+    const groups = await screen.findAllByText(/^(Chest|Back|Triceps)$/, { selector: '.exercise-picker__group' })
+    expect(groups.map((group) => group.textContent)).toEqual(['Triceps', 'Chest', 'Back'])
+    expect(searchExercises).toHaveBeenLastCalledWith(expect.objectContaining({ pageSize: 100 }), expect.anything())
+    expect(screen.getByText('Showing 3 of 130. Keep typing to narrow it down.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Create custom exercise' })).toBeInTheDocument()
+  })
+
+  it('does not say the list was cut when everything is shown', async () => {
+    vi.mocked(getWorkout).mockResolvedValue({ id: 'w1', name: 'Push day', exercises: [] })
+    renderPage()
+    await expand()
+
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Search exercises' }), 'b')
+
+    expect(await screen.findByRole('button', { name: 'Add Bench Press' })).toBeInTheDocument()
+    expect(screen.queryByText(/Keep typing to narrow it down/)).not.toBeInTheDocument()
+  })
+
+  it('says that it is not saving and keeps the other edits when one field is empty', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    const view = renderPage()
+    await expand()
+    const sets = await screen.findByRole('spinbutton', { name: 'Sets for Bench Press' })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '5')
+    await screen.findByText('Saved', undefined, { timeout: 3000 })
+
+    await userEvent.clear(sets)
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    expect(await screen.findByText(/Not saved/)).toBeInTheDocument()
+    view.unmount()
+
+    await waitFor(() =>
+      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
+        { exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+      ]),
+    )
+  })
+
+  it('saves the other edits while a field is invalid and does not fall back to a half-typed value', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    renderPage()
+    await expand()
+    const sets = await screen.findByRole('spinbutton', { name: 'Sets for Bench Press' })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '25')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+
+    await waitFor(
+      () =>
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
+          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+        ]),
+      { timeout: 3000 },
+    )
+  })
+
+  it('does not leave Saving on screen when a field becomes invalid during a save', async () => {
+    let finish: () => void = () => undefined
+    vi.mocked(replaceWorkoutExercises).mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    renderPage()
+    await expand()
+    const sets = await screen.findByRole('spinbutton', { name: 'Sets for Bench Press' })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '5')
+    await screen.findByText('Saving…', undefined, { timeout: 3000 })
+
+    await userEvent.clear(sets)
+    expect(screen.getByText(/Not saved/)).toBeInTheDocument()
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    await act(async () => finish())
+    expect(screen.getByText(/Not saved/)).toBeInTheDocument()
+
+    await userEvent.type(sets, '2')
+    expect(await screen.findByText('Saved', undefined, { timeout: 3000 })).toBeInTheDocument()
+  })
+
+  it('sends a change that is undone while its save is running', async () => {
+    let finish: () => void = () => undefined
+    vi.mocked(replaceWorkoutExercises).mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    renderPage()
+    await expand()
+    const sets = await screen.findByRole('spinbutton', { name: 'Sets for Bench Press' })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '5')
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1), { timeout: 3000 })
+
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '4')
+    await act(async () => finish())
+
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
+      { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+      { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+    ])
+  })
+
+  it('shows an error when the save made on closing the editor fails', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValue(new Error('boom'))
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await expand()
+
+    expect(await screen.findByText('Could not save your last changes to the workout.')).toBeInTheDocument()
+  })
+
+  it('stops adding at 50 exercises and says why', async () => {
+    const many = Array.from({ length: 50 }, (_, index) => ({
+      order: index + 1,
+      targetSets: 3,
+      repsMin: 8,
+      repsMax: 12,
+      rirMin: 2,
+      rirMax: 2,
+      weightStepKg: 2.5,
+      exercise: { ...bench, id: 'x' + index, name: 'Exercise ' + index },
+    }))
+    vi.mocked(getWorkout).mockResolvedValue({ id: 'w1', name: 'Push day', exercises: many })
+    renderPage()
+    await expand()
+
+    expect(await screen.findByRole('textbox', { name: 'Search exercises' })).toBeDisabled()
+    expect(screen.getByText('A workout can have up to 50 exercises.')).toBeInTheDocument()
   })
 
   it('has no accessibility violations', async () => {

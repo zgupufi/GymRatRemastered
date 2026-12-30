@@ -7,6 +7,7 @@ import { useWorkoutsChanged } from '../../lib/workoutsChanged'
 import { Button } from '../ui/Button'
 import { NumberInput } from '../ui/NumberInput'
 import { Spinner } from '../ui/Spinner'
+import { useToast } from '../ui/ToastContext'
 import { ExercisePicker } from './ExercisePicker'
 import {
   DEFAULT_EFFORT_ZONE,
@@ -25,6 +26,7 @@ const DEFAULT_REPS_MIN = 8
 const DEFAULT_REPS_MAX = 12
 const MIN_REPS = 1
 const MAX_REPS = 30
+const MAX_EXERCISES = 50
 
 interface EditItem {
   exercise: Exercise
@@ -43,6 +45,8 @@ interface WorkoutEditorProps {
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 
+type Entry = ReturnType<typeof toEntries>[number]
+
 const AUTOSAVE_DELAY_MS = 600
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
@@ -51,6 +55,9 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
   saved: 'Saved',
   error: 'Could not save',
 }
+
+const INVALID_TEXT = 'Not saved: check the marked field'
+const CLOSE_ERROR_TEXT = 'Could not save your last changes to the workout.'
 
 function isValidSets(value: string): boolean {
   const sets = Number(value)
@@ -79,6 +86,21 @@ function toEntries(items: EditItem[]) {
     rirMin: item.rirMin,
     rirMax: item.rirMax,
   }))
+}
+
+function entriesToSave(items: EditItem[], sent: Entry[]): Entry[] {
+  return toEntries(items).map((entry, index) => {
+    if (isValidItem(items[index])) {
+      return entry
+    }
+    const last = sent.find((other) => other.exerciseId === entry.exerciseId)
+    return {
+      ...entry,
+      targetSets: last?.targetSets ?? DEFAULT_SETS,
+      repsMin: last?.repsMin ?? DEFAULT_REPS_MIN,
+      repsMax: last?.repsMax ?? DEFAULT_REPS_MAX,
+    }
+  })
 }
 
 interface RowProps {
@@ -195,14 +217,27 @@ function ExerciseRow({ item, index, count, onSetsChange, onRangeChange, onZoneCh
 export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const [state, setState] = useState<State>({ status: 'loading' })
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle')
+  const { showToast } = useToast()
+  const showToastRef = useRef(showToast)
   const dirty = useRef(false)
   const latest = useRef<EditItem[]>([])
+  const sentEntries = useRef<Entry[]>([])
+  const sentKey = useRef<string | null>(null)
+  const inFlight = useRef(0)
+  const everSent = useRef(false)
   const saveTimer = useRef<number | undefined>(undefined)
   const saveSequence = useRef(0)
   const externalChanges = useRef(0)
   const [revision, setRevision] = useState(0)
 
-  useWorkoutsChanged(() => {
+  useEffect(() => {
+    showToastRef.current = showToast
+  }, [showToast])
+
+  useWorkoutsChanged((source) => {
+    if (source === 'page') {
+      return
+    }
     window.clearTimeout(saveTimer.current)
     dirty.current = false
     saveSequence.current += 1
@@ -233,6 +268,8 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
         window.clearTimeout(saveTimer.current)
         dirty.current = false
         latest.current = loaded
+        sentEntries.current = toEntries(loaded)
+        sentKey.current = JSON.stringify(sentEntries.current)
         setState({ status: 'ready', items: loaded })
       })
       .catch(() => {
@@ -247,20 +284,48 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const selectedIds = useMemo(() => new Set(items.map((item) => item.exercise.id)), [items])
 
   const send = useCallback(
-    (entries: EditItem[]) => {
+    (entries: Entry[]) => {
       const changes = externalChanges.current
+      const previousEntries = sentEntries.current
+      const key = JSON.stringify(entries)
+      sentEntries.current = entries
+      sentKey.current = key
+      everSent.current = true
+      inFlight.current += 1
       return enqueueWorkoutSave(workoutId, async () => {
         if (changes === externalChanges.current) {
-          await replaceWorkoutExercises(workoutId, toEntries(entries))
+          await replaceWorkoutExercises(workoutId, entries)
         }
       })
+        .catch((error: unknown) => {
+          if (sentKey.current === key) {
+            sentEntries.current = previousEntries
+            sentKey.current = null
+          }
+          throw error
+        })
+        .finally(() => {
+          inFlight.current -= 1
+        })
     },
     [workoutId],
   )
 
+  const nextEntries = useCallback((items: EditItem[]): Entry[] | null => {
+    const entries = entriesToSave(items, sentEntries.current)
+    return JSON.stringify(entries) === sentKey.current ? null : entries
+  }, [])
+
   const persist = useCallback(
-    async (entries: EditItem[]) => {
+    async (items: EditItem[]) => {
       dirty.current = false
+      const entries = nextEntries(items)
+      if (!entries) {
+        if (inFlight.current === 0) {
+          setSaveStatus(everSent.current ? 'saved' : 'idle')
+        }
+        return
+      }
       saveSequence.current += 1
       const sequence = saveSequence.current
       setSaveStatus('saving')
@@ -276,27 +341,29 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
         }
       }
     },
-    [send],
+    [send, nextEntries],
   )
 
   const setItems = (next: EditItem[]) => {
     latest.current = next
     dirty.current = true
     window.clearTimeout(saveTimer.current)
-    if (next.every(isValidItem)) {
-      saveTimer.current = window.setTimeout(() => void persist(next), AUTOSAVE_DELAY_MS)
-    }
+    saveTimer.current = window.setTimeout(() => void persist(next), AUTOSAVE_DELAY_MS)
     setState({ status: 'ready', items: next })
   }
 
   useEffect(
     () => () => {
       window.clearTimeout(saveTimer.current)
-      if (dirty.current && latest.current.every(isValidItem)) {
-        void send(latest.current).catch(() => undefined)
+      if (!dirty.current) {
+        return
+      }
+      const entries = nextEntries(latest.current)
+      if (entries) {
+        send(entries).catch(() => showToastRef.current('error', CLOSE_ERROR_TEXT))
       }
     },
-    [send],
+    [send, nextEntries],
   )
 
   const move = (index: number, direction: -1 | 1) => {
@@ -313,9 +380,13 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     return <p role="alert">Could not load this workout.</p>
   }
 
+  const hasInvalidField = !items.every(isValidItem)
+  const statusText = hasInvalidField ? INVALID_TEXT : STATUS_TEXT[saveStatus]
+
   return (
     <div className="workout-editor">
       <ExercisePicker
+        full={items.length >= MAX_EXERCISES}
         selectedIds={selectedIds}
         onAdd={(exercise) =>
           setItems([
@@ -358,10 +429,10 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
           Drag the handle to reorder · sets {MIN_SETS}–{MAX_SETS} · reps {MIN_REPS}–{MAX_REPS} · effort is the reps left
           in reserve at the end of a set
         </span>
-        <span className="workout-editor__status" role="status" data-status={saveStatus}>
-          {STATUS_TEXT[saveStatus]}
+        <span className="workout-editor__status" role="status" data-status={hasInvalidField ? 'invalid' : saveStatus}>
+          {statusText}
         </span>
-        {saveStatus === 'error' ? (
+        {saveStatus === 'error' && !hasInvalidField ? (
           <Button size="sm" variant="secondary" onClick={() => void persist(latest.current)}>
             Try again
           </Button>
