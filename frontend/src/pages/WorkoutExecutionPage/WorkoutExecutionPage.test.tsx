@@ -1,4 +1,5 @@
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { getRestSnapshot } from '../../lib/restTimer'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -1324,6 +1325,32 @@ describe('WorkoutExecutionPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(finishSession).not.toHaveBeenCalled()
     expect(screen.getByText('Exercise 1 of 2')).toBeInTheDocument()
+  })
+
+  it('keeps the rest running after minimizing', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await screen.findByRole('timer', { name: 'Rest timer' })
+
+    await user.click(screen.getByRole('button', { name: 'Minimize workout' }))
+    await screen.findByRole('heading', { name: 'Home' })
+    expect(getRestSnapshot().remaining).not.toBeNull()
+  })
+
+  it('leaves no rest timer after Finish', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await startToday(user)
+    await fillSet(user, 1, '60', '8')
+    await screen.findByRole('timer', { name: 'Rest timer' })
+
+    await endWorkout(user)
+
+    await waitFor(() => expect(finishSession).toHaveBeenCalled())
+    expect(getRestSnapshot().remaining).toBeNull()
+    expect(getRestSnapshot().finishedAt).toBeNull()
   })
 
   it('minimizes to home without ending the workout', async () => {
