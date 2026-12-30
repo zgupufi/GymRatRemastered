@@ -1,7 +1,7 @@
 import { forgetOtherDrafts } from '../../components/Execution/draftStore'
 import { useEffect, useState } from 'react'
 import { Check, Play, Target } from 'lucide-react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
 import {
   getActiveSession,
@@ -27,9 +27,9 @@ import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
 import { useToast } from '../../components/ui/ToastContext'
-import type { WorkoutResult } from '../../components/Execution/sets'
+import { compareText, formatSet, volumeCompareText, type WorkoutResult } from '../../components/Execution/finishSummary'
 import { formatClock } from '../../lib/clock'
-import { displayWeight, fromKilograms, unitLabel } from '../../lib/weight'
+import { fromKilograms, unitLabel } from '../../lib/weight'
 import { WORKOUT_PATH, workoutPath } from '../../lib/workoutPath'
 import './WorkoutExecutionPage.css'
 
@@ -229,23 +229,32 @@ export function WorkoutExecutionPage() {
               <dt>Sets</dt>
               <dd>{phase.result.sets}</dd>
             </div>
-            <div>
-              <dt>Volume</dt>
-              <dd>
-                {fromKilograms(phase.result.volumeKg, unit).toLocaleString('en-US')} {unitLabel(unit).toLowerCase()}
-              </dd>
-            </div>
+            {phase.result.volumeKg === 0 ? (
+              <div>
+                <dt>Reps</dt>
+                <dd>{phase.result.totalReps}</dd>
+              </div>
+            ) : (
+              <div>
+                <dt>Volume</dt>
+                <dd>
+                  {fromKilograms(phase.result.volumeKg, unit).toLocaleString('en-US')} {unitLabel(unit).toLowerCase()}
+                </dd>
+              </div>
+            )}
           </dl>
+          {volumeCompareText(phase.result, unit) ? (
+            <p className="execution__muted">{volumeCompareText(phase.result, unit)}</p>
+          ) : null}
           {phase.result.exercises.length > 0 ? (
             <ul className="execution__results" aria-label="Best set per exercise">
               {phase.result.exercises.map((item) => (
-                <li key={item.name}>
-                  <span>{item.name}</span>
+                <li key={item.id}>
                   <span>
-                    {item.best
-                      ? `${displayWeight(item.best.weightKg, unit)} ${unitLabel(unit).toLowerCase()} × ${item.best.reps}`
-                      : null}
+                    <Link to={`/progress?exercise=${item.id}`}>{item.name}</Link>
                   </span>
+                  <span>{item.best ? formatSet(item.best, unit, item.bodyweight) : null}</span>
+                  {compareText(item, unit) ? <small>{compareText(item, unit)}</small> : null}
                 </li>
               ))}
             </ul>

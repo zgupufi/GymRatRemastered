@@ -1,19 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { WeightUnit } from '../../api/auth'
-import {
-  correctSession,
-  deleteSession,
-  getSessionDetail,
-  type SessionDetail,
-  type SessionSummary,
-  type SetCorrection,
-} from '../../api/sessionHistory'
-import { emptyDraft, isValidDraft, MAX_REPS, MAX_WEIGHT_KG, parseWeight } from '../../components/Execution/sets'
+import { deleteSession, getSessionDetail, type SessionDetail, type SessionSummary } from '../../api/sessionHistory'
 import { Button } from '../../components/ui/Button'
 import { Modal } from '../../components/ui/Modal'
-import { NumberInput } from '../../components/ui/NumberInput'
 import { useToast } from '../../components/ui/ToastContext'
-import { restoredWeight, toKilograms, unitLabel } from '../../lib/weight'
+import { restoredWeight, unitLabel } from '../../lib/weight'
+import { HistoryEditor } from './HistoryEditor'
 import { detailDateLabel, sessionDate } from './historyDates'
 
 interface HistorySessionProps {
@@ -23,79 +15,7 @@ interface HistorySessionProps {
   onDelete: () => void
 }
 
-interface FormProblem {
-  field: string
-  message: string
-}
-
-function fieldText(values: FormData, name: string): string {
-  const value = values.get(name)
-  return typeof value === 'string' ? value : ''
-}
-
-function readForm(
-  detail: SessionDetail,
-  unit: WeightUnit,
-  values: FormData,
-): { changes: SetCorrection[] } | { problem: FormProblem } {
-  const changes: SetCorrection[] = []
-  for (const { exerciseId, exerciseName, sets } of detail.exercises) {
-    for (const set of sets) {
-      const prefix = `${exerciseId}-${set.setNumber}`
-      const repsText = fieldText(values, `${prefix}-reps`)
-      const weightText = fieldText(values, `${prefix}-weight`)
-      const rirText = fieldText(values, `${prefix}-rir`)
-      const rir = Number(rirText)
-      const repsOk = isValidDraft({ ...emptyDraft(), weight: '0', reps: repsText }, unit)
-      const weightOk = isValidDraft({ ...emptyDraft(), weight: weightText, reps: '1' }, unit)
-      const rirOk = rirText === '' || (Number.isInteger(rir) && rir >= 0 && rir <= 3)
-      if (!repsOk || !weightOk || !rirOk) {
-        const part = !repsOk ? 'reps' : !weightOk ? 'weight' : 'rir'
-        const limit = `${restoredWeight(MAX_WEIGHT_KG, unit)} ${unitLabel(unit).toLowerCase()}`
-        return {
-          problem: {
-            field: `${prefix}-${part}`,
-            message: `Check set ${set.setNumber} of ${exerciseName}: 1 to ${MAX_REPS} reps, up to ${limit}, 0 to 3 in reserve.`,
-          },
-        }
-      }
-      const reps = Number(repsText)
-      const weight = parseWeight(weightText)
-      const weightKg = weight === restoredWeight(set.weightKg, unit) ? set.weightKg : toKilograms(weight, unit)
-      const repsInReserve = rirText === '' ? null : rir
-      if (reps !== set.reps || weightKg !== set.weightKg || repsInReserve !== set.repsInReserve) {
-        changes.push({ exerciseId, setNumber: set.setNumber, reps, weightKg, repsInReserve })
-      }
-    }
-  }
-  return { changes }
-}
-
-function HistoryNumber({
-  initial,
-  ...rest
-}: {
-  initial: string
-  name: string
-  'aria-label': string
-  'aria-invalid'?: boolean
-  decimal?: boolean
-}) {
-  const [value, setValue] = useState(initial)
-  return <NumberInput {...rest} value={value} onValueChange={setValue} />
-}
-
-function SessionSets({
-  exercises,
-  unit,
-  editing,
-  invalid,
-}: {
-  exercises: SessionDetail['exercises']
-  unit: WeightUnit
-  editing: boolean
-  invalid?: string
-}) {
+function SessionSets({ exercises, unit }: { exercises: SessionDetail['exercises']; unit: WeightUnit }) {
   return exercises.map((exercise) => (
     <section className="history-exercise" key={exercise.exerciseId}>
       <h4>{exercise.exerciseName}</h4>
@@ -112,49 +32,13 @@ function SessionSets({
         </thead>
         <tbody>
           {exercise.sets.map((set) => {
-            const prefix = `${exercise.exerciseId}-${set.setNumber}`
-            const label = `${exercise.exerciseName} set ${set.setNumber}`
             const weight = restoredWeight(set.weightKg, unit)
             return (
               <tr key={set.setNumber}>
                 <th scope="row">{set.setNumber}</th>
-                <td>
-                  {editing ? (
-                    <HistoryNumber
-                      name={`${prefix}-reps`}
-                      aria-label={`${label} reps`}
-                      aria-invalid={invalid === `${prefix}-reps` || undefined}
-                      initial={String(set.reps)}
-                    />
-                  ) : (
-                    set.reps
-                  )}
-                </td>
-                <td>
-                  {editing ? (
-                    <HistoryNumber
-                      decimal
-                      name={`${prefix}-weight`}
-                      aria-label={`${label} weight in ${unitLabel(unit).toLowerCase()}`}
-                      aria-invalid={invalid === `${prefix}-weight` || undefined}
-                      initial={String(weight)}
-                    />
-                  ) : (
-                    weight
-                  )}
-                </td>
-                <td>
-                  {editing ? (
-                    <HistoryNumber
-                      name={`${prefix}-rir`}
-                      aria-label={`${label} reps in reserve`}
-                      aria-invalid={invalid === `${prefix}-rir` || undefined}
-                      initial={String(set.repsInReserve ?? '')}
-                    />
-                  ) : (
-                    (set.repsInReserve ?? '—')
-                  )}
-                </td>
+                <td>{set.reps}</td>
+                <td>{weight}</td>
+                <td>{set.repsInReserve ?? '—'}</td>
               </tr>
             )
           })}
@@ -172,7 +56,6 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
-  const [invalid, setInvalid] = useState<string>()
   const content = useRef<HTMLDivElement>(null)
   const { id } = entry
 
@@ -197,56 +80,6 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
   function show(next: typeof mode) {
     setMode(next)
     setError(undefined)
-    setInvalid(undefined)
-  }
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!detail || busy) return
-    const form = event.currentTarget
-    const read = readForm(detail, unit, new FormData(form))
-    if ('problem' in read) {
-      setError(read.problem.message)
-      setInvalid(read.problem.field)
-      const field = form.elements.namedItem(read.problem.field)
-      if (field instanceof HTMLElement) field.focus()
-      return
-    }
-    setInvalid(undefined)
-    const { changes } = read
-    if (changes.length === 0) {
-      show('view')
-      return
-    }
-    setBusy(true)
-    setError(undefined)
-    try {
-      await correctSession(id, changes)
-      const bySet = new Map(changes.map((change) => [`${change.exerciseId}-${change.setNumber}`, change]))
-      setDetail({
-        ...detail,
-        exercises: detail.exercises.map((exercise) => ({
-          ...exercise,
-          sets: exercise.sets.map((set) => {
-            const updated = bySet.get(`${exercise.exerciseId}-${set.setNumber}`)
-            return updated
-              ? {
-                  setNumber: set.setNumber,
-                  reps: updated.reps,
-                  weightKg: updated.weightKg,
-                  repsInReserve: updated.repsInReserve,
-                }
-              : set
-          }),
-        })),
-      })
-      show('view')
-      showToast('success', 'Session updated.')
-    } catch {
-      setError('Could not save the changes. Try again.')
-    } finally {
-      setBusy(false)
-    }
   }
 
   async function remove() {
@@ -301,7 +134,7 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
         {detail && mode === 'view' && (
           <>
             {detail.exercises.length === 0 && <p>No sets logged for this session.</p>}
-            <SessionSets exercises={detail.exercises} unit={unit} editing={false} />
+            <SessionSets exercises={detail.exercises} unit={unit} />
             <div className="history-session__actions">
               <Button variant="danger" onClick={() => show('delete')}>
                 Delete session
@@ -315,28 +148,25 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
           </>
         )}
         {detail && mode === 'edit' && (
-          <form
-            noValidate
-            onChange={() => {
-              if (invalid) {
-                setInvalid(undefined)
-                setError(undefined)
-              }
+          <HistoryEditor
+            sessionId={id}
+            detail={detail}
+            unit={unit}
+            onCancel={() => show('view')}
+            onDetail={setDetail}
+            onSaved={(fresh) => {
+              setDetail(fresh)
+              show('view')
+              showToast('success', 'Session updated.')
             }}
-            onSubmit={(event) => void save(event)}
-          >
-            <fieldset disabled={busy}>
-              <SessionSets exercises={detail.exercises} unit={unit} editing invalid={invalid} />
-            </fieldset>
-            <div className="history-session__actions">
-              <Button variant="secondary" disabled={busy} onClick={() => show('view')}>
-                Cancel
-              </Button>
-              <Button type="submit" loading={busy}>
-                Save changes
-              </Button>
-            </div>
-          </form>
+            onChangedElsewhere={(fresh, someSaved) => {
+              setDetail(fresh)
+              show('view')
+              setError(
+                `This workout was changed on another device.${someSaved ? ' Some of your changes may already be saved.' : ''} Please check the sets.`,
+              )
+            }}
+          />
         )}
         {mode === 'delete' && (
           <>
