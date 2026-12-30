@@ -494,7 +494,8 @@
   color: var(--text-2);
 }
 
-.workout-editor__status[data-status='error'] {
+.workout-editor__status[data-status='error'],
+.workout-editor__status[data-status='invalid'] {
   color: var(--danger);
 }
 
@@ -572,6 +573,12 @@
   outline: 0;
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
+}
+
+@media (max-width: 40rem) {
+  .workout-editor__effort select {
+    font-size: 1rem;
+  }
 }
 
 .workout-editor__effort option,
