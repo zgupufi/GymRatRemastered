@@ -335,6 +335,79 @@ describe('DashboardPage', () => {
     }
   })
 
+  it('shows the error state when the reload fails on a new day', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-28T20:00:00'))
+      mockWorkouts(2)
+      vi.mocked(getSplit).mockResolvedValue(splitWith({ 1: push }))
+      renderHome()
+      await screen.findByRole('heading', { level: 1, name: 'Push day' })
+      vi.mocked(getSplit).mockRejectedValue(new ApiError(500, 'Boom'))
+
+      vi.setSystemTime(new Date('2026-12-29T07:00:00'))
+      act(() => {
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+
+      expect(await screen.findByText('Could not load your day')).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { level: 1, name: 'Push day' })).not.toBeInTheDocument()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('refreshes a page that stays open past midnight', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+    try {
+      vi.setSystemTime(new Date('2026-12-28T23:59:00'))
+      mockWorkouts(2)
+      vi.mocked(getSplit).mockResolvedValue(splitWith({ 1: push, 2: pull }))
+      vi.mocked(getWorkout).mockImplementation(async (id) =>
+        id === 'w1' ? pushDetails : { ...pushDetails, id: 'w2', name: 'Pull day' },
+      )
+      renderHome()
+      await vi.waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Push day' })).toBeInTheDocument())
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(61_000)
+      })
+
+      await vi.waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Pull day' })).toBeInTheDocument())
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the workout in progress on screen while its targets load again', async () => {
+    vi.mocked(getTargets).mockResolvedValue([])
+    renderHome({
+      status: 'active',
+      sessionId: 's1',
+      startedAt: Date.now(),
+      workout: pushDetails,
+      exercises: [],
+    })
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Push day' })
+    await waitFor(() => expect(getTargets).toHaveBeenCalledTimes(1))
+
+    act(() => announceWorkoutsChanged())
+    await waitFor(() => expect(getTargets).toHaveBeenCalledTimes(2))
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Push day' })).toBe(heading)
+  })
+
+  it('does not load the plan while a workout is in progress', async () => {
+    vi.mocked(getTargets).mockResolvedValue([])
+    renderHome({ status: 'active', sessionId: 's1', startedAt: Date.now(), workout: pushDetails, exercises: [] })
+    await screen.findByRole('heading', { level: 1, name: 'Push day' })
+
+    act(() => announceWorkoutsChanged())
+    await waitFor(() => expect(getTargets).toHaveBeenCalledTimes(2))
+
+    expect(getSplit).not.toHaveBeenCalled()
+  })
+
   it('does not reload when the page becomes visible on the same day', async () => {
     mockWorkouts(2)
     vi.mocked(getSplit).mockResolvedValue(splitWith({ [todayNumber()]: push }))

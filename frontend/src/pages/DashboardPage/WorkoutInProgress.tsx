@@ -14,9 +14,10 @@ interface WorkoutInProgressProps {
   workout: Workout
   startedAt: number
   saved: ActiveSession['exercises']
+  refreshKey: number
 }
 
-export function WorkoutInProgress({ sessionId, workout, startedAt, saved }: WorkoutInProgressProps) {
+export function WorkoutInProgress({ sessionId, workout, startedAt, saved, refreshKey }: WorkoutInProgressProps) {
   const [targets, setTargets] = useState<ExerciseTarget[]>([])
 
   useEffect(() => {
@@ -25,7 +26,7 @@ export function WorkoutInProgress({ sessionId, workout, startedAt, saved }: Work
       .then(setTargets)
       .catch(() => undefined)
     return () => controller.abort()
-  }, [workout.id])
+  }, [workout.id, refreshKey])
 
   const rows = [...workout.exercises]
     .sort((a, b) => a.order - b.order)

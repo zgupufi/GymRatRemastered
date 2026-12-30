@@ -94,9 +94,13 @@ export function DashboardPage() {
   const [endedDeloads, setEndedDeloads] = useState(0)
   const [changes, setChanges] = useState(0)
   const loadedDate = useRef<string | null>(null)
+  const planHidden = activeWorkout.status === 'active'
   useWorkoutsChanged(() => setChanges((count) => count + 1))
 
   useEffect(() => {
+    if (planHidden) {
+      return
+    }
     const controller = new AbortController()
     const now = new Date()
     const date = now.toDateString()
@@ -115,7 +119,7 @@ export function DashboardPage() {
         }
       })
     return () => controller.abort()
-  }, [reloadKey, changes])
+  }, [reloadKey, changes, planHidden])
 
   useEffect(() => {
     const refresh = () => {
@@ -124,8 +128,24 @@ export function DashboardPage() {
       }
     }
     document.addEventListener('visibilitychange', refresh)
-    return () => document.removeEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [])
+
+  if (planHidden && state.status === 'ready') {
+    setState({ status: 'loading' })
+  }
+
+  const loadedOn = state.status === 'ready' ? state.date : null
+  useEffect(() => {
+    const now = new Date()
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 1)
+    const timer = window.setTimeout(() => setChanges((count) => count + 1), midnight.getTime() - now.getTime())
+    return () => window.clearTimeout(timer)
+  }, [loadedOn])
 
   const dayName = state.status === 'ready' ? state.dayName : ''
   const retry = () => {
@@ -141,7 +161,8 @@ export function DashboardPage() {
       {loading ? <Spinner label="Loading your day…" /> : null}
       {activeWorkout.status === 'active' ? (
         <WorkoutInProgress
-          key={`${activeWorkout.sessionId}-${endedDeloads}-${changes}`}
+          key={`${activeWorkout.sessionId}-${endedDeloads}`}
+          refreshKey={changes}
           workout={activeWorkout.workout}
           startedAt={activeWorkout.startedAt}
           sessionId={activeWorkout.sessionId}
