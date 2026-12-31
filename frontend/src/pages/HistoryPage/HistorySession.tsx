@@ -52,6 +52,7 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
   const { showToast } = useToast()
   const [detail, setDetail] = useState<SessionDetail>()
   const [loadError, setLoadError] = useState(false)
+  const [editorDirty, setEditorDirty] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view')
   const [busy, setBusy] = useState(false)
@@ -102,6 +103,7 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
     <Modal
       open
       title={title}
+      dirty={mode === 'edit' && editorDirty}
       onClose={() => {
         if (!busy) onClose()
       }}
@@ -153,6 +155,7 @@ export function HistorySession({ entry, unit, onClose, onDelete }: HistorySessio
             detail={detail}
             unit={unit}
             onCancel={() => show('view')}
+            onDirtyChange={setEditorDirty}
             onDetail={setDetail}
             onSaved={(fresh) => {
               setDetail(fresh)
