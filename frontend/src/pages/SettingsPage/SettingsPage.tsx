@@ -1,7 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
+import { ApiError } from '../../api/client'
 import { friendlyErrorMessage } from '../../api/errors'
 import { changePassword, deleteAccount, downloadExport, downloadSetsCsv, type UserProfile } from '../../api/users'
 import { useAuth } from '../../auth/AuthContext'
@@ -228,7 +229,14 @@ interface PasswordErrors {
   current?: string
   next?: string
   confirm?: string
+  form?: string
 }
+
+const DELETE_PATIENCE_MS = 30_000
+const WRONG_CURRENT_PASSWORD_CODE = 'BLException_UsersService_InvalidPassword'
+const SAME_PASSWORD = 'Choose a password that differs from the current one.'
+const CURRENT_PASSWORD_REFUSED = 'Check your current password.'
+const NEW_PASSWORD_REFUSED = 'This password can’t be used. Choose another one.'
 
 function PasswordForm({ onCancel, onChanged }: { onCancel: () => void; onChanged: () => void }) {
   const [current, setCurrent] = useState('')
@@ -241,7 +249,7 @@ function PasswordForm({ onCancel, onChanged }: { onCancel: () => void; onChanged
     event.preventDefault()
     const found: PasswordErrors = {
       current: validateLoginPassword(current),
-      next: validateNewPassword(next),
+      next: validateNewPassword(next) ?? (next === current ? SAME_PASSWORD : undefined),
       confirm: confirm === next ? undefined : 'The passwords do not match.',
     }
     setErrors(found)
@@ -253,7 +261,21 @@ function PasswordForm({ onCancel, onChanged }: { onCancel: () => void; onChanged
       await changePassword(current, next)
       onChanged()
     } catch (error) {
-      setErrors({ current: friendlyErrorMessage(error) })
+      if (error instanceof ApiError && error.code === WRONG_CURRENT_PASSWORD_CODE) {
+        setErrors({ current: friendlyErrorMessage(error) })
+      } else if (error instanceof ApiError && error.fieldErrors.length > 0) {
+        const mapped: PasswordErrors = {}
+        for (const { property } of error.fieldErrors) {
+          if (property.toLowerCase() === 'currentpassword') {
+            mapped.current = CURRENT_PASSWORD_REFUSED
+          } else if (property.toLowerCase() === 'newpassword') {
+            mapped.next = NEW_PASSWORD_REFUSED
+          }
+        }
+        setErrors(mapped.current || mapped.next ? mapped : { form: friendlyErrorMessage(error) })
+      } else {
+        setErrors({ form: friendlyErrorMessage(error) })
+      }
       setSaving(false)
     }
   }
@@ -284,6 +306,11 @@ function PasswordForm({ onCancel, onChanged }: { onCancel: () => void; onChanged
         error={errors.confirm}
         onChange={(event) => setConfirm(event.target.value)}
       />
+      {errors.form ? (
+        <p className="settings-page__form-error" role="alert">
+          {errors.form}
+        </p>
+      ) : null}
       <div className="settings-page__actions">
         <Button variant="secondary" size="sm" onClick={onCancel}>
           Cancel
@@ -342,8 +369,28 @@ function DeleteDialog({ open, onClose }: { open: boolean; onClose: () => void })
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string>()
   const [deleting, setDeleting] = useState(false)
+  const [slow, setSlow] = useState(false)
+  const openRef = useRef(open)
+
+  useEffect(() => {
+    openRef.current = open
+  }, [open])
+
+  useEffect(() => {
+    if (!deleting) {
+      return
+    }
+    const timer = window.setTimeout(() => setSlow(true), DELETE_PATIENCE_MS)
+    return () => {
+      window.clearTimeout(timer)
+      setSlow(false)
+    }
+  }, [deleting])
 
   const close = () => {
+    if (deleting && !slow) {
+      return
+    }
     setPassword('')
     setError(undefined)
     onClose()
@@ -359,10 +406,17 @@ function DeleteDialog({ open, onClose }: { open: boolean; onClose: () => void })
     setDeleting(true)
     try {
       await deleteAccount(password)
+      setPassword('')
       logout()
       showToast('success', 'Your account was deleted.')
     } catch (failure) {
-      setError(friendlyErrorMessage(failure))
+      if (openRef.current) {
+        setError(friendlyErrorMessage(failure))
+      } else {
+        setPassword('')
+        setError(undefined)
+        showToast('error', 'Your account could not be deleted. Try again.')
+      }
       setDeleting(false)
     }
   }
@@ -386,13 +440,20 @@ function DeleteDialog({ open, onClose }: { open: boolean; onClose: () => void })
           onChange={(event) => setPassword(event.target.value)}
         />
         <div className="settings-page__actions">
-          <Button variant="secondary" size="sm" onClick={close}>
+          <Button variant="secondary" size="sm" onClick={close} disabled={deleting && !slow}>
             Cancel
           </Button>
           <Button type="submit" variant="danger" size="sm" loading={deleting}>
             Delete account
           </Button>
         </div>
+        {deleting ? (
+          <p className="settings-page__form-error settings-page__form-error--quiet" role="status">
+            {slow
+              ? 'This is taking longer than expected. You can close this window; the deletion may still finish.'
+              : 'Deleting your account…'}
+          </p>
+        ) : null}
       </form>
     </Modal>
   )

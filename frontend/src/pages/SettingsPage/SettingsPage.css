@@ -235,3 +235,13 @@
     max-width: none;
   }
 }
+
+.settings-page__form-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+.settings-page__form-error--quiet {
+  color: var(--text-3);
+}

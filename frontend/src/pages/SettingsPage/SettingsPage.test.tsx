@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -385,6 +385,32 @@ describe('SettingsPage', () => {
       expect(await screen.findByText('Password changed. Log in again with the new one.')).toBeInTheDocument()
     })
 
+    it('blames the new password and sends nothing when it equals the current one', async () => {
+      await openForm()
+      await userEvent.type(screen.getByLabelText('Current password'), 'same-password-1')
+      await userEvent.type(screen.getByLabelText('New password'), 'same-password-1')
+      await userEvent.type(screen.getByLabelText('Confirm new password'), 'same-password-1')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
+
+      expect(screen.getByText('Choose a password that differs from the current one.')).toBeInTheDocument()
+      expect(changePassword).not.toHaveBeenCalled()
+    })
+
+    it('shows a connection error above the buttons and not under a field', async () => {
+      vi.mocked(changePassword).mockRejectedValue(new TypeError('Failed to fetch'))
+      await openForm()
+      await userEvent.type(screen.getByLabelText('Current password'), 'old-password')
+      await userEvent.type(screen.getByLabelText('New password'), 'new-password-1')
+      await userEvent.type(screen.getByLabelText('Confirm new password'), 'new-password-1')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
+
+      await waitFor(() => expect(document.querySelector('.settings-page__form-error')).toHaveTextContent(/./))
+      expect(document.querySelector('.settings-page__form-error')).toHaveAttribute('role', 'alert')
+      expect(screen.getByLabelText('Current password')).not.toHaveAttribute('aria-invalid', 'true')
+    })
+
     it('shows the server error when the current password is wrong', async () => {
       vi.mocked(changePassword).mockRejectedValue(
         new ApiError(400, 'The password is not correct.', 'BLException_UsersService_InvalidPassword'),
@@ -418,6 +444,69 @@ describe('SettingsPage', () => {
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(deleteAccount).not.toHaveBeenCalled()
+    })
+
+    it('cannot be cancelled while the deletion is running', async () => {
+      vi.mocked(deleteAccount).mockReturnValue(new Promise(() => undefined))
+      const dialog = await openDialog()
+      await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+      await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+
+      expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+      await userEvent.keyboard('{Escape}')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+      expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toBeInTheDocument()
+      expect(within(dialog).getByText('Deleting your account…')).toBeInTheDocument()
+    })
+
+    it('tells the user when a deletion fails after the dialog was closed', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        let fail: (error: Error) => void = () => undefined
+        vi.mocked(deleteAccount).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+        const dialog = await openDialog()
+        await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+        await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(31_000)
+        })
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+        await act(async () => fail(new Error('boom')))
+
+        expect(await screen.findByText('Your account could not be deleted. Try again.')).toBeInTheDocument()
+        await userEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+        const reopened = await screen.findByRole('dialog', { name: 'Delete your account?' })
+        expect(within(reopened).getByLabelText('Enter your current password to confirm')).toHaveValue('')
+        expect(within(reopened).queryByText(/Check your connection|not correct/)).not.toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('lets the user close the dialog when the deletion hangs', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        vi.mocked(deleteAccount).mockReturnValue(new Promise(() => undefined))
+        const dialog = await openDialog()
+        await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+        await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(31_000)
+        })
+        expect(within(dialog).getByText(/taking longer than expected/)).toBeInTheDocument()
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it('asks for the password before deleting', async () => {
