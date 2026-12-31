@@ -137,6 +137,71 @@ describe('SplitPage', () => {
     expect(screen.getByRole('button', { name: 'Save split' })).toBeEnabled()
   })
 
+  it('shows what the coach stored after a save and a later coach change', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    await user.click(screen.getByRole('button', { name: 'Friday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Leg day' }))
+    await user.click(screen.getByRole('button', { name: 'Save split' }))
+    await waitFor(() => expect(assignSplitDay).toHaveBeenCalledWith(5, 'w2'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save split' })).toBeDisabled())
+    vi.mocked(getSplit).mockResolvedValue(days({ 1: push, 5: everything }))
+
+    act(() => announceWorkoutsChanged())
+
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('listitem', { name: 'Friday' })).getByRole('button', { name: 'Friday workout' }),
+      ).toHaveTextContent('Everything'),
+    )
+    expect(screen.getByRole('button', { name: 'Save split' })).toBeDisabled()
+  })
+
+  it('keeps the data of a reload that finishes while a save is running', async () => {
+    const user = userEvent.setup()
+    let finish: () => void = () => undefined
+    vi.mocked(assignSplitDay).mockReturnValue(new Promise<void>((resolve) => (finish = resolve)))
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    await user.click(screen.getByRole('button', { name: 'Friday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Leg day' }))
+    await user.click(screen.getByRole('button', { name: 'Save split' }))
+    await waitFor(() => expect(assignSplitDay).toHaveBeenCalled())
+    vi.mocked(getSplit).mockResolvedValue(days({ 1: push, 2: everything, 5: legs }))
+
+    act(() => announceWorkoutsChanged())
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('listitem', { name: 'Tuesday' })).getByRole('button', { name: 'Tuesday workout' }),
+      ).toHaveTextContent('Everything'),
+    )
+    await act(async () => finish())
+
+    expect(
+      within(screen.getByRole('listitem', { name: 'Tuesday' })).getByRole('button', { name: 'Tuesday workout' }),
+    ).toHaveTextContent('Everything')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Save split' })).toBeDisabled())
+  })
+
+  it('keeps the user’s choice and says so when the coach changed the same day', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    await user.click(screen.getByRole('button', { name: 'Friday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Leg day' }))
+    vi.mocked(getSplit).mockResolvedValue(days({ 1: push, 5: everything }))
+
+    act(() => announceWorkoutsChanged())
+
+    expect(
+      await screen.findByText('The coach changed Friday to Everything. Your choice is kept until you save.'),
+    ).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('listitem', { name: 'Friday' })).getByRole('button', { name: 'Friday workout' }),
+    ).toHaveTextContent('Leg day')
+  })
+
   it('drops a choice whose workout no longer exists after a change', async () => {
     const user = userEvent.setup()
     renderPage()

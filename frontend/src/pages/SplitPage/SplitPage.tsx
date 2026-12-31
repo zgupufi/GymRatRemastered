@@ -12,6 +12,7 @@ import { DAY_NAMES } from '../../lib/dayNames'
 import './SplitPage.css'
 
 const MAX_WORKOUTS = 100
+const DAY_NUMBERS = DAY_NAMES.map((_, index) => index + 1)
 
 type Selection = Record<number, string | null>
 
@@ -32,6 +33,7 @@ export function SplitPage() {
   const todayRef = useRef<HTMLLIElement>(null)
   const selectionRef = useRef<Selection>({})
   const savedRef = useRef<Selection | null>(null)
+  const [notes, setNotes] = useState<string[]>([])
   const today = todayNumber()
   useWorkoutsChanged(() => setReloadKey((key) => key + 1))
 
@@ -56,15 +58,23 @@ export function SplitPage() {
         const previous = savedRef.current
         const known = new Set(workouts.items.map((workout) => workout.id))
         const next: Selection = { ...saved }
+        const conflicts: string[] = []
         if (previous) {
-          for (const day of DAY_NAMES.map((_, index) => index + 1)) {
+          for (const day of DAY_NUMBERS) {
             const chosen = selectionRef.current[day] ?? null
             if (chosen !== (previous[day] ?? null) && (chosen === null || known.has(chosen))) {
               next[day] = chosen
+              if ((saved[day] ?? null) !== (previous[day] ?? null) && (saved[day] ?? null) !== chosen) {
+                const coachName = workouts.items.find((workout) => workout.id === saved[day])?.name ?? 'a rest day'
+                conflicts.push(
+                  `The coach changed ${DAY_NAMES[day - 1]} to ${coachName}. Your choice is kept until you save.`,
+                )
+              }
             }
           }
         }
         savedRef.current = saved
+        setNotes(conflicts)
         setSelection(next)
         setState({ status: 'loaded', workouts: workouts.items, saved })
       })
@@ -89,9 +99,7 @@ export function SplitPage() {
     if (state.status !== 'loaded') {
       return []
     }
-    return DAY_NAMES.map((_, index) => index + 1).filter(
-      (day) => (selection[day] ?? null) !== (state.saved[day] ?? null),
-    )
+    return DAY_NUMBERS.filter((day) => (selection[day] ?? null) !== (state.saved[day] ?? null))
   }, [state, selection])
 
   const save = async () => {
@@ -101,7 +109,15 @@ export function SplitPage() {
     setSaving(true)
     try {
       await Promise.all(changedDays.map((day) => assignSplitDay(day, selection[day] ?? null)))
-      setState({ ...state, saved: { ...selection } })
+      const savedDays: Selection = {}
+      for (const day of changedDays) {
+        savedDays[day] = selection[day] ?? null
+      }
+      savedRef.current = { ...savedRef.current, ...savedDays }
+      setNotes([])
+      setState((current) =>
+        current.status === 'loaded' ? { ...current, saved: { ...current.saved, ...savedDays } } : current,
+      )
       showToast('success', 'Split saved')
     } catch {
       showToast('error', 'Could not save your split. Try again.')
@@ -122,6 +138,14 @@ export function SplitPage() {
           Save split
         </Button>
       </header>
+
+      {notes.length > 0 ? (
+        <div className="split-page__note" role="status">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </div>
+      ) : null}
 
       {state.status === 'loading' ? <Spinner label="Loading your split…" /> : null}
       {state.status === 'error' ? (

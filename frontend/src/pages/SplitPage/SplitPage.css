@@ -174,3 +174,16 @@
   background: color-mix(in srgb, var(--emerald) 16%, transparent);
   color: var(--text);
 }
+
+.split-page__note {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.split-page__note p {
+  margin: 0;
+}
