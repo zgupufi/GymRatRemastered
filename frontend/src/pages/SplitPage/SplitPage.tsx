@@ -33,7 +33,9 @@ export function SplitPage() {
   const todayRef = useRef<HTMLLIElement>(null)
   const selectionRef = useRef<Selection>({})
   const savedRef = useRef<Selection | null>(null)
-  const [notes, setNotes] = useState<string[]>([])
+  const saveEpoch = useRef(0)
+  const [conflictDays, setConflictDays] = useState<number[]>([])
+  const [removedNotes, setRemovedNotes] = useState<string[]>([])
   const today = todayNumber()
   useWorkoutsChanged(() => setReloadKey((key) => key + 1))
 
@@ -43,6 +45,7 @@ export function SplitPage() {
 
   useEffect(() => {
     const controller = new AbortController()
+    const epoch = saveEpoch.current
     Promise.all([
       getSplit(controller.signal),
       getWorkoutSummaries(
@@ -51,6 +54,10 @@ export function SplitPage() {
       ),
     ])
       .then(([days, workouts]) => {
+        if (saveEpoch.current !== epoch) {
+          setReloadKey((key) => key + 1)
+          return
+        }
         const saved: Selection = {}
         for (const day of days) {
           saved[day.day] = day.workout?.id ?? null
@@ -58,23 +65,29 @@ export function SplitPage() {
         const previous = savedRef.current
         const known = new Set(workouts.items.map((workout) => workout.id))
         const next: Selection = { ...saved }
-        const conflicts: string[] = []
+        const conflicts: number[] = []
+        const removed: string[] = []
         if (previous) {
           for (const day of DAY_NUMBERS) {
             const chosen = selectionRef.current[day] ?? null
-            if (chosen !== (previous[day] ?? null) && (chosen === null || known.has(chosen))) {
+            if (chosen === (previous[day] ?? null)) {
+              continue
+            }
+            if (chosen === null || known.has(chosen)) {
               next[day] = chosen
               if ((saved[day] ?? null) !== (previous[day] ?? null) && (saved[day] ?? null) !== chosen) {
-                const coachName = workouts.items.find((workout) => workout.id === saved[day])?.name ?? 'a rest day'
-                conflicts.push(
-                  `The coach changed ${DAY_NAMES[day - 1]} to ${coachName}. Your choice is kept until you save.`,
-                )
+                conflicts.push(day)
               }
+            } else {
+              removed.push(`The workout you chose for ${DAY_NAMES[day - 1]} was deleted. The day shows what is stored.`)
             }
           }
         }
         savedRef.current = saved
-        setNotes(conflicts)
+        setConflictDays((current) => [...new Set([...current, ...conflicts])])
+        if (removed.length > 0) {
+          setRemovedNotes(removed)
+        }
         setSelection(next)
         setState({ status: 'loaded', workouts: workouts.items, saved })
       })
@@ -107,6 +120,7 @@ export function SplitPage() {
       return
     }
     setSaving(true)
+    saveEpoch.current += 1
     try {
       await Promise.all(changedDays.map((day) => assignSplitDay(day, selection[day] ?? null)))
       const savedDays: Selection = {}
@@ -114,7 +128,7 @@ export function SplitPage() {
         savedDays[day] = selection[day] ?? null
       }
       savedRef.current = { ...savedRef.current, ...savedDays }
-      setNotes([])
+      setRemovedNotes([])
       setState((current) =>
         current.status === 'loaded' ? { ...current, saved: { ...current.saved, ...savedDays } } : current,
       )
@@ -122,9 +136,23 @@ export function SplitPage() {
     } catch {
       showToast('error', 'Could not save your split. Try again.')
     } finally {
+      saveEpoch.current += 1
       setSaving(false)
     }
   }
+
+  const notes = useMemo(() => {
+    if (state.status !== 'loaded') {
+      return []
+    }
+    const coachNotes = conflictDays
+      .filter((day) => (selection[day] ?? null) !== (state.saved[day] ?? null))
+      .map((day) => {
+        const coachName = state.workouts.find((workout) => workout.id === state.saved[day])?.name ?? 'a rest day'
+        return `The coach changed ${DAY_NAMES[day - 1]} to ${coachName}. Your choice is kept until you save.`
+      })
+    return [...coachNotes, ...removedNotes]
+  }, [state, selection, conflictDays, removedNotes])
 
   return (
     <main className="page split-page">
@@ -178,7 +206,10 @@ export function SplitPage() {
                 isToday={day === today}
                 workouts={state.workouts}
                 workoutId={selection[day] ?? null}
-                onChange={(workoutId) => setSelection((current) => ({ ...current, [day]: workoutId }))}
+                onChange={(workoutId) => {
+                  setRemovedNotes([])
+                  setSelection((current) => ({ ...current, [day]: workoutId }))
+                }}
               />
             )
           })}
