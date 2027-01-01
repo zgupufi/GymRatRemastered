@@ -2,7 +2,7 @@ import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget, LastSession } from '../../api/sessions'
 import { displayWeight, unitLabel } from '../../lib/weight'
 import { formatWeight } from './formatWeight'
-import { bestSetOf, toEntries, type SetDraft } from './sets'
+import { bestSetOf, leastHelpSetOf, toEntries, type SetDraft } from './sets'
 
 export interface SetResult {
   weightKg: number
@@ -13,6 +13,7 @@ export interface ExerciseResult {
   id: string
   name: string
   bodyweight: boolean
+  assisted: boolean
   best: SetResult | null
   lastBest: SetResult | null
   planned: boolean
@@ -37,15 +38,14 @@ function isPlannedLower(target: ExerciseTarget | undefined): boolean {
   return Boolean(target && (target.deload || LIGHTER_REASONS.includes(target.reason)))
 }
 
-function lastVolume(last: LastSession | undefined): number {
-  return (last?.exercises ?? []).reduce(
-    (sum, exercise) => sum + exercise.sets.reduce((inner, set) => inner + set.weightKg * set.reps, 0),
-    0,
-  )
+function lastVolume(last: LastSession | undefined, assistedIds: Set<string>): number {
+  return (last?.exercises ?? [])
+    .filter((exercise) => !assistedIds.has(exercise.exerciseId))
+    .reduce((sum, exercise) => sum + exercise.sets.reduce((inner, set) => inner + set.weightKg * set.reps, 0), 0)
 }
 
 export function summarize(
-  exercises: { id: string; name: string; equipment?: string | null }[],
+  exercises: { id: string; name: string; equipment?: string | null; isAssisted?: boolean }[],
   drafts: Record<string, SetDraft[]>,
   unit: WeightUnit,
   comparison?: SummaryComparison,
@@ -57,16 +57,20 @@ export function summarize(
     const entries = toEntries(drafts[exercise.id] ?? [], unit)
     for (const entry of entries) {
       sets += 1
-      volumeKg += entry.weightKg * entry.reps
+      if (!exercise.isAssisted) {
+        volumeKg += entry.weightKg * entry.reps
+      }
       totalReps += entry.reps
     }
     const lastSets = comparison?.last.exercises.find((item) => item.exerciseId === exercise.id)?.sets ?? []
-    const lastBest = bestSetOf(lastSets)
+    const pick = exercise.isAssisted ? leastHelpSetOf : bestSetOf
+    const lastBest = pick(lastSets)
     return {
       id: exercise.id,
       name: exercise.name,
       bodyweight: exercise.equipment === 'Bodyweight',
-      best: bestSetOf(entries),
+      assisted: exercise.isAssisted === true,
+      best: pick(entries),
       lastBest: lastBest ? { weightKg: lastBest.weightKg, reps: lastBest.reps } : null,
       planned: isPlannedLower(comparison?.targets.find((target) => target.exerciseId === exercise.id)),
     }
@@ -76,12 +80,13 @@ export function summarize(
     (comparison?.last.exercises ?? []).filter((item) => item.sets.length > 0).map((item) => item.exerciseId),
   )
   const sameExercises = done.length > 0 && done.length === lastIds.size && done.every((item) => lastIds.has(item.id))
+  const assistedIds = new Set(exercises.filter((exercise) => exercise.isAssisted).map((exercise) => exercise.id))
   const comparable = comparison !== undefined && sameExercises && !done.some((item) => item.planned)
   return {
     sets,
     volumeKg,
     totalReps,
-    lastVolumeKg: comparable ? lastVolume(comparison.last) : null,
+    lastVolumeKg: comparable ? lastVolume(comparison.last, assistedIds) : null,
     exercises: done,
   }
 }
@@ -101,6 +106,9 @@ export function compareText(item: ExerciseResult, unit: WeightUnit): string | nu
   }
   const added = displayWeight(best.weightKg, unit) - displayWeight(lastBest.weightKg, unit)
   const more = best.reps - lastBest.reps
+  if (item.assisted) {
+    return assistedCompareText(added, more, last, unit)
+  }
   if (added === 0 && more === 0) {
     return 'Same as last time'
   }
@@ -112,6 +120,17 @@ export function compareText(item: ExerciseResult, unit: WeightUnit): string | nu
     return `+${repCount(more)} since last time`
   }
   return last
+}
+
+function assistedCompareText(added: number, more: number, last: string, unit: WeightUnit): string {
+  if (added === 0 && more === 0) {
+    return 'Same as last time'
+  }
+  if (added < 0) {
+    const gain = `${-added} ${unitLabel(unit).toLowerCase()} less help`
+    return more < 0 ? `${gain}, ${repCount(-more)} fewer since last time` : `${gain} since last time`
+  }
+  return added === 0 && more > 0 ? `+${repCount(more)} since last time` : last
 }
 
 function repCount(count: number): string {
