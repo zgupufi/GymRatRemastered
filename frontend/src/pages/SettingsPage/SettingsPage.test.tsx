@@ -122,24 +122,31 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('heading', { name: 'Settings' })).not.toBeInTheDocument()
   })
 
-  it('saves the changed unit and rest time and stays on the page', async () => {
+  it('saves the unit at once and the rest time shortly after the last tap', async () => {
     await openSettings()
 
     await userEvent.click(screen.getByRole('radio', { name: 'Lbs' }))
+    await waitFor(() =>
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Pounds,
+        defaultRestTimeSeconds: 90,
+        trainingLevel: null,
+      }),
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Increase rest time' }))
     await userEvent.click(screen.getByRole('button', { name: 'Increase rest time' }))
     await userEvent.click(screen.getByRole('button', { name: 'Decrease rest time' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
-      expect(updateUserSettings).toHaveBeenCalledWith({
+      expect(updateUserSettings).toHaveBeenLastCalledWith({
         weightUnit: WeightUnit.Pounds,
         defaultRestTimeSeconds: 105,
         trainingLevel: null,
       }),
     )
-    expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
+    expect(updateUserSettings).toHaveBeenCalledTimes(2)
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
   })
 
   it('selects no training level until one is chosen and says so', async () => {
@@ -179,15 +186,12 @@ describe('SettingsPage', () => {
     )
   })
 
-  it('stores the chosen training level only when saved', async () => {
+  it('stores the chosen training level at once', async () => {
     await openSettings()
 
     await userEvent.click(screen.getByRole('radio', { name: 'Beginner' }))
+
     expect(screen.getByRole('radio', { name: 'Beginner' })).toBeChecked()
-    expect(updateUserSettings).not.toHaveBeenCalled()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-
     await waitFor(() =>
       expect(updateUserSettings).toHaveBeenCalledWith({
         weightUnit: WeightUnit.Kilograms,
@@ -197,18 +201,16 @@ describe('SettingsPage', () => {
     )
   })
 
-  it('has vibration on by default and stores the choice only when saved', async () => {
+  it('has vibration on by default and stores the choice on the phone at once', async () => {
     await openSettings()
     const vibration = screen.getByRole('switch', { name: 'Vibration' })
     expect(vibration).toBeChecked()
 
     await userEvent.click(vibration)
+
     expect(vibration).not.toBeChecked()
-    expect(localStorage.getItem('gymrat.haptics')).toBeNull()
-
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-
-    await waitFor(() => expect(localStorage.getItem('gymrat.haptics')).toBe('off'))
+    expect(localStorage.getItem('gymrat.haptics')).toBe('off')
+    expect(updateUserSettings).not.toHaveBeenCalled()
   })
 
   it('shows vibration as off when it was turned off on this device', async () => {
@@ -219,28 +221,24 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('switch', { name: 'Vibration' })).not.toBeChecked()
   })
 
-  it('keeps the stored vibration choice when saving fails', async () => {
+  it('keeps the vibration choice on the phone when the server cannot be reached', async () => {
     vi.mocked(updateUserSettings).mockRejectedValue(new ApiError(500, 'Boom'))
     await openSettings()
 
     await userEvent.click(screen.getByRole('switch', { name: 'Vibration' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled())
-    expect(localStorage.getItem('gymrat.haptics')).toBeNull()
+    expect(localStorage.getItem('gymrat.haptics')).toBe('off')
   })
 
-  it('has the lock screen rest timer off by default and stores it only when saved', async () => {
+  it('has the lock screen rest timer off by default and stores it at once', async () => {
     await openSettings()
     const lockScreen = screen.getByRole('switch', { name: 'Rest on lock screen' })
     expect(lockScreen).not.toBeChecked()
 
     await userEvent.click(lockScreen)
-    expect(localStorage.getItem('gymrat.restNowPlaying')).toBeNull()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
-
-    await waitFor(() => expect(localStorage.getItem('gymrat.restNowPlaying')).toBe('on'))
+    expect(localStorage.getItem('gymrat.restNowPlaying')).toBe('on')
+    expect(updateUserSettings).not.toHaveBeenCalled()
   })
 
   it('shows the lock screen rest timer as on when it was turned on on this device', async () => {
@@ -256,7 +254,6 @@ describe('SettingsPage', () => {
     await openSettings()
 
     await userEvent.click(screen.getByRole('radio', { name: 'Kg' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
       expect(updateUserSettings).toHaveBeenCalledWith({
@@ -284,14 +281,50 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('button', { name: 'Increase rest time' })).toBeDisabled()
   })
 
-  it('shows an error and keeps the button usable when saving fails', async () => {
+  it('goes back to the stored choice and says so when saving fails', async () => {
     vi.mocked(updateUserSettings).mockRejectedValue(new ApiError(500, 'Boom'))
     await openSettings()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Lbs' }))
 
+    expect(await screen.findByText(/Could not save/)).toBeInTheDocument()
     expect(await screen.findByText(/went wrong|try again|Boom/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(screen.getByRole('radio', { name: 'Kg' })).toBeChecked()
+  })
+
+  it('ends with the second choice when two are made quickly', async () => {
+    let finish: () => void = () => undefined
+    vi.mocked(updateUserSettings).mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    vi.mocked(updateUserSettings).mockResolvedValue(undefined)
+    await openSettings()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Lbs' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Advanced' }))
+    expect(updateUserSettings).toHaveBeenCalledTimes(1)
+    finish()
+
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(2))
+    expect(updateUserSettings).toHaveBeenLastCalledWith({
+      weightUnit: WeightUnit.Pounds,
+      defaultRestTimeSeconds: 90,
+      trainingLevel: 'Advanced',
+    })
+  })
+
+  it('saves a rest time that is still waiting when the page is left', async () => {
+    const view = renderSettings()
+    await screen.findByRole('heading', { level: 1, name: 'Settings' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Increase rest time' }))
+    view.unmount()
+
+    await waitFor(() =>
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Kilograms,
+        defaultRestTimeSeconds: 105,
+        trainingLevel: null,
+      }),
+    )
   })
 
   it('downloads the JSON export', async () => {

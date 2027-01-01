@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Minus, Plus } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
@@ -61,6 +61,25 @@ function ProfileSection({ user }: { user: UserProfile }) {
   )
 }
 
+interface Stored {
+  unit: UnitKey
+  restSeconds: number
+  trainingLevel: UserProfile['trainingLevel']
+}
+
+function sameStored(a: Stored, b: Stored): boolean {
+  return a.unit === b.unit && a.restSeconds === b.restSeconds && a.trainingLevel === b.trainingLevel
+}
+
+const REST_SAVE_DELAY_MS = 600
+
+const STATUS_TEXT = {
+  idle: '',
+  saving: 'Saving…',
+  saved: 'Saved',
+  error: 'Could not save. Your last change was undone.',
+}
+
 function PreferencesSection({ user }: { user: UserProfile }) {
   const { updateSettings } = useAuth()
   const { showToast } = useToast()
@@ -69,28 +88,96 @@ function PreferencesSection({ user }: { user: UserProfile }) {
   const [haptics, setHaptics] = useState(readHapticsEnabled)
   const [lockScreen, setLockScreen] = useState(readNowPlayingEnabled)
   const [trainingLevel, setTrainingLevel] = useState(user.trainingLevel)
-  const [saving, setSaving] = useState(false)
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle')
+  const latest = useRef<Stored>({ unit, restSeconds, trainingLevel })
+  const stored = useRef<Stored>({ unit, restSeconds, trainingLevel })
+  const timer = useRef<number | undefined>(undefined)
+  const queue = useRef<Promise<void>>(Promise.resolve())
+  const pending = useRef(0)
+  const failed = useRef(false)
 
-  const changeRest = (delta: number) => {
-    setRestSeconds((current) => Math.min(MAX_REST_SECONDS, Math.max(MIN_REST_SECONDS, current + delta)))
+  const flush = useCallback(() => {
+    window.clearTimeout(timer.current)
+    timer.current = undefined
+    pending.current += 1
+    setStatus('saving')
+    queue.current = queue.current.then(async () => {
+      const payload = { ...latest.current }
+      try {
+        if (!sameStored(payload, stored.current)) {
+          await updateSettings({
+            weightUnit: payload.unit === 'lbs' ? WeightUnit.Pounds : WeightUnit.Kilograms,
+            defaultRestTimeSeconds: payload.restSeconds,
+            trainingLevel: payload.trainingLevel,
+          })
+          stored.current = payload
+        }
+        failed.current = false
+      } catch (error) {
+        failed.current = true
+        const previous = stored.current
+        if (latest.current.unit === payload.unit && payload.unit !== previous.unit) {
+          latest.current.unit = previous.unit
+          setUnit(previous.unit)
+        }
+        if (latest.current.restSeconds === payload.restSeconds && payload.restSeconds !== previous.restSeconds) {
+          latest.current.restSeconds = previous.restSeconds
+          setRestSeconds(previous.restSeconds)
+        }
+        if (
+          latest.current.trainingLevel === payload.trainingLevel &&
+          payload.trainingLevel !== previous.trainingLevel
+        ) {
+          latest.current.trainingLevel = previous.trainingLevel
+          setTrainingLevel(previous.trainingLevel)
+        }
+        showToast('error', friendlyErrorMessage(error))
+      } finally {
+        pending.current -= 1
+        if (pending.current === 0) {
+          setStatus(failed.current ? 'error' : 'saved')
+        }
+      }
+    })
+  }, [updateSettings, showToast])
+
+  useEffect(
+    () => () => {
+      if (timer.current !== undefined) {
+        flush()
+      }
+    },
+    [flush],
+  )
+
+  const changeUnit = (value: UnitKey) => {
+    setUnit(value)
+    latest.current.unit = value
+    flush()
   }
 
-  const save = async () => {
-    setSaving(true)
-    try {
-      await updateSettings({
-        weightUnit: unit === 'lbs' ? WeightUnit.Pounds : WeightUnit.Kilograms,
-        defaultRestTimeSeconds: restSeconds,
-        trainingLevel,
-      })
-      writeHapticsEnabled(haptics)
-      writeNowPlayingEnabled(lockScreen)
-      showToast('success', 'Settings saved.')
-    } catch (error) {
-      showToast('error', friendlyErrorMessage(error))
-    } finally {
-      setSaving(false)
-    }
+  const changeLevel = (value: UserProfile['trainingLevel']) => {
+    setTrainingLevel(value)
+    latest.current.trainingLevel = value
+    flush()
+  }
+
+  const changeRest = (delta: number) => {
+    const next = Math.min(MAX_REST_SECONDS, Math.max(MIN_REST_SECONDS, latest.current.restSeconds + delta))
+    latest.current.restSeconds = next
+    setRestSeconds(next)
+    window.clearTimeout(timer.current)
+    timer.current = window.setTimeout(flush, REST_SAVE_DELAY_MS)
+  }
+
+  const changeHaptics = (value: boolean) => {
+    setHaptics(value)
+    writeHapticsEnabled(value)
+  }
+
+  const changeLockScreen = (value: boolean) => {
+    setLockScreen(value)
+    writeNowPlayingEnabled(value)
   }
 
   return (
@@ -100,7 +187,7 @@ function PreferencesSection({ user }: { user: UserProfile }) {
         <div className="settings-page__row">
           <span className="settings-page__key">Weight unit</span>
           <div>
-            <SegmentedControl label="Weight unit" options={unitOptions} value={unit} onChange={setUnit} />
+            <SegmentedControl label="Weight unit" options={unitOptions} value={unit} onChange={changeUnit} />
           </div>
         </div>
         <div className="settings-page__row">
@@ -142,7 +229,7 @@ function PreferencesSection({ user }: { user: UserProfile }) {
               <span className="settings-page__short">Sets, finish and rest end</span>
             </span>
           </div>
-          <Switch label="Vibration" checked={haptics} onChange={setHaptics} />
+          <Switch label="Vibration" checked={haptics} onChange={changeHaptics} />
         </div>
         <div className="settings-page__row">
           <div className="settings-page__text">
@@ -155,15 +242,13 @@ function PreferencesSection({ user }: { user: UserProfile }) {
               <span className="settings-page__short">Lock screen and Dynamic Island, pauses other music</span>
             </span>
           </div>
-          <Switch label="Rest on lock screen" checked={lockScreen} onChange={setLockScreen} />
+          <Switch label="Rest on lock screen" checked={lockScreen} onChange={changeLockScreen} />
         </div>
-        <TrainingLevelPicker value={trainingLevel} onChange={setTrainingLevel} />
+        <TrainingLevelPicker value={trainingLevel} onChange={changeLevel} />
       </div>
-      <div className="settings-page__save">
-        <Button loading={saving} onClick={save}>
-          Save changes
-        </Button>
-      </div>
+      <p className="settings-page__status" role="status" data-status={status}>
+        {STATUS_TEXT[status]}
+      </p>
     </section>
   )
 }
