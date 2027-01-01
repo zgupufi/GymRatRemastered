@@ -66,12 +66,12 @@ describe('workouts api', () => {
   it('replaces the exercises with PUT', async () => {
     const fetchMock = stubFetch(new Response(null, { status: 204 }))
 
-    await replaceWorkoutExercises('w1', [{ exerciseId: 'e1', targetSets: 4 }])
+    await replaceWorkoutExercises('w1', [{ exerciseId: 'e1', targetSets: 4 }], ['e2'])
 
     expect(fetchMock.mock.calls[0][0]).toBe('/api/workouts/w1/exercises')
     expect(fetchMock.mock.calls[0][1]).toMatchObject({
       method: 'PUT',
-      body: '{"exercises":[{"exerciseId":"e1","targetSets":4}]}',
+      body: '{"exercises":[{"exerciseId":"e1","targetSets":4}],"previousExerciseIds":["e2"]}',
     })
   })
 

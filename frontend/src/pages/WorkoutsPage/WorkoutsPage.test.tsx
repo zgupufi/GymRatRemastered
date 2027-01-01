@@ -17,6 +17,7 @@ import { ActiveWorkoutContext, type ActiveWorkoutState } from '../../components/
 import { ToastProvider } from '../../components/ui/Toast'
 import { resetDeletedWorkouts } from '../../components/Workouts/workoutSaveQueue'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
+import { ApiError } from '../../api/client'
 import { WorkoutsPage } from './WorkoutsPage'
 import { expectNoA11yViolations } from '../../test/a11y'
 
@@ -349,6 +350,7 @@ describe('WorkoutsPage', () => {
         expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
           'w1',
           expect.arrayContaining([expect.objectContaining({ exerciseId: 'e1', targetSets: 6 })]),
+          expect.any(Array),
         ),
       { timeout: 3000 },
     )
@@ -445,10 +447,14 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 6, repsMax: 10, rirMin: 2, rirMax: 2 },
-          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e1', targetSets: 4, repsMin: 6, repsMax: 10, rirMin: 2, rirMax: 2 },
+            { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
   })
@@ -485,10 +491,14 @@ describe('WorkoutsPage', () => {
     expect(bench).toHaveDisplayValue('Hard–Max · 1 to 0 left')
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 0, rirMax: 1 },
-          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 0, rirMax: 1 },
+            { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
   })
@@ -512,10 +522,14 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-          { exerciseId: 'e3', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+            { exerciseId: 'e3', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
     expect(await screen.findByText('Saved')).toBeInTheDocument()
@@ -529,7 +543,9 @@ describe('WorkoutsPage', () => {
     await screen.findAllByRole('spinbutton')
     await userEvent.click(screen.getByRole('button', { name: 'Remove Bench Press' }))
     const rowEntry = { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 }
-    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [rowEntry]), { timeout: 3000 })
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [rowEntry], expect.any(Array)), {
+      timeout: 3000,
+    })
 
     expect(screen.getByText('Removed Bench Press')).toBeInTheDocument()
     await expectNoA11yViolations()
@@ -537,10 +553,14 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2, weightStepKg: 2.5 },
-          rowEntry,
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2, weightStepKg: 2.5 },
+            rowEntry,
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
@@ -552,12 +572,57 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-          rowEntry,
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [{ exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }, rowEntry],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
+  })
+
+  it('sends the order it last stored with every save', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(vi.mocked(replaceWorkoutExercises).mock.lastCall?.[2]).toEqual(['e1', 'e2'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    expect(vi.mocked(replaceWorkoutExercises).mock.lastCall?.[2]).toEqual(['e1'])
+  })
+
+  it('says so and loads the workout again when it was changed on another device', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValueOnce(
+      new ApiError(409, 'changed', 'BLException_WorkoutsService_WorkoutChanged'),
+    )
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    vi.mocked(getWorkout).mockResolvedValue({
+      id: 'w1',
+      name: 'Push day',
+      exercises: [
+        { order: 1, targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2, weightStepKg: 2.5, exercise: squat },
+      ],
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+
+    expect(
+      await screen.findByText(
+        'This workout was changed on another device. Your last change was not saved.',
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument()
+    expect(await screen.findByRole('spinbutton', { name: 'Sets for Squat' })).toHaveValue(5)
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1)
   })
 
   it('undoes two removals one after the other and keeps the order', async () => {
@@ -670,9 +735,11 @@ describe('WorkoutsPage', () => {
     expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1)
     await act(async () => finishFirst())
     await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(2))
-    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-      { exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-    ])
+    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+      'w1',
+      [{ exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+      expect.any(Array),
+    )
     expect(await screen.findByText('Saved')).toBeInTheDocument()
   })
 
@@ -751,9 +818,11 @@ describe('WorkoutsPage', () => {
     await expand()
 
     await waitFor(() =>
-      expect(replaceWorkoutExercises).toHaveBeenCalledWith('w1', [
-        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-      ]),
+      expect(replaceWorkoutExercises).toHaveBeenCalledWith(
+        'w1',
+        [{ exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+        expect.any(Array),
+      ),
     )
   })
 
@@ -774,10 +843,14 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+            { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
   })
@@ -857,9 +930,11 @@ describe('WorkoutsPage', () => {
     view.unmount()
 
     await waitFor(() =>
-      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-        { exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-      ]),
+      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+        'w1',
+        [{ exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+        expect.any(Array),
+      ),
     )
   })
 
@@ -874,9 +949,11 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [{ exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
   })
@@ -917,10 +994,14 @@ describe('WorkoutsPage', () => {
     await act(async () => finish())
 
     await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(2), { timeout: 3000 })
-    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-      { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-      { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-    ])
+    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+      'w1',
+      [
+        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+        { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+      ],
+      expect.any(Array),
+    )
   })
 
   it('shows an error when the save made on closing the editor fails', async () => {
@@ -1002,9 +1083,11 @@ describe('WorkoutsPage', () => {
     await expand()
 
     await waitFor(() =>
-      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-      ]),
+      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+        'w1',
+        [{ exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+        expect.any(Array),
+      ),
     )
     expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
   })
@@ -1117,9 +1200,11 @@ describe('WorkoutsPage', () => {
 
     expect(await screen.findByRole('spinbutton', { name: `Sets for ${custom.name}` })).toHaveValue(3)
     await waitFor(() =>
-      expect(replaceWorkoutExercises).toHaveBeenCalledWith('w1', [
-        { exerciseId: custom.id, targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-      ]),
+      expect(replaceWorkoutExercises).toHaveBeenCalledWith(
+        'w1',
+        [{ exerciseId: custom.id, targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 }],
+        expect.any(Array),
+      ),
     )
   })
 })

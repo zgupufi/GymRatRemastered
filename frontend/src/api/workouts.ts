@@ -33,9 +33,14 @@ export function renameWorkout(id: string, name: string): Promise<void> {
   return apiClient.patch(`/api/workouts/${id}`, { name } satisfies Schema<'RenameWorkoutRequest'>)
 }
 
-export function replaceWorkoutExercises(id: string, exercises: WorkoutExerciseEntry[]): Promise<void> {
+export function replaceWorkoutExercises(
+  id: string,
+  exercises: WorkoutExerciseEntry[],
+  previousExerciseIds: string[],
+): Promise<void> {
   return apiClient.put(`/api/workouts/${id}/exercises`, {
     exercises,
+    previousExerciseIds,
   } satisfies Schema<'ReplaceWorkoutExercisesRequest'>)
 }
 
