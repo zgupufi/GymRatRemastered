@@ -907,6 +907,27 @@ describe('WorkoutsPage', () => {
     expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
   })
 
+  it('offers Start in the menu of a workout with exercises', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions for Push day' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toBeInTheDocument()
+  })
+
+  it('hides Start while another workout is running', async () => {
+    renderPage({
+      status: 'active',
+      sessionId: 's1',
+      startedAt: Date.now(),
+      workout: { id: 'w2', name: 'Pull day', exercises: [] },
+      exercises: [],
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions for Push day' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Start' })).not.toBeInTheDocument()
+  })
+
   it('still saves a pending edit when deleting the workout fails', async () => {
     vi.mocked(replaceWorkoutExercises).mockResolvedValue()
     vi.mocked(deleteWorkout).mockRejectedValue(new Error('boom'))

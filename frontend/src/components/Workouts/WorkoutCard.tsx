@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, ChevronDown, Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Ellipsis, Pencil, Play, Trash2 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { deleteWorkout, renameWorkout, type WorkoutSummary } from '../../api/workouts'
 import { spring } from '../../lib/motion'
+import { WORKOUT_PATH } from '../../lib/workoutPath'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { useActiveWorkout } from '../ActiveWorkout/ActiveWorkoutContext'
 import { Button } from '../ui/Button'
@@ -20,6 +22,7 @@ interface WorkoutCardProps {
 
 export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps) {
   const { showToast } = useToast()
+  const navigate = useNavigate()
   const activeWorkout = useActiveWorkout()
   const isRunning = activeWorkout.status === 'active' && activeWorkout.workout.id === workout.id
   const [expanded, setExpanded] = useState(startExpanded)
@@ -165,6 +168,19 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
               </button>
               {menuOpen ? (
                 <div className="workout-card__popover" role="menu">
+                  {workout.exerciseCount > 0 && activeWorkout.status === 'none' ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        void navigate(WORKOUT_PATH, { state: { workoutId: workout.id } })
+                      }}
+                    >
+                      <Play size={16} aria-hidden="true" />
+                      Start
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     role="menuitem"
