@@ -12,7 +12,10 @@ export function adviceMessage(advice: SetAdvice, repsMin: number, unit: WeightUn
   }
   if (advice.kind === 'blocked' && advice.sessionLimit) {
     const { direction, percent } = advice.sessionLimit
-    return `Set ${advice.setNumber} says to go ${direction}, but you are already ${percent}% ${direction === 'lighter' ? 'below' : 'above'} your first set. No further change is suggested this session.`
+    return `Another step would take you more than ${percent}% ${direction === 'lighter' ? 'below' : 'above'} your first set. Keep ${weightName(advice.performed, unit)} for the rest of this exercise.`
+  }
+  if (advice.kind === 'blocked' && advice.coarse) {
+    return `Set ${advice.setNumber} was harder than your target, but one step down is too much here. Keep ${weightName(advice.performed, unit)} and stop with more reps left.`
   }
   if (advice.kind === 'blocked') {
     return `Set ${advice.setNumber} was too heavy for your target. A step down is too big at this weight.`
@@ -21,6 +24,9 @@ export function adviceMessage(advice: SetAdvice, repsMin: number, unit: WeightUn
     return `No change needed after set ${advice.setNumber}. Keep ${weightName(advice.performed, unit)}.`
   }
   const harder = advice.shortOfReps ? `fell short of ${repsMin} reps` : 'left fewer reps in reserve than your target'
-  const cause = advice.kind === 'lighter' ? harder : 'felt easier than your target'
+  if (advice.kind === 'heavier' && advice.ratingIsEasy) {
+    return `Set ${advice.setNumber} left 3 or more reps in reserve. Try ${weightName(advice.weight, unit)} for the remaining sets.`
+  }
+  const cause = advice.kind === 'lighter' ? harder : 'went past your target'
   return `Set ${advice.setNumber} ${cause}. Try ${weightName(advice.weight, unit)} for the remaining sets.`
 }

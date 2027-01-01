@@ -228,6 +228,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         var target = Assert.Single(targets!);
         Assert.Equal((97.5m, 8, ProgressionReason.ReducedLoadAndVolume), (target.WeightKg!.Value, target.Reps, target.Reason));
         Assert.Equal((2, 3, (DateTimeOffset?)null), (target.Sets, target.PlannedSets!.Value, target.ReliefEndsAt));
+        Assert.All(target.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
         Assert.Equal(2, target.SetAdjustment!.EarlySetCount);
         Assert.Equal((100m, StrengthEstimateBasis.RirAdjusted), (target.LastWeightKg!.Value, target.EstimateBasis!.Value));
         Assert.NotEqual(StrengthConfidence.Low, target.Confidence);
@@ -292,6 +293,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal((100m, 10, ProgressionReason.ReducedVolume), (target.WeightKg!.Value, target.Reps, target.Reason));
         Assert.Equal((2, 3), (target.Sets, target.PlannedSets!.Value));
         Assert.Null(target.ReliefEndsAt);
+        Assert.All(target.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
         Assert.Equal(3, Assert.Single(workout!.Exercises).TargetSets);
     }
 
@@ -401,12 +403,68 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal((0.05m, 0.15m), (adjustment.MaximumLoadRaiseFraction, adjustment.MaximumSessionChangeFraction));
         Assert.Equal(
             [
-                new SetAdjustmentTriggerDto(0, 6, null, true),
-                new SetAdjustmentTriggerDto(1, 5, null, false),
-                new SetAdjustmentTriggerDto(2, 4, 6, false),
-                new SetAdjustmentTriggerDto(3, 3, 6, false),
+                new SetAdjustmentTriggerDto(0, 6, 13, true),
+                new SetAdjustmentTriggerDto(1, 5, 12, false),
+                new SetAdjustmentTriggerDto(2, 4, 11, false),
+                new SetAdjustmentTriggerDto(3, null, 6, false),
             ],
             adjustment.Triggers);
+    }
+
+    [Fact]
+    public async Task GetTargets_SendsNoHeavierRule_WhenTheTargetHoldsTheWeightUntilTheRepsAreThere()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(7, 100, 2), new(7, 100, 2), new(7, 100, 2)] });
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal((100m, 8, ProgressionReason.Hold), (target.WeightKg!.Value, target.Reps, target.Reason));
+        Assert.Contains(TargetReasonDetail.RepsBelowRange, target.ReasonDetails!);
+        Assert.All(target.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+    }
+
+    [Fact]
+    public async Task GetTargets_SendsNoHeavierRule_WhenLowReadinessHoldsTheWeightInTheEasiestZone()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3, RirMin: 3, RirMax: 3));
+        await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(12, 100, 3), new(12, 100, 3), new(12, 100, 3)] });
+        var normal = await GetSingleTargetAsync(client, workoutId);
+        var sessionId = await StartSessionAsync(client, workoutId);
+        (await client.PutAsJsonAsync($"/api/sessions/{sessionId}/readiness", new SaveReadinessRequest(1))).EnsureSuccessStatusCode();
+
+        // Act
+        var low = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Contains(normal.SetAdjustment!.Triggers, trigger => trigger.HeavierFromReps is not null);
+        Assert.Contains(TargetModifier.ReadinessKeptStep, low.Modifiers!);
+        Assert.All(low.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+    }
+
+    [Fact]
+    public async Task GetTargets_AsksForTheRepsOfTheTarget_WhenItDecidesWhereAHeavierWeightStarts()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(9, 100, 2), new(9, 100, 2), new(9, 100, 2)] });
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Equal(10, target.Reps);
+        Assert.Equal(target.Reps, target.SetAdjustment!.Triggers.Single(trigger => trigger.RepsInReserve == 3).HeavierFromReps);
     }
 
     [Fact]

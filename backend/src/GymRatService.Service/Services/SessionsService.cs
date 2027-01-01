@@ -784,6 +784,12 @@ public class SessionsService(
         var target = modified.Target;
         var isEffortRaised = modified.Modifiers.Contains(TargetModifier.ReadinessRaisedEffort);
         var hasHistory = target.Reason != ProgressionReason.NoHistory;
+        var allowsHeavier = current is null
+            && offer is null
+            && !ReliefReasons.Contains(target.Reason)
+            && !target.Details.Contains(TargetReasonDetail.LoadReduced)
+            && !target.Details.Contains(TargetReasonDetail.RepsBelowRange)
+            && (!hasHistory || !rules.Readiness.IsLow(readiness));
 
         return new ExerciseTargetDto(
             order,
@@ -800,7 +806,7 @@ public class SessionsService(
             state.Estimate?.Basis,
             hasHistory ? (isAfterBreak ? [StrengthConfidenceReason.LongBreak] : state.ConfidenceReasons) : [],
             target.Details,
-            SetAdjustmentCalculator.Calculate(modified.Settings, deload?.Sets ?? entry.TargetSets, deload is null && !isEffortRaised).ToDto(),
+            SetAdjustmentCalculator.Calculate(modified.Settings, deload?.Sets ?? entry.TargetSets, allowsHeavier && !isEffortRaised, target.Reps).ToDto(),
             entry.TargetSets,
             relief.EndsAt,
             current is null
