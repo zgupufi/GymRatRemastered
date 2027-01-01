@@ -247,8 +247,27 @@ describe('warmupSets', () => {
       [false, false, false],
     ],
     [['70'], [false, false]],
+    [
+      ['40', '60', '80', '100'],
+      [true, true, true, false, false],
+    ],
+    [
+      ['40', '90'],
+      [true, false, false],
+    ],
   ])('marks the light sets before the first working set of %j', (weights, expected) => {
     expect(flags(weights)).toEqual(expected)
+  })
+
+  it.each([0, 1])('counts a light set rated %i as working', (effort) => {
+    const drafts: SetDraft[] = [{ weight: '40', reps: '3', effort, done: true }, emptyDraft()]
+
+    expect(warmupSets(drafts, heavy, WeightUnit.Kilograms)).toEqual([false, false])
+    expect(warmupSets([done('40'), { ...done('80'), effort }, emptyDraft()], heavy, WeightUnit.Kilograms)).toEqual([
+      true,
+      false,
+      false,
+    ])
   })
 
   it('compares with the heaviest set when the target has no weight', () => {
