@@ -514,12 +514,102 @@ describe('DashboardPage', () => {
     expect(screen.queryByRole('link', { name: 'Plan your week' })).not.toBeInTheDocument()
   })
 
-  it('suggests planning the week when nothing is scheduled', async () => {
+  it('shows the setup steps with step 1 ticked and a Start link when workouts exist but no day is planned', async () => {
     mockWorkouts(2)
     renderHome()
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Rest day' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Your first week' })).toBeInTheDocument()
+    expect(screen.queryByText('Rest day')).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Start Push day' })).toHaveAttribute('href', '/workout')
     expect(screen.getByRole('link', { name: 'Plan your week' })).toHaveAttribute('href', '/split')
+    expect(screen.getByText('Done')).toBeInTheDocument()
+    expect(getWorkoutSummaries).toHaveBeenCalledWith(
+      expect.objectContaining({ sortBy: 'CreatedAt', direction: 'Descending' }),
+      expect.anything(),
+    )
+  })
+
+  it('offers Add exercises for an empty workout instead of Start', async () => {
+    vi.mocked(getWorkoutSummaries).mockResolvedValue({
+      items: [{ id: 'w9', name: 'Empty day', exerciseCount: 0, mainMuscles: [] }],
+      page: 1,
+      pageSize: 5,
+      totalCount: 1,
+    })
+    renderHome()
+
+    await screen.findByRole('heading', { level: 1, name: 'Your first week' })
+    expect(screen.queryByRole('link', { name: 'Start Empty day' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Add exercises' })).toHaveAttribute('href', '/workouts')
+  })
+
+  it('still says Rest day on a rest day in a planned week', async () => {
+    mockWorkouts(2)
+    vi.mocked(getSplit).mockResolvedValue(splitWith({ [otherDay()]: push }))
+    renderHome()
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Rest day' })).toBeInTheDocument()
+  })
+
+  describe('after today’s workout', () => {
+    const now = new Date('2026-12-30T12:00:00')
+
+    function givenSession(startedAt: string) {
+      mockWorkouts(2)
+      vi.mocked(getSplit).mockResolvedValue(splitWith({ [todayNumber()]: push, [otherDay()]: push }))
+      vi.mocked(getLastSession).mockResolvedValue({
+        sessionId: 's1',
+        startedAt,
+        durationSeconds: 3120,
+        exercises: [
+          {
+            exerciseId: 'e1',
+            sets: [
+              { setNumber: 1, reps: 10, weightKg: 60 },
+              { setNumber: 2, reps: 8, weightKg: 60 },
+            ],
+          },
+        ],
+      })
+    }
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(now)
+    })
+
+    afterEach(() => {
+      vi.useRealTimers()
+    })
+
+    it('shows Done today with the totals and Train again for a session that started today', async () => {
+      givenSession(new Date('2026-12-30T08:00:00').toISOString())
+      renderHome()
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Done today' })).toBeInTheDocument()
+      expect(screen.getByText('Length').nextSibling).toHaveTextContent('52:00')
+      expect(screen.getByText('Sets').nextSibling).toHaveTextContent('2')
+      expect(screen.getByText('Volume').nextSibling).toHaveTextContent('1,080 kg')
+      expect(screen.getByText('Next up')).toBeInTheDocument()
+      expect(screen.queryByText(/tomorrow/i)).not.toBeInTheDocument()
+      expect(screen.getByRole('link', { name: 'Train again' })).toHaveAttribute('href', '/workout')
+    })
+
+    it('shows Start workout for a session of yesterday', async () => {
+      givenSession(new Date('2026-12-29T08:00:00').toISOString())
+      renderHome()
+
+      expect(await screen.findByRole('link', { name: /Start workout/ })).toBeInTheDocument()
+      expect(screen.queryByText('Done today')).not.toBeInTheDocument()
+    })
+
+    it('shows Start workout for a session that started yesterday at 23:50', async () => {
+      givenSession(new Date('2026-12-29T23:50:00').toISOString())
+      renderHome()
+
+      expect(await screen.findByRole('link', { name: /Start workout/ })).toBeInTheDocument()
+      expect(screen.queryByText('Done today')).not.toBeInTheDocument()
+    })
   })
 
   it('offers a retry when the day cannot be loaded', async () => {

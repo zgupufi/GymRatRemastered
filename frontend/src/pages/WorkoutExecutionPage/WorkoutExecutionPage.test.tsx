@@ -110,9 +110,9 @@ function CurrentPath() {
   return <output data-testid="path">{useLocation().pathname}</output>
 }
 
-function renderPage(unit: WeightUnit = WeightUnit.Kilograms, path = '/workout') {
+function renderPage(unit: WeightUnit = WeightUnit.Kilograms, path = '/workout', state?: unknown) {
   return render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[{ pathname: path, state }]}>
       <AuthContext.Provider value={authValue(unit)}>
         <ToastProvider>
           <Routes>
@@ -271,6 +271,12 @@ describe('WorkoutExecutionPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Select workout' })
     expect(within(dialog).getByRole('button', { name: /Push day/ })).toHaveAttribute('aria-current', 'true')
     await user.click(within(dialog).getByRole('button', { name: /Leg day/ }))
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Leg day' })).toBeInTheDocument()
+  })
+
+  it('selects the workout that Home asked for instead of today’s', async () => {
+    renderPage(WeightUnit.Kilograms, '/workout', { workoutId: 'w2' })
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Leg day' })).toBeInTheDocument()
   })
