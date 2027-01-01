@@ -1,0 +1,43 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--bg:#05070d;--surface:#111725;--text:#f5f7fb;--text-2:#b4bccc;--text-3:#7d879b;--emerald:#22c58b;--red:#ff6b6d;--hair:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0}
+body{background:#000;color:var(--text);font-family:-apple-system,'Segoe UI',system-ui,sans-serif;padding:28px;width:1160px}
+.lab{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin-bottom:10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.frame{background:var(--bg);border:1px solid var(--hair);border-radius:24px;padding:22px;height:640px;position:relative}
+h1{font-size:28px;margin-bottom:4px}.sub{color:var(--text-3);font-size:14px;margin-bottom:16px}
+.status{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--text-2);margin-bottom:14px;height:22px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--emerald)}.dot.err{background:var(--red)}
+.card{background:var(--surface);border:1px solid var(--hair);border-radius:18px;padding:12px 14px;margin-bottom:10px}
+.card.today{border-color:var(--emerald)}
+.day{display:flex;justify-content:space-between;font-weight:600;margin-bottom:8px}
+.badge{font-size:11px;color:var(--emerald);letter-spacing:.1em}
+.sel{display:flex;justify-content:space-between;background:rgba(255,255,255,.05);border:1px solid var(--hair);border-radius:12px;padding:10px 12px;min-height:44px;align-items:center}
+.rest{color:var(--text-3)}
+.toast{position:absolute;left:22px;right:22px;bottom:22px;background:#1b2334;border:1px solid rgba(255,107,109,.4);border-radius:14px;padding:12px 14px;font-size:14px}
+.group{background:var(--surface);border:1px solid var(--hair);border-radius:18px;margin-bottom:14px}
+.r{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--hair)}
+.r:last-child{border:0}.k{font-weight:600}.h{font-size:13px;color:var(--text-3)}
+.sw{width:50px;height:30px;border-radius:15px;background:var(--emerald);position:relative}.sw:after{content:"";position:absolute;right:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff}
+.sw.off{background:#3a4257}.sw.off:after{right:auto;left:3px}
+.step{display:flex;gap:10px;align-items:center}.step b{width:36px;height:36px;border-radius:50%;background:rgba(255,255,255,.08);display:grid;place-items:center}
+</style></head><body>
+<div class="row">
+<div><div class="lab">Split: every choice is saved at once (no Save split button)</div>
+<div class="frame"><h1>Split</h1><p class="sub">Assign a workout to each day. Changes are saved as you choose.</p>
+<div class="status"><span class="dot"></span>Saved</div>
+<div class="card"><div class="day"><span>Monday</span></div><div class="sel"><span>Push Day</span><span>⌄</span></div></div>
+<div class="card today"><div class="day"><span>Wednesday</span><span class="badge">TODAY</span></div><div class="sel"><span>Leg Day</span><span>⌄</span></div></div>
+<div class="card"><div class="day"><span>Friday</span></div><div class="sel"><span>Full Body A</span><span>⌄</span></div></div>
+<div class="card"><div class="day"><span>Saturday</span></div><div class="sel"><span class="rest">Rest day</span><span>⌄</span></div></div>
+<div class="toast">Could not save Saturday. It is back to Rest day.</div></div></div>
+<div><div class="lab">Settings: each choice saves at once</div>
+<div class="frame"><h1>Settings</h1><p class="sub">Changes are saved as you make them.</p>
+<div class="status"><span class="dot"></span>Saving…</div>
+<div class="group"><div class="r"><div><div class="k">Units</div><div class="h">Weights on every screen</div></div><div>Kg · Lbs</div></div>
+<div class="r"><div><div class="k">Default rest time</div><div class="h">Saved 0.6 s after the last tap</div></div><div class="step"><b>−</b>1:30<b>+</b></div></div></div>
+<div class="group"><div class="r"><div><div class="k">Vibration</div><div class="h">Stored on this phone only</div></div><div class="sw"></div></div>
+<div class="r"><div><div class="k">Rest sound</div><div class="h">Works without a connection</div></div><div class="sw off"></div></div></div></div></div>
+</div></body></html>
