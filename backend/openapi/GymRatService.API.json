@@ -5100,7 +5100,8 @@
           "RepeatedLimitSets",
           "LoadReduced",
           "StepTooLarge",
-          "NewRepRange"
+          "NewRepRange",
+          "FlatWithoutEffort"
         ]
       },
       "TrainingLevel": {
