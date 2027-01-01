@@ -59,7 +59,7 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         // Assert
         Assert.Equal(nameof(CoachPattern.Stalled), proposals!.Value.GetProperty("pattern").GetString());
         Assert.Equal(
-            [nameof(CoachChangeType.ShiftReps), nameof(CoachChangeType.SmallerStep), nameof(CoachChangeType.SwapVariant)],
+            [nameof(CoachChangeType.ShiftReps), nameof(CoachChangeType.SmallerStep), nameof(CoachChangeType.SwapVariant), nameof(CoachChangeType.Deload)],
             proposals.Value.GetProperty("changes").EnumerateArray().Select(entry => entry.GetString()));
         Assert.Equal(
             [machine, dumbbell],
@@ -430,7 +430,6 @@ public sealed class CoachPatternEndpointsTests : IDisposable
     [Theory]
     [InlineData(4, "10:2,2,0,2 10:2,2,0,2 10:2,2,0,2 10:2,2,0,2", """{"targetSets":3}""")]
     [InlineData(1, StalledAtLimitOnOneSet, """{"repsMin":4,"repsMax":16}""")]
-    [InlineData(1, StalledAtLimitOnOneSet, """{"rirMin":2}""")]
     [InlineData(3, FrequentFailure, """{"rirMin":2}""")]
     public async Task Propose_FindsNoPatternAfterAnAppliedChange_UntilTheExerciseIsTrainedAgain(int plannedSets, string history, string change)
     {
@@ -508,6 +507,24 @@ public sealed class CoachPatternEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task Propose_KeepsOnlyTheDeloadOffered_AfterAnAppliedEffortChangeOnOneSet()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeAsync(1, StalledAtLimitOnOneSet);
+        var card = Assert.Single((await ProposeAsync(client, "propose_exercise_change", Arguments("""{"rirMin":2}""", workoutId, bench, false))).Reply.Suggestions);
+        (await client.PostAsync($"/api/coach/suggestions/{card.Id}/apply", null)).EnsureSuccessStatusCode();
+
+        // Act
+        var proposals = await ReadProposalsAsync(client, workoutId);
+        var again = await ProposeAsync(client, "propose_exercise_change", new { workoutId, exerciseId = bench, rirMin = 3, rirMax = 3 });
+
+        // Assert
+        Assert.Equal(nameof(CoachPattern.DeloadOffered), proposals!.Value.GetProperty("pattern").GetString());
+        Assert.Equal([nameof(CoachChangeType.Deload)], proposals.Value.GetProperty("changes").EnumerateArray().Select(change => change.GetString()));
+        Assert.Equal(ErrorCodes.CoachNoDetectedPattern, again.Error);
+    }
+
+    [Fact]
     public async Task Propose_ReleasesARevertedExerciseByItsOwnTraining_AfterAnAppliedSwap()
     {
         // Arrange
@@ -526,7 +543,8 @@ public sealed class CoachPatternEndpointsTests : IDisposable
         var trained = await ReadProposalsAsync(client, workoutId);
 
         // Assert
-        Assert.Null(reverted);
+        Assert.Equal(nameof(CoachPattern.DeloadOffered), reverted!.Value.GetProperty("pattern").GetString());
+        Assert.Equal([nameof(CoachChangeType.Deload)], reverted.Value.GetProperty("changes").EnumerateArray().Select(change => change.GetString()));
         Assert.Equal(nameof(CoachPattern.Stalled), trained!.Value.GetProperty("pattern").GetString());
     }
 

@@ -517,7 +517,7 @@ public class StallResponseCalculatorTests
         var plan = Apply(3, DayAfter(history), history);
 
         // Assert
-        Assert.Equal((0m, 8, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Equal((0m, 6, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
         Assert.Equal(2, plan.Sets);
         Assert.DoesNotContain(TargetReasonDetail.LoadReduced, plan.Target.Details);
     }

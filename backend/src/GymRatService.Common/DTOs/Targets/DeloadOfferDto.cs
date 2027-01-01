@@ -8,4 +8,5 @@ public sealed record DeloadOfferDto(
     decimal? WeightKg,
     int Reps,
     int RirMin,
-    int RirMax);
+    int RirMax,
+    bool? WithoutLighterWeek = null);

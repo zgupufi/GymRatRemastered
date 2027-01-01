@@ -24,7 +24,8 @@ public static class DeloadCalculator
         int? readiness,
         ProgressionRules rules,
         bool hasRepeatedJointAche = false,
-        DateTimeOffset? acheDeclinedAt = null)
+        DateTimeOffset? acheDeclinedAt = null,
+        int? plannedSets = null)
     {
         var points = state.TrendPointsOldestFirst;
 
@@ -58,7 +59,9 @@ public static class DeloadCalculator
                 return DeloadTrigger.RepeatedDeclines;
             }
 
-            if ((ProgressionCalculator.IsUnbeatenSinceTheLatestLighterSession(settings, state, rules) || HasRefusedALighterWeek(points, rules.Deload))
+            if ((ProgressionCalculator.IsUnbeatenSinceTheLatestLighterSession(settings, state, rules)
+                    || HasRefusedALighterWeek(points, rules.Deload)
+                    || CannotCutSets(plannedSets, rules))
                 && StallResponseCalculator.HasLastingStall(settings, state, rules))
             {
                 return DeloadTrigger.StallAfterRelief;
@@ -69,6 +72,9 @@ public static class DeloadCalculator
             ? DeloadTrigger.DeclinesWithLowReadiness
             : null;
     }
+
+    private static bool CannotCutSets(int? plannedSets, ProgressionRules rules) =>
+        plannedSets is { } planned && StallResponseCalculator.ReducedSets(planned, rules.StallResponse) >= planned;
 
     private static bool HasRefusedALighterWeek(IReadOnlyList<SessionStrengthPoint> points, DeloadSettings settings)
     {

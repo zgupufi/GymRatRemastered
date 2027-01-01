@@ -297,5 +297,5 @@ public static class StallResponseCalculator
         first is { } a && second is { } b ? Math.Min(a, b) : first;
 
     private static int HeldReps(ProgressionSettings settings, ProgressionExposure exposure) =>
-        exposure.WeightKg == 0 ? exposure.TypicalReps : Math.Clamp(exposure.TypicalReps, settings.RepsMin, settings.RepsMax);
+        exposure.WeightKg == 0 ? ProgressionCalculator.BodyweightHeldReps(settings, exposure) : Math.Clamp(exposure.TypicalReps, settings.RepsMin, settings.RepsMax);
 }

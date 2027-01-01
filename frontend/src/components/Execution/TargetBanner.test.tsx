@@ -317,7 +317,7 @@ describe('TargetBanner', () => {
     expect(screen.getByText('Stalled')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'No clear progress over your recent sessions. Repeat these reps until they feel easier. Open the coach after your workout for a plan.',
+        'No clear progress over your recent sessions. Do fewer reps and stop with some left. Open the coach after your workout for a plan.',
       ),
     ).toBeInTheDocument()
   })

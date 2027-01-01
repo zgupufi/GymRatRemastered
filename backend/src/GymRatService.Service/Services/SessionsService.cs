@@ -615,7 +615,7 @@ public class SessionsService(
             {
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
                 var fatigue = FatigueContext.From(load, entry.ExerciseId, entry.RirMin);
-                var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt, JointAcheSettings.Default, now);
+                var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], states[entry.ExerciseId].TrendRestartsAt, JointAcheSettings.Default, now);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
                 var (state, isFirstInThisRange) = RepRangeScope.Scope(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline.TrendRestartsAt, rules.RepRangeTolerance);
                 var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
@@ -832,13 +832,23 @@ public class SessionsService(
         ProgressionRules rules,
         DateTimeOffset? acheDeclinedAt)
     {
-        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules, hasJointAche, acheDeclinedAt) is not { } trigger
+        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules, hasRepeatedJointAche: hasJointAche, acheDeclinedAt: acheDeclinedAt, plannedSets: plannedSets) is not { } trigger
             || DeloadCalculator.Plan(settings, plannedSets, state, target, rules) is not { } plan)
         {
             return null;
         }
 
-        return new DeloadOfferDto(trigger, plan.Sets, RoundWeight(plan.Target.WeightKg), plan.Target.Reps, plan.Settings.RirMin, plan.Settings.RirMax);
+        var withoutLighterWeight = trigger == DeloadTrigger.StallAfterRelief
+            && StallResponseCalculator.ReducedSets(plannedSets, rules.StallResponse) >= plannedSets;
+
+        return new DeloadOfferDto(
+            trigger,
+            plan.Sets,
+            RoundWeight(plan.Target.WeightKg),
+            plan.Target.Reps,
+            plan.Settings.RirMin,
+            plan.Settings.RirMax,
+            withoutLighterWeight ? true : null);
     }
 
     public async Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken)
