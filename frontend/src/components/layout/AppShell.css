@@ -41,6 +41,10 @@
   background: var(--glow-emerald-strong);
 }
 
+.app-shell__page:focus {
+  outline: none;
+}
+
 .page {
   max-width: 72rem;
   margin: 0 auto;
@@ -93,6 +97,10 @@
   .app-shell--workout-bar .coach__fab {
     bottom: calc(9.5rem + env(safe-area-inset-bottom));
   }
+}
+
+.page__header h1:focus {
+  outline: none;
 }
 
 .page__header h1 {
