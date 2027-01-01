@@ -5,7 +5,10 @@ import { sendChatMessage } from '../../api/chat'
 import { ApiError } from '../../api/client'
 import { applySuggestion, getPendingSuggestions, type CoachSuggestion } from '../../api/coach'
 import { expectNoA11yViolations } from '../../test/a11y'
+import { WeightUnit } from '../../api/auth'
+import { AuthContext, type AuthApi } from '../../auth/AuthContext'
 import { ChatWidget } from './ChatWidget'
+import { stepLabel } from './stepLabel'
 
 vi.mock('../../api/chat', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/chat')>()),
@@ -52,17 +55,92 @@ const base: CoachSuggestion = {
   evidence,
 }
 
-async function showCard(suggestion: CoachSuggestion, name: string) {
+async function showCard(suggestion: CoachSuggestion, name: string, unit: WeightUnit = WeightUnit.Kilograms) {
   vi.mocked(sendChatMessage).mockResolvedValue({ reply: 'Here.', workoutsChanged: false, suggestions: [suggestion] })
   vi.mocked(getPendingSuggestions).mockResolvedValue({ items: [suggestion], page: 1, pageSize: 100, totalCount: 1 })
   const user = userEvent.setup()
-  render(<ChatWidget />)
+  render(
+    <AuthContext.Provider value={{ user: { weightUnit: unit } } as AuthApi}>
+      <ChatWidget owner="ana" hidden={false} />
+    </AuthContext.Provider>,
+  )
   await user.click(screen.getByRole('button', { name: 'Open GymRat Coach' }))
   await user.type(screen.getByRole('textbox'), 'Help{Enter}')
   return { user, card: await screen.findByRole('region', { name }) }
 }
 
 describe('Coach pattern cards', () => {
+  it.each([
+    [5, '10 lb'],
+    [2.5, '5 lb'],
+    [2.268, '5 lb'],
+    [2, '2.5 lb'],
+    [1.25, '2.5 lb'],
+    [1.134, '2.5 lb'],
+    [1, '1 lb'],
+    [0.5, '1 lb'],
+  ])('shows a step of %s kg as %s for a user in pounds', (kg, label) => {
+    expect(stepLabel(kg, WeightUnit.Pounds)).toBe(label)
+  })
+
+  it('shows the exercise card step in pounds', async () => {
+    const { card } = await showCard(
+      { ...base, targetSets: null, currentWeightStepKg: 2.5, weightStepKg: 1.134 },
+      'Suggested change for Squat · Legs',
+      WeightUnit.Pounds,
+    )
+
+    expect(within(card).getByText('Step').nextElementSibling).toHaveTextContent('5 lb → 2.5 lb')
+  })
+
+  it('shows no step row for a pounds user when the current step is missing', async () => {
+    const { card } = await showCard(
+      { ...base, targetSets: null, currentWeightStepKg: null, weightStepKg: 1.134 },
+      'Suggested change for Squat · Legs',
+      WeightUnit.Pounds,
+    )
+
+    expect(within(card).queryByText('Step')).not.toBeInTheDocument()
+  })
+
+  it('shows the replacement card steps in pounds', async () => {
+    const row = {
+      exerciseId: 'e1',
+      exerciseName: 'Bench press',
+      targetSets: 4,
+      previousTargetSets: null,
+      repsMin: 8,
+      previousRepsMin: null,
+      repsMax: 12,
+      previousRepsMax: null,
+      weightStepKg: 1.134,
+      previousWeightStepKg: 2.5,
+      position: 1,
+      previousPosition: null,
+      change: 'Kept' as const,
+    }
+    const added = {
+      ...row,
+      exerciseId: 'e2',
+      exerciseName: 'Dips',
+      weightStepKg: 2.268,
+      previousWeightStepKg: null,
+      change: 'Added' as const,
+    }
+    const { card } = await showCard(
+      { ...base, kind: 'ReplaceExercises', exercises: [row, added] },
+      'Proposed change for Legs',
+      WeightUnit.Pounds,
+    )
+
+    expect(card.textContent).toContain('Weight step from 5 →  to 2.5 lb')
+    expect(card.textContent).toContain('5 lb step')
+  })
+
+  it('shows kilograms as they are', () => {
+    expect(stepLabel(1.25, WeightUnit.Kilograms)).toBe('1.25 kg')
+  })
+
   beforeEach(() => {
     vi.mocked(applySuggestion).mockResolvedValue(undefined)
   })
@@ -120,7 +198,7 @@ describe('Coach pattern cards', () => {
     const { card, user } = await showCard(swap, 'Suggested swap for Squat · Legs')
 
     expect(within(card).getByText('Hack Squat')).toBeInTheDocument()
-    expect(within(card).getByText('2 kg')).toBeInTheDocument()
+    expect(within(card).queryByText('Step')).not.toBeInTheDocument()
     await user.click(within(card).getByRole('button', { name: 'Swap' }))
 
     expect(applySuggestion).toHaveBeenCalledWith('c1')

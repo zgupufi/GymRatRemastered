@@ -325,7 +325,7 @@ describe('TargetBanner', () => {
     expect(screen.getByText('Stalled')).toBeInTheDocument()
     expect(
       screen.getByText(
-        'No clear progress over your recent sessions. Repeat these reps until they feel easier. Open the coach after your workout for a plan.',
+        'No clear progress over your recent sessions. Do fewer reps and stop with some left. Open the coach after your workout for a plan.',
       ),
     ).toBeInTheDocument()
   })
@@ -539,6 +539,13 @@ describe('TargetBanner readiness and fatigue', () => {
     expect(screen.getByText('Your training load this week is well above your usual week.')).toBeInTheDocument()
     expect(screen.getByText('You reached your limit on this exercise several times lately.')).toBeInTheDocument()
     expect(screen.getByText('Target effort: Easy–Hard · 3+ to 1 left')).toBeInTheDocument()
+  })
+
+  it('says the weight stays while the exercise keeps hurting', () => {
+    render(banner({ reason: 'Hold', modifiers: ['JointAcheHeldWeight'] }))
+
+    expect(screen.getByText('Joint ache')).toBeInTheDocument()
+    expect(screen.getByText('The weight stays while this exercise keeps hurting.')).toBeInTheDocument()
   })
 
   it('shows no adjustment without modifiers', () => {

@@ -285,6 +285,16 @@ describe('ProgressionPage', () => {
     expect(await screen.findByRole('group', { name: /Estimated one rep max of Bench Press/ })).toBeInTheDocument()
   })
 
+  it('says the estimate is not available for an assisted exercise', async () => {
+    vi.mocked(getExercise).mockResolvedValue(bench)
+    vi.mocked(getExerciseProgress).mockResolvedValue({ points: [], omittedDays: 3, isAssisted: true })
+
+    renderPage(WeightUnit.Kilograms, '/progress?exercise=e1')
+
+    expect(await screen.findByText('Not available for assisted exercises')).toBeInTheDocument()
+    expect(screen.queryByText('Not enough data to estimate')).not.toBeInTheDocument()
+  })
+
   it('shows Exercise not found for an unknown id instead of a spinner', async () => {
     vi.mocked(getExercise).mockRejectedValue(new ApiError(404, 'missing'))
 

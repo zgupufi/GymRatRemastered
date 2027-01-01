@@ -16,6 +16,7 @@ import { acceptDeload, declineDeload, endDeload } from '../../api/deloads'
 import type { Workout } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
 import { useRestTimer } from '../../hooks/useRestTimer'
+import { useScreenWakeLock } from '../../lib/wakeLock'
 import { useStopwatch } from '../../hooks/useStopwatch'
 import { formatClock } from '../../lib/clock'
 import { setCompletedHaptic, workoutFinishedHaptic } from '../../lib/haptics'
@@ -36,16 +37,16 @@ import {
   changesPrescription,
   draftsFromSaved,
   emptyDrafts,
+  isAssistedExercise,
   isUntouched,
   mergeServerSets,
   removeLastDraft,
   restoreSets,
   suggestedSets,
-  summarize,
   toEntries,
   type SetDraft,
-  type WorkoutResult,
 } from './sets'
+import { summarize, type WorkoutResult } from './finishSummary'
 import type { SetValues } from './setEntry'
 import { ConflictDialog } from './ConflictDialog'
 import { SaveStatus } from './SaveStatus'
@@ -173,7 +174,8 @@ export function RunningWorkout({
   const finishing = useRef(false)
   const sessionOver = useRef(false)
   const mounted = useRef(true)
-  const rest = useRestTimer()
+  const rest = useRestTimer(sessionId, userId)
+  useScreenWakeLock()
   const targetsVersion = useRef(0)
   const refreshTargets = async () => {
     const version = ++targetsVersion.current
@@ -424,20 +426,22 @@ export function RunningWorkout({
     setIndex(target)
   }
 
+  const summaryExercises = () =>
+    workout.exercises.map((entry) => ({
+      ...entry.exercise,
+      isAssisted: isAssistedExercise(
+        entry.exercise.id,
+        targets.find((item) => item.exerciseId === entry.exercise.id)?.isAssisted,
+      ),
+    }))
+
   const complete = () => {
     forgetPosition()
     workoutOver.current = true
     forgetDrafts(sessionId)
     workoutFinishedHaptic()
     rest.skip()
-    onFinished(
-      elapsed,
-      summarize(
-        workout.exercises.map((entry) => entry.exercise),
-        drafts,
-        unit,
-      ),
-    )
+    onFinished(elapsed, summarize(summaryExercises(), drafts, unit, { last, targets }))
   }
 
   const finish = async (skipRefused = false) => {
@@ -471,11 +475,7 @@ export function RunningWorkout({
     } catch (error) {
       if (isSessionOver(error)) {
         const code = (error as ApiError).code
-        const setsLogged = summarize(
-          workout.exercises.map((entry) => entry.exercise),
-          drafts,
-          unit,
-        ).sets
+        const setsLogged = summarize(summaryExercises(), drafts, unit).sets
         if (earlierAnswerLost && (code === 'BLException_SessionsService_SessionAlreadyFinished' || setsLogged === 0)) {
           complete()
           return
@@ -712,7 +712,7 @@ export function RunningWorkout({
       <div className="execution__dock">
         <RestTimerPill
           remaining={rest.remaining}
-          finished={rest.finished}
+          finishedAt={rest.finishedAt}
           onExtend={rest.extend}
           onReduce={rest.reduce}
           onSkip={rest.skip}

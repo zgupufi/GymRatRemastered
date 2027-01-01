@@ -10,7 +10,7 @@ import { AuthProvider } from './auth/AuthProvider'
 import { givenRestorableSession } from './test/sessionFixture'
 import { getActiveSession, getPendingRating } from './api/sessions'
 import { noPendingRating } from './test/pendingRating'
-import { correctSession, deleteSession, getSessionDetail, getSessionHistory } from './api/sessionHistory'
+import { deleteSession, getSessionDetail, getSessionHistory, saveCorrectedSets } from './api/sessionHistory'
 import { getSplit } from './api/split'
 import { getWorkoutSummaries } from './api/workouts'
 import { AppRoutes } from './routes'
@@ -189,7 +189,7 @@ describe('AppRoutes', () => {
 
     it('corrects a logged set and shows the updated values', async () => {
       const user = userEvent.setup()
-      vi.mocked(correctSession).mockResolvedValue(undefined)
+      vi.mocked(saveCorrectedSets).mockResolvedValue(undefined)
       renderAt('/history')
 
       await user.click(await screen.findByRole('button', { name: /Upper Body A/ }))
@@ -197,11 +197,24 @@ describe('AppRoutes', () => {
       const reps = screen.getByRole('spinbutton', { name: 'Bench Press set 1 reps' })
       await user.clear(reps)
       await user.type(reps, '10')
+      vi.mocked(getSessionDetail).mockResolvedValue({
+        ...entry,
+        exercises: [
+          {
+            exerciseId: 'bench',
+            exerciseName: 'Bench Press',
+            sets: [{ setNumber: 1, reps: 10, weightKg: 60, repsInReserve: null }],
+          },
+        ],
+      })
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
-      expect(correctSession).toHaveBeenCalledWith('session', [
-        { exerciseId: 'bench', setNumber: 1, reps: 10, weightKg: 60, repsInReserve: null },
-      ])
+      expect(saveCorrectedSets).toHaveBeenCalledWith(
+        'session',
+        'bench',
+        [{ reps: 10, weightKg: 60, repsInReserve: null }],
+        [{ reps: 8, weightKg: 60, repsInReserve: null }],
+      )
       expect(await screen.findByRole('cell', { name: '10' })).toBeInTheDocument()
     })
 

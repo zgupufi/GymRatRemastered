@@ -2753,6 +2753,12 @@
           "rirMax": {
             "type": "integer",
             "format": "int32"
+          },
+          "withoutLighterWeek": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -2988,6 +2994,12 @@
           "omittedDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "isAssisted": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -5075,7 +5087,8 @@
           "ReadinessKeptStep",
           "ReadinessRaisedEffort",
           "RisingLoad",
-          "RepeatedFailures"
+          "RepeatedFailures",
+          "JointAcheHeldWeight"
         ]
       },
       "TargetReasonDetail": {

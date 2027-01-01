@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react'
 
 const EVENT_NAME = 'gymrat:workouts-changed'
 
-export function announceWorkoutsChanged(): void {
-  window.dispatchEvent(new Event(EVENT_NAME))
+export type WorkoutsChangeSource = 'coach' | 'page'
+
+export function announceWorkoutsChanged(source: WorkoutsChangeSource = 'coach'): void {
+  window.dispatchEvent(new CustomEvent<WorkoutsChangeSource>(EVENT_NAME, { detail: source }))
 }
 
-export function useWorkoutsChanged(onChanged: () => void): void {
+export function useWorkoutsChanged(onChanged: (source: WorkoutsChangeSource) => void): void {
   const callbackRef = useRef(onChanged)
 
   useEffect(() => {
@@ -14,7 +16,10 @@ export function useWorkoutsChanged(onChanged: () => void): void {
   })
 
   useEffect(() => {
-    const listener = () => callbackRef.current()
+    const listener = (event: Event) => {
+      const source = event instanceof CustomEvent && event.detail === 'page' ? 'page' : 'coach'
+      callbackRef.current(source)
+    }
     window.addEventListener(EVENT_NAME, listener)
     return () => window.removeEventListener(EVENT_NAME, listener)
   }, [])

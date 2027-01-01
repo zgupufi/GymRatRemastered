@@ -291,6 +291,11 @@ public static class ProgressionCalculator
         return struggles >= exposure.Sets.Count ? struggles : 0;
     }
 
+    internal static int BodyweightHeldReps(ProgressionSettings settings, ProgressionExposure exposure) =>
+        exposure.TypicalRepsInReserve is { } repsLeft && repsLeft < settings.RirMin
+            ? Math.Max(1, exposure.TypicalReps + repsLeft - settings.TargetRepsInReserve)
+            : exposure.TypicalReps;
+
     private static ProgressionTarget Hold(
         ProgressionSettings settings,
         StrengthState state,
@@ -305,7 +310,7 @@ public static class ProgressionCalculator
 
         if (last.WeightKg == 0)
         {
-            return Target(0, last.TypicalReps, reason, last, details);
+            return Target(0, BodyweightHeldReps(settings, last), reason, last, details);
         }
 
         if (settings.IsAddedToBodyweight)

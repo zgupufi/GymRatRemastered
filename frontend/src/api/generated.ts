@@ -1993,6 +1993,7 @@ export interface components {
             rirMin: number;
             /** Format: int32 */
             rirMax: number;
+            withoutLighterWeek?: null | boolean;
         };
         DeloadOfferRequest: {
             /** Format: uuid */
@@ -2052,6 +2053,7 @@ export interface components {
             points: components["schemas"]["ExerciseProgressDto"][];
             /** Format: int32 */
             omittedDays: number;
+            isAssisted?: null | boolean;
         };
         /** @enum {integer} */
         ExerciseSortField: 0 | 1 | 2;
@@ -2583,7 +2585,7 @@ export interface components {
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
         /** @enum {unknown} */
-        TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
+        TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures" | "JointAcheHeldWeight";
         /** @enum {unknown} */
         TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "StepTooLarge" | "NewRepRange";
         /** @enum {unknown} */
