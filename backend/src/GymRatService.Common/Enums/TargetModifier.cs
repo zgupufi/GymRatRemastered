@@ -11,4 +11,5 @@ public enum TargetModifier
     ReadinessRaisedEffort,
     RisingLoad,
     RepeatedFailures,
+    JointAcheHeldWeight,
 }

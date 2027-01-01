@@ -615,7 +615,7 @@ public class SessionsService(
             {
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
                 var fatigue = FatigueContext.From(load, entry.ExerciseId, entry.RirMin);
-                var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt);
+                var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt, JointAcheSettings.Default, now);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
                 var (state, isFirstInThisRange) = RepRangeScope.Scope(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline.TrendRestartsAt, rules.RepRangeTolerance);
                 var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
@@ -770,10 +770,10 @@ public class SessionsService(
                 ? new ReliefPlan(normal, entry.TargetSets, null)
                 : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, asOf, rules);
         var offer = current is null && !isFirstInThisRange && !isAfterBreak
-            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
+            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules, deloads.AcheDeclinedAt)
             : null;
         var modified = TargetModifierCalculator.Apply(
-            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null, rules);
+            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null, rules, hasJointAche);
         var target = modified.Target;
         var isEffortRaised = modified.Modifiers.Contains(TargetModifier.ReadinessRaisedEffort);
         var hasHistory = target.Reason != ProgressionReason.NoHistory;
@@ -829,9 +829,10 @@ public class SessionsService(
         DateTimeOffset now,
         int? readiness,
         bool hasJointAche,
-        ProgressionRules rules)
+        ProgressionRules rules,
+        DateTimeOffset? acheDeclinedAt)
     {
-        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules, hasJointAche) is not { } trigger
+        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules, hasJointAche, acheDeclinedAt) is not { } trigger
             || DeloadCalculator.Plan(settings, plannedSets, state, target, rules) is not { } plan)
         {
             return null;
