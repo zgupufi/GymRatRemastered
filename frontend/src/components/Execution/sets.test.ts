@@ -4,7 +4,9 @@ import {
   bestSetOf,
   draftsFromSaved,
   emptyDrafts,
+  isAssistedExercise,
   isValidDraft,
+  leastHelpSetOf,
   mergeServerSets,
   parseWeight,
   previousFor,
@@ -12,6 +14,24 @@ import {
 } from './sets'
 
 describe('sets', () => {
+  it('knows the two assisted exercises even when no target has loaded', () => {
+    expect(isAssistedExercise('01a17eb2-f807-7e3c-a4ac-1c1dacfa3216')).toBe(true)
+    expect(isAssistedExercise('01a17eb2-f837-750f-a94b-6ecfb2d41104', undefined)).toBe(true)
+    expect(isAssistedExercise('other', true)).toBe(true)
+    expect(isAssistedExercise('other', null)).toBe(false)
+  })
+
+  it('picks the set with the least help, then the most reps', () => {
+    const sets = [
+      { weightKg: 40, reps: 12 },
+      { weightKg: 30, reps: 8 },
+      { weightKg: 30, reps: 10 },
+    ]
+
+    expect(leastHelpSetOf(sets)).toEqual({ weightKg: 30, reps: 10 })
+    expect(leastHelpSetOf([])).toBeNull()
+  })
+
   it('creates the target number of empty drafts', () => {
     expect(emptyDrafts(4)).toHaveLength(4)
     expect(emptyDrafts(4)[0]).toEqual({ weight: '', reps: '', done: false, effort: null })
