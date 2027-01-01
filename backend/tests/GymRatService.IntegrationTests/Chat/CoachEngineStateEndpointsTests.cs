@@ -203,6 +203,33 @@ public sealed class CoachEngineStateEndpointsTests : IDisposable
         Assert.Equal((0, 0m), (recent.GetProperty("sessions").GetInt32(), recent.GetProperty("knownLoad").GetDecimal()));
     }
 
+    [Theory]
+    [InlineData("01a17eb2-f807-7e3c-a4ac-1c1dacfa3216")]
+    [InlineData("01a17eb2-f837-750f-a94b-6ecfb2d41104")]
+    public async Task Targets_GiveNoTrendAndNoProposal_ForAnAssistedExercise(string exerciseId)
+    {
+        // Arrange
+        var (client, workoutId, _) = await ArrangeWorkoutAsync();
+        var assisted = Guid.Parse(exerciseId);
+        await _factory.SeedAsync(context => context.Exercises.Add(new ExerciseCard { Id = assisted, Name = "Assisted", MainMuscle = MuscleGroup.Back, Equipment = Equipment.Machine }));
+        (await client.PutAsJsonAsync($"/api/workouts/{workoutId}/exercises", new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(assisted, 3)])))
+            .EnsureSuccessStatusCode();
+        foreach (var _ in Enumerable.Range(0, 6))
+        {
+            await LogSessionAsync(client, workoutId, assisted, [new(10, 40, 2), new(10, 40, 2), new(10, 40, 2)]);
+        }
+
+        // Act
+        var state = await ReadStateAsync(client, workoutId);
+
+        // Assert
+        var exercise = Assert.Single(state.GetProperty("exercises").EnumerateArray());
+        Assert.Equal("NotEnoughData", exercise.GetProperty("trend").GetProperty("state").GetString());
+        Assert.Equal(0, exercise.GetProperty("trend").GetProperty("comparableSessions").GetInt32());
+        Assert.False(exercise.TryGetProperty("proposals", out _));
+        Assert.True(exercise.GetProperty("target").GetProperty("isAssisted").GetBoolean());
+    }
+
     [Fact]
     public async Task Targets_CompareTheTrainingLoad_WhenEnoughSessionsAreRated()
     {

@@ -2052,6 +2052,7 @@ export interface components {
             points: components["schemas"]["ExerciseProgressDto"][];
             /** Format: int32 */
             omittedDays: number;
+            isAssisted?: null | boolean;
         };
         /** @enum {integer} */
         ExerciseSortField: 0 | 1 | 2;
