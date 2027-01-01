@@ -116,13 +116,16 @@ function PreferencesSection({ user }: { user: UserProfile }) {
       } catch (error) {
         failed.current = true
         const previous = stored.current
+        const reverted: string[] = []
         if (latest.current.unit === payload.unit && payload.unit !== previous.unit) {
           latest.current.unit = previous.unit
           setUnit(previous.unit)
+          reverted.push('the weight unit')
         }
         if (latest.current.restSeconds === payload.restSeconds && payload.restSeconds !== previous.restSeconds) {
           latest.current.restSeconds = previous.restSeconds
           setRestSeconds(previous.restSeconds)
+          reverted.push('the rest time')
         }
         if (
           latest.current.trainingLevel === payload.trainingLevel &&
@@ -130,8 +133,10 @@ function PreferencesSection({ user }: { user: UserProfile }) {
         ) {
           latest.current.trainingLevel = previous.trainingLevel
           setTrainingLevel(previous.trainingLevel)
+          reverted.push('the training level')
         }
-        showToast('error', friendlyErrorMessage(error))
+        const what = reverted.length > 0 ? reverted.join(' and ') : 'your settings'
+        showToast('error', `Could not save ${what}, so it went back. ${friendlyErrorMessage(error)}`)
       } finally {
         pending.current -= 1
         if (pending.current === 0) {
@@ -141,14 +146,30 @@ function PreferencesSection({ user }: { user: UserProfile }) {
     })
   }, [updateSettings, showToast])
 
-  useEffect(
-    () => () => {
+  const flushRef = useRef(flush)
+  useEffect(() => {
+    flushRef.current = flush
+  }, [flush])
+
+  useEffect(() => {
+    const flushWaiting = () => {
       if (timer.current !== undefined) {
-        flush()
+        flushRef.current()
       }
-    },
-    [flush],
-  )
+    }
+    const onHidden = () => {
+      if (document.visibilityState === 'hidden') {
+        flushWaiting()
+      }
+    }
+    document.addEventListener('visibilitychange', onHidden)
+    window.addEventListener('pagehide', flushWaiting)
+    return () => {
+      document.removeEventListener('visibilitychange', onHidden)
+      window.removeEventListener('pagehide', flushWaiting)
+      flushWaiting()
+    }
+  }, [])
 
   const changeUnit = (value: UnitKey) => {
     setUnit(value)

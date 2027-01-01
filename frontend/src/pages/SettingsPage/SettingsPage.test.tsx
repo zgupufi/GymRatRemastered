@@ -287,9 +287,25 @@ describe('SettingsPage', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: 'Lbs' }))
 
-    expect(await screen.findByText(/Could not save/)).toBeInTheDocument()
+    expect(await screen.findByText(/Could not save the weight unit/)).toBeInTheDocument()
     expect(await screen.findByText(/went wrong|try again|Boom/i)).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Kg' })).toBeChecked()
+  })
+
+  it('saves a waiting rest time when the tab is hidden', async () => {
+    renderSettings()
+    await screen.findByRole('heading', { level: 1, name: 'Settings' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Increase rest time' }))
+    window.dispatchEvent(new Event('pagehide'))
+
+    await waitFor(() =>
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Kilograms,
+        defaultRestTimeSeconds: 105,
+        trainingLevel: null,
+      }),
+    )
   })
 
   it('ends with the second choice when two are made quickly', async () => {

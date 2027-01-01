@@ -175,6 +175,27 @@ describe('SplitPage', () => {
     expect(screen.getByRole('button', { name: 'Tuesday workout' })).not.toHaveTextContent('Push day')
   })
 
+  it('does not show a reverted split when a reload that started before a save ends after it', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    let answer: (value: ReturnType<typeof days>) => void = () => undefined
+    vi.mocked(getSplit).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    vi.mocked(getSplit).mockResolvedValue(days({ 1: push, 5: legs }))
+    act(() => announceWorkoutsChanged())
+    await waitFor(() => expect(getSplit).toHaveBeenCalledTimes(2))
+    await user.click(screen.getByRole('button', { name: 'Friday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Leg day' }))
+    await waitFor(() => expect(document.querySelector('.split-page__status')).toHaveTextContent('Saved'))
+
+    await act(async () => answer(days({ 1: push })))
+
+    await waitFor(() => expect(getSplit).toHaveBeenCalledTimes(3))
+    expect(
+      within(screen.getByRole('listitem', { name: 'Friday' })).getByRole('button', { name: 'Friday workout' }),
+    ).toHaveTextContent('Leg day')
+  })
+
   it('ends with the second choice when one day is changed twice quickly', async () => {
     const user = userEvent.setup()
     let finish: () => void = () => undefined

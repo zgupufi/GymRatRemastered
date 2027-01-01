@@ -44,6 +44,7 @@ export function SplitPage() {
   const pending = useRef(0)
   const failed = useRef(false)
   const reloadWaiting = useRef(false)
+  const saveEpoch = useRef(0)
   const today = todayNumber()
 
   const reload = useCallback(() => {
@@ -57,6 +58,7 @@ export function SplitPage() {
 
   useEffect(() => {
     const controller = new AbortController()
+    const epoch = saveEpoch.current
     Promise.all([
       getSplit(controller.signal),
       getWorkoutSummaries(
@@ -65,8 +67,12 @@ export function SplitPage() {
       ),
     ])
       .then(([days, workouts]) => {
-        if (pending.current > 0) {
+        if (pending.current > 0 || saveEpoch.current !== epoch) {
           reloadWaiting.current = true
+          if (pending.current === 0) {
+            reloadWaiting.current = false
+            setReloadKey((key) => key + 1)
+          }
           return
         }
         const saved: Selection = {}
@@ -99,6 +105,7 @@ export function SplitPage() {
     (day: number) => {
       const previous = queues.current.get(day) ?? Promise.resolve()
       pending.current += 1
+      saveEpoch.current += 1
       setStatus('saving')
       const next = previous.then(async () => {
         const wanted = selectionRef.current[day] ?? null
@@ -121,6 +128,7 @@ export function SplitPage() {
       queues.current.set(day, next)
       void next.then(() => {
         pending.current -= 1
+        saveEpoch.current += 1
         if (pending.current > 0) {
           return
         }
