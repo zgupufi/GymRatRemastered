@@ -4,7 +4,7 @@ import type { Schema } from './schema'
 export type SessionHistory = Schema<'SessionHistoryDto'>
 export type SessionSummary = Schema<'SessionSummaryDto'>
 export type SessionDetail = Schema<'SessionDetailDto'>
-export type SetCorrection = Schema<'SessionSetCorrection'>
+export type SetValues = Schema<'SessionSetRequest'>
 
 export function getSessionHistory(
   from: string,
@@ -26,8 +26,16 @@ export function getSessionDetail(id: string, signal: AbortSignal): Promise<Sessi
   return apiClient.get<SessionDetail>(`/api/sessions/${id}`, signal)
 }
 
-export function correctSession(id: string, sets: SetCorrection[]): Promise<void> {
-  return apiClient.put(`/api/sessions/${id}`, { sets } satisfies Schema<'CorrectSessionRequest'>)
+export function saveCorrectedSets(
+  sessionId: string,
+  exerciseId: string,
+  sets: SetValues[],
+  previousSets: SetValues[],
+): Promise<void> {
+  return apiClient.put(`/api/sessions/${sessionId}/exercises/${exerciseId}/corrected-sets`, {
+    sets,
+    previousSets,
+  } satisfies Schema<'CorrectedSetsRequest'>)
 }
 
 export function deleteSession(id: string): Promise<void> {

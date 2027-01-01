@@ -138,7 +138,7 @@ describe('timers', () => {
     expect(result.current.finished).toBe(false)
   })
 
-  it('hides the lock screen timer when skipped or unmounted', () => {
+  it('hides the lock screen timer when skipped and keeps the rest when unmounted', () => {
     vi.spyOn(restNowPlaying, 'showRestNowPlaying').mockImplementation(() => undefined)
     const hide = vi.spyOn(restNowPlaying, 'hideRestNowPlaying').mockImplementation(() => undefined)
     const { result, unmount } = renderHook(() => useRestTimer())
@@ -147,8 +147,11 @@ describe('timers', () => {
     act(() => result.current.skip())
     expect(hide).toHaveBeenCalledTimes(1)
 
+    act(() => result.current.start(60))
     unmount()
-    expect(hide).toHaveBeenCalledTimes(2)
+    expect(hide).toHaveBeenCalledTimes(1)
+    const next = renderHook(() => useRestTimer())
+    expect(next.result.current.remaining).toBe(60)
   })
 
   it('ends the rest with the signal when reduced to zero', () => {
@@ -185,10 +188,10 @@ describe('timers', () => {
       document.dispatchEvent(new Event('visibilitychange'))
     })
     expect(signal).toHaveBeenCalledTimes(1)
-    expect(signal).toHaveBeenCalledWith(true)
+    expect(signal).toHaveBeenCalledWith(true, expect.any(Number))
   })
 
-  it('shows the rest as over for a few seconds then clears it', () => {
+  it('keeps the rest as over until the next set or a dismissal', () => {
     vi.spyOn(restSignal, 'signalRestOver').mockImplementation(() => undefined)
     const { result } = renderHook(() => useRestTimer())
     act(() => result.current.start(1))
@@ -198,8 +201,11 @@ describe('timers', () => {
     expect(result.current.finished).toBe(true)
 
     act(() => {
-      vi.advanceTimersByTime(4000)
+      vi.advanceTimersByTime(60_000)
     })
+    expect(result.current.finished).toBe(true)
+
+    act(() => result.current.start(30))
     expect(result.current.finished).toBe(false)
   })
 
@@ -245,7 +251,7 @@ describe('timers', () => {
     act(() => {
       vi.advanceTimersByTime(1000)
     })
-    expect(signal).toHaveBeenCalledWith(false)
+    expect(signal).toHaveBeenCalledWith(false, expect.any(Number))
 
     const { result: next } = renderHook(() => useRestTimer())
     expect(next.current.soundEnabled).toBe(false)

@@ -20,6 +20,35 @@ public static class StallResponseCalculator
         DateTimeOffset now,
         ProgressionRules rules)
     {
+        var plan = ApplyRelief(settings, plannedSets, state, target, now, rules);
+
+        return plan.Target == target && target.Reason is ProgressionReason.AddRep or ProgressionReason.Hold && IsFlatWithoutEffort(settings, state, rules) && !target.Details.Contains(TargetReasonDetail.FlatWithoutEffort)
+            ? plan with { Target = target with { Details = [.. target.Details, TargetReasonDetail.FlatWithoutEffort] } }
+            : plan;
+    }
+
+    private static bool IsFlatWithoutEffort(ProgressionSettings settings, StrengthState state, ProgressionRules rules)
+    {
+        if (state.PointsOldestFirst.Count == 0 || ProgressionCalculator.Exposure(settings, state.PointsOldestFirst[^1], rules).Sets.Any(set => set.RepsInReserve is not null))
+        {
+            return false;
+        }
+
+        var assessment = StallDetector.Detect(ProgressionCalculator.TrendExposures(settings, state, rules), ProgressionCalculator.TrendDetection(state, rules));
+
+        return assessment.Evidence.Contains(StallEvidence.NoMeaningfulImprovement)
+            && assessment.Evidence.Contains(StallEvidence.NotEnoughEffortData)
+            && assessment.ComparableExposuresOldestFirst.Count >= rules.StallResponse.SessionsForFlatWithoutEffort;
+    }
+
+    private static ReliefPlan ApplyRelief(
+        ProgressionSettings settings,
+        int plannedSets,
+        StrengthState state,
+        ProgressionTarget target,
+        DateTimeOffset now,
+        ProgressionRules rules)
+    {
         var unchanged = new ReliefPlan(target, plannedSets, null);
         var points = state.TrendPointsOldestFirst;
 
@@ -297,5 +326,5 @@ public static class StallResponseCalculator
         first is { } a && second is { } b ? Math.Min(a, b) : first;
 
     private static int HeldReps(ProgressionSettings settings, ProgressionExposure exposure) =>
-        exposure.WeightKg == 0 ? exposure.TypicalReps : Math.Clamp(exposure.TypicalReps, settings.RepsMin, settings.RepsMax);
+        exposure.WeightKg == 0 ? ProgressionCalculator.BodyweightHeldReps(settings, exposure) : Math.Clamp(exposure.TypicalReps, settings.RepsMin, settings.RepsMax);
 }

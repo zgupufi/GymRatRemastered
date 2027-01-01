@@ -283,7 +283,7 @@ public class SessionsService(
             exerciseId,
             sets,
             request.PreviousSets,
-            token => SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, sets.Count > 0, token),
+            token => SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, sets.Count > 0, request.Target?.Reason, token),
             cancellationToken);
 
         if (result == SetsSaveResult.SessionNotOpen)
@@ -361,7 +361,7 @@ public class SessionsService(
             {
                 foreach (var exercise in request.Exercises)
                 {
-                    await SyncDeloadWindowAsync(userId, exercise.ExerciseId, session.StartedAt, true, token);
+                    await SyncDeloadWindowAsync(userId, exercise.ExerciseId, session.StartedAt, true, exercise.Target?.Reason, token);
                 }
             },
             cancellationToken);
@@ -442,7 +442,7 @@ public class SessionsService(
             {
                 if (wasEmpty && !isEmpty)
                 {
-                    await SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, true, token);
+                    await SyncDeloadWindowAsync(userId, exerciseId, session.StartedAt, true, null, token);
                 }
                 else if (!wasEmpty && isEmpty)
                 {
@@ -483,11 +483,18 @@ public class SessionsService(
     }
 
     private async Task SyncDeloadWindowAsync(
-        Guid userId, Guid exerciseId, DateTimeOffset sessionStartedAt, bool hasSets, CancellationToken cancellationToken)
+        Guid userId, Guid exerciseId, DateTimeOffset sessionStartedAt, bool hasSets, ProgressionReason? servedReason, CancellationToken cancellationToken)
     {
         if (!hasSets)
         {
             await deloadsRepository.ClearStartAsync(userId, exerciseId, sessionStartedAt, cancellationToken);
+
+            return;
+        }
+
+        if (servedReason == ProgressionReason.NoHistory)
+        {
+            await deloadsRepository.ExpirePendingAsync(userId, exerciseId, sessionStartedAt, cancellationToken);
 
             return;
         }
@@ -534,6 +541,16 @@ public class SessionsService(
 
         var timeZone = ResolveTimeZone(filter.TimeZone);
 
+        if (AssistedExercises.Contains(exerciseId))
+        {
+            var assistedDays = sets
+                .Select(set => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(set.Session!.StartedAt, timeZone).DateTime))
+                .Distinct()
+                .Count();
+
+            return new ExerciseProgressResponseDto([], assistedDays, true);
+        }
+
         var days = sets
             .GroupBy(set => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(set.Session!.StartedAt, timeZone).DateTime))
             .OrderBy(day => day.Key)
@@ -568,12 +585,14 @@ public class SessionsService(
             targets
                 .Select(loaded => new TargetInsight(
                     loaded.Target,
-                    TrendSummarizer.Summarize(
-                        ToProgressionSettings(loaded.Entry, loaded.Target.WeightStepKg ?? loaded.Entry.WeightStepKg),
-                        loaded.State,
-                        ReasonBeforeReadiness(loaded.Target),
-                        CoachStateSettings.Default,
-                        loaded.Rules),
+                    AssistedExercises.Contains(loaded.Entry.ExerciseId)
+                        ? new TrendSummary(StallTrend.NotEnoughData, [], 0, [])
+                        : TrendSummarizer.Summarize(
+                            ToProgressionSettings(loaded.Entry, loaded.Target.WeightStepKg ?? loaded.Entry.WeightStepKg),
+                            loaded.State,
+                            ReasonBeforeReadiness(loaded.Target),
+                            CoachStateSettings.Default,
+                            loaded.Rules),
                     loaded.Deloads.Current?.Trigger,
                     loaded.HasRepeatedJointAche))
                 .ToList(),
@@ -603,7 +622,7 @@ public class SessionsService(
             {
                 var timeline = deloads.GetValueOrDefault(entry.ExerciseId, DeloadTimeline.Empty);
                 var fatigue = FatigueContext.From(load, entry.ExerciseId, entry.RirMin);
-                var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], timeline.TrendRestartsAt);
+                var hasJointAche = JointAcheDetector.IsRepeated(histories[entry.ExerciseId], states[entry.ExerciseId].TrendRestartsAt, JointAcheSettings.Default, now);
                 var rules = ProgressionRules.Default.PersonalisedFor(level, ClassOf(entry));
                 var (state, isFirstInThisRange) = RepRangeScope.Scope(states[entry.ExerciseId], histories[entry.ExerciseId], entry.RepsMin, timeline.TrendRestartsAt, rules.RepRangeTolerance);
                 var stepKg = EffectiveWeightStep(entry, histories[entry.ExerciseId], unit);
@@ -758,10 +777,10 @@ public class SessionsService(
                 ? new ReliefPlan(normal, entry.TargetSets, null)
                 : StallResponseCalculator.Apply(settings, entry.TargetSets, state, normal, asOf, rules);
         var offer = current is null && !isFirstInThisRange && !isAfterBreak
-            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules)
+            ? ToDeloadOffer(settings, entry.TargetSets, state, normal, deloads.DeclinedAt, now, readiness, hasJointAche, rules, deloads.AcheDeclinedAt)
             : null;
         var modified = TargetModifierCalculator.Apply(
-            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null, rules);
+            deload?.Settings ?? settings, state, relief.Target, readiness, fatigue, offer is not null, rules, hasJointAche);
         var target = modified.Target;
         var isEffortRaised = modified.Modifiers.Contains(TargetModifier.ReadinessRaisedEffort);
         var hasHistory = target.Reason != ProgressionReason.NoHistory;
@@ -817,15 +836,26 @@ public class SessionsService(
         DateTimeOffset now,
         int? readiness,
         bool hasJointAche,
-        ProgressionRules rules)
+        ProgressionRules rules,
+        DateTimeOffset? acheDeclinedAt)
     {
-        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules, hasJointAche) is not { } trigger
+        if (DeloadCalculator.Offer(settings, state, target, declinedAt, now, readiness, rules, hasRepeatedJointAche: hasJointAche, acheDeclinedAt: acheDeclinedAt, plannedSets: plannedSets) is not { } trigger
             || DeloadCalculator.Plan(settings, plannedSets, state, target, rules) is not { } plan)
         {
             return null;
         }
 
-        return new DeloadOfferDto(trigger, plan.Sets, RoundWeight(plan.Target.WeightKg), plan.Target.Reps, plan.Settings.RirMin, plan.Settings.RirMax);
+        var withoutLighterWeight = trigger == DeloadTrigger.StallAfterRelief
+            && StallResponseCalculator.ReducedSets(plannedSets, rules.StallResponse) >= plannedSets;
+
+        return new DeloadOfferDto(
+            trigger,
+            plan.Sets,
+            RoundWeight(plan.Target.WeightKg),
+            plan.Target.Reps,
+            plan.Settings.RirMin,
+            plan.Settings.RirMax,
+            withoutLighterWeight ? true : null);
     }
 
     public async Task<IReadOnlyList<ExerciseHistoryDto>> GetExerciseHistoryAsync(Guid userId, Guid exerciseId, CancellationToken cancellationToken)
