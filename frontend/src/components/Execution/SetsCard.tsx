@@ -48,7 +48,7 @@ export function SetsCard({
   const step = weightStep(weightStepKg, unit)
   const flaggedSet = earlyLimitSet(drafts, target)
   const openDraft = drafts[firstOpen]
-  const warmups = warmupSets(drafts, target, unit)
+  const warmups = warmupSets(drafts, target, unit, bodyweight)
   const openSuggestion = suggestionFor(
     target,
     previousFor(previous, firstOpen + 1),

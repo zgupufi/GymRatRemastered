@@ -303,6 +303,14 @@ describe('weight added to a bodyweight exercise', () => {
     expect(warmupSets(drafts, plain, WeightUnit.Kilograms)).toEqual([false, false])
   })
 
+  it('treats only a set without plates as a warm-up before plated sets of a bodyweight exercise', () => {
+    const plated = { ...target, weightKg: 10 }
+    const set = (weight: string): SetDraft => ({ weight, reps: '8', effort: 3, done: true })
+
+    expect(warmupSets([set('0')], plated, WeightUnit.Kilograms, true)).toEqual([true])
+    expect(warmupSets([set('5')], plated, WeightUnit.Kilograms, true)).toEqual([false])
+  })
+
   it('treats no set of an assisted exercise as a warm-up', () => {
     const drafts: SetDraft[] = [{ weight: '20', reps: '8', effort: 2, done: true }]
 

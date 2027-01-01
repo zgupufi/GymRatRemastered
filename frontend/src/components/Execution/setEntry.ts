@@ -25,7 +25,12 @@ export function plannedWeight(target: ExerciseTarget | undefined, unit: WeightUn
   return target && target.weightKg !== null && target.weightKg > 0 ? displayWeight(target.weightKg, unit) : 0
 }
 
-export function warmupSets(drafts: SetDraft[], target: ExerciseTarget | undefined, unit: WeightUnit): boolean[] {
+export function warmupSets(
+  drafts: SetDraft[],
+  target: ExerciseTarget | undefined,
+  unit: WeightUnit,
+  bodyweight = false,
+): boolean[] {
   const done = drafts.filter((draft) => draft.done)
   if (target?.isAssisted) {
     return drafts.map(() => false)
@@ -44,7 +49,8 @@ export function warmupSets(drafts: SetDraft[], target: ExerciseTarget | undefine
     const weight = parseWeight(draft.weight)
     const heavier = previous === null || weight > previous
     const limit = reference * (ramping ? RAMP_FRACTION : WARMUP_FRACTION)
-    const warmup = !working && heavier && weight < limit && draft.effort !== 0 && draft.effort !== 1
+    const warmup =
+      !working && heavier && weight < limit && draft.effort !== 0 && draft.effort !== 1 && !(bodyweight && weight > 0)
     ramping = warmup
     working ||= !warmup
     previous = weight

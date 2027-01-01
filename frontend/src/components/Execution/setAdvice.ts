@@ -98,7 +98,7 @@ export function setAdvice(
   if (!target || !adjustment || !source || source.adviceAnswered || !isValidDraft(source, unit)) {
     return null
   }
-  const warmups = warmupSets(drafts, target, unit)
+  const warmups = warmupSets(drafts, target, unit, bodyweight)
   if (warmups[next - 1]) {
     return null
   }
