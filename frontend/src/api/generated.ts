@@ -1993,6 +1993,7 @@ export interface components {
             rirMin: number;
             /** Format: int32 */
             rirMax: number;
+            withoutLighterWeek?: null | boolean;
         };
         DeloadOfferRequest: {
             /** Format: uuid */
@@ -2584,9 +2585,9 @@ export interface components {
         /** @enum {unknown} */
         SuggestionStatus: "Pending" | "Applied" | "Dismissed" | "Expired";
         /** @enum {unknown} */
-        TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures";
+        TargetModifier: "ReadinessHeldWeight" | "ReadinessHeldReps" | "ReadinessKeptStep" | "ReadinessRaisedEffort" | "RisingLoad" | "RepeatedFailures" | "JointAcheHeldWeight";
         /** @enum {unknown} */
-        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "StepTooLarge" | "NewRepRange";
+        TargetReasonDetail: "TopOfRangeReached" | "EasierThanTargetEffort" | "HarderThanTargetEffort" | "RepsBelowRange" | "RepeatedLimitSets" | "LoadReduced" | "StepTooLarge" | "NewRepRange" | "FlatWithoutEffort";
         /** @enum {unknown} */
         TrainingLevel: "Beginner" | "Intermediate" | "Advanced" | null;
         UpdateUserSettingsRequest: {

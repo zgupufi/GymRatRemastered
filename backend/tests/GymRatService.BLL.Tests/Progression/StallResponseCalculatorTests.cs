@@ -507,6 +507,69 @@ public class StallResponseCalculatorTests
         Assert.Contains(TargetReasonDetail.LoadReduced, plan.Target.Details);
     }
 
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    [InlineData(14, true)]
+    public void Apply_NamesAFlatRunWithoutRatings_AfterSixSessions_AndChangesNothingElse(int sessions, bool named)
+    {
+        // Arrange
+        var history = Repeat(sessions, new SessionSpec(Sets(60, null, 10, 10, 10)));
+        var state = State(history).WithPlannedSets(3);
+        var normal = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.Equal(named, plan.Target.Details.Contains(TargetReasonDetail.FlatWithoutEffort));
+        Assert.Equal((normal.WeightKg, normal.Reps, normal.Reason), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Equal(3, plan.Sets);
+    }
+
+    [Fact]
+    public void Apply_DropsTheFlatRunName_WhenTheLatestSessionHadOneMoreRep()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(6, new SessionSpec(Sets(60, null, 10, 10, 10))), new SessionSpec(Sets(60, null, 11, 11, 11))];
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.DoesNotContain(TargetReasonDetail.FlatWithoutEffort, plan.Target.Details);
+    }
+
+    [Fact]
+    public void Apply_DoesNotNameAFlatRun_ForARaiseOrForSetsRatedEasy()
+    {
+        // Arrange
+        var rated = Repeat(8, new SessionSpec(Sets(60, 3, 12, 12, 12)));
+        var raise = Repeat(8, new SessionSpec(Sets(60, null, 12, 12, 12)));
+
+        // Act
+        var ratedPlan = Apply(3, DayAfter(rated), rated);
+        var raisePlan = Apply(3, DayAfter(raise), raise);
+
+        // Assert
+        Assert.DoesNotContain(TargetReasonDetail.FlatWithoutEffort, ratedPlan.Target.Details);
+        Assert.Equal(ProgressionReason.IncreaseWeight, raisePlan.Target.Reason);
+        Assert.DoesNotContain(TargetReasonDetail.FlatWithoutEffort, raisePlan.Target.Details);
+    }
+
+    [Fact]
+    public void Apply_DoesNotNameAFlatRun_WhenTheSetsWereRated()
+    {
+        // Arrange
+        var history = Repeat(8, new SessionSpec(Sets(60, 2, 10, 10, 10)));
+
+        // Act
+        var plan = Apply(3, DayAfter(history), history);
+
+        // Assert
+        Assert.DoesNotContain(TargetReasonDetail.FlatWithoutEffort, plan.Target.Details);
+    }
+
     [Fact]
     public void Apply_CutsOnlySets_ForBodyweight()
     {
@@ -517,7 +580,7 @@ public class StallResponseCalculatorTests
         var plan = Apply(3, DayAfter(history), history);
 
         // Assert
-        Assert.Equal((0m, 8, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
+        Assert.Equal((0m, 6, ProgressionReason.ReducedLoadAndVolume), (plan.Target.WeightKg, plan.Target.Reps, plan.Target.Reason));
         Assert.Equal(2, plan.Sets);
         Assert.DoesNotContain(TargetReasonDetail.LoadReduced, plan.Target.Details);
     }
