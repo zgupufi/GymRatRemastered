@@ -73,8 +73,7 @@ test('register, plan, train, resume and review progress', async ({ page }, testI
   await goTo(page, 'Split')
   await page.getByRole('button', { name: `${dayName} workout` }).click()
   await page.getByRole('option').filter({ hasText: 'New workout' }).click()
-  await page.getByRole('button', { name: 'Save split' }).click()
-  await expect(page.getByText('Split saved')).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Saved' })).toBeVisible()
 
   await goTo(page, 'Home')
   await expect(page.getByRole('list', { name: /Exercises in today/ })).toContainText(FIRST_EXERCISE)
