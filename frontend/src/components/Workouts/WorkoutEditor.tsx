@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Reorder, useDragControls } from 'motion/react'
 import { GripVertical, Trash2 } from 'lucide-react'
-import { replaceWorkoutExercises, getWorkout } from '../../api/workouts'
+import { getWorkout, replaceWorkoutExercises } from '../../api/workouts'
 import type { Exercise } from '../../api/exercises'
+import { isWorkoutChangedError, WORKOUT_CHANGED_TEXT } from '../../lib/workoutChangedError'
 import { useWorkoutsChanged } from '../../lib/workoutsChanged'
 import { Button } from '../ui/Button'
 import { NumberInput } from '../ui/NumberInput'
@@ -66,6 +67,7 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 }
 
 const INVALID_TEXT = 'Not saved: check the marked field'
+const RELOADED_TEXT = `${WORKOUT_CHANGED_TEXT} Your changes since the last save were not kept.`
 const CLOSE_ERROR_TEXT = 'Could not save your last changes to the workout.'
 
 function isValidSets(value: string): boolean {
@@ -237,6 +239,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const latest = useRef<EditItem[]>([])
   const sentEntries = useRef<Entry[]>([])
   const sentKey = useRef<string | null>(null)
+  const storedIds = useRef<string[]>([])
   const inFlight = useRef(0)
   const everSent = useRef(false)
   const saveTimer = useRef<number | undefined>(undefined)
@@ -253,10 +256,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     showToastRef.current = showToast
   }, [showToast])
 
-  useWorkoutsChanged((source) => {
-    if (source === 'page') {
-      return
-    }
+  const reload = useCallback(() => {
     window.clearTimeout(saveTimer.current)
     dirty.current = false
     failed.current = false
@@ -266,6 +266,12 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     setRemoved([])
     setState({ status: 'loading' })
     setRevision((value) => value + 1)
+  }, [])
+
+  useWorkoutsChanged((source) => {
+    if (source !== 'page') {
+      reload()
+    }
   })
 
   useEffect(() => {
@@ -293,6 +299,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
         latest.current = loaded
         sentEntries.current = toEntries(loaded)
         sentKey.current = JSON.stringify(sentEntries.current)
+        storedIds.current = loaded.map((item) => item.exercise.id)
         setState({ status: 'ready', items: loaded })
       })
       .catch(() => {
@@ -317,7 +324,8 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
       inFlight.current += 1
       return enqueueWorkoutSave(workoutId, async () => {
         if (changes === externalChanges.current) {
-          await replaceWorkoutExercises(workoutId, entries)
+          await replaceWorkoutExercises(workoutId, entries, storedIds.current)
+          storedIds.current = entries.map((entry) => entry.exerciseId)
         }
       })
         .catch((error: unknown) => {
@@ -372,11 +380,17 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
           failed.current = false
           setSaveStatus(dirty.current ? 'saving' : 'saved')
         }
-      } catch {
+      } catch (error) {
+        const changed = isWorkoutChangedError(error)
         if (unmounted.current) {
           if (!closeSaveQueued.current && !isWorkoutDeleted(workoutId)) {
-            showToastRef.current('error', CLOSE_ERROR_TEXT)
+            showToastRef.current('error', changed ? RELOADED_TEXT : CLOSE_ERROR_TEXT)
           }
+          return
+        }
+        if (changed) {
+          showToastRef.current('error', RELOADED_TEXT)
+          reload()
           return
         }
         if (sequence === saveSequence.current) {
@@ -386,7 +400,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
         }
       }
     },
-    [send, nextEntries, forgetSentSteps, workoutId],
+    [send, nextEntries, forgetSentSteps, reload, workoutId],
   )
 
   const setItems = (next: EditItem[]) => {
@@ -409,9 +423,9 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
       const entries = nextEntries(latest.current)
       if (entries) {
         closeSaveQueued.current = true
-        send(entries).catch(() => {
+        send(entries).catch((error: unknown) => {
           if (!isWorkoutDeleted(workoutId)) {
-            showToastRef.current('error', CLOSE_ERROR_TEXT)
+            showToastRef.current('error', isWorkoutChangedError(error) ? RELOADED_TEXT : CLOSE_ERROR_TEXT)
           }
         })
       }
