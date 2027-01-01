@@ -49,7 +49,7 @@ function holdAction(target: ExerciseTarget): string {
   if (target.reasonDetails?.includes('LoadReduced')) {
     return 'Use the lighter weight and build back up.'
   }
-  return target.weightKg === 0 ? 'Repeat these reps until they feel easier.' : 'Keep this weight until it feels easier.'
+  return target.weightKg === 0 ? 'Do fewer reps and stop with some left.' : 'Keep this weight until it feels easier.'
 }
 
 function repsBelowRangeAction(target: ExerciseTarget): string {
@@ -65,8 +65,11 @@ function addRepWhy(target: ExerciseTarget): string {
     return 'Aim for one more rep than your typical set.'
   }
   const reachedTop = Boolean(target.lastReps?.length) && target.lastReps.every((reps) => reps >= target.repsMax)
-  return reachedTop
-    ? 'Same weight for now, because some lighter sets were a struggle.'
+  if (reachedTop) {
+    return 'Same weight for now, because some lighter sets were a struggle.'
+  }
+  return target.reps < target.repsMax
+    ? `Same weight. Build up to ${target.repsMax} reps, or go heavier sooner if your sets feel easy.`
     : `Same weight. Build up to ${target.repsMax} reps before adding weight.`
 }
 
@@ -235,11 +238,13 @@ export function targetAdjustment(target: ExerciseTarget): TargetAdjustment | nul
   const modifiers = target.modifiers ?? []
   const readiness = readinessLines(modifiers)
   const fatigue = FATIGUE_LINES.filter(([modifier]) => modifiers.includes(modifier)).map(([, line]) => line)
-  const lines = [...readiness, ...fatigue]
+  const ache = modifiers.includes('JointAcheHeldWeight') ? ['The weight stays while this exercise keeps hurting.'] : []
+  const lines = [...readiness, ...ache, ...fatigue]
   if (lines.length === 0) {
     return null
   }
-  return { title: readiness.length > 0 ? 'Adjusted for low readiness' : 'Recent fatigue', lines }
+  const title = readiness.length > 0 ? 'Adjusted for low readiness' : ache.length > 0 ? 'Joint ache' : 'Recent fatigue'
+  return { title, lines }
 }
 
 function effortTip(reasons: ConfidenceReason[]): string | undefined {

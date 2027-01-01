@@ -310,9 +310,23 @@ public class ProgressionCalculatorTests
 
         // Assert
         Assert.Equal((0m, 15, ProgressionReason.AddRep), (added.WeightKg, added.Reps, added.Reason));
-        Assert.Equal((0m, 5, ProgressionReason.Hold), (held.WeightKg, held.Reps, held.Reason));
+        Assert.Equal((0m, 3, ProgressionReason.Hold), (held.WeightKg, held.Reps, held.Reason));
         Assert.Equal(ProgressionReason.Stalled, stalled.Reason);
         Assert.Equal(ProgressionReason.Hold, previousEasy.Reason);
+    }
+
+    [Theory]
+    [InlineData(12, 0, 10)]
+    [InlineData(5, 0, 3)]
+    [InlineData(2, 0, 1)]
+    [InlineData(10, 2, 11)]
+    public void Calculate_SetsTheRepsOfABodyweightSession_ByTheEffortOfTheLastOne(int reps, int repsInReserve, int expectedReps)
+    {
+        // Act
+        var target = Calculate(Range, [Set(reps, 0, repsInReserve), Set(reps, 0, repsInReserve), Set(reps, 0, repsInReserve)]);
+
+        // Assert
+        Assert.Equal(expectedReps, target.Reps);
     }
 
     [Theory]

@@ -14,7 +14,9 @@ const OFFER_REASONS: Record<DeloadOffer['trigger'], string> = {
 }
 
 export function offerReason(offer: DeloadOffer): string {
-  return OFFER_REASONS[offer.trigger]
+  return offer.trigger === 'StallAfterRelief' && offer.withoutLighterWeek
+    ? 'No clear progress over several sessions.'
+    : OFFER_REASONS[offer.trigger]
 }
 
 export function offerPrescription(offer: DeloadOffer, unit: WeightUnit): string {

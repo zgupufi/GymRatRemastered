@@ -154,13 +154,7 @@ export function WorkoutsPage() {
         <>
           <ul className="workouts-page__list">
             {result.items.map((workout) => (
-              <WorkoutCard
-                key={workout.id}
-                workout={workout}
-                startExpanded={workout.id === createdId}
-                onChanged={reload}
-                onDeleted={reload}
-              />
+              <WorkoutCard key={workout.id} workout={workout} startExpanded={workout.id === createdId} />
             ))}
           </ul>
           {result.totalCount > result.pageSize ? (
@@ -174,11 +168,11 @@ export function WorkoutsPage() {
                   size="sm"
                   variant="secondary"
                   disabled={result.page <= 1}
-                  onClick={() => setPage((value) => value - 1)}
+                  onClick={() => setPage(result.page - 1)}
                 >
                   Previous
                 </Button>
-                <Button size="sm" variant="secondary" disabled={!hasNext} onClick={() => setPage((value) => value + 1)}>
+                <Button size="sm" variant="secondary" disabled={!hasNext} onClick={() => setPage(result.page + 1)}>
                   Next
                 </Button>
               </div>

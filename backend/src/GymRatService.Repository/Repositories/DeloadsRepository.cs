@@ -33,6 +33,9 @@ public class DeloadsRepository(GymRatDbContext context) : IDeloadsRepository
             .Where(deload => deload.UserId == userId && deload.Status == DeloadStatus.Accepted
                 && ((deload.StartsAt == null && deload.AvailableFrom > pendingSince) || deload.EndsAt > reference));
 
+        query = query.Where(deload => deload.StartsAt != null
+            || context.Workouts.Any(workout => workout.UserId == userId && workout.Exercises.Any(entry => entry.ExerciseId == deload.ExerciseId)));
+
         if (!string.IsNullOrWhiteSpace(filter.Search.Term))
         {
             var term = filter.Search.Term.Trim().ToLower();
@@ -59,7 +62,7 @@ public class DeloadsRepository(GymRatDbContext context) : IDeloadsRepository
 
             return true;
         }
-        catch (DbUpdateException)
+        catch (DbUpdateException exception) when (exception.IsUniqueViolation())
         {
             context.Entry(deload).State = EntityState.Detached;
 
