@@ -135,8 +135,8 @@ function PreferencesSection({ user }: { user: UserProfile }) {
           setTrainingLevel(previous.trainingLevel)
           reverted.push('the training level')
         }
-        const what = reverted.length > 0 ? reverted.join(' and ') : 'your settings'
-        showToast('error', `Could not save ${what}, so it went back. ${friendlyErrorMessage(error)}`)
+        const what = reverted.length > 0 ? `${reverted.join(' and ')}, so it went back` : 'your settings'
+        showToast('error', `Could not save ${what}. ${friendlyErrorMessage(error)}`)
       } finally {
         pending.current -= 1
         if (pending.current === 0) {
