@@ -117,6 +117,7 @@ Mockup `docs/mockups/GR-ENG-09-reactive-deload.png`. The deload is per exercise 
 - Declining or cancelling hides the offer until 21 days and 3 sessions of the exercise have passed.
 - Sessions inside a window are left out of the strength estimate, the working load and the stall trend, and the 8-session window is filled with other sessions. After a deload the stall trend, the stall responses and the next offer only see sessions from its start on, so nothing fires on the old stall. `Deload` is also in `ReliefReasons`.
 - Training load (ENG-12), progress charts, records and history still include deload sessions.
+- Housekeeping (08 PR 7): the list of waiting and running deloads leaves out a deload that has not started when the exercise is in none of the user's workouts (it shows again when the exercise returns, within its 28 days); a running deload stays listed. When the first sets of a session are saved with the served reason `NoHistory`, a waiting deload expires instead of starting its week, so earlier sessions that were deleted do not hide the next ones.
 - Known limits: a heavier set logged during a deload week does not count for targets; a session that already had sets of the exercise keeps its normal target; an offer rests on the last 8 sessions, so a lighter session no longer supports `StallAfterRelief` once it, or all the training before it, has left that window.
 
 ### Joint ache or soreness (ENG-14)

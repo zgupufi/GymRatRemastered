@@ -66,7 +66,7 @@ describe('accent button', () => {
   })
 })
 
-const KNOWN_UNDEFINED = ['--surface-1']
+const KNOWN_UNDEFINED: string[] = []
 
 describe('custom properties', () => {
   const sheets = Object.values(stylesheets)
