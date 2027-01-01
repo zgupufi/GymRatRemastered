@@ -615,7 +615,7 @@ describe('WorkoutsPage', () => {
 
     expect(
       await screen.findByText(
-        'This workout was changed on another device. Your last change was not saved.',
+        'This workout was changed on another device. Your changes since the last save were not kept.',
         {},
         { timeout: 3000 },
       ),
@@ -1013,6 +1013,43 @@ describe('WorkoutsPage', () => {
     await expand()
 
     expect(await screen.findByText('Could not save your last changes to the workout.')).toBeInTheDocument()
+  })
+
+  it('says so when the save made on closing the editor is refused', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValue(
+      new ApiError(409, 'changed', 'BLException_WorkoutsService_WorkoutChanged'),
+    )
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await expand()
+
+    expect(
+      await screen.findByText(
+        'This workout was changed on another device. Your changes since the last save were not kept.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
+    expect(getWorkout).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the same save again when the answer was lost', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValueOnce(new ApiError(0, 'down')).mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }, { timeout: 3000 }))
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    const [first, second] = vi.mocked(replaceWorkoutExercises).mock.calls
+    expect(first[2]).toEqual(['e1', 'e2'])
+    expect(second).toEqual(first)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(3), { timeout: 3000 })
+    expect(vi.mocked(replaceWorkoutExercises).mock.lastCall?.[2]).toEqual(['e1'])
   })
 
   it('shows an error when a save that was running when the editor closed fails', async () => {

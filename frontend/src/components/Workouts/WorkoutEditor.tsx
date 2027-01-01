@@ -67,7 +67,7 @@ const STATUS_TEXT: Record<SaveStatus, string> = {
 }
 
 const INVALID_TEXT = 'Not saved: check the marked field'
-const RELOADED_TEXT = `${WORKOUT_CHANGED_TEXT} Your last change was not saved.`
+const RELOADED_TEXT = `${WORKOUT_CHANGED_TEXT} Your changes since the last save were not kept.`
 const CLOSE_ERROR_TEXT = 'Could not save your last changes to the workout.'
 
 function isValidSets(value: string): boolean {
