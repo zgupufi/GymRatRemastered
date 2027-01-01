@@ -94,14 +94,13 @@ public sealed class JointAcheEndpointsTests : IDisposable
         // Arrange
         var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
         var first = await CompleteSessionAsync(client, workoutId, bench, squat);
-        var second = await CompleteSessionAsync(client, workoutId, bench, squat);
-        var third = await CompleteSessionAsync(client, workoutId, bench, squat);
-        _factory.Time.Advance(TimeSpan.FromMinutes(1));
 
         // Act
         var none = await GetSquatTargetAsync(client, workoutId, squat);
         await FlagAsync(client, first, squat);
         var one = await GetSquatTargetAsync(client, workoutId, squat);
+        var second = await CompleteSessionAsync(client, workoutId, bench, squat);
+        var third = await CompleteSessionAsync(client, workoutId, bench, squat);
         await FlagAsync(client, third, squat);
         var two = await GetSquatTargetAsync(client, workoutId, squat);
         await FlagAsync(client, third, bench);
@@ -111,9 +110,30 @@ public sealed class JointAcheEndpointsTests : IDisposable
         Assert.Null(none.DeloadOffer);
         Assert.Null(one.DeloadOffer);
         Assert.Equal(DeloadTrigger.JointAche, two.DeloadOffer?.Trigger);
-        Assert.Equal(ProgressionReason.IncreaseWeight, two.Reason);
+        Assert.Equal(ProgressionReason.Hold, two.Reason);
+        Assert.Contains(TargetModifier.JointAcheHeldWeight, two.Modifiers);
         Assert.Null(benchTarget.DeloadOffer);
         Assert.NotEqual(Guid.Empty, second);
+    }
+
+    [Fact]
+    public async Task GetTargets_DoesNotOfferOrHold_WhenOnlyOneOfThreeSessionsWasFlagged()
+    {
+        // Arrange
+        var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
+        await CompleteSessionAsync(client, workoutId, bench, squat);
+        var flagged = await CompleteSessionAsync(client, workoutId, bench, squat);
+        await FlagAsync(client, flagged, squat);
+        await CompleteSessionAsync(client, workoutId, bench, squat);
+        _factory.Time.Advance(TimeSpan.FromMinutes(1));
+
+        // Act
+        var target = await GetSquatTargetAsync(client, workoutId, squat);
+
+        // Assert
+        Assert.Null(target.DeloadOffer);
+        Assert.Equal(ProgressionReason.IncreaseWeight, target.Reason);
+        Assert.DoesNotContain(TargetModifier.JointAcheHeldWeight, target.Modifiers ?? []);
     }
 
     [Fact]
@@ -122,8 +142,8 @@ public sealed class JointAcheEndpointsTests : IDisposable
         // Arrange
         var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
         var first = await CompleteSessionAsync(client, workoutId, bench, squat);
-        var second = await CompleteSessionAsync(client, workoutId, bench, squat);
         await FlagAsync(client, first, squat);
+        var second = await CompleteSessionAsync(client, workoutId, bench, squat);
         await FlagAsync(client, second, squat);
         await CompleteSessionAsync(client, workoutId, bench, squat);
         await CompleteSessionAsync(client, workoutId, bench, squat);
@@ -141,14 +161,9 @@ public sealed class JointAcheEndpointsTests : IDisposable
     {
         // Arrange
         var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
-        var flagged = new List<Guid>
+        for (var index = 0; index < 2; index++)
         {
-            await CompleteSessionAsync(client, workoutId, bench, squat),
-            await CompleteSessionAsync(client, workoutId, bench, squat),
-        };
-        foreach (var sessionId in flagged)
-        {
-            await FlagAsync(client, sessionId, squat);
+            await FlagAsync(client, await CompleteSessionAsync(client, workoutId, bench, squat), squat);
         }
 
         _factory.Time.Advance(TimeSpan.FromMinutes(1));
@@ -237,7 +252,7 @@ public sealed class JointAcheEndpointsTests : IDisposable
 
         _factory.Time.Advance(TimeSpan.FromMinutes(45));
         (await client.PostAsync($"/api/sessions/{sessionId}/finish", null)).EnsureSuccessStatusCode();
-        _factory.Time.Advance(TimeSpan.FromHours(1));
+        _factory.Time.Advance(TimeSpan.FromHours(24));
 
         return sessionId;
     }

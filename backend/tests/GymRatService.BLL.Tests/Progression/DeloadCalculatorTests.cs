@@ -98,6 +98,26 @@ public class DeloadCalculatorTests
         Assert.Equal([TargetReasonDetail.LoadReduced], plan.Target.Details);
     }
 
+    [Theory]
+    [InlineData(12, 10, 9)]
+    [InlineData(5, 3, 3)]
+    public void Plan_KeepsTheBodyweightDeloadAtOrBelowTheHeldReps(int reps, int heldReps, int deloadReps)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(8, 12, 2.5m);
+        var history = Repeat(3, new SessionSpec(Sets(0, 0, reps, reps, reps)));
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(settings, state);
+
+        // Act
+        var plan = DeloadCalculator.Plan(settings, 3, state, target);
+
+        // Assert
+        Assert.Equal(heldReps, target.Reps);
+        Assert.Equal(deloadReps, plan!.Target.Reps);
+        Assert.True(plan.Target.Reps <= target.Reps);
+    }
+
     [Fact]
     public void Plan_ReturnsNothing_WithoutHistory()
     {
@@ -195,6 +215,47 @@ public class DeloadCalculatorTests
 
         // Assert
         Assert.Equal(offered ? DeloadTrigger.StallAfterRelief : null, offer);
+    }
+
+    [Theory]
+    [InlineData(1, 4, null)]
+    [InlineData(1, 5, DeloadTrigger.StallAfterRelief)]
+    [InlineData(1, 7, DeloadTrigger.StallAfterRelief)]
+    [InlineData(3, 7, null)]
+    public void Offer_SuggestsADeload_ForALastingStallWhenThePlannedSetsCannotBeCut(int plannedSets, int sessions, DeloadTrigger? expected)
+    {
+        // Arrange
+        var history = Repeat(sessions, new SessionSpec(Sets(100, 2, 10)));
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var offer = DeloadCalculator.Offer(Settings, state, target, null, StartOf(history, history.Length), null, ProgressionRules.Default, plannedSets: plannedSets);
+
+        // Assert
+        Assert.Equal(expected, offer);
+    }
+
+    [Theory]
+    [InlineData(3, DeloadTrigger.RepeatedDeclines)]
+    [InlineData(21, DeloadTrigger.RepeatedDeclines)]
+    [InlineData(28, null)]
+    [InlineData(60, null)]
+    public void Offer_ReadsTheFirstSessionsAfterALongBreakAsAFreshStart(int gapDays, DeloadTrigger? expected)
+    {
+        // Arrange
+        SessionSpec[] history =
+        [
+            .. Repeat(4, Flat()),
+            new(Sets(100, 1, 9, 9, 9), Day: 3 + gapDays),
+            new(Sets(100, 1, 8, 8, 8), Day: 4 + gapDays),
+        ];
+
+        // Act
+        var offer = Offer(history);
+
+        // Assert
+        Assert.Equal(expected, offer);
     }
 
     [Fact]
@@ -451,14 +512,46 @@ public class DeloadCalculatorTests
     }
 
     [Fact]
-    public void Offer_OffersNothingForJointAche_AfterTheOfferWasDeclinedRecently()
+    public void Offer_OffersNothingForJointAche_AfterTheAcheOfferWasDeclinedRecently()
     {
         var history = Repeat(3, Flat());
         var state = State(history);
         var target = ProgressionCalculator.Calculate(Settings, state);
         var now = StartOf(history, 3);
 
-        Assert.Null(DeloadCalculator.Offer(Settings, state, target, now.AddDays(-1), now, hasRepeatedJointAche: true));    }
+        Assert.Null(DeloadCalculator.Offer(Settings, state, target, now.AddDays(-1), now, hasRepeatedJointAche: true, acheDeclinedAt: now.AddDays(-1)));
+    }
+
+    [Fact]
+    public void Offer_OffersTheJointAcheDeload_AfterAPlateauDeloadWasDeclined()
+    {
+        // Arrange
+        var history = Repeat(3, Flat());
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+        var now = StartOf(history, 3);
+
+        // Act
+        var offer = DeloadCalculator.Offer(Settings, state, target, now.AddDays(-1), now, hasRepeatedJointAche: true);
+
+        // Assert
+        Assert.Equal(DeloadTrigger.JointAche, offer);
+    }
+
+    [Fact]
+    public void Offer_OffersTheJointAcheDeload_WhenTheLatestSessionWasALighterOne()
+    {
+        // Arrange
+        SessionSpec[] history = [.. Repeat(3, Flat()), Served()];
+        var state = State(history);
+        var target = ProgressionCalculator.Calculate(Settings, state);
+
+        // Act
+        var offer = DeloadCalculator.Offer(Settings, state, target, null, StartOf(history, history.Length), hasRepeatedJointAche: true);
+
+        // Assert
+        Assert.Equal(DeloadTrigger.JointAche, offer);
+    }
 
     [Fact]
     public void Offer_OffersNothingForJointAche_OnceTheOfferHasLapsed()
