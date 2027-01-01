@@ -2988,6 +2988,12 @@
           "omittedDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "isAssisted": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

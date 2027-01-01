@@ -11,9 +11,12 @@ interface JointAcheCardProps {
   sessionId: string
   exercises: PendingRating['exercises']
   onExpired: () => void
+  onEngage?: () => void
+  onDone?: () => void
+  context?: string
 }
 
-export function JointAcheCard({ sessionId, exercises, onExpired }: JointAcheCardProps) {
+export function JointAcheCard({ sessionId, exercises, onExpired, onEngage, onDone, context }: JointAcheCardProps) {
   const { showToast } = useToast()
   const titleId = useId()
   const [flagged, setFlagged] = useState(
@@ -24,6 +27,7 @@ export function JointAcheCard({ sessionId, exercises, onExpired }: JointAcheCard
   const tail = useRef<Promise<unknown>>(Promise.resolve())
 
   const toggle = (exerciseId: string) => {
+    onEngage?.()
     const next = new Set(flagged)
     if (!next.delete(exerciseId)) {
       next.add(exerciseId)
@@ -52,6 +56,7 @@ export function JointAcheCard({ sessionId, exercises, onExpired }: JointAcheCard
       <h2 id={titleId}>
         Joint ache or soreness? <small>Optional</small>
       </h2>
+      {context ? <p className="joint-ache__context">{context}</p> : null}
       <p className="joint-ache__description">
         Tap any exercise that left a joint achy or sore today. Leave blank if none.
       </p>
@@ -79,6 +84,11 @@ export function JointAcheCard({ sessionId, exercises, onExpired }: JointAcheCard
         The app only uses this to suggest an easier week or a different variation. It is not a diagnosis. If pain is
         sharp or keeps coming back, see a doctor or physiotherapist.
       </p>
+      {onDone ? (
+        <button type="button" className="joint-ache__done" onClick={onDone}>
+          Done
+        </button>
+      ) : null}
     </section>
   )
 }

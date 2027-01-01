@@ -1,7 +1,13 @@
 import { Check } from 'lucide-react'
+import { useContext } from 'react'
+import { WeightUnit } from '../../api/auth'
+import { AuthContext } from '../../auth/AuthContext'
+import { useActiveWorkout } from '../ActiveWorkout/ActiveWorkoutContext'
 import { ApiError } from '../../api/client'
 import { DAY_NAMES } from '../../lib/dayNames'
 import { CoachBasis } from './CoachBasis'
+import { expiredExplanation } from './expiredExplanation'
+import { stepAmount, stepUnit } from './stepLabel'
 import { suggestionErrorMessage } from './suggestionErrors'
 import type { ChatSuggestion, SuggestionAction } from './useChat'
 import { useSuggestionResolve } from './useSuggestionResolve'
@@ -117,14 +123,16 @@ function SetCount({ exercise }: { exercise: ProposalExercise }) {
   )
 }
 
-function valueDetails(exercise: ProposalExercise) {
+function valueDetails(exercise: ProposalExercise, unit: WeightUnit) {
   if (exercise.change === 'Added') {
     if (exercise.repsMin == null) {
       return []
     }
     return [
       <span key="reps">{repRange(exercise.repsMin, exercise.repsMax)} reps</span>,
-      <span key="step">{exercise.weightStepKg} kg step</span>,
+      <span key="step">
+        {stepAmount(exercise.weightStepKg, unit)} {stepUnit(unit)} step
+      </span>,
     ]
   }
   const details = []
@@ -140,11 +148,15 @@ function valueDetails(exercise: ProposalExercise) {
     )
   }
   if (exercise.previousWeightStepKg != null) {
-    details.push(
-      <span key="step">
-        Weight step <ValueChange from={exercise.previousWeightStepKg} to={exercise.weightStepKg} /> kg
-      </span>,
-    )
+    const from = stepAmount(exercise.previousWeightStepKg, unit)
+    const to = stepAmount(exercise.weightStepKg, unit)
+    if (from !== to) {
+      details.push(
+        <span key="step">
+          Weight step <ValueChange from={from} to={to} /> {stepUnit(unit)}
+        </span>,
+      )
+    }
   }
   return details
 }
@@ -157,11 +169,12 @@ interface ExerciseRowsProps {
 }
 
 function ExerciseRows({ exercises, markOf, showValues = false, mixed = false }: ExerciseRowsProps) {
+  const unit = useContext(AuthContext)?.user?.weightUnit ?? WeightUnit.Kilograms
   return (
     <ul className="coach__proposal-rows">
       {exercises.map((exercise) => {
         const mark = markOf?.(exercise)
-        const details = showValues && exercise.change !== 'Removed' ? valueDetails(exercise) : []
+        const details = showValues && exercise.change !== 'Removed' ? valueDetails(exercise, unit) : []
         return (
           <li
             key={`${exercise.exerciseId}-${exercise.change}-${exercise.position}`}
@@ -275,16 +288,6 @@ function resolvedLabel(suggestion: ChatSuggestion): string {
   return suggestion.status === 'Dismissed' ? 'Not applied' : 'No longer available'
 }
 
-function expiredExplanation(suggestion: ChatSuggestion): string {
-  if (suggestion.workoutDeleted) {
-    return `${suggestion.workoutName} was deleted.`
-  }
-  const retry = 'Ask the coach again to get an up to date proposal.'
-  return suggestion.editedSinceProposed
-    ? `${suggestion.workoutName} was edited after this was suggested. ${retry}`
-    : retry
-}
-
 export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCardProps) {
   const isDeletion = suggestion.kind === 'DeleteWorkout'
   const name = suggestion.workoutName
@@ -294,8 +297,12 @@ export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCa
       const attempted = isDeletion ? `delete ${name}` : `apply the change to ${name}`
       return `Could not ${attempted}. Check your connection and try again.`
     }
-    return suggestionErrorMessage(caught)
+    return suggestionErrorMessage(caught, suggestion)
   })
+  const activeWorkout = useActiveWorkout()
+  const runningNow =
+    isDeletion && activeWorkout.status === 'active' && activeWorkout.workout.id === suggestion.workoutId
+  const deleteBlocked = isDeletion && (activeWorkout.status === 'loading' || runningNow)
   const deleteLabel = busy === 'apply' ? 'Deleting…' : 'Delete workout'
   const applyLabel = busy === 'apply' ? 'Applying…' : 'Apply'
 
@@ -313,6 +320,11 @@ export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCa
       {pending ? (
         <>
           {isDeletion ? <DeletionDetails suggestion={suggestion} /> : <ReplacementDetails suggestion={suggestion} />}
+          {runningNow ? (
+            <p className="coach__proposal-note">
+              You are doing this workout right now. Finish it first, then delete it.
+            </p>
+          ) : null}
           <div className="coach__proposal-actions">
             <button
               type="button"
@@ -325,7 +337,7 @@ export function WorkoutProposalCard({ suggestion, onResolve }: WorkoutProposalCa
             <button
               type="button"
               className="coach__proposal-apply"
-              disabled={busy !== null}
+              disabled={busy !== null || deleteBlocked}
               onClick={() => void resolve('apply')}
             >
               {isDeletion ? deleteLabel : applyLabel}
