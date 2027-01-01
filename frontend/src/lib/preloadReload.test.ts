@@ -13,6 +13,7 @@ function deps(overrides: Partial<Parameters<typeof handlePreloadError>[1]> = {})
     isOnline: () => true,
     canReach: async () => true,
     now: () => NOW,
+    showFailure: vi.fn(),
     ...overrides,
   }
 }
@@ -92,11 +93,29 @@ describe('handlePreloadError', () => {
     const options = deps({ canReach: async () => false })
 
     await handlePreloadError(failure(), options)
+    expect(options.showFailure).toHaveBeenCalledTimes(1)
     resetPreloadReloadForTests()
     const retry = deps({ now: () => NOW + 1_000 })
     await handlePreloadError(failure(), retry)
 
     expect(options.reload).not.toHaveBeenCalled()
+    expect(retry.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats a failing reachability check as unreachable and does not stay stuck', async () => {
+    const options = deps({
+      canReach: async () => {
+        throw new Error('network')
+      },
+    })
+
+    await handlePreloadError(failure(), options)
+    resetPreloadReloadForTests()
+    const retry = deps({ now: () => NOW + 1_000 })
+    await handlePreloadError(failure(), retry)
+
+    expect(options.reload).not.toHaveBeenCalled()
+    expect(options.showFailure).toHaveBeenCalledTimes(1)
     expect(retry.reload).toHaveBeenCalledTimes(1)
   })
 

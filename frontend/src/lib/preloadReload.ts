@@ -1,6 +1,7 @@
 const STORAGE_KEY = 'gymrat.preload-reload-at'
 const HISTORY_KEY = 'preloadReloadAt'
 const MIN_INTERVAL_MS = 60_000
+const REACH_TIMEOUT_MS = 5000
 
 let reloading = false
 
@@ -9,6 +10,7 @@ interface Dependencies {
   isOnline: () => boolean
   canReach: () => Promise<boolean>
   now: () => number
+  showFailure: () => void
 }
 
 const defaults: Dependencies = {
@@ -16,13 +18,27 @@ const defaults: Dependencies = {
   isOnline: () => navigator.onLine !== false,
   canReach: async () => {
     try {
-      const response = await fetch(window.location.href, { method: 'HEAD', cache: 'no-store' })
+      const response = await fetch(window.location.href, {
+        method: 'HEAD',
+        cache: 'no-store',
+        signal: AbortSignal.timeout(REACH_TIMEOUT_MS),
+      })
       return response.ok
     } catch {
       return false
     }
   },
   now: () => Date.now(),
+  showFailure: () => {
+    if (document.querySelector('.preload-failed')) {
+      return
+    }
+    const notice = document.createElement('div')
+    notice.className = 'preload-failed'
+    notice.setAttribute('role', 'alert')
+    notice.textContent = 'Part of the app could not be loaded. Check your connection and reload the page.'
+    document.body.appendChild(notice)
+  },
 }
 
 function readStoredTime(): number | null {
@@ -46,18 +62,26 @@ function lastReload(): number | null {
   return times.length === 0 ? null : Math.max(...times)
 }
 
-function markReload(time: number): void {
+function markInStorage(time: number): void {
   try {
     sessionStorage.setItem(STORAGE_KEY, String(time))
   } catch {
-    void 0
+    return
   }
+}
+
+function markInHistory(time: number): void {
   try {
     const state = window.history.state as Record<string, unknown> | null
     window.history.replaceState({ ...state, [HISTORY_KEY]: time }, '')
   } catch {
-    void 0
+    return
   }
+}
+
+function markReload(time: number): void {
+  markInStorage(time)
+  markInHistory(time)
 }
 
 export async function handlePreloadError(event: Event, overrides: Partial<Dependencies> = {}): Promise<void> {
@@ -76,8 +100,15 @@ export async function handlePreloadError(event: Event, overrides: Partial<Depend
   }
   reloading = true
   event.preventDefault()
-  if (!(await deps.canReach())) {
+  let reachable = false
+  try {
+    reachable = await deps.canReach()
+  } catch {
+    reachable = false
+  }
+  if (!reachable) {
     reloading = false
+    deps.showFailure()
     return
   }
   markReload(now)
