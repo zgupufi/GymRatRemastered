@@ -296,6 +296,34 @@ describe('WorkoutsPage', () => {
     await waitFor(() => expect(deleteWorkout).toHaveBeenCalledWith('w1'))
   })
 
+  it('focuses Cancel in the delete question and the menu button after it', async () => {
+    renderPage()
+    await openMenu('Push day', 'Delete')
+
+    const cancel = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' })
+    expect(cancel).toHaveFocus()
+    await userEvent.click(cancel)
+
+    expect(screen.getByRole('button', { name: 'More actions for Push day' })).toHaveFocus()
+  })
+
+  it('moves through the workout menu with the arrow keys', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'More actions for Push day' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitem', { name: 'Rename' })).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More actions for Push day' })).toHaveFocus()
+  })
+
   it('says what a deletion removes', async () => {
     renderPage()
     await openMenu('Push day', 'Delete')

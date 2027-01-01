@@ -156,6 +156,28 @@ describe('ui components', () => {
     expect(onChange).toHaveBeenCalledWith('LBS')
   })
 
+  it('moves through the segmented control with the arrow keys', async () => {
+    function Harness() {
+      const [value, setValue] = useState('a')
+      const options = ['a', 'b', 'c'].map((key) => ({ value: key, label: key }))
+      return <SegmentedControl label="Letters" options={options} value={value} onChange={setValue} />
+    }
+    const user = userEvent.setup()
+    render(<Harness />)
+
+    await user.tab()
+    expect(screen.getByRole('radio', { name: 'a' })).toHaveFocus()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus()
+    expect(screen.getByRole('radio', { name: 'b' })).toBeChecked()
+    await user.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(screen.getByRole('radio', { name: 'c' })).toBeChecked()
+    await user.keyboard('{Home}')
+    expect(screen.getByRole('radio', { name: 'a' })).toBeChecked()
+    await user.tab()
+    expect(document.body).toHaveFocus()
+  })
+
   it('announces the spinner', () => {
     render(<Spinner label="Loading exercises…" />)
 

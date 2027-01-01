@@ -41,6 +41,10 @@
   background: var(--glow-emerald-strong);
 }
 
+.app-shell__page:focus {
+  outline: none;
+}
+
 .page {
   max-width: 72rem;
   margin: 0 auto;
