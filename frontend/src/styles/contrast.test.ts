@@ -52,6 +52,37 @@ describe.each([
   })
 })
 
+describe('accent button', () => {
+  it('meets WCAG AA for its label', () => {
+    expect(contrast(base['--on-accent'], base['--emerald'])).toBeGreaterThanOrEqual(4.5)
+  })
+
+  it('is the only place that sets --on-accent', () => {
+    const offenders = Object.entries(stylesheets)
+      .filter(([path, css]) => !path.endsWith('/tokens.css') && /--on-accent\s*:/.test(css))
+      .map(([path]) => path)
+
+    expect(offenders).toEqual([])
+  })
+})
+
+const KNOWN_UNDEFINED = ['--surface-1']
+
+describe('custom properties', () => {
+  const sheets = Object.values(stylesheets)
+  const declared = new Set(sheets.flatMap((css) => [...css.matchAll(/(--[\w-]+)\s*:/g)].map((match) => match[1])))
+  const used = new Set(sheets.flatMap((css) => [...css.matchAll(/var\((--[\w-]+)\s*\)/g)].map((match) => match[1])))
+  const undefinedNames = [...used].filter((name) => !declared.has(name))
+
+  it('are defined wherever they are used without a fallback', () => {
+    expect(undefinedNames.filter((name) => !KNOWN_UNDEFINED.includes(name))).toEqual([])
+  })
+
+  it('lists no exception that has been fixed', () => {
+    expect(KNOWN_UNDEFINED.filter((name) => !undefinedNames.includes(name))).toEqual([])
+  })
+})
+
 describe('destructive button', () => {
   it('meets WCAG AA for its label', () => {
     expect(contrast(base['--on-danger'], base['--danger-solid'])).toBeGreaterThanOrEqual(4.5)

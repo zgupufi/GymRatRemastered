@@ -37,6 +37,7 @@ import {
   changesPrescription,
   draftsFromSaved,
   emptyDrafts,
+  isAssistedExercise,
   isUntouched,
   mergeServerSets,
   removeLastDraft,
@@ -425,21 +426,22 @@ export function RunningWorkout({
     setIndex(target)
   }
 
+  const summaryExercises = () =>
+    workout.exercises.map((entry) => ({
+      ...entry.exercise,
+      isAssisted: isAssistedExercise(
+        entry.exercise.id,
+        targets.find((item) => item.exerciseId === entry.exercise.id)?.isAssisted,
+      ),
+    }))
+
   const complete = () => {
     forgetPosition()
     workoutOver.current = true
     forgetDrafts(sessionId)
     workoutFinishedHaptic()
     rest.skip()
-    onFinished(
-      elapsed,
-      summarize(
-        workout.exercises.map((entry) => entry.exercise),
-        drafts,
-        unit,
-        { last, targets },
-      ),
-    )
+    onFinished(elapsed, summarize(summaryExercises(), drafts, unit, { last, targets }))
   }
 
   const finish = async (skipRefused = false) => {
@@ -473,11 +475,7 @@ export function RunningWorkout({
     } catch (error) {
       if (isSessionOver(error)) {
         const code = (error as ApiError).code
-        const setsLogged = summarize(
-          workout.exercises.map((entry) => entry.exercise),
-          drafts,
-          unit,
-        ).sets
+        const setsLogged = summarize(summaryExercises(), drafts, unit).sets
         if (earlierAnswerLost && (code === 'BLException_SessionsService_SessionAlreadyFinished' || setsLogged === 0)) {
           complete()
           return

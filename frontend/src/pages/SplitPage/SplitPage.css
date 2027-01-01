@@ -1,6 +1,4 @@
 .split-page {
-  --accent: var(--emerald);
-  --on-accent: var(--text);
   max-width: 56rem;
 }
 
@@ -128,11 +126,6 @@
   touch-action: manipulation;
 }
 
-.workout-select__button:focus-visible {
-  outline: 0;
-  box-shadow: var(--focus-ring);
-}
-
 .workout-select__rest {
   color: var(--text-3);
 }
@@ -170,11 +163,27 @@
 
 .workout-select__option:hover,
 .workout-select__option:focus-visible {
-  outline: 0;
   background: var(--fill-raised);
+}
+
+.workout-select__option:focus-visible {
+  outline-offset: -2px;
 }
 
 .workout-select__option[aria-selected='true'] {
   background: color-mix(in srgb, var(--emerald) 16%, transparent);
   color: var(--text);
+}
+
+.split-page__note {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.split-page__note p {
+  margin: 0;
 }
