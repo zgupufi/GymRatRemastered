@@ -36,7 +36,7 @@ const features: Feature[] = [
     icon: Dumbbell,
     eyebrow: 'Logging',
     title: 'Log every set, fast',
-    body: "Pick today's workout, enter weight and reps, and tick the set off. Rate how hard it felt, and a rest timer starts on its own.",
+    body: "Pick today's workout, enter weight and reps, and log it with one tap. Rate how hard it felt, and a rest timer starts on its own.",
     points: [
       'Weight, reps and effort for each set',
       'Build your own routines and weekly split',

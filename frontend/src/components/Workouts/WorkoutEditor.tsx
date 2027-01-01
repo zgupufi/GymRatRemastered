@@ -35,6 +35,13 @@ interface EditItem {
   repsMax: string
   rirMin: number
   rirMax: number
+  weightStepKg?: number
+  sendWeightStep?: boolean
+}
+
+interface RemovedItem {
+  item: EditItem
+  index: number
 }
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: EditItem[] }
@@ -48,6 +55,7 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 type Entry = ReturnType<typeof toEntries>[number]
 
 const AUTOSAVE_DELAY_MS = 600
+const UNDO_VISIBLE_MS = 8000
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
   idle: '',
@@ -85,6 +93,7 @@ function toEntries(items: EditItem[]) {
     repsMax: Number(item.repsMax),
     rirMin: item.rirMin,
     rirMax: item.rirMax,
+    ...(item.sendWeightStep ? { weightStepKg: item.weightStepKg } : {}),
   }))
 }
 
@@ -232,6 +241,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const saveSequence = useRef(0)
   const externalChanges = useRef(0)
   const [revision, setRevision] = useState(0)
+  const [removed, setRemoved] = useState<RemovedItem | null>(null)
 
   useEffect(() => {
     showToastRef.current = showToast
@@ -247,6 +257,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     saveSequence.current += 1
     externalChanges.current += 1
     setSaveStatus('idle')
+    setRemoved(null)
     setState({ status: 'loading' })
     setRevision((value) => value + 1)
   })
@@ -268,6 +279,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
             repsMax: String(entry.repsMax),
             rirMin: entry.rirMin,
             rirMax: entry.rirMax,
+            weightStepKg: entry.weightStepKg,
           }))
         window.clearTimeout(saveTimer.current)
         dirty.current = false
@@ -396,6 +408,26 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [])
 
+  useEffect(() => {
+    if (!removed) {
+      return
+    }
+    const timer = window.setTimeout(() => setRemoved(null), UNDO_VISIBLE_MS)
+    return () => window.clearTimeout(timer)
+  }, [removed])
+
+  const remove = (index: number) => {
+    setRemoved({ item: items[index], index })
+    setItems(items.filter((_, i) => i !== index))
+  }
+
+  const undoRemove = ({ item, index }: RemovedItem) => {
+    const stored = sentEntries.current.some((entry) => entry.exerciseId === item.exercise.id)
+    const restored = { ...item, sendWeightStep: item.sendWeightStep || (!stored && item.weightStepKg !== undefined) }
+    setRemoved(null)
+    setItems([...items.slice(0, index), restored, ...items.slice(index)])
+  }
+
   const move = (index: number, direction: -1 | 1) => {
     const next = [...items]
     const target = index + direction
@@ -411,6 +443,8 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   }
 
   const hasInvalidField = !items.every(isValidItem)
+  const undoable =
+    removed && !selectedIds.has(removed.item.exercise.id) && items.length < MAX_EXERCISES ? removed : null
   const statusText = hasInvalidField ? INVALID_TEXT : STATUS_TEXT[saveStatus]
 
   return (
@@ -448,12 +482,20 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
                 setItems(items.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)))
               }
               onZoneChange={(zone) => setItems(items.map((entry, i) => (i === index ? { ...entry, ...zone } : entry)))}
-              onRemove={() => setItems(items.filter((_, i) => i !== index))}
+              onRemove={() => remove(index)}
               onMove={(direction) => move(index, direction)}
             />
           ))}
         </Reorder.Group>
       )}
+      {undoable ? (
+        <div className="workout-editor__undo" role="status">
+          <span>Removed {undoable.item.exercise.name}</span>
+          <Button size="sm" variant="secondary" onClick={() => undoRemove(undoable)}>
+            Undo
+          </Button>
+        </div>
+      ) : null}
       <div className="workout-editor__footer">
         <span>
           Drag the handle to reorder · sets {MIN_SETS}–{MAX_SETS} · reps {MIN_REPS}–{MAX_REPS} · effort is the reps left

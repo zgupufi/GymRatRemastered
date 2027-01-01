@@ -522,6 +522,42 @@ describe('WorkoutsPage', () => {
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
   })
 
+  it('brings a removed exercise back at its old place with its weight step', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bench Press' }))
+    const rowEntry = { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 }
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [rowEntry]), { timeout: 3000 })
+
+    expect(screen.getByText('Removed Bench Press')).toBeInTheDocument()
+    await expectNoA11yViolations()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    await waitFor(
+      () =>
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
+          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2, weightStepKg: 2.5 },
+          rowEntry,
+        ]),
+      { timeout: 3000 },
+    )
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  })
+
+  it('sends nothing when a removal is undone before it is saved', async () => {
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bench Press' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await new Promise((resolve) => setTimeout(resolve, 900))
+
+    expect(screen.getByRole('spinbutton', { name: 'Sets for Bench Press' })).toHaveValue(4)
+    expect(replaceWorkoutExercises).not.toHaveBeenCalled()
+  })
+
   it('does not save while a set count is out of range', async () => {
     vi.mocked(replaceWorkoutExercises).mockResolvedValue()
     renderPage()

@@ -15,7 +15,7 @@ import { SegmentedControl } from '../../components/ui/SegmentedControl'
 import { Switch } from '../../components/ui/Switch'
 import { useToast } from '../../components/ui/ToastContext'
 import { saveBlob } from '../../lib/download'
-import { readHapticsEnabled, writeHapticsEnabled } from '../../lib/haptics'
+import { canVibrate, readHapticsEnabled, writeHapticsEnabled } from '../../lib/haptics'
 import { readNowPlayingEnabled, writeNowPlayingEnabled } from '../../lib/restNowPlaying'
 import { TrainingLevelPicker } from './TrainingLevelPicker'
 import './SettingsPage.css'
@@ -240,18 +240,20 @@ function PreferencesSection({ user }: { user: UserProfile }) {
             </button>
           </div>
         </div>
-        <div className="settings-page__row">
-          <div className="settings-page__text">
-            <span className="settings-page__key">Vibration</span>
-            <span className="settings-page__hint">
-              <span className="settings-page__long">
-                Completed set, finished workout and end of rest, on phones that support it
+        {canVibrate() ? (
+          <div className="settings-page__row">
+            <div className="settings-page__text">
+              <span className="settings-page__key">Vibration</span>
+              <span className="settings-page__hint">
+                <span className="settings-page__long">
+                  Completed set, finished workout and end of rest, on phones that support it
+                </span>
+                <span className="settings-page__short">Sets, finish and rest end</span>
               </span>
-              <span className="settings-page__short">Sets, finish and rest end</span>
-            </span>
+            </div>
+            <Switch label="Vibration" checked={haptics} onChange={changeHaptics} />
           </div>
-          <Switch label="Vibration" checked={haptics} onChange={changeHaptics} />
-        </div>
+        ) : null}
         <div className="settings-page__row">
           <div className="settings-page__text">
             <span className="settings-page__key">Rest on lock screen</span>
