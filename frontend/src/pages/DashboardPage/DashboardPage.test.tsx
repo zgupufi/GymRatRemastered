@@ -529,6 +529,22 @@ describe('DashboardPage', () => {
     )
   })
 
+  it('does not greet someone who already trained as a new user', async () => {
+    mockWorkouts(2)
+    vi.mocked(getLastSession).mockResolvedValue({
+      sessionId: 's1',
+      startedAt: '2026-11-04T10:00:00Z',
+      durationSeconds: 100,
+      exercises: [],
+    })
+    renderHome()
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Start a workout' })).toBeInTheDocument()
+    expect(screen.queryByText(/Welcome/)).not.toBeInTheDocument()
+    expect(screen.getAllByText('Done')).toHaveLength(2)
+    await expectNoA11yViolations()
+  })
+
   it('offers Add exercises for an empty workout instead of Start', async () => {
     vi.mocked(getWorkoutSummaries).mockResolvedValue({
       items: [{ id: 'w9', name: 'Empty day', exerciseCount: 0, mainMuscles: [] }],
@@ -587,12 +603,41 @@ describe('DashboardPage', () => {
       renderHome()
 
       expect(await screen.findByRole('heading', { level: 1, name: 'Done today' })).toBeInTheDocument()
-      expect(screen.getByText('Length').nextSibling).toHaveTextContent('52:00')
+      expect(screen.getByText('Length').nextSibling).toHaveTextContent('52 min')
       expect(screen.getByText('Sets').nextSibling).toHaveTextContent('2')
       expect(screen.getByText('Volume').nextSibling).toHaveTextContent('1,080 kg')
       expect(screen.getByText('Next up')).toBeInTheDocument()
       expect(screen.queryByText(/tomorrow/i)).not.toBeInTheDocument()
       expect(screen.getByRole('link', { name: 'Train again' })).toHaveAttribute('href', '/workout')
+    })
+
+    it('says next when the only planned day is today’s weekday', async () => {
+      givenSession(new Date('2026-12-30T08:00:00').toISOString())
+      vi.mocked(getSplit).mockResolvedValue(splitWith({ [todayNumber()]: push }))
+      renderHome()
+
+      expect(await screen.findByText('Next Wednesday · Push day')).toBeInTheDocument()
+    })
+
+    it.each([
+      [4515, '1 h 15 min'],
+      [14400, null],
+    ])('shows the length of a session of %i seconds as %s', async (durationSeconds, text) => {
+      givenSession(new Date('2026-12-30T06:00:00').toISOString())
+      vi.mocked(getLastSession).mockResolvedValue({
+        sessionId: 's1',
+        startedAt: new Date('2026-12-30T06:00:00').toISOString(),
+        durationSeconds,
+        exercises: [],
+      })
+      renderHome()
+
+      await screen.findByRole('heading', { level: 1, name: 'Done today' })
+      if (text) {
+        expect(screen.getByText('Length').nextSibling).toHaveTextContent(text)
+      } else {
+        expect(screen.queryByText('Length')).not.toBeInTheDocument()
+      }
     })
 
     it('shows Start workout for a session of yesterday', async () => {

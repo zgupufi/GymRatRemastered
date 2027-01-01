@@ -168,7 +168,7 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
               </button>
               {menuOpen ? (
                 <div className="workout-card__popover" role="menu">
-                  {workout.exerciseCount > 0 && !isRunning ? (
+                  {workout.exerciseCount > 0 && activeWorkout.status === 'none' ? (
                     <button
                       type="button"
                       role="menuitem"

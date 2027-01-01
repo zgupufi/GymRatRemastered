@@ -10,11 +10,11 @@ import { useAuth } from '../../auth/AuthContext'
 import { useActiveWorkout } from '../../components/ActiveWorkout/ActiveWorkoutContext'
 import { DeloadList } from '../../components/Deload/DeloadList'
 import { PendingRatingPrompt } from '../../components/SessionRating/PendingRatingPrompt'
+import { formatDuration } from '../../components/SessionRating/ratingText'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
 import { spring } from '../../lib/motion'
-import { formatClock } from '../../lib/clock'
 import { fromKilograms, unitLabel } from '../../lib/weight'
 import { WORKOUT_PATH } from '../../lib/workoutPath'
 import { useWorkoutsChanged } from '../../lib/workoutsChanged'
@@ -45,11 +45,13 @@ type Plan =
   | { kind: 'empty' }
   | { kind: 'today'; workout: Workout; lastSessionAt: string | null }
   | { kind: 'done'; workout: Workout; last: LastSession; next: { dayName: string; workout: WorkoutSummary } | null }
-  | { kind: 'unplanned'; workouts: WorkoutSummary[] }
+  | { kind: 'unplanned'; workouts: WorkoutSummary[]; hasTrained: boolean }
   | { kind: 'rest'; next: { dayName: string; workout: WorkoutSummary } | null }
 
 type State =
   { status: 'loading' } | { status: 'error' } | { status: 'ready'; plan: Plan; date: string; dayName: string }
+
+const MAX_SHOWN_SECONDS = 4 * 60 * 60
 
 function dayNumber(date: Date): number {
   const jsDay = date.getDay()
@@ -106,7 +108,14 @@ async function loadPlan(signal: AbortSignal, now: Date): Promise<Plan> {
       { sortBy: 'CreatedAt', direction: 'Descending', page: 1, pageSize: 5 },
       signal,
     )
-    return { kind: 'unplanned', workouts: newest.items }
+    const sessions = await Promise.all(
+      newest.items.map((workout) => getLastSession(workout.id, signal).catch(() => null)),
+    )
+    return {
+      kind: 'unplanned',
+      workouts: newest.items,
+      hasTrained: sessions.some((session) => Boolean(session?.startedAt)),
+    }
   }
   const [workout, last] = await Promise.all([
     getWorkout(scheduled.id, signal),
@@ -118,14 +127,18 @@ async function loadPlan(signal: AbortSignal, now: Date): Promise<Plan> {
   return { kind: 'today', workout, lastSessionAt: last?.startedAt ?? null }
 }
 
+function isStepDone(index: number, plan: Plan): boolean {
+  return index === 0 || (index === 2 && plan.kind === 'unplanned' && plan.hasTrained)
+}
+
 function DoneTotals({ last, unit }: { last: LastSession; unit: WeightUnit }) {
   const totals = sessionTotals(last, unit)
   return (
     <dl className="dashboard__totals">
-      {last.durationSeconds ? (
+      {last.durationSeconds && last.durationSeconds < MAX_SHOWN_SECONDS ? (
         <div>
           <dt>Length</dt>
-          <dd>{formatClock(last.durationSeconds)}</dd>
+          <dd>{formatDuration(Math.max(1, Math.round(last.durationSeconds / 60)))}</dd>
         </div>
       ) : null}
       <div>
@@ -305,7 +318,8 @@ export function DashboardPage() {
                 <div className="dashboard__next">
                   <span>Next up</span>
                   <strong>
-                    {state.plan.next.dayName} · {state.plan.next.workout.name}
+                    {state.plan.next.dayName === dayName ? `Next ${dayName}` : state.plan.next.dayName} ·{' '}
+                    {state.plan.next.workout.name}
                   </strong>
                 </div>
               ) : null}
@@ -322,22 +336,30 @@ export function DashboardPage() {
           ) : null}
           {state.plan.kind === 'unplanned' ? (
             <>
-              <p className="dashboard__eyebrow">Welcome, {user?.firstName}</p>
-              <h1 id="dashboard-title">Your first week</h1>
+              <p className="dashboard__eyebrow">{state.plan.hasTrained ? dayName : `Welcome, ${user?.firstName}`}</p>
+              <h1 id="dashboard-title">{state.plan.hasTrained ? 'Start a workout' : 'Your first week'}</h1>
               <ol className="dashboard__steps">
                 {setupSteps.map((step, index) => (
                   <li key={step.title}>
                     <span
                       className={
-                        index === 0 ? 'dashboard__step-number dashboard__step-number--done' : 'dashboard__step-number'
+                        isStepDone(index, state.plan)
+                          ? 'dashboard__step-number dashboard__step-number--done'
+                          : 'dashboard__step-number'
                       }
                       aria-hidden="true"
                     >
-                      {index === 0 ? <Check size={16} /> : index + 1}
+                      {isStepDone(index, state.plan) ? <Check size={16} /> : index + 1}
                     </span>
                     <div>
                       <strong>{step.title}</strong>
-                      <span>{index === 0 ? 'Done' : index === 2 ? 'Start any workout below' : step.description}</span>
+                      <span>
+                        {isStepDone(index, state.plan)
+                          ? 'Done'
+                          : index === 2
+                            ? 'Start any workout below'
+                            : step.description}
+                      </span>
                     </div>
                   </li>
                 ))}
