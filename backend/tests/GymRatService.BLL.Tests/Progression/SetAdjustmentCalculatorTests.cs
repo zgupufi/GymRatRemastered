@@ -101,7 +101,6 @@ public class SetAdjustmentCalculatorTests
             plan.Triggers);
     }
 
-
     [Fact]
     public void Triggers_UseTheShortfall_WhenItReachesPastANarrowRepRange()
     {

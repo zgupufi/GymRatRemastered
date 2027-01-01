@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget } from '../../api/sessions'
 import { loadAdjustment } from '../../test/loadAdjustment'
+import { adviceMessage } from './adviceMessage'
 import { earlyLimitSet, setAdvice } from './setAdvice'
 import { answerAdvice, emptyDraft, type SetDraft } from './sets'
 
@@ -35,8 +36,22 @@ describe('setAdvice', () => {
       weight: '57.5',
       performed: '60',
       shortOfReps: false,
-      ratingIsEasy: false,
+      easierThanZone: false,
     })
+  })
+
+  it.each([
+    ['9', 3, 10, 'left 3 or more reps in reserve'],
+    ['10', 3, 11, 'went past your target'],
+    ['14', 2, 10, 'went past your target'],
+  ])('says why it goes heavier after %s reps rated %i', (reps, effort, targetRepsToFailure, cause) => {
+    const zoned = {
+      ...target,
+      setAdjustment: { ...loadAdjustment, targetRepsToFailure, maximumFittedRepsToFailure: 20 },
+    }
+    const advice = setAdvice([done('60', reps, effort), emptyDraft()], zoned, '60', WeightUnit.Kilograms)
+
+    expect(advice && adviceMessage(advice, 8, WeightUnit.Kilograms)).toContain(cause)
   })
 
   it('says when the sets fell short of the rep range', () => {
@@ -173,6 +188,7 @@ describe('setAdvice', () => {
       expect(adviseWith(coarse, '25', '4', 0)).toMatchObject({ kind: 'lighter', weight: '20' })
       expect(adviseWith(coarse, '10', '9', 3)).toBeNull()
       expect(adviseWith(coarse, '40', '9', 3)).toBeNull()
+      expect(adviseWith(coarse, '25', '13', 3)).toBeNull()
     })
 
     it('keeps one step of room in a session even when the step is over fifteen percent', () => {
