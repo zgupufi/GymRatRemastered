@@ -148,7 +148,7 @@ public static class ProgressionCalculator
         return previous.WeightKg == latest.WeightKg
             && HoldDetails(settings, previous, beforeThat, rules).Count == 0
             && LighterStruggleCount(settings, previous, rules) == 0
-            && previous.Sets.All(set => set.Reps >= settings.RepsMax);
+            && ReachedTheTop(settings, previous);
     }
 
     internal static bool IsUnbeatenSinceTheLatestLighterSession(
@@ -275,13 +275,16 @@ public static class ProgressionCalculator
         return details;
     }
 
+    internal static bool ReachedTheTop(ProgressionSettings settings, ProgressionExposure exposure) =>
+        exposure.TypicalReps >= settings.RepsMax && exposure.Sets.All(set => set.Reps >= Math.Max(settings.RepsMin, settings.RepsMax - 1));
+
     internal static int LimitSetCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules) =>
         exposure.Sets.Count(set => LimitSets.IsLimit(settings, set))
         + LighterStruggleCount(settings, exposure, rules);
 
     private static bool ReachedTheTopWithEnoughInTheTank(ProgressionSettings settings, ProgressionExposure exposure) =>
         exposure.WeightKg > 0
-            && exposure.Sets.All(set => set.Reps >= settings.RepsMax)
+            && ReachedTheTop(settings, exposure)
             && exposure.TypicalReps + exposure.TypicalRepsInReserve.GetValueOrDefault() >= settings.RepsMin + settings.TargetRepsInReserve;
 
     private static int LighterStruggleCount(ProgressionSettings settings, ProgressionExposure exposure, ProgressionRules rules)
@@ -402,7 +405,7 @@ public static class ProgressionCalculator
         var increasedKg = IncreaseWeight(last.WeightKg, settings.WeightStepKg);
         var mayIncrease = LighterStruggleCount(settings, last, rules) == 0;
 
-        if (mayIncrease && last.Sets.All(set => set.Reps >= settings.RepsMax))
+        if (mayIncrease && ReachedTheTop(settings, last))
         {
             if (!IsRealisticRaise(settings, last, previous, increasedKg, rules) && !MayRaiseOnRepsAlone(settings, state, last, increasedKg, rules))
             {

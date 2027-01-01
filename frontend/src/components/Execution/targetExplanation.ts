@@ -140,7 +140,7 @@ const WHY: Record<ProgressionReason, (target: ExerciseTarget) => string> = {
   NoHistory: () => 'No logged sets yet. Pick a weight you can do in this range at the target effort.',
   IncreaseWeight: (target) => {
     if (target.reasonDetails?.includes('TopOfRangeReached')) {
-      return `All your working sets reached ${target.repsMax} reps, so the weight goes up.`
+      return `Your working sets reached ${target.repsMax} reps, so the weight goes up.`
     }
     return target.reasonDetails?.includes('EasierThanTargetEffort')
       ? 'Your sets felt easier than your target effort, so the weight goes up.'

@@ -39,11 +39,50 @@ public class ProgressionCalculatorTests
     {
         // Act
         var added = Calculate(Range, [Set(10, 60), Set(10, 60), Set(8, 60)]);
-        var capped = Calculate(Range, [Set(12, 60), Set(12, 60), Set(11, 60)]);
+        var capped = Calculate(Range, [Set(12, 60), Set(12, 60), Set(10, 60)]);
 
         // Assert
         Assert.Equal((60m, 11, ProgressionReason.AddRep), (added.WeightKg, added.Reps, added.Reason));
         Assert.Equal((60m, 12, ProgressionReason.AddRep), (capped.WeightKg, capped.Reps, capped.Reason));
+    }
+
+    [Theory]
+    [InlineData(12, 12, 11, null, true)]
+    [InlineData(12, 12, 11, 0, true)]
+    [InlineData(12, 12, 11, 1, true)]
+    [InlineData(12, 12, 10, null, false)]
+    [InlineData(12, 12, 9, null, false)]
+    [InlineData(12, 11, 11, null, false)]
+    [InlineData(11, 11, 11, null, false)]
+    [InlineData(12, 12, 12, null, true)]
+    public void Calculate_RaisesTheWeight_WhenTheTypicalSetReachedTheTopAndNoSetWasMoreThanOneRepShort(
+        int first, int second, int third, int? repsInReserve, bool raised)
+    {
+        // Act
+        var target = Calculate(Range, [Set(first, 60, repsInReserve), Set(second, 60, repsInReserve), Set(third, 60, repsInReserve)]);
+
+        // Assert
+        Assert.Equal(raised, target.Reason == ProgressionReason.IncreaseWeight);
+        Assert.Equal(raised ? 62.5m : 60m, target.WeightKg);
+    }
+
+    [Theory]
+    [InlineData(5, 5, 5, 5, 4, false)]
+    [InlineData(5, 5, 5, 5, 5, true)]
+    [InlineData(4, 4, 4, 4, 3, false)]
+    [InlineData(4, 4, 4, 4, 4, true)]
+    [InlineData(6, 8, 8, 8, 6, false)]
+    [InlineData(6, 8, 8, 8, 7, true)]
+    public void Calculate_NeverCountsASetBelowTheRangeAsReachingTheTop(int repsMin, int repsMax, int first, int second, int third, bool raised)
+    {
+        // Arrange
+        var settings = new ProgressionSettings(repsMin, repsMax, 2.5m);
+
+        // Act
+        var target = Calculate(settings, [Set(first, 60), Set(second, 60), Set(third, 60)]);
+
+        // Assert
+        Assert.Equal(raised, target.Reason == ProgressionReason.IncreaseWeight);
     }
 
     [Fact]
