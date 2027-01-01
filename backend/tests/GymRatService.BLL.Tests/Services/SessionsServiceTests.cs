@@ -54,7 +54,7 @@ public class SessionsServiceTests
         _sessions.GetJointAchesAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None)
             .Returns([.. sessions.Take(2).Select(session => new SessionJointAche { SessionId = session.Id, ExerciseId = _exerciseId })]);
         _deloads.GetByExercisesAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), CancellationToken.None)
-            .Returns([new Deload { Id = Guid.CreateVersion7(), UserId = _userId, ExerciseId = _exerciseId, Status = DeloadStatus.Declined, ResolvedAt = Now.AddHours(-1) }]);
+            .Returns([new Deload { Id = Guid.CreateVersion7(), UserId = _userId, ExerciseId = _exerciseId, Status = DeloadStatus.Declined, Trigger = DeloadTrigger.JointAche, ResolvedAt = Now.AddHours(-1) }]);
         var window = new LoadWindow(0, 0, 0, 0, 0m, new FailureCount(0, 0, 0));
         _load.GetTrainingLoadAsync(_userId, CancellationToken.None).Returns(new TrainingLoadState(
             Now, window, window, new LoadComparison(TrainingLoadComparisonStatus.ShortHistory, null, null, null), [], []));

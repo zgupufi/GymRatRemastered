@@ -62,6 +62,25 @@ public class DeloadTimelineTests
         Assert.Equal(Accepted.AddDays(45), timeline.DeclinedAt);
     }
 
+    [Fact]
+    public void From_ReadsTheAcheRefusalsOnly_FromRecordsWithTheJointAcheTrigger()
+    {
+        // Arrange
+        DeloadRecord[] records =
+        [
+            Record(DeloadStatus.Declined, resolvedAt: Accepted.AddDays(10)) with { Trigger = DeloadTrigger.JointAche },
+            Record(DeloadStatus.Declined, resolvedAt: Accepted.AddDays(20)),
+            Record(DeloadStatus.Declined, resolvedAt: Accepted.AddDays(30)) with { Trigger = DeloadTrigger.StallAfterRelief },
+        ];
+
+        // Act
+        var timeline = DeloadTimeline.From(records, Accepted.AddDays(60));
+
+        // Assert
+        Assert.Equal(Accepted.AddDays(30), timeline.DeclinedAt);
+        Assert.Equal(Accepted.AddDays(10), timeline.AcheDeclinedAt);
+    }
+
     private static DeloadRecord Record(
         DeloadStatus status, DateTimeOffset? startsAt = null, DateTimeOffset? endsAt = null, DateTimeOffset? resolvedAt = null) =>
         new(Guid.CreateVersion7(), status, Accepted, startsAt, endsAt, resolvedAt);
