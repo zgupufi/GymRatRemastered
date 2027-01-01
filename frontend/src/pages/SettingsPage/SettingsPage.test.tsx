@@ -73,6 +73,7 @@ describe('SettingsPage', () => {
   })
 
   beforeEach(() => {
+    Object.defineProperty(navigator, 'vibrate', { value: () => true, configurable: true })
     vi.mocked(getUserProfile).mockResolvedValue(PROFILE)
     vi.mocked(updateUserSettings).mockResolvedValue(undefined)
     vi.mocked(changePassword).mockResolvedValue(undefined)
@@ -81,6 +82,7 @@ describe('SettingsPage', () => {
 
   afterEach(() => {
     cleanup()
+    Reflect.deleteProperty(navigator, 'vibrate')
     localStorage.clear()
     setAccessToken(null)
     vi.resetAllMocks()
@@ -211,6 +213,15 @@ describe('SettingsPage', () => {
     expect(vibration).not.toBeChecked()
     expect(localStorage.getItem('gymrat.haptics')).toBe('off')
     expect(updateUserSettings).not.toHaveBeenCalled()
+  })
+
+  it('hides vibration where the browser cannot vibrate', async () => {
+    Reflect.deleteProperty(navigator, 'vibrate')
+
+    await openSettings()
+
+    expect(screen.queryByText('Vibration')).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Rest on lock screen' })).toBeInTheDocument()
   })
 
   it('shows vibration as off when it was turned off on this device', async () => {
