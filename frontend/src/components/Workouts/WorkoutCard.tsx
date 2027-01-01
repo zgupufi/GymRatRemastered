@@ -18,9 +18,10 @@ const MAX_NAME_LENGTH = 100
 interface WorkoutCardProps {
   workout: WorkoutSummary
   startExpanded?: boolean
+  onDeleted?: () => void
 }
 
-export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps) {
+export function WorkoutCard({ workout, startExpanded = false, onDeleted }: WorkoutCardProps) {
   const { showToast } = useToast()
   const navigate = useNavigate()
   const activeWorkout = useActiveWorkout()
@@ -75,6 +76,7 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
 
   const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Tab') {
+      menuButtonRef.current?.focus()
       setMenuOpen(false)
       return
     }
@@ -96,6 +98,12 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
   const cancelDelete = () => {
     setConfirmingDelete(false)
     menuButtonRef.current?.focus()
+  }
+
+  const handleConfirmKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'Escape' && !busy) {
+      cancelDelete()
+    }
   }
 
   useEffect(() => {
@@ -147,6 +155,7 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
     try {
       await deleteWorkout(workout.id)
       markWorkoutDeleted(workout.id)
+      onDeleted?.()
       announceWorkoutsChanged('page')
     } catch {
       showToast('error', 'Could not delete the workout. Try again.')
@@ -269,10 +278,24 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
             </span>
           </p>
           <div>
-            <Button ref={cancelDeleteRef} size="sm" variant="secondary" onClick={cancelDelete} disabled={busy}>
+            <Button
+              ref={cancelDeleteRef}
+              size="sm"
+              variant="secondary"
+              onClick={cancelDelete}
+              onKeyDown={handleConfirmKeyDown}
+              disabled={busy}
+            >
               Cancel
             </Button>
-            <Button size="sm" variant="danger" onClick={remove} loading={busy} disabled={isRunning}>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={remove}
+              onKeyDown={handleConfirmKeyDown}
+              loading={busy}
+              disabled={isRunning}
+            >
               Delete
             </Button>
           </div>

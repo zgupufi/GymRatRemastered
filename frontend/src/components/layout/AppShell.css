@@ -99,6 +99,10 @@
   }
 }
 
+.page__header h1:focus {
+  outline: none;
+}
+
 .page__header h1 {
   padding-bottom: 0.1em;
 }

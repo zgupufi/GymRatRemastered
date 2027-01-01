@@ -288,6 +288,16 @@ describe('AppRoutes', () => {
     await screen.findByRole('heading', { level: 1, name: 'Split' })
     expect(region).toHaveFocus()
     expect(screen.getByText('Split · GymRat')).toHaveAttribute('role', 'status')
+    expect(region).not.toHaveAccessibleName()
+    expect(region).not.toHaveAttribute('role')
+  })
+
+  it('stays quiet when the first address redirects before the user did anything', async () => {
+    renderAt('/workout-execution')
+    await screen.findByRole('heading', { level: 1, name: 'Rest day' })
+
+    expect(document.querySelector('.app-shell__page')).not.toHaveFocus()
+    expect(screen.queryByText('Workout · GymRat')).not.toBeInTheDocument()
   })
 
   it('leaves the focus alone when the address changes inside a workout', async () => {

@@ -307,6 +307,38 @@ describe('WorkoutsPage', () => {
     expect(screen.getByRole('button', { name: 'More actions for Push day' })).toHaveFocus()
   })
 
+  it('cancels the delete question with Escape', async () => {
+    renderPage()
+    await openMenu('Push day', 'Delete')
+    await userEvent.keyboard('{Escape}')
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More actions for Push day' })).toHaveFocus()
+    expect(deleteWorkout).not.toHaveBeenCalled()
+  })
+
+  it('moves the focus to the page heading after a delete', async () => {
+    vi.mocked(deleteWorkout).mockResolvedValue()
+    renderPage()
+    await openMenu('Push day', 'Delete')
+    vi.mocked(getWorkoutSummaries).mockResolvedValue(page([pull]))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(screen.queryByText('Push day')).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { level: 1, name: 'Workouts' })).toHaveFocus()
+  })
+
+  it('goes on from the menu button when Tab closes the workout menu', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const more = await screen.findByRole('button', { name: 'More actions for Push day' })
+    await user.click(more)
+    await user.tab({ shift: true })
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Push day' })).toHaveFocus()
+  })
+
   it('moves through the workout menu with the arrow keys', async () => {
     const user = userEvent.setup()
     renderPage()
