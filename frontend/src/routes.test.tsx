@@ -276,6 +276,38 @@ describe('AppRoutes', () => {
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
   })
 
+  it('announces a page change and moves the focus to the new page', async () => {
+    renderAt('/workouts')
+    await screen.findByRole('heading', { level: 1, name: 'Workouts' })
+    const region = document.querySelector('.app-shell__page')
+    expect(region).not.toHaveFocus()
+    expect(screen.queryByText('Split · GymRat')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getAllByRole('link', { name: 'Split' })[0])
+
+    await screen.findByRole('heading', { level: 1, name: 'Split' })
+    expect(region).toHaveFocus()
+    expect(screen.getByText('Split · GymRat')).toHaveAttribute('role', 'status')
+    expect(region).not.toHaveAccessibleName()
+    expect(region).not.toHaveAttribute('role')
+  })
+
+  it('stays quiet when the first address redirects before the user did anything', async () => {
+    renderAt('/workout-execution')
+    await screen.findByRole('heading', { level: 1, name: 'Rest day' })
+
+    expect(document.querySelector('.app-shell__page')).not.toHaveFocus()
+    expect(screen.queryByText('Workout · GymRat')).not.toBeInTheDocument()
+  })
+
+  it('leaves the focus alone when the address changes inside a workout', async () => {
+    renderAt('/workout/old-session')
+    await screen.findByRole('heading', { level: 1, name: 'Rest day' })
+
+    expect(document.querySelector('.app-shell__page')).not.toHaveFocus()
+    expect(screen.queryByText('Workout · GymRat')).not.toBeInTheDocument()
+  })
+
   it('goes back to the library from an exercise opened directly', async () => {
     renderAt('/exercises/0199e0a1-7c3e-7b5a-9d2f-3f6f0c1a2b3c')
 
