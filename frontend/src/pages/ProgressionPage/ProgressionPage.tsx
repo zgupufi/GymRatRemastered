@@ -57,7 +57,8 @@ interface Quick {
 }
 
 type ProgressState =
-  { key: string; status: 'error' } | { key: string; status: 'loaded'; points: ProgressPoint[]; omittedDays: number }
+  | { key: string; status: 'error' }
+  | { key: string; status: 'loaded'; points: ProgressPoint[]; omittedDays: number; isAssisted: boolean }
 
 function todaySplitDay(): number {
   return ((new Date().getDay() + 6) % 7) + 1
@@ -165,7 +166,15 @@ export function ProgressionPage() {
     const controller = new AbortController()
     const key = `${exerciseId}|${range}|${reloadKey}`
     getExerciseProgress(exerciseId, controller.signal, range)
-      .then((result) => setProgress({ key, status: 'loaded', points: result.points, omittedDays: result.omittedDays }))
+      .then((result) =>
+        setProgress({
+          key,
+          status: 'loaded',
+          points: result.points,
+          omittedDays: result.omittedDays,
+          isAssisted: result.isAssisted === true,
+        }),
+      )
       .catch(() => {
         if (!controller.signal.aborted) {
           setProgress({ key, status: 'error' })
@@ -316,7 +325,19 @@ export function ProgressionPage() {
               </Button>
             </div>
           ) : null}
-          {current?.status === 'loaded' && current.points.length === 0 && current.omittedDays > 0 ? (
+          {current?.status === 'loaded' && current.isAssisted ? (
+            <div className="progression-page__empty">
+              <span className="progression-page__icon" aria-hidden="true">
+                <Activity size={22} />
+              </span>
+              <strong>Not available for assisted exercises</strong>
+              <p>The help is not a load, so your strength can&apos;t be estimated from it.</p>
+            </div>
+          ) : null}
+          {current?.status === 'loaded' &&
+          !current.isAssisted &&
+          current.points.length === 0 &&
+          current.omittedDays > 0 ? (
             <div className="progression-page__empty">
               <span className="progression-page__icon" aria-hidden="true">
                 <Activity size={22} />
@@ -328,7 +349,10 @@ export function ProgressionPage() {
               </p>
             </div>
           ) : null}
-          {current?.status === 'loaded' && current.points.length === 0 && current.omittedDays === 0 ? (
+          {current?.status === 'loaded' &&
+          !current.isAssisted &&
+          current.points.length === 0 &&
+          current.omittedDays === 0 ? (
             <div className="progression-page__empty">
               <span className="progression-page__icon" aria-hidden="true">
                 <Activity size={22} />
