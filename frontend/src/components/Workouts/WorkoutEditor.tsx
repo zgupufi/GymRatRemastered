@@ -42,6 +42,7 @@ interface EditItem {
 interface RemovedItem {
   item: EditItem
   index: number
+  previousId: string | null
 }
 
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; items: EditItem[] }
@@ -55,7 +56,7 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'error'
 type Entry = ReturnType<typeof toEntries>[number]
 
 const AUTOSAVE_DELAY_MS = 600
-const UNDO_VISIBLE_MS = 8000
+const UNDO_VISIBLE_MS = 15_000
 
 const STATUS_TEXT: Record<SaveStatus, string> = {
   idle: '',
@@ -119,7 +120,7 @@ interface RowProps {
   onSetsChange: (value: string) => void
   onRangeChange: (patch: Partial<Pick<EditItem, 'repsMin' | 'repsMax'>>) => void
   onZoneChange: (zone: EffortZone) => void
-  onRemove: () => void
+  onRemove: (byKeyboard: boolean) => void
   onMove: (direction: -1 | 1) => void
 }
 
@@ -215,7 +216,8 @@ function ExerciseRow({ item, index, count, onSetsChange, onRangeChange, onZoneCh
         type="button"
         className="icon-button icon-button--danger"
         aria-label={`Remove ${exercise.name}`}
-        onClick={onRemove}
+        data-remove={exercise.id}
+        onClick={(event) => onRemove(event.detail === 0)}
       >
         <Trash2 size={16} aria-hidden="true" />
       </button>
@@ -241,7 +243,11 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   const saveSequence = useRef(0)
   const externalChanges = useRef(0)
   const [revision, setRevision] = useState(0)
-  const [removed, setRemoved] = useState<RemovedItem | null>(null)
+  const [removed, setRemoved] = useState<RemovedItem[]>([])
+  const [undoFocused, setUndoFocused] = useState(false)
+  const editorRef = useRef<HTMLDivElement>(null)
+  const undoRef = useRef<HTMLButtonElement>(null)
+  const focusNext = useRef<string | null>(null)
 
   useEffect(() => {
     showToastRef.current = showToast
@@ -257,7 +263,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     saveSequence.current += 1
     externalChanges.current += 1
     setSaveStatus('idle')
-    setRemoved(null)
+    setRemoved([])
     setState({ status: 'loading' })
     setRevision((value) => value + 1)
   })
@@ -328,6 +334,19 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
     [workoutId],
   )
 
+  const forgetSentSteps = useCallback((entries: Entry[]) => {
+    const withStep = new Set(entries.filter((entry) => 'weightStepKg' in entry).map((entry) => entry.exerciseId))
+    if (withStep.size === 0 || sentKey.current !== JSON.stringify(entries)) {
+      return
+    }
+    const clear = (items: EditItem[]) =>
+      items.map((item) => (withStep.has(item.exercise.id) ? { ...item, sendWeightStep: false } : item))
+    sentEntries.current = entries.map((entry) => ({ ...entry, weightStepKg: undefined }))
+    sentKey.current = JSON.stringify(sentEntries.current)
+    latest.current = clear(latest.current)
+    setState((current) => (current.status === 'ready' ? { status: 'ready', items: latest.current } : current))
+  }, [])
+
   const nextEntries = useCallback((items: EditItem[]): Entry[] | null => {
     const entries = entriesToSave(items, sentEntries.current)
     return JSON.stringify(entries) === sentKey.current ? null : entries
@@ -348,6 +367,7 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
       setSaveStatus('saving')
       try {
         await send(entries)
+        forgetSentSteps(entries)
         if (sequence === saveSequence.current) {
           failed.current = false
           setSaveStatus(dirty.current ? 'saving' : 'saved')
@@ -366,14 +386,14 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
         }
       }
     },
-    [send, nextEntries, workoutId],
+    [send, nextEntries, forgetSentSteps, workoutId],
   )
 
   const setItems = (next: EditItem[]) => {
     latest.current = next
     dirty.current = true
     window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(() => void persist(next), AUTOSAVE_DELAY_MS)
+    saveTimer.current = window.setTimeout(() => void persist(latest.current), AUTOSAVE_DELAY_MS)
     setState({ status: 'ready', items: next })
   }
 
@@ -409,23 +429,42 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
   }, [])
 
   useEffect(() => {
-    if (!removed) {
+    if (removed.length === 0 || undoFocused) {
       return
     }
-    const timer = window.setTimeout(() => setRemoved(null), UNDO_VISIBLE_MS)
+    const timer = window.setTimeout(() => setRemoved([]), UNDO_VISIBLE_MS)
     return () => window.clearTimeout(timer)
+  }, [removed, undoFocused])
+
+  useEffect(() => {
+    const id = focusNext.current
+    focusNext.current = null
+    if (id === 'undo') {
+      undoRef.current?.focus()
+    } else if (id) {
+      editorRef.current?.querySelector<HTMLElement>(`[data-remove="${id}"]`)?.focus()
+    }
   }, [removed])
 
-  const remove = (index: number) => {
-    setRemoved({ item: items[index], index })
+  const remove = (index: number, byKeyboard: boolean) => {
+    focusNext.current = byKeyboard ? 'undo' : null
+    setRemoved((current) => [
+      ...current,
+      { item: items[index], index, previousId: items[index - 1]?.exercise.id ?? null },
+    ])
     setItems(items.filter((_, i) => i !== index))
   }
 
-  const undoRemove = ({ item, index }: RemovedItem) => {
+  const undoRemove = (entry: RemovedItem) => {
+    const { item, index, previousId } = entry
+    const previous = previousId ? items.findIndex((other) => other.exercise.id === previousId) : -1
+    const place = previous >= 0 ? previous + 1 : index
     const stored = sentEntries.current.some((entry) => entry.exerciseId === item.exercise.id)
     const restored = { ...item, sendWeightStep: item.sendWeightStep || (!stored && item.weightStepKg !== undefined) }
-    setRemoved(null)
-    setItems([...items.slice(0, index), restored, ...items.slice(index)])
+    focusNext.current = item.exercise.id
+    setUndoFocused(false)
+    setRemoved((current) => current.filter((other) => other !== entry))
+    setItems([...items.slice(0, place), restored, ...items.slice(place)])
   }
 
   const move = (index: number, direction: -1 | 1) => {
@@ -444,11 +483,11 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
 
   const hasInvalidField = !items.every(isValidItem)
   const undoable =
-    removed && !selectedIds.has(removed.item.exercise.id) && items.length < MAX_EXERCISES ? removed : null
+    items.length < MAX_EXERCISES ? removed.findLast((entry) => !selectedIds.has(entry.item.exercise.id)) : undefined
   const statusText = hasInvalidField ? INVALID_TEXT : STATUS_TEXT[saveStatus]
 
   return (
-    <div className="workout-editor">
+    <div className="workout-editor" ref={editorRef}>
       <ExercisePicker
         full={items.length >= MAX_EXERCISES}
         selectedIds={selectedIds}
@@ -482,16 +521,26 @@ export function WorkoutEditor({ workoutId }: WorkoutEditorProps) {
                 setItems(items.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)))
               }
               onZoneChange={(zone) => setItems(items.map((entry, i) => (i === index ? { ...entry, ...zone } : entry)))}
-              onRemove={() => remove(index)}
+              onRemove={(byKeyboard) => remove(index, byKeyboard)}
               onMove={(direction) => move(index, direction)}
             />
           ))}
         </Reorder.Group>
       )}
+      <p className="visually-hidden" role="status">
+        {undoable ? `Removed ${undoable.item.exercise.name}. Undo is available.` : ''}
+      </p>
       {undoable ? (
-        <div className="workout-editor__undo" role="status">
+        <div className="workout-editor__undo">
           <span>Removed {undoable.item.exercise.name}</span>
-          <Button size="sm" variant="secondary" onClick={() => undoRemove(undoable)}>
+          <Button
+            ref={undoRef}
+            size="sm"
+            variant="secondary"
+            onFocus={() => setUndoFocused(true)}
+            onBlur={() => setUndoFocused(false)}
+            onClick={() => undoRemove(undoable)}
+          >
             Undo
           </Button>
         </div>

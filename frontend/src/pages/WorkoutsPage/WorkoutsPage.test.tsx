@@ -544,6 +544,65 @@ describe('WorkoutsPage', () => {
       { timeout: 3000 },
     )
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+
+    const sets = screen.getByRole('spinbutton', { name: 'Sets for Bench Press' })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '5')
+
+    await waitFor(
+      () =>
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
+          { exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+          rowEntry,
+        ]),
+      { timeout: 3000 },
+    )
+  })
+
+  it('undoes two removals one after the other and keeps the order', async () => {
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bench Press' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+
+    expect(screen.getByText('Removed Barbell Row')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByText('Removed Bench Press')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    const names = screen.getAllByRole('button', { name: /^Remove / }).map((button) => button.getAttribute('aria-label'))
+    expect(names).toEqual(['Remove Bench Press', 'Remove Barbell Row'])
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  })
+
+  it('puts a removed exercise back after the one that stood before it', async () => {
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search exercises' }), 'sq')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add Squat' }))
+    fireEvent.keyDown(screen.getByRole('button', { name: /Reorder Squat/ }), { key: 'ArrowUp' })
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    const names = screen.getAllByRole('button', { name: /^Remove / }).map((button) => button.getAttribute('aria-label'))
+    expect(names).toEqual(['Remove Squat', 'Remove Bench Press', 'Remove Barbell Row'])
+  })
+
+  it('moves the focus to Undo after a removal with the keyboard and back to the exercise', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    screen.getByRole('button', { name: 'Remove Bench Press' }).focus()
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByRole('button', { name: 'Remove Bench Press' })).toHaveFocus()
   })
 
   it('sends nothing when a removal is undone before it is saved', async () => {
