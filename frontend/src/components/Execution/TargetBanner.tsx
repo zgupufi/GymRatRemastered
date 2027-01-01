@@ -1,8 +1,8 @@
 import { useRef } from 'react'
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget, ProgressionReason } from '../../api/sessions'
-import { displayWeight, unitLabel } from '../../lib/weight'
 import { DeloadOfferCard } from '../Deload/DeloadOfferCard'
+import { formatWeight } from './formatWeight'
 import { effortZoneLabel, type EffortZone } from '../Workouts/effortZones'
 import {
   hasFewerSets,
@@ -38,14 +38,6 @@ const REASON_LABELS: Record<ProgressionReason, string> = {
   ReducedVolume: 'Fewer sets',
   ReducedLoadAndVolume: 'Lighter day',
   Deload: 'Deload',
-}
-
-function formatWeight(weightKg: number, unit: WeightUnit, bodyweight: boolean): string {
-  const load = `${displayWeight(weightKg, unit)} ${unitLabel(unit).toLowerCase()}`
-  if (weightKg === 0) {
-    return 'Bodyweight'
-  }
-  return bodyweight ? `Bodyweight + ${load}` : load
 }
 
 function Footer({ footer }: { footer: TargetFooter }) {

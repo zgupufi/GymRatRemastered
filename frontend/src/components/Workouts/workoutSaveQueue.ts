@@ -12,3 +12,17 @@ export function enqueueWorkoutSave<T>(workoutId: string, save: () => Promise<T>)
   )
   return result
 }
+
+const deleted = new Set<string>()
+
+export function markWorkoutDeleted(workoutId: string): void {
+  deleted.add(workoutId)
+}
+
+export function isWorkoutDeleted(workoutId: string): boolean {
+  return deleted.has(workoutId)
+}
+
+export function resetDeletedWorkouts(): void {
+  deleted.clear()
+}

@@ -7,10 +7,17 @@ import { AppShell } from './AppShell'
 
 vi.mock('../../api/sessions')
 vi.mock('../../api/workouts')
-vi.mock('../Chat/ChatWidget', () => ({ ChatWidget: () => <div>chat widget</div> }))
+vi.mock('../Chat/ChatWidget', () => ({
+  ChatWidget: ({ hidden, owner }: { hidden: boolean; owner: string }) =>
+    hidden ? null : <div>chat widget {owner}</div>,
+}))
+
+function authFor(status: AuthStatus, id: string) {
+  return { status, user: { id } } as AuthApi
+}
 
 function renderShell(path: string, status: AuthStatus) {
-  const auth = { status } as AuthApi
+  const auth = authFor(status, 'u-ana')
   window.scrollTo = vi.fn()
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -33,11 +40,40 @@ describe('AppShell chat widget', () => {
   it('shows the chat when logged in', async () => {
     renderShell('/workouts', 'authenticated')
 
-    expect(await screen.findByText('chat widget')).toBeInTheDocument()
+    expect(await screen.findByText('chat widget u-ana')).toBeInTheDocument()
+  })
+
+  it('shows a new chat when another user logs in while the status stays authenticated', async () => {
+    window.scrollTo = vi.fn()
+    const tree = (id: string) => (
+      <MemoryRouter initialEntries={['/workouts']}>
+        <AuthContext.Provider value={authFor('authenticated', id)}>
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route path="*" element={<p>page</p>} />
+            </Route>
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>
+    )
+    const { rerender } = render(tree('u-ana'))
+    expect(await screen.findByText('chat widget u-ana')).toBeInTheDocument()
+
+    rerender(tree('u-bogdan'))
+
+    expect(await screen.findByText('chat widget u-bogdan')).toBeInTheDocument()
+    expect(screen.queryByText('chat widget u-ana')).not.toBeInTheDocument()
   })
 
   it('hides the chat on the workout execution page', async () => {
     renderShell('/workout/s1', 'authenticated')
+    await act(() => vi.dynamicImportSettled())
+
+    expect(screen.queryByText('chat widget')).not.toBeInTheDocument()
+  })
+
+  it('hides the chat on the settings page', async () => {
+    renderShell('/settings', 'authenticated')
     await act(() => vi.dynamicImportSettled())
 
     expect(screen.queryByText('chat widget')).not.toBeInTheDocument()

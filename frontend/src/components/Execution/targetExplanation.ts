@@ -231,11 +231,13 @@ export function targetAdjustment(target: ExerciseTarget): TargetAdjustment | nul
   const modifiers = target.modifiers ?? []
   const readiness = readinessLines(modifiers)
   const fatigue = FATIGUE_LINES.filter(([modifier]) => modifiers.includes(modifier)).map(([, line]) => line)
-  const lines = [...readiness, ...fatigue]
+  const ache = modifiers.includes('JointAcheHeldWeight') ? ['The weight stays while this exercise keeps hurting.'] : []
+  const lines = [...readiness, ...ache, ...fatigue]
   if (lines.length === 0) {
     return null
   }
-  return { title: readiness.length > 0 ? 'Adjusted for low readiness' : 'Recent fatigue', lines }
+  const title = readiness.length > 0 ? 'Adjusted for low readiness' : ache.length > 0 ? 'Joint ache' : 'Recent fatigue'
+  return { title, lines }
 }
 
 function effortTip(reasons: ConfidenceReason[]): string | undefined {

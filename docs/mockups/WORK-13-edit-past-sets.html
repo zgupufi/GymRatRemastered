@@ -1,0 +1,49 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--bg:#05070d;--surface:#111725;--text:#f5f7fb;--text-2:#b4bccc;--text-3:#8b95a9;--emerald:#22c58b;--red:#ff6b6d;--hair:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0}
+body{background:#000;color:var(--text);font-family:-apple-system,'Segoe UI',system-ui,sans-serif;padding:28px;width:1240px}
+.title{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin-bottom:10px}
+.row{display:flex;gap:24px;align-items:flex-start}
+.phone{background:var(--bg);border:1px solid var(--hair);border-radius:28px;width:375px;height:720px;padding:20px 16px;flex:none;overflow:hidden}
+h2{font-size:20px;margin-bottom:4px}.meta{color:var(--text-3);font-size:13px;margin-bottom:14px}
+h4{font-size:15px;margin:14px 0 6px}
+.hd,.set{display:grid;grid-template-columns:34px 1fr 1.2fr 1fr 44px;gap:6px;align-items:center}
+.hd{color:var(--text-3);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding:0 0 4px}
+.set{padding:4px 0;border-top:1px solid var(--hair)}
+.in{height:44px;border-radius:10px;background:rgba(0,0,0,.25);border:1px solid var(--text-3);display:grid;place-items:center;font-size:16px}
+.in.bad{border-color:var(--red)}
+.x{width:44px;height:44px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid var(--hair);display:grid;place-items:center;color:var(--text-2);font-size:18px}
+.x.off{opacity:.35}
+.add{margin-top:8px;height:44px;border-radius:12px;border:1px dashed var(--text-3);display:grid;place-items:center;color:var(--text-2);font-size:14px}
+.actions{display:flex;gap:8px;margin-top:16px}.btn{flex:1;height:44px;border-radius:12px;display:grid;place-items:center;background:rgba(255,255,255,.08);border:1px solid var(--hair);font-size:14px}
+.btn.p{background:var(--emerald);color:#03140d;font-weight:600}
+.err{color:var(--red);font-size:13px;margin:10px 0;line-height:1.4}
+.hint{color:var(--text-3);font-size:12px;margin-top:6px;line-height:1.4}
+</style></head><body><div class="row">
+<div><div class="title">Edit sets: remove and add</div><div class="phone">
+<h2>Edit sets</h2><div class="meta">Upper Body A · Thu, Dec 24</div>
+<h4>Bench Press</h4>
+<div class="hd"><span>Set</span><span>Reps</span><span>Weight (kg)</span><span>RIR</span><span></span></div>
+<div class="set"><b>1</b><div class="in">8</div><div class="in">80</div><div class="in">2</div><div class="x">✕</div></div>
+<div class="set"><b>2</b><div class="in">8</div><div class="in">80</div><div class="in">2</div><div class="x">✕</div></div>
+<div class="set"><b>3</b><div class="in">8</div><div class="in">80</div><div class="in">–</div><div class="x">✕</div></div>
+<div class="add">+ Add set</div>
+<h4>Cable Fly</h4>
+<div class="hd"><span>Set</span><span>Reps</span><span>Weight (kg)</span><span>RIR</span><span></span></div>
+<div class="set"><b>1</b><div class="in">12</div><div class="in">20</div><div class="in">1</div><div class="x">✕</div></div>
+<div class="add">+ Add set</div>
+<div class="actions"><div class="btn">Cancel</div><div class="btn p">Save changes</div></div></div></div>
+<div><div class="title">Only set left, and a refused save</div><div class="phone">
+<h2>Edit sets</h2><div class="meta">Upper Body A · Thu, Dec 24</div>
+<h4>Bench Press</h4>
+<div class="hd"><span>Set</span><span>Reps</span><span>Weight (kg)</span><span>RIR</span><span></span></div>
+<div class="set"><b>1</b><div class="in">8</div><div class="in">80</div><div class="in">2</div><div class="x off">✕</div></div>
+<div class="hint">This is the last set of the workout. To remove it, delete the session.</div>
+<div class="add">+ Add set</div>
+<div class="err">This workout was changed on another device. Please check the sets.</div>
+<div class="actions"><div class="btn">Cancel</div><div class="btn p">Save changes</div></div></div></div>
+<div><div class="title">Page buttons at 44 px</div><div class="phone"><div class="hint" style="font-size:14px">The History page buttons (Previous, Next) are 44 px high, as the work file asked for the page buttons of 19-1.</div>
+<div class="actions" style="margin-top:20px"><div class="btn">Previous</div><div class="btn">Next</div></div></div></div>
+</div></body></html>
