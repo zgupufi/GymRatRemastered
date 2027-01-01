@@ -14,7 +14,7 @@ export type SetAdvice =
       reps: string
       performed: string
       shortOfReps: boolean
-      ratingIsEasy: boolean
+      easierThanZone: boolean
     }
   | { kind: 'keep'; setNumber: number; performed: string }
   | {
@@ -175,7 +175,7 @@ export function setAdvice(
     reps: repsAt(adjustment, target, source, performedWeight, Number(weight)),
     performed,
     shortOfReps: reps < target.repsMin,
-    ratingIsEasy: source.effort === 3,
+    easierThanZone: source.effort === 3 && adjustment.targetRepsToFailure - target.repsMin < 3,
   }
 }
 

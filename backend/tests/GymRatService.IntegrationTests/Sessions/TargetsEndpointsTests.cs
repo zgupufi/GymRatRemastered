@@ -216,6 +216,7 @@ public sealed class TargetsEndpointsTests : IDisposable
             await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(9, 100, 2), new(9, 100, 2), new(9, 100, 2)] });
         }
 
+        var normal = await GetSingleTargetAsync(client, workoutId);
         for (var session = 0; session < 2; session++)
         {
             await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(6, 100, 0), new(5, 100, 0), new(5, 100, 0)] });
@@ -228,6 +229,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         var target = Assert.Single(targets!);
         Assert.Equal((97.5m, 8, ProgressionReason.ReducedLoadAndVolume), (target.WeightKg!.Value, target.Reps, target.Reason));
         Assert.Equal((2, 3, (DateTimeOffset?)null), (target.Sets, target.PlannedSets!.Value, target.ReliefEndsAt));
+        Assert.Contains(normal.SetAdjustment!.Triggers, trigger => trigger.HeavierFromReps is not null);
         Assert.All(target.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
         Assert.Equal(2, target.SetAdjustment!.EarlySetCount);
         Assert.Equal((100m, StrengthEstimateBasis.RirAdjusted), (target.LastWeightKg!.Value, target.EstimateBasis!.Value));
@@ -294,6 +296,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal((2, 3), (target.Sets, target.PlannedSets!.Value));
         Assert.Null(target.ReliefEndsAt);
         Assert.All(target.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+        Assert.Contains(afterOneReading.SetAdjustment!.Triggers, trigger => trigger.HeavierFromReps is not null);
         Assert.Equal(3, Assert.Single(workout!.Exercises).TargetSets);
     }
 
@@ -683,6 +686,30 @@ public sealed class TargetsEndpointsTests : IDisposable
         Assert.Equal((90m, 8, ProgressionReason.Hold, StrengthConfidence.Low), (after.WeightKg!.Value, after.Reps, after.Reason, after.Confidence));
         Assert.Equal([StrengthConfidenceReason.LongBreak], after.ConfidenceReasons);
         Assert.Null(after.DeloadOffer);
+    }
+
+    [Fact]
+    public async Task GetTargets_SendsNoHeavierRule_ForTheFirstSessionBackFromABreak()
+    {
+        // Arrange
+        var (bench, _, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, new WorkoutExerciseRequest(bench.Id, 3));
+        for (var session = 0; session < 5; session++)
+        {
+            await CompleteSessionAsync(client, workoutId, new() { [bench.Id] = [new(12, 100, 2), new(12, 100, 2), new(12, 100, 2)] });
+        }
+
+        var before = await GetSingleTargetAsync(client, workoutId);
+        _factory.Time.Advance(TimeSpan.FromDays(35));
+
+        // Act
+        var after = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.Contains(before.SetAdjustment!.Triggers, trigger => trigger.HeavierFromReps is not null);
+        Assert.All(after.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+        Assert.Contains(after.SetAdjustment.Triggers, trigger => trigger.LighterUpToReps is not null);
     }
 
     [Fact]

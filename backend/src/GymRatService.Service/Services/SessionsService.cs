@@ -786,6 +786,8 @@ public class SessionsService(
         var hasHistory = target.Reason != ProgressionReason.NoHistory;
         var allowsHeavier = current is null
             && offer is null
+            && !isAfterBreak
+            && !modified.Modifiers.Contains(TargetModifier.JointAcheHeldWeight)
             && !ReliefReasons.Contains(target.Reason)
             && !target.Details.Contains(TargetReasonDetail.LoadReduced)
             && !target.Details.Contains(TargetReasonDetail.RepsBelowRange)
