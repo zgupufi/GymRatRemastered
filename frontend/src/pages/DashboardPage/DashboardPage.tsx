@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion } from 'motion/react'
-import { BookOpen, CalendarDays, ChevronRight, Dumbbell, LineChart, Play, type LucideIcon } from 'lucide-react'
+import { BookOpen, CalendarDays, Check, ChevronRight, Dumbbell, LineChart, Play, type LucideIcon } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { getLastSession } from '../../api/sessions'
+import { WeightUnit } from '../../api/auth'
+import { getLastSession, type LastSession } from '../../api/sessions'
 import { getSplit, type SplitDay } from '../../api/split'
 import { getWorkout, getWorkoutSummaries, type Workout, type WorkoutSummary } from '../../api/workouts'
 import { useAuth } from '../../auth/AuthContext'
 import { useActiveWorkout } from '../../components/ActiveWorkout/ActiveWorkoutContext'
 import { DeloadList } from '../../components/Deload/DeloadList'
 import { PendingRatingPrompt } from '../../components/SessionRating/PendingRatingPrompt'
+import { formatDuration } from '../../components/SessionRating/ratingText'
 import { Button } from '../../components/ui/Button'
 import { ButtonLink } from '../../components/ui/ButtonLink'
 import { Spinner } from '../../components/ui/Spinner'
 import { spring } from '../../lib/motion'
+import { fromKilograms, unitLabel } from '../../lib/weight'
 import { WORKOUT_PATH } from '../../lib/workoutPath'
 import { useWorkoutsChanged } from '../../lib/workoutsChanged'
 import { DAY_NAMES } from '../../lib/dayNames'
@@ -41,10 +44,14 @@ const setupSteps = [
 type Plan =
   | { kind: 'empty' }
   | { kind: 'today'; workout: Workout; lastSessionAt: string | null }
+  | { kind: 'done'; workout: Workout; last: LastSession; next: { dayName: string; workout: WorkoutSummary } | null }
+  | { kind: 'unplanned'; workouts: WorkoutSummary[]; hasTrained: boolean }
   | { kind: 'rest'; next: { dayName: string; workout: WorkoutSummary } | null }
 
 type State =
   { status: 'loading' } | { status: 'error' } | { status: 'ready'; plan: Plan; date: string; dayName: string }
+
+const MAX_SHOWN_SECONDS = 4 * 60 * 60
 
 function dayNumber(date: Date): number {
   const jsDay = date.getDay()
@@ -62,6 +69,22 @@ function nextScheduled(days: SplitDay[], today: number): { dayName: string; work
   return null
 }
 
+function sameLocalDay(iso: string, now: Date): boolean {
+  return new Date(iso).toDateString() === now.toDateString()
+}
+
+function sessionTotals(last: LastSession, unit: WeightUnit) {
+  const sets = last.exercises.flatMap((entry) => entry.sets)
+  const volumeKg = sets.reduce((total, set) => total + set.weightKg * set.reps, 0)
+  const reps = sets.reduce((total, set) => total + set.reps, 0)
+  return {
+    sets: sets.length,
+    volume:
+      volumeKg > 0 ? `${fromKilograms(volumeKg, unit).toLocaleString('en-US')} ${unitLabel(unit).toLowerCase()}` : null,
+    reps,
+  }
+}
+
 function formatSessionDate(iso: string): string {
   return new Date(iso).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
 }
@@ -77,17 +100,69 @@ async function loadPlan(signal: AbortSignal, now: Date): Promise<Plan> {
   const today = dayNumber(now)
   const scheduled = days.find((day) => day.day === today)?.workout
   if (!scheduled) {
-    return { kind: 'rest', next: nextScheduled(days, today) }
+    const next = nextScheduled(days, today)
+    if (next) {
+      return { kind: 'rest', next }
+    }
+    const newest = await getWorkoutSummaries(
+      { sortBy: 'CreatedAt', direction: 'Descending', page: 1, pageSize: 5 },
+      signal,
+    )
+    const sessions = await Promise.all(
+      newest.items.map((workout) => getLastSession(workout.id, signal).catch(() => null)),
+    )
+    return {
+      kind: 'unplanned',
+      workouts: newest.items,
+      hasTrained: sessions.some((session) => Boolean(session?.startedAt)),
+    }
   }
   const [workout, last] = await Promise.all([
     getWorkout(scheduled.id, signal),
     getLastSession(scheduled.id, signal).catch(() => null),
   ])
+  if (last?.startedAt && sameLocalDay(last.startedAt, now)) {
+    return { kind: 'done', workout, last, next: nextScheduled(days, today) }
+  }
   return { kind: 'today', workout, lastSessionAt: last?.startedAt ?? null }
+}
+
+function isStepDone(index: number, plan: Plan): boolean {
+  return index === 0 || (index === 2 && plan.kind === 'unplanned' && plan.hasTrained)
+}
+
+function DoneTotals({ last, unit }: { last: LastSession; unit: WeightUnit }) {
+  const totals = sessionTotals(last, unit)
+  return (
+    <dl className="dashboard__totals">
+      {last.durationSeconds && last.durationSeconds < MAX_SHOWN_SECONDS ? (
+        <div>
+          <dt>Length</dt>
+          <dd>{formatDuration(Math.max(1, Math.round(last.durationSeconds / 60)))}</dd>
+        </div>
+      ) : null}
+      <div>
+        <dt>Sets</dt>
+        <dd>{totals.sets}</dd>
+      </div>
+      {totals.volume ? (
+        <div>
+          <dt>Volume</dt>
+          <dd>{totals.volume}</dd>
+        </div>
+      ) : (
+        <div>
+          <dt>Reps</dt>
+          <dd>{totals.reps}</dd>
+        </div>
+      )}
+    </dl>
+  )
 }
 
 export function DashboardPage() {
   const { user } = useAuth()
+  const unit = user?.weightUnit ?? WeightUnit.Kilograms
   const activeWorkout = useActiveWorkout()
   const [state, setState] = useState<State>({ status: 'loading' })
   const [reloadKey, setReloadKey] = useState(0)
@@ -231,6 +306,95 @@ export function DashboardPage() {
               {state.plan.lastSessionAt ? (
                 <p className="dashboard__hint">Last session: {formatSessionDate(state.plan.lastSessionAt)}</p>
               ) : null}
+            </>
+          ) : null}
+          {state.plan.kind === 'done' ? (
+            <>
+              <p className="dashboard__eyebrow">{dayName}</p>
+              <h1 id="dashboard-title">Done today</h1>
+              <p className="dashboard__hint dashboard__hint--left">{state.plan.workout.name}</p>
+              <DoneTotals last={state.plan.last} unit={unit} />
+              {state.plan.next ? (
+                <div className="dashboard__next">
+                  <span>Next up</span>
+                  <strong>
+                    {state.plan.next.dayName === dayName ? `Next ${dayName}` : state.plan.next.dayName} ·{' '}
+                    {state.plan.next.workout.name}
+                  </strong>
+                </div>
+              ) : null}
+              <ButtonLink
+                to={WORKOUT_PATH}
+                state={{ workoutId: state.plan.workout.id }}
+                variant="secondary"
+                size="lg"
+                fullWidth
+              >
+                Train again
+              </ButtonLink>
+            </>
+          ) : null}
+          {state.plan.kind === 'unplanned' ? (
+            <>
+              <p className="dashboard__eyebrow">{state.plan.hasTrained ? dayName : `Welcome, ${user?.firstName}`}</p>
+              <h1 id="dashboard-title">{state.plan.hasTrained ? 'Start a workout' : 'Your first week'}</h1>
+              <ol className="dashboard__steps">
+                {setupSteps.map((step, index) => (
+                  <li key={step.title}>
+                    <span
+                      className={
+                        isStepDone(index, state.plan)
+                          ? 'dashboard__step-number dashboard__step-number--done'
+                          : 'dashboard__step-number'
+                      }
+                      aria-hidden="true"
+                    >
+                      {isStepDone(index, state.plan) ? <Check size={16} /> : index + 1}
+                    </span>
+                    <div>
+                      <strong>{step.title}</strong>
+                      <span>
+                        {isStepDone(index, state.plan)
+                          ? 'Done'
+                          : index === 2
+                            ? 'Start any workout below'
+                            : step.description}
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+              <ul className="dashboard__starts" aria-label="Your newest workouts">
+                {state.plan.workouts.map((workout) => (
+                  <li key={workout.id}>
+                    <div>
+                      <strong>{workout.name}</strong>
+                      <small>
+                        {workout.exerciseCount === 0
+                          ? 'No exercises yet'
+                          : `${workout.exerciseCount} ${workout.exerciseCount === 1 ? 'exercise' : 'exercises'}`}
+                      </small>
+                    </div>
+                    {workout.exerciseCount === 0 ? (
+                      <ButtonLink to="/workouts" variant="secondary" size="sm">
+                        Add exercises
+                      </ButtonLink>
+                    ) : (
+                      <ButtonLink
+                        to={WORKOUT_PATH}
+                        state={{ workoutId: workout.id }}
+                        size="sm"
+                        aria-label={`Start ${workout.name}`}
+                      >
+                        Start
+                      </ButtonLink>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <ButtonLink to="/split" variant="secondary" fullWidth>
+                Plan your week
+              </ButtonLink>
             </>
           ) : null}
           {state.plan.kind === 'rest' ? (
