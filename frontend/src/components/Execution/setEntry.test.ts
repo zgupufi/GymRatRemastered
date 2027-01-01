@@ -264,3 +264,29 @@ describe('warmupSets', () => {
     expect(earlierWeightFor([done('95'), emptyDraft()], 1, [false, false])).toBe('95')
   })
 })
+
+describe('weight added to a bodyweight exercise', () => {
+  const plain = { ...target, weightKg: 0 }
+
+  it('carries the added weight to the next set', () => {
+    expect(suggestionFor(plain, undefined, WeightUnit.Kilograms, true, '10')).toMatchObject({
+      weight: '10',
+      source: 'Last set',
+    })
+  })
+
+  it('treats no set as a warm-up when the target is bodyweight', () => {
+    const drafts: SetDraft[] = [
+      { weight: '0', reps: '8', effort: 2, done: true },
+      { weight: '10', reps: '8', effort: 2, done: true },
+    ]
+
+    expect(warmupSets(drafts, plain, WeightUnit.Kilograms)).toEqual([false, false])
+  })
+
+  it('treats no set of an assisted exercise as a warm-up', () => {
+    const drafts: SetDraft[] = [{ weight: '20', reps: '8', effort: 2, done: true }]
+
+    expect(warmupSets(drafts, { ...target, weightKg: 40, isAssisted: true }, WeightUnit.Kilograms)).toEqual([false])
+  })
+})

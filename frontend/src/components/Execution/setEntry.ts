@@ -26,7 +26,13 @@ export function plannedWeight(target: ExerciseTarget | undefined, unit: WeightUn
 
 export function warmupSets(drafts: SetDraft[], target: ExerciseTarget | undefined, unit: WeightUnit): boolean[] {
   const done = drafts.filter((draft) => draft.done)
-  const reference = plannedWeight(target, unit) || Math.max(0, ...done.map((draft) => parseWeight(draft.weight)))
+  if (target?.isAssisted) {
+    return drafts.map(() => false)
+  }
+  const reference =
+    target && target.weightKg !== null
+      ? plannedWeight(target, unit)
+      : Math.max(0, ...done.map((draft) => parseWeight(draft.weight)))
   let previous: number | null = null
   let working = false
   return drafts.map((draft) => {
@@ -59,7 +65,7 @@ export function suggestionFor(
     const carried =
       Number.isFinite(lifted) &&
       Math.abs(lifted - targetWeight) > WEIGHT_TOLERANCE &&
-      lifted <= targetWeight * CARRY_CEILING
+      (targetWeight <= 0 || lifted <= targetWeight * CARRY_CEILING)
     return {
       weight: carried ? earlierWeight : String(targetWeight),
       reps: String(target.reps),

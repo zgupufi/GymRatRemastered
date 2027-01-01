@@ -56,8 +56,10 @@ export function SetsCard({
     bodyweight,
     earlierWeightFor(drafts, firstOpen, warmups),
   )
-  const advice = openDraft ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit) : null
-  const message = advice && target ? adviceMessage(advice, target.repsMin, unit) : ''
+  const advice = openDraft
+    ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit, bodyweight)
+    : null
+  const message = advice && target ? adviceMessage(advice, target.repsMin, unit, bodyweight) : ''
 
   useEffect(() => {
     if (toggled.current === null) {
@@ -106,7 +108,11 @@ export function SetsCard({
               step={step}
               unit={unit}
               bodyweight={bodyweight}
-              advice={advice ? <LoadAdvice advice={advice} message={message} unit={unit} onAnswer={answer} /> : null}
+              advice={
+                advice ? (
+                  <LoadAdvice advice={advice} message={message} unit={unit} bodyweight={bodyweight} onAnswer={answer} />
+                ) : null
+              }
               onChange={(patch) => onChange(index, patch)}
               onLog={(values) => toggle(index, values)}
             />
