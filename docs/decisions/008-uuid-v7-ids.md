@@ -13,5 +13,6 @@ Ids are never integers. PostgreSQL fills them with `uuid_generate_v7()`, a SQL f
 ## Consequences
 
 - Several session queries order by `Id` to mean "newest first", for example the open session and the recent sets. Changing how ids are generated would break them.
+- The time inside a set id is used: a session that nobody ended is closed at the time of its latest set id (`ActiveSessions.TimeOf`). Set ids must stay UUID v7.
 - The function only puts a millisecond timestamp in front of random bits, so two ids from the same millisecond have no guaranteed order.
 - A new table with an id needs the default in both the changeset and the EF configuration. The SQLite tests rely on a substitute function ([002](002-sqlite-for-tests.md)).

@@ -1,6 +1,6 @@
 # 007: Deploy on free tiers
 
-Status: proposed. The setup is in PR #30, which was not merged when this was written. Check that PR before relying on this record.
+Status: replaced by [011](011-vercel-and-railway-hosting.md). This plan was never used; the site runs on Vercel and Railway.
 
 ## Context
 

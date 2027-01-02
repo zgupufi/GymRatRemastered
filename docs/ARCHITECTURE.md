@@ -24,6 +24,8 @@ flowchart TD
 
 Calls go `API -> Service -> Repository`, never back. Controllers only map HTTP to a service call. Services depend on repository interfaces, not on `DbContext`. Repositories hold data access. Entities stay inside the backend; the API returns DTOs. `AddServiceLayer` registers the repository layer, so the API project does not reference it directly. The API project builds the LLM client (`AiCoachExtensions`).
 
+On the hosted site, Vercel serves the frontend and forwards `/api` to the API on Railway ([011](decisions/011-vercel-and-railway-hosting.md)).
+
 `infra/docker-compose.yml` runs Postgres, a one-off Liquibase update, the API and nginx. nginx serves the built frontend and proxies `/api`, so both share one origin. The Vite dev server proxies `/api` too.
 
 ## Request flow
@@ -51,6 +53,7 @@ erDiagram
     Users ||--o{ SplitDays : plans
     Users ||--o{ WorkoutSessions : logs
     Users ||--o{ RefreshTokens : "signs in with"
+    Users ||--o{ PasswordResetTokens : "resets with"
     Users ||--o| CoachUsages : "is limited by"
     Users ||--o{ CoachSuggestions : receives
     Users ||--o{ ExerciseCards : "creates private"
@@ -71,7 +74,7 @@ erDiagram
     ExerciseCards ||--o{ SessionJointAches : "is felt in"
 ```
 
-- `ExerciseCards` holds the shared catalogue (no owner, filled by Liquibase) and the private exercises of users (`OwnerId` set, deleted with the account). `Exercises` is only a database view of the shared rows: point foreign keys at `ExerciseCards`. In EF the set is still called `Exercises` and contains private rows, so read it through `ExerciseCardsRepository`. `ExerciseSecondaryMuscles` and `ExerciseTranslations` belong to the catalogue. The other tables hold user data, owned directly or through a parent row, and it is deleted with the account.
+- `ExerciseCards` holds the shared catalogue (no owner, filled by Liquibase) and the private exercises of users (`OwnerId` set, deleted with the account). `Exercises` is only a database view of the shared rows: point foreign keys at `ExerciseCards`. In EF the set is still called `Exercises` and contains private rows, so read it through `ExerciseCardsRepository`. `ExerciseSecondaryMuscles` and `ExerciseTranslations` belong to the catalogue. `CoachAppUsages` has one row per day and counts the calls of the whole app to the AI provider. The other tables hold user data, owned directly or through a parent row, and it is deleted with the account.
 - Deleting a workout keeps its sessions and their sets: `WorkoutSessions.WorkoutId` becomes null.
 - A user has at most one unfinished session (a partial unique index) and at most one workout per split day.
 - Ids are UUID v7 ([008](decisions/008-uuid-v7-ids.md)) and weights are kilograms ([004](decisions/004-weights-in-kilograms.md)). The two exercise child tables are keyed by the exercise and a value instead of an id.
