@@ -9,49 +9,81 @@ public class SetAdjustmentCalculatorTests
     private const int Heavier = 1;
 
     [Theory]
-    [InlineData(2, 2, 10, 2, Heavier)]
-    [InlineData(2, 2, 8, 2, Heavier)]
-    [InlineData(2, 2, 12, 2, Heavier)]
-    [InlineData(2, 2, 10, 3, Heavier)]
-    [InlineData(2, 2, 8, 3, Heavier)]
-    [InlineData(2, 2, 7, 3, Keep)]
-    [InlineData(2, 2, 6, 3, Lighter)]
-    [InlineData(2, 2, 10, 1, Keep)]
-    [InlineData(2, 2, 8, 1, Lighter)]
-    [InlineData(2, 2, 9, 1, Keep)]
-    [InlineData(2, 2, 12, 0, Keep)]
-    [InlineData(2, 2, 9, 0, Lighter)]
-    [InlineData(2, 2, 10, 0, Keep)]
-    [InlineData(2, 2, 7, 2, Lighter)]
-    [InlineData(1, 3, 10, 3, Heavier)]
-    [InlineData(1, 3, 8, 3, Heavier)]
-    [InlineData(1, 3, 7, 3, Keep)]
-    [InlineData(1, 3, 10, 1, Keep)]
-    [InlineData(1, 3, 8, 1, Keep)]
-    [InlineData(1, 3, 7, 1, Lighter)]
-    [InlineData(1, 3, 6, 2, Lighter)]
-    [InlineData(1, 3, 7, 2, Keep)]
-    [InlineData(1, 3, 6, 3, Keep)]
-    [InlineData(1, 3, 5, 3, Lighter)]
-    [InlineData(0, 0, 8, 0, Heavier)]
-    [InlineData(0, 0, 13, 0, Heavier)]
-    [InlineData(0, 0, 7, 0, Lighter)]
-    [InlineData(0, 0, 8, 1, Heavier)]
-    [InlineData(0, 0, 6, 1, Lighter)]
-    [InlineData(0, 0, 7, 1, Keep)]
-    [InlineData(0, 2, 7, 0, Lighter)]
-    [InlineData(0, 2, 8, 0, Keep)]
-    [InlineData(1, 3, 8, 0, Lighter)]
-    [InlineData(1, 3, 9, 0, Keep)]
-    [InlineData(1, 3, 11, 0, Keep)]
-    public void Triggers_ClassifyASetByRepsPlusRepsInReserveAgainstTheTarget(int rirMin, int rirMax, int reps, int repsInReserve, int expected)
+    [InlineData(2, 2, 10, 10, 2, Keep)]
+    [InlineData(2, 2, 10, 8, 2, Keep)]
+    [InlineData(2, 2, 10, 12, 2, Keep)]
+    [InlineData(2, 2, 10, 13, 2, Heavier)]
+    [InlineData(2, 2, 10, 10, 3, Heavier)]
+    [InlineData(2, 2, 10, 9, 3, Keep)]
+    [InlineData(2, 2, 10, 8, 3, Keep)]
+    [InlineData(2, 2, 10, 7, 3, Keep)]
+    [InlineData(2, 2, 10, 6, 3, Keep)]
+    [InlineData(2, 2, 10, 10, 1, Keep)]
+    [InlineData(2, 2, 10, 8, 1, Lighter)]
+    [InlineData(2, 2, 10, 9, 1, Keep)]
+    [InlineData(2, 2, 10, 12, 0, Keep)]
+    [InlineData(2, 2, 10, 9, 0, Lighter)]
+    [InlineData(2, 2, 10, 10, 0, Keep)]
+    [InlineData(2, 2, 10, 7, 2, Lighter)]
+    [InlineData(1, 3, 9, 12, 3, Heavier)]
+    [InlineData(1, 3, 9, 10, 3, Heavier)]
+    [InlineData(1, 3, 9, 9, 3, Heavier)]
+    [InlineData(1, 3, 9, 8, 3, Keep)]
+    [InlineData(1, 3, 8, 8, 3, Heavier)]
+    [InlineData(1, 3, 8, 7, 3, Keep)]
+    [InlineData(1, 3, 11, 9, 3, Keep)]
+    [InlineData(1, 3, 11, 10, 3, Keep)]
+    [InlineData(1, 3, 11, 11, 3, Heavier)]
+    [InlineData(1, 3, 12, 12, 3, Heavier)]
+    [InlineData(1, 3, 9, 10, 1, Keep)]
+    [InlineData(1, 3, 9, 8, 1, Keep)]
+    [InlineData(1, 3, 9, 7, 1, Lighter)]
+    [InlineData(1, 3, 9, 6, 2, Lighter)]
+    [InlineData(1, 3, 9, 7, 2, Keep)]
+    [InlineData(1, 3, 9, 6, 3, Keep)]
+    [InlineData(1, 3, 9, 5, 3, Keep)]
+    [InlineData(1, 3, 9, 4, 3, Keep)]
+    [InlineData(1, 3, 9, 8, 0, Lighter)]
+    [InlineData(1, 3, 9, 9, 0, Keep)]
+    [InlineData(1, 3, 9, 11, 0, Keep)]
+    [InlineData(1, 3, 9, 12, 2, Keep)]
+    [InlineData(1, 3, 9, 13, 2, Keep)]
+    [InlineData(1, 3, 9, 14, 2, Heavier)]
+    [InlineData(3, 3, 9, 9, 3, Keep)]
+    [InlineData(3, 3, 9, 10, 3, Heavier)]
+    [InlineData(2, 3, 9, 9, 3, Keep)]
+    [InlineData(2, 3, 9, 10, 3, Heavier)]
+    [InlineData(0, 0, 9, 9, 0, Keep)]
+    [InlineData(0, 0, 9, 8, 0, Keep)]
+    [InlineData(0, 0, 9, 13, 0, Heavier)]
+    [InlineData(0, 0, 9, 7, 0, Lighter)]
+    [InlineData(0, 0, 9, 9, 1, Heavier)]
+    [InlineData(0, 0, 9, 8, 1, Keep)]
+    [InlineData(0, 0, 9, 6, 1, Lighter)]
+    [InlineData(0, 0, 9, 7, 1, Keep)]
+    [InlineData(0, 2, 9, 7, 0, Lighter)]
+    [InlineData(0, 2, 9, 8, 0, Keep)]
+    public void Triggers_ClassifyASetByRepsPlusRepsInReserveAgainstTheTarget(
+        int rirMin, int rirMax, int askedReps, int reps, int repsInReserve, int expected)
     {
-        var plan = SetAdjustmentCalculator.Calculate(new ProgressionSettings(8, 12, 2.5m, rirMin, rirMax), 3);
+        var plan = SetAdjustmentCalculator.Calculate(new ProgressionSettings(8, 12, 2.5m, rirMin, rirMax), 3, askedReps: askedReps);
 
         var trigger = plan.Triggers.Single(item => item.RepsInReserve == repsInReserve);
         var actual = reps <= trigger.LighterUpToReps ? Lighter : reps >= trigger.HeavierFromReps ? Heavier : Keep;
 
         Assert.Equal(expected, actual);
+    }
+
+    [Theory]
+    [InlineData(10, 15, 12, 3, 12)]
+    [InlineData(10, 15, 12, 2, 17)]
+    [InlineData(15, 20, 15, 3, 15)]
+    [InlineData(15, 20, 18, 3, 18)]
+    public void Triggers_LetRangesStartingAtTenOrMoreRaiseTheWeight(int repsMin, int repsMax, int askedReps, int repsInReserve, int expected)
+    {
+        var plan = SetAdjustmentCalculator.Calculate(new ProgressionSettings(repsMin, repsMax, 2.5m, 1, 3), 3, askedReps: askedReps);
+
+        Assert.Equal(expected, plan.Triggers.Single(item => item.RepsInReserve == repsInReserve).HeavierFromReps);
     }
 
     [Fact]
@@ -61,10 +93,10 @@ public class SetAdjustmentCalculatorTests
 
         Assert.Equal(
             [
-                new SetAdjustmentTrigger(0, 8, null, true),
-                new SetAdjustmentTrigger(1, 7, null, false),
-                new SetAdjustmentTrigger(2, 6, 8, false),
-                new SetAdjustmentTrigger(3, 5, 8, false),
+                new SetAdjustmentTrigger(0, 8, 15, true),
+                new SetAdjustmentTrigger(1, 7, 14, false),
+                new SetAdjustmentTrigger(2, 6, 13, false),
+                new SetAdjustmentTrigger(3, null, 8, false),
             ],
             plan.Triggers);
     }

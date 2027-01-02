@@ -145,12 +145,12 @@ export function applyTarget(drafts: SetDraft[], target: ExerciseTarget, unit: We
   )
 }
 
-export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string): SetDraft[] {
+export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string, reps?: string): SetDraft[] {
   return drafts.map((draft, index) => {
     if (index === sourceIndex) {
       return { ...draft, adviceAnswered: true }
     }
-    return draft.done ? draft : { ...draft, weight }
+    return draft.done ? draft : { ...draft, weight, reps: reps ?? draft.reps }
   })
 }
 

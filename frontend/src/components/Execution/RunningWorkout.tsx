@@ -707,7 +707,9 @@ export function RunningWorkout({
         onToggle={toggleSet}
         onAdd={() => updateDrafts(addDraft)}
         onRemove={() => updateDrafts(removeLastDraft)}
-        onAnswerAdvice={(source, weight) => updateDrafts((current) => answerAdvice(current, source, weight))}
+        onAnswerAdvice={(source, weight, reps) =>
+          updateDrafts((current) => answerAdvice(current, source, weight, reps))
+        }
       />
       <div className="execution__dock">
         <RestTimerPill

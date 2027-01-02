@@ -137,6 +137,28 @@ public sealed class JointAcheEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetTargets_SendsNoHeavierRule_WhileAnAcheHoldsTheWeight()
+    {
+        // Arrange
+        var (client, workoutId, bench, squat) = await ArrangeAsync("ana@example.com");
+        var first = await CompleteSessionAsync(client, workoutId, bench, squat);
+        var normal = await GetSquatTargetAsync(client, workoutId, squat);
+        await FlagAsync(client, first, squat);
+        await FlagAsync(client, await CompleteSessionAsync(client, workoutId, bench, squat), squat);
+        _factory.Time.Advance(TimeSpan.FromMinutes(1));
+        (await client.PostAsJsonAsync("/api/deloads/decline", new GymRatService.Common.DTOs.Deloads.DeloadOfferRequest(workoutId, squat))).EnsureSuccessStatusCode();
+
+        // Act
+        var held = await GetSquatTargetAsync(client, workoutId, squat);
+
+        // Assert
+        Assert.Contains(normal.SetAdjustment!.Triggers, trigger => trigger.HeavierFromReps is not null);
+        Assert.Null(held.DeloadOffer);
+        Assert.Contains(TargetModifier.JointAcheHeldWeight, held.Modifiers!);
+        Assert.All(held.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+    }
+
+    [Fact]
     public async Task GetTargets_DoesNotCountAFlagThatFellOutOfTheLastThreeSessions()
     {
         // Arrange
