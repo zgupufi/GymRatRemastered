@@ -48,9 +48,27 @@ public sealed class ChatSafeSaveEndpointsTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())!;
         Assert.True(body.WorkoutsChanged);
-        Assert.NotEmpty(body.Reply);
+        Assert.Equal("I saved your new workouts: Push. I could not finish my answer. Check them before you ask again.", body.Reply);
         var workouts = await client.GetFromJsonAsync<JsonElement>("/api/workouts");
         Assert.Equal(1, workouts.GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task SendMessage_NamesTheSavedWorkoutInRomanian_WhenTheClientAsksForIt()
+    {
+        // Arrange
+        var (client, bench) = await ArrangeAsync();
+        client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ro");
+        _chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
+            ? throw new HttpRequestException("busy", null, HttpStatusCode.BadGateway)
+            : ScriptedChatClient.CallTool("create_workout", new { name = "Push", exercises = new[] { new { exerciseId = bench.Id, targetSets = 3 } } });
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Fa-mi un antrenament", null));
+
+        // Assert
+        var body = (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())!;
+        Assert.StartsWith("Am salvat antrenamentele noi: Push.", body.Reply);
     }
 
     [Fact]
@@ -71,7 +89,7 @@ public sealed class ChatSafeSaveEndpointsTests : IDisposable
         var body = (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())!;
         Assert.False(body.WorkoutsChanged);
         Assert.Single(body.Suggestions);
-        Assert.NotEmpty(body.Reply);
+        Assert.Equal("Here is my suggestion. I could not finish my answer.", body.Reply);
     }
 
     [Fact]
