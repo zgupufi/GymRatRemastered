@@ -24,7 +24,7 @@ export function LoadAdvice({ advice, message, unit, bodyweight = false, onAnswer
       className={`load-advice__action${primary ? ' load-advice__action--primary' : ''}`}
       onClick={() => onAnswer(weight, reps)}
     >
-      {label} {weightName(weight, unit, bodyweight)}
+      {label} {bodyweight && Number(weight) === 0 ? 'bodyweight' : weightName(weight, unit, bodyweight)}
     </button>
   )
   const actions = () => {

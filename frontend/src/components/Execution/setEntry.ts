@@ -8,6 +8,7 @@ const POUND_STEPS: Record<number, number> = { 1: 2.5, 1.25: 2.5, 2: 5, 2.5: 5, 5
 const WARMUP_FRACTION = 0.7
 const RAMP_FRACTION = 0.9
 const CARRY_CEILING = 1.5
+const CARRY_ALLOWANCE_KG = 20
 const WEIGHT_TOLERANCE = 0.01
 
 export interface SetSuggestion {
@@ -69,14 +70,16 @@ export function suggestionFor(
   unit: WeightUnit,
   bodyweight = false,
   earlierWeight = '',
+  heaviestPreviousKg = 0,
 ): SetSuggestion {
   if (target && target.weightKg !== null) {
     const targetWeight = displayWeight(target.weightKg, unit)
     const lifted = earlierWeight === '' ? NaN : parseWeight(earlierWeight)
-    const carried =
-      Number.isFinite(lifted) &&
-      Math.abs(lifted - targetWeight) > WEIGHT_TOLERANCE &&
-      (targetWeight <= 0 || lifted <= targetWeight * CARRY_CEILING)
+    const ceiling =
+      targetWeight > 0
+        ? targetWeight * CARRY_CEILING
+        : displayWeight(Math.max(CARRY_ALLOWANCE_KG, heaviestPreviousKg * CARRY_CEILING), unit)
+    const carried = Number.isFinite(lifted) && Math.abs(lifted - targetWeight) > WEIGHT_TOLERANCE && lifted <= ceiling
     return {
       weight: carried ? earlierWeight : String(targetWeight),
       reps: String(target.reps),

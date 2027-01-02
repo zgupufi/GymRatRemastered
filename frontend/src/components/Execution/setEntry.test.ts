@@ -294,6 +294,16 @@ describe('weight added to a bodyweight exercise', () => {
     })
   })
 
+  it('does not carry a typing mistake far above the added weight', () => {
+    expect(suggestionFor(plain, undefined, WeightUnit.Kilograms, true, '100')).toMatchObject({
+      weight: '0',
+      source: "Today's target",
+    })
+    expect(suggestionFor(plain, undefined, WeightUnit.Kilograms, true, '20').weight).toBe('20')
+    expect(suggestionFor(plain, undefined, WeightUnit.Kilograms, true, '60', 40).weight).toBe('60')
+    expect(suggestionFor(plain, undefined, WeightUnit.Pounds, true, '44').weight).toBe('44')
+  })
+
   it('treats no set as a warm-up when the target is bodyweight', () => {
     const drafts: SetDraft[] = [
       { weight: '0', reps: '8', effort: 2, done: true },
@@ -301,6 +311,7 @@ describe('weight added to a bodyweight exercise', () => {
     ]
 
     expect(warmupSets(drafts, plain, WeightUnit.Kilograms)).toEqual([false, false])
+    expect(warmupSets(drafts, plain, WeightUnit.Kilograms, true)).toEqual([false, false])
   })
 
   it('treats only a set without plates as a warm-up before plated sets of a bodyweight exercise', () => {
