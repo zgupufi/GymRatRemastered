@@ -21,7 +21,7 @@ namespace GymRatService.IntegrationTests.Users;
 
 public sealed class UserExportEndpointsTests : IDisposable
 {
-    private const string CsvHeader = "Date,Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id";
+    private const string CsvHeader = "Date (UTC),Workout,Exercise,Set,Reps,Weight (kg),Reps in reserve,Target weight (kg),Target reps,Target reason,Session id,Hit limit early";
 
     private readonly GymRatApiFactory _factory = new();
     private readonly ScriptedChatClient _chat = new();
@@ -102,7 +102,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         // Assert
         Assert.NotNull(export);
         Assert.InRange(export.ExportedAt, before, DateTimeOffset.UtcNow);
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90), export.Profile);
+        Assert.Equal(new UserProfileDto(export.Profile.Id, "Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), export.Profile);
         Assert.Empty(export.Workouts);
         Assert.Empty(export.Split);
         Assert.Empty(export.Sessions);
@@ -125,6 +125,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         var pullId = await CreateWorkoutAsync(client, "Pull", squat.Id);
         (await client.PutAsJsonAsync("/api/split/1", new AssignSplitDayRequest(pushId))).EnsureSuccessStatusCode();
         var pushSession = await StartSessionAsync(client, pushId);
+        (await client.PutAsJsonAsync($"/api/sessions/{pushSession}/readiness", new SaveReadinessRequest(4))).EnsureSuccessStatusCode();
         await SaveSetsAsync(
             client,
             pushSession,
@@ -134,10 +135,11 @@ public sealed class UserExportEndpointsTests : IDisposable
             new SessionSetRequest(6, 62.5m));
         await SaveSetsAsync(client, pushSession, squat.Id, new SessionSetRequest(5, 100));
         (await client.PostAsync($"/api/sessions/{pushSession}/finish", null)).EnsureSuccessStatusCode();
+        (await client.PutAsJsonAsync($"/api/sessions/{pushSession}/rating", new SaveSessionRatingRequest(7, 65))).EnsureSuccessStatusCode();
         var pullSession = await StartSessionAsync(client, pullId);
         await SaveSetsAsync(client, pullSession, squat.Id, new SessionSetRequest(10, 80));
         (await client.DeleteAsync($"/api/workouts/{pullId}")).EnsureSuccessStatusCode();
-        _chat.Script = Proposal(pushId, bench.Id, new { targetSets = 2, weightStepKg = 5 });
+        _chat.Script = Proposal(pushId, bench.Id, new { targetSets = 2, weightStep = 5 });
         var card = Assert.Single((await SendChatAsync(client)).Suggestions);
 
         // Act
@@ -150,6 +152,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Equal("Push", workout.Name);
         Assert.Equal(["Bench Press", "Squat"], workout.Exercises.Select(entry => entry.ExerciseName));
         Assert.Equal([1, 2], workout.Exercises.Select(entry => entry.Position));
+        Assert.All(workout.Exercises, entry => Assert.Equal((1, 3), (entry.RirMin, entry.RirMax)));
         var splitDay = Assert.Single(export.Split);
         Assert.Equal(new ExportSplitDayDto(1, pushId, "Push"), splitDay);
         Assert.Equal(2, export.Sessions.Count);
@@ -157,12 +160,19 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Equal(pushId, finished.WorkoutId);
         Assert.Equal("Push", finished.WorkoutName);
         Assert.NotNull(finished.FinishedAt);
+        Assert.Equal(4, finished.Readiness);
+        Assert.Equal((7, 3900), (finished.SessionRpe, finished.DurationOverrideSeconds));
+        Assert.NotNull(finished.SessionRpeRecordedAt);
         Assert.Equal(
             [("Bench Press", 1, 8, 60m, 2, 60m, 8, ProgressionReason.AddRep), ("Bench Press", 2, 6, 62.5m, null, 60m, 8, ProgressionReason.AddRep), ("Squat", 1, 5, 100m, null, null, null, null)],
             finished.Sets.Select(set => (set.ExerciseName, set.SetNumber, set.Reps, set.WeightKg, set.RepsInReserve, set.TargetWeightKg, set.TargetReps, set.TargetReason)));
         var orphaned = export.Sessions.Single(session => session.Id == pullSession);
         Assert.Null(orphaned.WorkoutId);
-        Assert.Null(orphaned.WorkoutName);
+        Assert.Equal("Pull", orphaned.WorkoutName);
+        Assert.Null(orphaned.Readiness);
+        Assert.Null(orphaned.SessionRpe);
+        Assert.Null(orphaned.SessionRpeRecordedAt);
+        Assert.Null(orphaned.DurationOverrideSeconds);
         Assert.Equal(10, Assert.Single(orphaned.Sets).Reps);
         Assert.DoesNotContain(export.Sessions, session => session.Id == otherSession);
         var suggestion = Assert.Single(export.CoachSuggestions);
@@ -170,6 +180,91 @@ public sealed class UserExportEndpointsTests : IDisposable
             (card.Id, pushId, "Push", bench.Id, "Bench Press", (int?)2, (decimal?)5m, 3, 8, 12, 2.5m, "Stalled.", SuggestionStatus.Pending),
             (suggestion.Id, suggestion.WorkoutId, suggestion.WorkoutName, suggestion.ExerciseId, suggestion.ExerciseName, suggestion.TargetSets, suggestion.WeightStepKg, suggestion.BeforeTargetSets, suggestion.BeforeRepsMin, suggestion.BeforeRepsMax, suggestion.BeforeWeightStepKg, suggestion.Rationale, suggestion.Status));
         Assert.Null(suggestion.ResolvedAt);
+    }
+
+    [Fact]
+    public async Task GetUserExport_ListsTheCustomExercisesOfTheCallerOnly()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var other = await CreateClientAsync("other@example.com");
+        await other.PostAsJsonAsync("/api/exercises", new { name = "Not mine", mainMuscle = "Chest", equipment = "Cable" });
+        var client = await CreateClientAsync("ana@example.com");
+        var used = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Used row", mainMuscle = "Back", equipment = "Cable", note = "Low pulley", youtubeLink = "https://youtu.be/dQw4w9WgXcQ" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        var unused = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Unused curl", mainMuscle = "Biceps", equipment = "Dumbbells" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        var archived = (await (await client.PostAsJsonAsync("/api/exercises", new { name = "Archived press", mainMuscle = "Shoulders", equipment = "Machine" })).Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Exercises.ExerciseDto>())!;
+        await client.DeleteAsync($"/api/exercises/{archived.Id}");
+        var workoutId = await CreateWorkoutAsync(client, "Pull", used.Id);
+        var session = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, session, used.Id, new SessionSetRequest(10, 25));
+
+        // Act
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+
+        // Assert
+        Assert.NotNull(export);
+        Assert.Equal(["Archived press", "Unused curl", "Used row"], export.CustomExercises!.Select(exercise => exercise.Name).Order());
+        var exportedUsed = export.CustomExercises!.Single(exercise => exercise.Id == used.Id);
+        Assert.Equal((MuscleGroup.Back, Equipment.Cable, "Low pulley", "https://youtu.be/dQw4w9WgXcQ", (DateTimeOffset?)null),
+            (exportedUsed.MainMuscle, exportedUsed.Equipment, exportedUsed.Note, exportedUsed.YoutubeLink, exportedUsed.ArchivedAt));
+        Assert.Null(export.CustomExercises!.Single(exercise => exercise.Id == unused.Id).Note);
+        Assert.NotNull(export.CustomExercises!.Single(exercise => exercise.Id == archived.Id).ArchivedAt);
+        Assert.NotNull(export.AccountCreatedAt);
+        Assert.NotNull(export.LastLoginAt);
+    }
+
+    [Fact]
+    public async Task GetSetsCsv_ShowsTheRequestedTimeZone_AndRefusesAnUnknownOne()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
+        _factory.Time.Advance(new DateTimeOffset(2027, 1, 15, 22, 30, 0, TimeSpan.Zero) - DateTimeOffset.UtcNow);
+        var session = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, session, bench.Id, new SessionSetRequest(8, 60));
+
+        // Act
+        var local = await client.GetStringAsync("/api/users/me/export/sets?timeZone=Europe/Bucharest");
+        var utc = await client.GetStringAsync("/api/users/me/export/sets");
+        var unknown = await client.GetAsync("/api/users/me/export/sets?timeZone=Mars/Base");
+
+        // Assert
+        var localLines = local.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Date,Workout,", localLines[0]);
+        Assert.StartsWith("2027-01-16 00:30:00,Push,Bench Press,1,8,60", localLines[1]);
+        var utcLines = utc.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
+        Assert.StartsWith("Date (UTC),Workout,", utcLines[0]);
+        Assert.StartsWith("2027-01-15 22:30:00,Push,Bench Press,1,8,60", utcLines[1]);
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        Assert.Equal("TimeZone", Assert.Single((await unknown.Content.ReadFromJsonAsync<ErrorResponse>())!.Errors!).Property);
+    }
+
+    [Fact]
+    public async Task GetSetsCsv_ReturnsEverySetOnceWhenTheSessionsFillSeveralPages()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
+        var sessions = new List<Guid>();
+
+        for (var number = 0; number < 105; number++)
+        {
+            var session = await StartSessionAsync(client, workoutId);
+            await SaveSetsAsync(client, session, bench.Id, new SessionSetRequest(number + 1, 60));
+            await client.PostAsync($"/api/sessions/{session}/finish", null);
+            sessions.Add(session);
+        }
+
+        // Act
+        var csv = await client.GetStringAsync("/api/users/me/export/sets");
+
+        // Assert
+        var rows = csv.TrimStart('\uFEFF').Split("\r\n", StringSplitOptions.RemoveEmptyEntries).Skip(1).Select(line => line.Split(',')).ToList();
+        Assert.Equal(105, rows.Count);
+        Assert.Equal(sessions.Select(id => id.ToString()).Order(), rows.Select(row => row[10]).Order());
+        Assert.Equal(Enumerable.Range(1, 105).Select(number => number.ToString()).Order(), rows.Select(row => row[4]).Order());
     }
 
     [Fact]
@@ -216,6 +311,25 @@ public sealed class UserExportEndpointsTests : IDisposable
         Assert.Equal(["8", "8", ""], rows.Select(row => row[8]));
         Assert.Equal(["AddRep", "AddRep", ""], rows.Select(row => row[9]));
         Assert.All(rows, row => Assert.Equal(session.ToString(), row[10]));
+        Assert.Equal(["false", "false", "false"], rows.Select(row => row[11]));
+    }
+
+    [Fact]
+    public async Task GetSetsCsv_KeepsTheNameTheWorkoutHadWhenTheSessionStarted()
+    {
+        // Arrange
+        var (bench, _) = await SeedExercisesAsync();
+        var client = await CreateClientAsync("ana@example.com");
+        var workoutId = await CreateWorkoutAsync(client, "Push", bench.Id);
+        var session = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, session, bench.Id, new SessionSetRequest(8, 60));
+        (await client.DeleteAsync($"/api/workouts/{workoutId}")).EnsureSuccessStatusCode();
+
+        // Act
+        var csv = await client.GetStringAsync("/api/users/me/export/sets");
+
+        // Assert
+        Assert.Contains(",Push,Bench Press,1,8,60,", csv);
     }
 
     [Theory]
@@ -337,6 +451,7 @@ public sealed class UserExportEndpointsTests : IDisposable
         arguments["workoutId"] = workoutId;
         arguments["exerciseId"] = exerciseId;
         arguments["rationale"] = "Stalled.";
+        arguments["requestQuote"] = "My bench is stuck";
 
         return (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
             ? ScriptedChatClient.Reply("Proposed. Tap Apply to confirm.")

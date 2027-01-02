@@ -44,11 +44,52 @@ public class ExportRepository(GymRatDbContext context) : IExportRepository
             .ToListAsync(cancellationToken);
     }
 
-    public IAsyncEnumerable<ExportSetRowDto> StreamSetRows(Guid userId)
+    public async Task<IReadOnlyList<SessionJointAche>> GetJointAchesAsync(Guid userId, CancellationToken cancellationToken)
     {
-        return context.SessionSets
+        return await context.SessionJointAches
             .AsNoTracking()
-            .Where(set => set.Session!.UserId == userId)
+            .Where(ache => ache.UserId == userId)
+            .OrderBy(ache => ache.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Deload>> GetDeloadsAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return await context.Deloads
+            .AsNoTracking()
+            .Where(deload => deload.UserId == userId)
+            .OrderBy(deload => deload.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ExerciseCard>> GetCustomExercisesAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        return await context.Exercises
+            .AsNoTracking()
+            .Where(exercise => exercise.OwnerId == userId)
+            .OrderBy(exercise => exercise.Id)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<ExportSetRowDto>> GetSetRowsAsync(Guid userId, int skipSessions, int sessionCount, CancellationToken cancellationToken)
+    {
+        var sessionIds = await context.WorkoutSessions
+            .AsNoTracking()
+            .Where(session => session.UserId == userId && session.Sets.Any())
+            .OrderBy(session => session.Id)
+            .Skip(skipSessions)
+            .Take(sessionCount)
+            .Select(session => session.Id)
+            .ToListAsync(cancellationToken);
+
+        if (sessionIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await context.SessionSets
+            .AsNoTracking()
+            .Where(set => sessionIds.Contains(set.SessionId))
             .Join(context.Exercises, set => set.ExerciseId, exercise => exercise.Id, (set, exercise) => new { Set = set, ExerciseName = exercise.Name })
             .OrderBy(entry => entry.Set.SessionId)
             .ThenBy(entry => entry.ExerciseName)
@@ -56,7 +97,8 @@ public class ExportRepository(GymRatDbContext context) : IExportRepository
             .Select(entry => new ExportSetRowDto(
                 entry.Set.SessionId,
                 entry.Set.Session!.StartedAt,
-                context.Workouts.Where(workout => workout.Id == entry.Set.Session.WorkoutId).Select(workout => workout.Name).FirstOrDefault(),
+                entry.Set.Session.WorkoutName
+                    ?? context.Workouts.Where(workout => workout.Id == entry.Set.Session.WorkoutId).Select(workout => workout.Name).FirstOrDefault(),
                 entry.ExerciseName,
                 entry.Set.SetNumber,
                 entry.Set.Reps,
@@ -64,7 +106,8 @@ public class ExportRepository(GymRatDbContext context) : IExportRepository
                 entry.Set.RepsInReserve,
                 entry.Set.TargetWeightKg,
                 entry.Set.TargetReps,
-                entry.Set.TargetReason))
-            .AsAsyncEnumerable();
+                entry.Set.TargetReason,
+                entry.Set.HitLimitEarly))
+            .ToListAsync(cancellationToken);
     }
 }

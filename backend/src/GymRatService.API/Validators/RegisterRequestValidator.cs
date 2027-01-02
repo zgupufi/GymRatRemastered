@@ -31,5 +31,8 @@ public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
 
         RuleFor(request => request.WeightUnit)
             .IsInEnum();
+
+        RuleFor(request => request.TrainingLevel)
+            .IsInEnum();
     }
 }

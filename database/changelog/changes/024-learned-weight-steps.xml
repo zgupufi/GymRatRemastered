@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="024-learned-weight-steps" author="gymrat">
+        <addColumn tableName="WorkoutExercises">
+            <column name="WeightStepChosenAt" type="timestamp with time zone" />
+        </addColumn>
+        <addColumn tableName="CoachSuggestions">
+            <column name="BeforeEffectiveWeightStepKg" type="numeric(7, 4)" />
+        </addColumn>
+        <sql>
+            UPDATE "WorkoutExercises" AS entry
+            SET "WeightStepChosenAt" = now()
+            FROM "ExerciseCards" AS card
+            WHERE card."Id" = entry."ExerciseId"
+                AND entry."WeightStepKg" &lt;&gt; CASE card."Equipment"
+                    WHEN 'Barbell' THEN 2.5
+                    WHEN 'Dumbbells' THEN 2
+                    ELSE 1.25
+                END;
+            UPDATE "WorkoutExercises" AS entry
+            SET "WeightStepKg" = 5
+            FROM "ExerciseCards" AS card
+            WHERE card."Id" = entry."ExerciseId"
+                AND card."Equipment" IN ('Machine', 'Cable')
+                AND entry."WeightStepChosenAt" IS NULL;
+        </sql>
+        <rollback>
+            <sql>
+                UPDATE "WorkoutExercises" AS entry
+                SET "WeightStepKg" = 1.25
+                FROM "ExerciseCards" AS card
+                WHERE card."Id" = entry."ExerciseId"
+                    AND card."Equipment" IN ('Machine', 'Cable')
+                    AND entry."WeightStepChosenAt" IS NULL;
+            </sql>
+            <dropColumn tableName="CoachSuggestions" columnName="BeforeEffectiveWeightStepKg" />
+            <dropColumn tableName="WorkoutExercises" columnName="WeightStepChosenAt" />
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

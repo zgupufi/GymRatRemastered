@@ -11,7 +11,7 @@ interface ToastItem {
   message: string
 }
 
-const TOAST_DURATION_MS = 3000
+const TOAST_DURATION_MS: Record<ToastKind, number> = { success: 3000, error: 6000 }
 
 function ToastBubble({ toast }: { toast: ToastItem | null }) {
   return (
@@ -26,7 +26,11 @@ function ToastBubble({ toast }: { toast: ToastItem | null }) {
           transition={spring}
         >
           <span className="toast__icon" aria-hidden="true">
-            {toast.kind === 'success' ? <Check size={14} strokeWidth={3} /> : <TriangleAlert size={14} strokeWidth={3} />}
+            {toast.kind === 'success' ? (
+              <Check size={14} strokeWidth={3} />
+            ) : (
+              <TriangleAlert size={14} strokeWidth={3} />
+            )}
           </span>
           {toast.message}
         </motion.div>
@@ -44,7 +48,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     clearTimeout(timer.current)
     nextId.current += 1
     setToast({ id: nextId.current, kind, message })
-    timer.current = setTimeout(() => setToast(null), TOAST_DURATION_MS)
+    timer.current = setTimeout(() => setToast(null), TOAST_DURATION_MS[kind])
   }, [])
 
   useEffect(() => () => clearTimeout(timer.current), [])

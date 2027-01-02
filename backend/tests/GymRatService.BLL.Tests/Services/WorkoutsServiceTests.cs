@@ -24,7 +24,8 @@ public class WorkoutsServiceTests
     {
         _service = new WorkoutsService(
             _workouts,
-            _exercises);
+            _exercises,
+            new AdjustableTimeProvider(Now));
     }
 
     [Fact]
@@ -174,6 +175,48 @@ public class WorkoutsServiceTests
     }
 
     [Fact]
+    public async Task ReplaceWorkoutExercisesAsync_MarksOnlyAChangedStepAsChosen()
+    {
+        // Arrange
+        var chosenAt = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        var kept = Guid.CreateVersion7();
+        var changed = Guid.CreateVersion7();
+        var added = Guid.CreateVersion7();
+        var workout = new Workout { Name = "Push", UserId = _userId };
+        workout.Exercises.Add(new WorkoutExercise { ExerciseId = kept, Position = 1, WeightStepKg = 2.5m, WeightStepChosenAt = chosenAt });
+        workout.Exercises.Add(new WorkoutExercise { ExerciseId = changed, Position = 2, WeightStepKg = 5m });
+        _workouts.GetByIdAsync(workout.Id, Arg.Any<CancellationToken>()).Returns(workout);
+        _exercises.GetByIdsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+            .Returns([
+                new ExerciseCard { Id = kept, Equipment = Equipment.Machine },
+                new ExerciseCard { Id = changed, Equipment = Equipment.Cable },
+                new ExerciseCard { Id = added, Equipment = Equipment.Machine },
+            ]);
+        IReadOnlyList<WorkoutExercise>? stored = null;
+        await _workouts.ReplaceExercisesAsync(
+            workout.Id,
+            Arg.Do<IReadOnlyList<WorkoutExercise>>(entries => stored = entries),
+            Arg.Any<IReadOnlyList<Guid>?>(),
+            Arg.Any<CancellationToken>());
+        var request = new ReplaceWorkoutExercisesRequest(
+        [
+            new WorkoutExerciseRequest(kept, 3, WeightStepKg: 2.5m),
+            new WorkoutExerciseRequest(changed, 3, WeightStepKg: 2.5m),
+            new WorkoutExerciseRequest(added, 3),
+        ]);
+
+        // Act
+        await _service.ReplaceWorkoutExercisesAsync(_userId, workout.Id, request, CancellationToken.None);
+
+        // Assert
+        Assert.NotNull(stored);
+        Assert.Equal([2.5m, 2.5m, 5m], stored.Select(entry => entry.WeightStepKg));
+        Assert.Equal(chosenAt, stored[0].WeightStepChosenAt);
+        Assert.Equal(Now, stored[1].WeightStepChosenAt);
+        Assert.Null(stored[2].WeightStepChosenAt);
+    }
+
+    [Fact]
     public async Task ReplaceWorkoutExercisesAsync_StoresTheEntriesInRequestOrder()
     {
         // Arrange
@@ -181,12 +224,13 @@ public class WorkoutsServiceTests
         var first = Guid.CreateVersion7();
         var second = Guid.CreateVersion7();
         _workouts.GetByIdAsync(workout.Id, Arg.Any<CancellationToken>()).Returns(workout);
-        _exercises.GetByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
+        _exercises.GetByIdsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>())
             .Returns([new ExerciseCard { Id = first, Equipment = Equipment.Barbell }, new ExerciseCard { Id = second, Equipment = Equipment.Dumbbells }]);
         IReadOnlyList<WorkoutExercise>? stored = null;
         await _workouts.ReplaceExercisesAsync(
             workout.Id,
             Arg.Do<IReadOnlyList<WorkoutExercise>>(entries => stored = entries),
+            Arg.Any<IReadOnlyList<Guid>?>(),
             Arg.Any<CancellationToken>());
         var request = new ReplaceWorkoutExercisesRequest(
         [
@@ -214,7 +258,7 @@ public class WorkoutsServiceTests
         // Arrange
         var workout = new Workout { Name = "Push", UserId = _userId };
         _workouts.GetByIdAsync(workout.Id, Arg.Any<CancellationToken>()).Returns(workout);
-        _exercises.GetByIdsAsync(Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([]);
+        _exercises.GetByIdsAsync(_userId, Arg.Any<IReadOnlyCollection<Guid>>(), Arg.Any<CancellationToken>()).Returns([]);
         var request = new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(Guid.CreateVersion7(), 3)]);
 
         // Act
@@ -223,7 +267,49 @@ public class WorkoutsServiceTests
 
         // Assert
         Assert.Equal(ErrorCodes.WorkoutExerciseNotFound, exception.Code);
-        await _workouts.DidNotReceiveWithAnyArgs().ReplaceExercisesAsync(default, default!, default);
+        await _workouts.DidNotReceiveWithAnyArgs().ReplaceExercisesAsync(default, default!, default, default);
+    }
+
+    [Fact]
+    public async Task ReplaceWorkoutExercisesAsync_ThrowsWorkoutChanged_WhenTheStoredListDiffersFromThePreviousOne()
+    {
+        // Arrange
+        var workout = new Workout { Id = Guid.NewGuid(), UserId = _userId, Name = "Push" };
+        _workouts.GetByIdAsync(workout.Id, Arg.Any<CancellationToken>()).Returns(workout);
+        _workouts.ReplaceExercisesAsync(workout.Id, Arg.Any<IReadOnlyList<WorkoutExercise>>(), Arg.Any<IReadOnlyList<Guid>?>(), Arg.Any<CancellationToken>())
+            .Returns(ReplaceExercisesResult.Changed);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.ReplaceWorkoutExercisesAsync(_userId, workout.Id, new ReplaceWorkoutExercisesRequest([], [Guid.NewGuid()]), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.WorkoutChanged, exception.Code);
+    }
+
+    [Theory]
+    [InlineData(99, true)]
+    [InlineData(100, false)]
+    public async Task CreateWorkoutAsync_RefusesTheHundredAndFirstWorkout(int existing, bool accepted)
+    {
+        // Arrange
+        _workouts.CountByUserAsync(_userId, Arg.Any<CancellationToken>()).Returns(existing);
+
+        // Act
+        var create = () => _service.CreateWorkoutAsync(_userId, new CreateWorkoutRequest("Push"), CancellationToken.None);
+
+        // Assert
+        if (accepted)
+        {
+            await create();
+            await _workouts.Received(1).AddAsync(Arg.Any<Workout>(), Arg.Any<CancellationToken>());
+        }
+        else
+        {
+            var exception = await Assert.ThrowsAsync<BusinessLogicException>(create);
+            Assert.Equal(ErrorCodes.TooManyWorkouts, exception.Code);
+            await _workouts.DidNotReceive().AddAsync(Arg.Any<Workout>(), Arg.Any<CancellationToken>());
+        }
     }
 
     [Fact]

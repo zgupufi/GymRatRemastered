@@ -53,4 +53,17 @@ public class ChatTokenEstimatorTests
         // Assert
         Assert.Equal(13, tokens);
     }
+
+    [Fact]
+    public void EstimateInput_CountsATextResultAsItIsSent()
+    {
+        // Arrange
+        var messages = new[] { new ChatMessage(ChatRole.Tool, [new FunctionResultContent("1", new string('"', 40))]) };
+
+        // Act
+        var tokens = ChatTokenEstimator.EstimateInput(messages, null);
+
+        // Assert
+        Assert.Equal(10, tokens);
+    }
 }

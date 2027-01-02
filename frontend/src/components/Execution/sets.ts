@@ -1,17 +1,19 @@
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget, SessionSet, SessionSetEntry } from '../../api/sessions'
 import { displayWeight, restoredWeight, toKilograms } from '../../lib/weight'
+import { hasFewerSets } from './targetExplanation'
 
 export interface SetDraft {
   weight: string
   reps: string
   done: boolean
   effort: number | null
+  adviceAnswered?: boolean
 }
 
 const DEFAULT_SETS = 3
-const MAX_WEIGHT_KG = 2000
-const MAX_REPS = 1000
+export const MAX_WEIGHT_KG = 2000
+export const MAX_REPS = 1000
 export const MAX_SETS = 50
 
 export const EFFORT_OPTIONS = [
@@ -34,21 +36,90 @@ export function emptyDrafts(targetSets: number): SetDraft[] {
   return Array.from({ length: count }, emptyDraft)
 }
 
-export function draftsFromSaved(targetSets: number, saved: SessionSet[] | undefined, unit: WeightUnit): SetDraft[] {
-  const drafts = emptyDrafts(targetSets)
-  const sets = [...(saved ?? [])].sort((a, b) => a.setNumber - b.setNumber)
-  while (drafts.length < sets.length) {
-    drafts.push(emptyDraft())
+export function suggestedSets(targetSets: number, target: ExerciseTarget | undefined): number {
+  return target && hasFewerSets(target) ? target.sets : targetSets
+}
+
+export function changesPrescription(previous: ExerciseTarget | undefined, next: ExerciseTarget | undefined): boolean {
+  return (
+    previous?.reason !== next?.reason ||
+    previous?.sets !== next?.sets ||
+    previous?.weightKg !== next?.weightKg ||
+    previous?.reps !== next?.reps
+  )
+}
+
+export function isUntouched(drafts: SetDraft[]): boolean {
+  return drafts.every((draft) => !draft.done && isPristine(draft))
+}
+
+export function restoreSets(drafts: SetDraft[], count: number): SetDraft[] {
+  let restored = drafts
+  while (restored.length < Math.min(count, MAX_SETS)) {
+    restored = addDraft(restored)
   }
-  sets.forEach((set, position) => {
-    drafts[position] = {
+  return restored
+}
+
+function loggedDrafts(saved: SessionSet[], unit: WeightUnit): SetDraft[] {
+  return [...saved]
+    .sort((a, b) => a.setNumber - b.setNumber)
+    .map((set) => ({
       weight: String(restoredWeight(set.weightKg, unit)),
       reps: String(set.reps),
       done: true,
       effort: set.repsInReserve ?? null,
-    }
+    }))
+}
+
+export function draftsFromSaved(targetSets: number, saved: SessionSet[] | undefined, unit: WeightUnit): SetDraft[] {
+  const drafts = emptyDrafts(targetSets)
+  const logged = loggedDrafts(saved ?? [], unit)
+  while (drafts.length < logged.length) {
+    drafts.push(emptyDraft())
+  }
+  logged.forEach((draft, position) => {
+    drafts[position] = draft
   })
   return drafts
+}
+
+function isPristine(draft: SetDraft): boolean {
+  return draft.weight === '' && draft.reps === '' && draft.effort === null
+}
+
+function sameNumber(left: string, right: string): boolean {
+  const a = Number(left.replace(',', '.'))
+  const b = Number(right.replace(',', '.'))
+  return left === right || (left !== '' && right !== '' && Number.isFinite(a) && a === b)
+}
+
+function sameLogged(left: SetDraft[], right: SetDraft[]): boolean {
+  return (
+    left.length === right.length &&
+    left.every(
+      (draft, position) =>
+        sameNumber(draft.weight, right[position].weight) &&
+        draft.reps === right[position].reps &&
+        draft.effort === right[position].effort,
+    )
+  )
+}
+
+export function mergeServerSets(drafts: SetDraft[], saved: SessionSet[], unit: WeightUnit): SetDraft[] {
+  const logged = loggedDrafts(saved, unit)
+  const local = drafts.filter((draft) => draft.done)
+  if (sameLogged(local, logged)) {
+    return drafts
+  }
+  const merged = [...logged, ...drafts.filter((draft) => !draft.done)]
+  while (merged.length > Math.max(drafts.length, logged.length + 1) && isPristine(merged[merged.length - 1])) {
+    merged.pop()
+  }
+  while (merged.length < drafts.length || merged.length === logged.length) {
+    merged.push(emptyDraft())
+  }
+  return merged
 }
 
 export function addDraft(drafts: SetDraft[]): SetDraft[] {
@@ -72,6 +143,15 @@ export function applyTarget(drafts: SetDraft[], target: ExerciseTarget, unit: We
   return drafts.map((draft) =>
     draft.done ? draft : { ...draft, weight: weight ?? draft.weight, reps: String(target.reps) },
   )
+}
+
+export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string, reps?: string): SetDraft[] {
+  return drafts.map((draft, index) => {
+    if (index === sourceIndex) {
+      return { ...draft, adviceAnswered: true }
+    }
+    return draft.done ? draft : { ...draft, weight, reps: reps ?? draft.reps }
+  })
 }
 
 export function parseWeight(value: string): number {
@@ -108,49 +188,56 @@ export function previousFor(previous: SessionSet[] | undefined, setNumber: numbe
   return previous?.find((set) => set.setNumber === setNumber)
 }
 
-export interface ExerciseResult {
-  name: string
-  best: { weightKg: number; reps: number } | null
+const MAX_ESTIMATE_REPS = 12
+const MAX_ESTIMATE_REPS_IN_RESERVE = 3
+
+interface ComparableSet {
+  weightKg: number
+  reps: number
+  repsInReserve?: number | null
 }
 
-export interface WorkoutResult {
-  sets: number
-  volumeKg: number
-  exercises: ExerciseResult[]
+export function estimatedOneRepMax(set: ComparableSet): number {
+  const repsToFailure = set.reps + (set.repsInReserve ?? 0)
+  return repsToFailure === 1 ? set.weightKg : set.weightKg * (1 + repsToFailure / 30)
 }
 
-export function estimatedOneRepMax(set: { weightKg: number; reps: number }): number {
-  return set.reps === 1 ? set.weightKg : set.weightKg * (1 + set.reps / 30)
+function hasUsableEffort(set: ComparableSet): boolean {
+  return set.repsInReserve != null && set.repsInReserve >= 0 && set.repsInReserve <= MAX_ESTIMATE_REPS_IN_RESERVE
 }
 
-export function bestSetOf<T extends { weightKg: number; reps: number }>(sets: T[]): T | null {
+export function bestSetOf<T extends ComparableSet>(sets: T[]): T | null {
+  const estimable = sets.filter((set) => set.weightKg > 0 && set.reps <= MAX_ESTIMATE_REPS)
+  const informative = estimable.filter(hasUsableEffort)
+  const pool = informative.length > 0 ? informative : estimable
+  const compare = pool.length > 0 ? compareEstimates : compareLoads
+  return pickBest(pool.length > 0 ? pool : sets, compare)
+}
+
+function pickBest<T>(sets: T[], compare: (a: T, b: T) => number): T | null {
   let best: T | null = null
   for (const set of sets) {
-    if (best === null || compareSets(set, best) > 0) {
+    if (best === null || compare(set, best) > 0) {
       best = set
     }
   }
   return best
 }
 
-function compareSets(a: { weightKg: number; reps: number }, b: { weightKg: number; reps: number }): number {
+function compareEstimates(a: ComparableSet, b: ComparableSet): number {
   return estimatedOneRepMax(a) - estimatedOneRepMax(b) || a.weightKg - b.weightKg || a.reps - b.reps
 }
 
-export function summarize(
-  exercises: { id: string; name: string }[],
-  drafts: Record<string, SetDraft[]>,
-  unit: WeightUnit,
-): WorkoutResult {
-  let sets = 0
-  let volumeKg = 0
-  const results = exercises.map((exercise) => {
-    const entries = toEntries(drafts[exercise.id] ?? [], unit)
-    for (const entry of entries) {
-      sets += 1
-      volumeKg += entry.weightKg * entry.reps
-    }
-    return { name: exercise.name, best: bestSetOf(entries) }
-  })
-  return { sets, volumeKg, exercises: results.filter((result) => result.best !== null) }
+function compareLoads(a: ComparableSet, b: ComparableSet): number {
+  return a.weightKg - b.weightKg || a.reps - b.reps
+}
+
+export function leastHelpSetOf<T extends ComparableSet>(sets: T[]): T | null {
+  return pickBest(sets, (a, b) => b.weightKg - a.weightKg || a.reps - b.reps)
+}
+
+const ASSISTED_EXERCISE_IDS = new Set(['01a17eb2-f807-7e3c-a4ac-1c1dacfa3216', '01a17eb2-f837-750f-a94b-6ecfb2d41104'])
+
+export function isAssistedExercise(exerciseId: string, flagged?: boolean | null): boolean {
+  return flagged === true || ASSISTED_EXERCISE_IDS.has(exerciseId)
 }

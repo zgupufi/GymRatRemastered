@@ -42,11 +42,11 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
         Assert.Equal(Primary, request.Model);
         Assert.False(request.Body.TryGetProperty("response_format", out _));
         var messages = request.Body.GetProperty("messages").EnumerateArray().ToList();
-        Assert.Equal(["system", "user", "assistant", "user"], messages.Select(message => message.GetProperty("role").GetString()));
+        Assert.Equal(["system", "system", "user", "assistant", "user"], messages.Select(message => message.GetProperty("role").GetString()));
         Assert.Equal("How do I get stronger?", messages[^1].GetProperty("content").GetString());
         var tools = request.Body.GetProperty("tools").EnumerateArray().Select(tool => tool.GetProperty("function").GetProperty("name").GetString());
         Assert.Equal(
-            ["create_workout", "get_exercise_history", "get_targets", "get_workout", "list_workouts", "propose_exercise_change", "propose_workout_deletion", "propose_workout_replacement", "read_split", "rename_workout", "search_exercises"],
+            ["create_workout", "get_exercise_history", "get_targets", "get_workout", "list_workouts", "propose_deload", "propose_exercise_change", "propose_exercise_swap", "propose_workout_deletion", "propose_workout_replacement", "read_split", "rename_workout", "search_exercises"],
             tools.Order());
     }
 
@@ -86,7 +86,32 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
         Assert.Equal("Pull day", workouts.GetProperty("items")[0].GetProperty("name").GetString());
     }
 
+    [Fact]
+    public async Task SendMessage_SendsTheTargetsToolResultAsCompactJson()
+    {
+        // Arrange
+        var workoutId = Guid.Empty;
+        var client = await StartAsync(request => request.Body.GetProperty("messages").EnumerateArray().Any(message => message.GetProperty("role").GetString() == "tool")
+            ? FakeOpenRouterReply.Text("Nothing logged yet.")
+            : FakeOpenRouterReply.ToolCall("get_targets", JsonSerializer.Serialize(new { workoutId })));
+        var created = await client.PostAsJsonAsync("/api/workouts", new GymRatService.Common.DTOs.Workouts.CreateWorkoutRequest("Push"));
+        workoutId = (await created.Content.ReadFromJsonAsync<GymRatService.Common.DTOs.Workouts.CreateWorkoutResponse>())!.Id;
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("How am I doing?", null));
+
+        // Assert
+        var toolMessage = _server!.Requests[1].Body.GetProperty("messages").EnumerateArray().Single(message => message.GetProperty("role").GetString() == "tool");
+        var content = toolMessage.GetProperty("content").GetString()!;
+        Assert.StartsWith("{\"exercises\":[]", content, StringComparison.Ordinal);
+        using var state = JsonDocument.Parse(content);
+        Assert.Equal(0, state.RootElement.GetProperty("exercises").GetArrayLength());
+        Assert.Equal("ShortHistory", state.RootElement.GetProperty("trainingLoad").GetProperty("comparison").GetString());
+    }
+
     [Theory]
+    [InlineData(404)]
+    [InlineData(408)]
     [InlineData(429)]
     [InlineData(500)]
     [InlineData(502)]
@@ -104,6 +129,62 @@ public sealed class ChatOpenRouterEndpointsTests : IDisposable
         // Assert
         Assert.Equal("from fallback", (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())?.Reply);
         Assert.Equal([Primary, Fallback], _server!.Requests.Select(request => request.Model));
+    }
+
+    [Fact]
+    public async Task SendMessage_AnswersFromTheFallbackModel_WhenTheToolCallWasCutAtTheTokenLimit()
+    {
+        // Arrange
+        var client = await StartAsync(request => request.Model == Primary
+            ? FakeOpenRouterReply.CutToolCall("create_workout")
+            : FakeOpenRouterReply.Text("from fallback"));
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Build a push day", null));
+
+        // Assert
+        Assert.Equal("from fallback", (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())?.Reply);
+        Assert.Equal([Primary, Fallback], _server!.Requests.Select(request => request.Model));
+    }
+
+    [Fact]
+    public async Task SendMessage_AddsASentence_WhenTheTextWasCutAtTheTokenLimit()
+    {
+        // Arrange
+        var client = await StartAsync(_ => FakeOpenRouterReply.Cut("Start with squats and"));
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Plan?", null));
+
+        // Assert
+        Assert.Equal("Start with squats and My answer was cut off. Ask me to continue.", (await response.Content.ReadFromJsonAsync<ChatMessageResponse>())?.Reply);
+    }
+
+    [Fact]
+    public async Task SendMessage_AsksTheProviderNotToCollectData_WhenTheSettingIsOn()
+    {
+        // Arrange
+        var client = await StartAsync(_ => FakeOpenRouterReply.Text("ok"), settings => settings["AiCoach:DenyDataCollection"] = "true");
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        var body = _server!.Requests[0].Body;
+        Assert.Equal("deny", body.GetProperty("provider").GetProperty("data_collection").GetString());
+    }
+
+    [Fact]
+    public async Task SendMessage_SendsNoDataSetting_WhenTheSettingIsOff()
+    {
+        // Arrange
+        var client = await StartAsync(_ => FakeOpenRouterReply.Text("ok"));
+
+        // Act
+        await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Hi", null));
+
+        // Assert
+        Assert.False(_server!.Requests[0].Body.TryGetProperty("provider", out _));
     }
 
     [Fact]

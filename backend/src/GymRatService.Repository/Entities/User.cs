@@ -20,6 +20,8 @@ public class User
 
     public int DefaultRestTimeSeconds { get; set; } = 90;
 
+    public TrainingLevel? TrainingLevel { get; set; }
+
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset? LastLoginAt { get; set; }

@@ -4,4 +4,5 @@ namespace GymRatService.Common.DTOs.Users;
 
 public sealed record UpdateUserSettingsRequest(
     WeightUnit? WeightUnit,
-    int? DefaultRestTimeSeconds);
+    int? DefaultRestTimeSeconds,
+    TrainingLevel? TrainingLevel);

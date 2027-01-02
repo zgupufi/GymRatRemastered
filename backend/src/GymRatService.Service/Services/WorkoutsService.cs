@@ -12,11 +12,10 @@ namespace GymRatService.Service.Services;
 
 public class WorkoutsService(
     IWorkoutsRepository workoutsRepository,
-    IExerciseCardsRepository exerciseCardsRepository) : IWorkoutsService
+    IExerciseCardsRepository exerciseCardsRepository,
+    TimeProvider timeProvider) : IWorkoutsService
 {
-    private const int DefaultRepsMin = 8;
-
-    private const int DefaultRepsMax = 12;
+    private const int MaximumWorkouts = 100;
 
     public async Task<PagedResult<WorkoutSummaryDto>> GetWorkoutSummariesAsync(Guid userId, WorkoutFilter filter, CancellationToken cancellationToken)
     {
@@ -34,11 +33,13 @@ public class WorkoutsService(
 
     public async Task<CreateWorkoutResponse> CreateWorkoutAsync(Guid userId, CreateWorkoutRequest request, CancellationToken cancellationToken)
     {
+        await EnsureRoomForAnotherWorkoutAsync(userId, cancellationToken);
+
         var workout = new Workout
         {
             UserId = userId,
             Name = request.Name.Trim(),
-            CreatedAt = TimeProvider.System.GetUtcNow(),
+            CreatedAt = timeProvider.GetUtcNow(),
         };
 
         await workoutsRepository.AddAsync(workout, cancellationToken);
@@ -53,15 +54,59 @@ public class WorkoutsService(
         await workoutsRepository.RenameAsync(id, request.Name.Trim(), cancellationToken);
     }
 
+    public async Task<CreateWorkoutResponse> CreateWorkoutWithExercisesAsync(Guid userId, CreateWorkoutRequest request, ReplaceWorkoutExercisesRequest exercises, CancellationToken cancellationToken)
+    {
+        await EnsureRoomForAnotherWorkoutAsync(userId, cancellationToken);
+
+        var workout = new Workout
+        {
+            UserId = userId,
+            Name = request.Name.Trim(),
+            CreatedAt = timeProvider.GetUtcNow(),
+        };
+
+        workout.Exercises = await BuildEntriesAsync(userId, workout, exercises, cancellationToken);
+
+        await workoutsRepository.AddAsync(workout, cancellationToken);
+
+        return new CreateWorkoutResponse(workout.Id);
+    }
+
     public async Task ReplaceWorkoutExercisesAsync(Guid userId, Guid id, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)
     {
         var workout = await GetOwnedWorkoutAsync(userId, id, cancellationToken);
 
-        var exerciseIds = request.Exercises.Select(entry => entry.ExerciseId).Distinct().ToList();
+        var entries = await BuildEntriesAsync(userId, workout, request, cancellationToken);
 
-        var cards = await exerciseCardsRepository.GetByIdsAsync(exerciseIds, cancellationToken);
+        var result = await workoutsRepository.ReplaceExercisesAsync(id, entries, request.PreviousExerciseIds, cancellationToken);
 
-        if (cards.Count != exerciseIds.Count)
+        if (result == ReplaceExercisesResult.WorkoutNotFound)
+        {
+            throw new BusinessLogicException(ErrorCodes.WorkoutNotFound, id);
+        }
+
+        if (result == ReplaceExercisesResult.Changed)
+        {
+            throw new BusinessLogicException(ErrorCodes.WorkoutChanged, id);
+        }
+    }
+
+    private async Task EnsureRoomForAnotherWorkoutAsync(Guid userId, CancellationToken cancellationToken)
+    {
+        if (await workoutsRepository.CountByUserAsync(userId, cancellationToken) >= MaximumWorkouts)
+        {
+            throw new BusinessLogicException(ErrorCodes.TooManyWorkouts);
+        }
+    }
+
+    private async Task<List<WorkoutExercise>> BuildEntriesAsync(Guid userId, Workout workout, ReplaceWorkoutExercisesRequest request, CancellationToken cancellationToken)
+    {
+        var requestedIds = request.Exercises.Select(entry => entry.ExerciseId).ToList();
+        var exerciseIds = requestedIds.Distinct().ToList();
+
+        var cards = await exerciseCardsRepository.GetByIdsAsync(userId, exerciseIds, cancellationToken);
+
+        if (cards.Count != exerciseIds.Count || !workout.CanRetainArchivedExercises(cards, requestedIds))
         {
             throw new BusinessLogicException(ErrorCodes.WorkoutExerciseNotFound);
         }
@@ -72,28 +117,32 @@ public class WorkoutsService(
             .GroupBy(entry => entry.ExerciseId)
             .ToDictionary(group => group.Key, group => group.ToList());
         var occurrences = new Dictionary<Guid, int>();
+        var now = timeProvider.GetUtcNow();
 
-        var entries = request.Exercises
+        return request.Exercises
             .Select((entry, index) =>
             {
                 var occurrence = occurrences.GetValueOrDefault(entry.ExerciseId);
                 occurrences[entry.ExerciseId] = occurrence + 1;
                 var previous = existing.GetValueOrDefault(entry.ExerciseId)?.ElementAtOrDefault(occurrence);
+                var keptStepKg = previous?.WeightStepKg ?? WeightSteps.ForEquipment(equipment[entry.ExerciseId]);
+                var stepKg = entry.WeightStepKg ?? keptStepKg;
 
                 return new WorkoutExercise
                 {
-                    WorkoutId = id,
+                    WorkoutId = workout.Id,
                     ExerciseId = entry.ExerciseId,
                     Position = index + 1,
                     TargetSets = entry.TargetSets,
-                    RepsMin = entry.RepsMin ?? previous?.RepsMin ?? DefaultRepsMin,
-                    RepsMax = entry.RepsMax ?? previous?.RepsMax ?? DefaultRepsMax,
-                    WeightStepKg = entry.WeightStepKg ?? previous?.WeightStepKg ?? WeightSteps.ForEquipment(equipment[entry.ExerciseId]),
+                    RepsMin = entry.RepsMin ?? previous?.RepsMin ?? RepRanges.DefaultMin,
+                    RepsMax = entry.RepsMax ?? previous?.RepsMax ?? RepRanges.DefaultMax,
+                    RirMin = entry.RirMin ?? previous?.RirMin ?? EffortZones.DefaultMin,
+                    RirMax = entry.RirMax ?? previous?.RirMax ?? EffortZones.DefaultMax,
+                    WeightStepKg = stepKg,
+                    WeightStepChosenAt = stepKg == keptStepKg ? previous?.WeightStepChosenAt : now,
                 };
             })
             .ToList();
-
-        await workoutsRepository.ReplaceExercisesAsync(id, entries, cancellationToken);
     }
 
     public async Task DeleteWorkoutAsync(Guid userId, Guid id, CancellationToken cancellationToken)

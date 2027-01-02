@@ -1,5 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError, apiClient, refreshSession, setAccessToken, setUnauthorizedHandler } from './client'
+import {
+  ApiError,
+  apiClient,
+  refreshSession,
+  setAccessToken,
+  setUnauthorizedHandler,
+  setUserChangedHandler,
+} from './client'
 
 function mockFetch(response: Response) {
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response)
@@ -75,9 +82,7 @@ describe('apiClient', () => {
   })
 
   it('throws an ApiError carrying the backend error code', async () => {
-    mockFetch(
-      Response.json({ code: 'Exercises.NameRequired', message: 'Name is required.' }, { status: 400 }),
-    )
+    mockFetch(Response.json({ code: 'Exercises.NameRequired', message: 'Name is required.' }, { status: 400 }))
 
     const error: unknown = await apiClient.post('/api/exercises', {}).catch((e: unknown) => e)
 
@@ -205,7 +210,10 @@ describe('apiClient', () => {
 
 describe('silent refresh', () => {
   const INVALID = () =>
-    Response.json({ code: 'BLException_AuthService_InvalidRefreshToken', message: 'The session has expired.' }, { status: 400 })
+    Response.json(
+      { code: 'BLException_AuthService_InvalidRefreshToken', message: 'The session has expired.' },
+      { status: 400 },
+    )
   const refreshed = (accessToken: string) => Response.json({ accessToken, expiresAt: '2999-01-01T00:00:00Z' })
   const unauthorized = () => new Response(null, { status: 401 })
 
@@ -216,7 +224,9 @@ describe('silent refresh', () => {
   })
 
   function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation((input, init) => Promise.resolve(handler(String(input), init)))
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation((input, init) => Promise.resolve(handler(input as string, init)))
     vi.stubGlobal('fetch', fetchMock)
     return fetchMock
   }
@@ -237,7 +247,9 @@ describe('silent refresh', () => {
       if (url === '/api/auth/refresh') {
         return refreshed('fresh')
       }
-      return new Headers(init?.headers).get('Authorization') === 'Bearer fresh' ? Response.json({ id: 7 }) : unauthorized()
+      return new Headers(init?.headers).get('Authorization') === 'Bearer fresh'
+        ? Response.json({ id: 7 })
+        : unauthorized()
     })
 
     const result = await apiClient.get<{ id: number }>('/api/things')
@@ -254,7 +266,9 @@ describe('silent refresh', () => {
       if (url === '/api/auth/refresh') {
         return refreshed('fresh')
       }
-      return new Headers(init?.headers).get('Authorization') === 'Bearer fresh' ? new Response(null, { status: 204 }) : unauthorized()
+      return new Headers(init?.headers).get('Authorization') === 'Bearer fresh'
+        ? new Response(null, { status: 204 })
+        : unauthorized()
     })
 
     await apiClient.put('/api/sessions/1/sets', { reps: 8 })
@@ -295,8 +309,129 @@ describe('silent refresh', () => {
 
     const error: unknown = await apiClient.get('/api/things').catch((e: unknown) => e)
 
-    expect(error).toMatchObject({ status: 401 })
+    expect(error).toMatchObject({ status: 0 })
     expect(handler).not.toHaveBeenCalled()
+  })
+
+  it('gives up on a refresh that never answers after 10 seconds and sends a new request next time', async () => {
+    vi.useFakeTimers()
+    setAccessToken('expired')
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(
+      (_url, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const first = refreshSession()
+    await vi.advanceTimersByTimeAsync(10_000)
+    const outcome = await first
+    const second = refreshSession()
+    await vi.advanceTimersByTimeAsync(10_000)
+    await second
+
+    expect(outcome).toBe('unavailable')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    vi.useRealTimers()
+  })
+
+  describe('with the Web Locks API', () => {
+    afterEach(() => {
+      Reflect.deleteProperty(navigator, 'locks')
+    })
+
+    it('refreshes inside one named lock, so tabs take turns', async () => {
+      const request = vi.fn((_name: string, _options: unknown, callback: () => Promise<unknown>) => callback())
+      Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+      mockFetch(Response.json({ accessToken: 'fresh', expiresAt: '2999-01-01T00:00:00Z' }))
+
+      expect(await refreshSession()).toBe('refreshed')
+
+      expect(request).toHaveBeenCalledWith('gymrat-refresh', expect.anything(), expect.any(Function))
+    })
+
+    it('refreshes without the lock when another tab keeps it for more than 5 seconds', async () => {
+      vi.useFakeTimers()
+      const request = vi.fn(
+        (_name: string, options: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+          }),
+      )
+      Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+      const fetchMock = mockFetch(Response.json({ accessToken: 'fresh', expiresAt: '2999-01-01T00:00:00Z' }))
+
+      const pending = refreshSession()
+      await vi.advanceTimersByTimeAsync(5_000)
+
+      expect(await pending).toBe('refreshed')
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      vi.useRealTimers()
+    })
+
+    it('refreshes when the lock request itself fails', async () => {
+      const request = vi.fn().mockRejectedValue(new TypeError('not allowed'))
+      Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true })
+      mockFetch(Response.json({ accessToken: 'fresh', expiresAt: '2999-01-01T00:00:00Z' }))
+
+      expect(await refreshSession()).toBe('refreshed')
+    })
+  })
+
+  describe('when another user signs in meanwhile', () => {
+    const tokenFor = (subject: string) => `header.${btoa(JSON.stringify({ sub: subject }))}.signature`
+
+    afterEach(() => setUserChangedHandler(null))
+
+    it('never repeats the request with a token of another user', async () => {
+      setAccessToken(tokenFor('ana'))
+      const changed = vi.fn()
+      setUserChangedHandler(changed)
+      const fetchMock = stubFetch((url) =>
+        url === '/api/auth/refresh' ? refreshed(tokenFor('bogdan')) : unauthorized(),
+      )
+
+      await expect(apiClient.post('/api/settings', { weightUnit: 1 })).rejects.toMatchObject({ status: 0 })
+
+      expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(['/api/settings', '/api/auth/refresh'])
+      expect(changed).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps going when the refreshed token belongs to the same user', async () => {
+      setAccessToken(tokenFor('ana'))
+      const changed = vi.fn()
+      setUserChangedHandler(changed)
+      stubFetch((url, init) => {
+        if (url === '/api/auth/refresh') {
+          return refreshed(tokenFor('ana'))
+        }
+        return new Headers(init?.headers).get('Authorization') === `Bearer ${tokenFor('ana')}`
+          ? Response.json({ id: 1 })
+          : unauthorized()
+      })
+      setAccessToken(tokenFor('ana') + 'x')
+
+      await expect(apiClient.get('/api/things')).resolves.toEqual({ id: 1 })
+      expect(changed).not.toHaveBeenCalled()
+    })
+
+    it('does not compare when a token cannot be read', async () => {
+      setAccessToken('opaque-old')
+      const changed = vi.fn()
+      setUserChangedHandler(changed)
+      stubFetch((url, init) => {
+        if (url === '/api/auth/refresh') {
+          return refreshed('opaque-new')
+        }
+        return new Headers(init?.headers).get('Authorization') === 'Bearer opaque-new'
+          ? Response.json({ id: 2 })
+          : unauthorized()
+      })
+
+      await expect(apiClient.get('/api/things')).resolves.toEqual({ id: 2 })
+      expect(changed).not.toHaveBeenCalled()
+    })
   })
 
   it('does not try to refresh a 401 that carried no access token', async () => {
@@ -313,7 +448,9 @@ describe('silent refresh', () => {
       if (url === '/api/auth/refresh') {
         return refreshed('fresh')
       }
-      return new Headers(init?.headers).get('Authorization') === 'Bearer fresh' ? Response.json({ ok: true }) : unauthorized()
+      return new Headers(init?.headers).get('Authorization') === 'Bearer fresh'
+        ? Response.json({ ok: true })
+        : unauthorized()
     })
 
     await Promise.all([apiClient.get('/api/a'), apiClient.get('/api/b'), apiClient.get('/api/c')])
@@ -346,7 +483,9 @@ describe('silent refresh', () => {
     })
 
     it('reports unavailable when the server is rate limiting', async () => {
-      stubFetch(() => Response.json({ code: 'BLException_AuthService_TooManyAttempts', message: 'Slow down.' }, { status: 400 }))
+      stubFetch(() =>
+        Response.json({ code: 'BLException_AuthService_TooManyAttempts', message: 'Slow down.' }, { status: 400 }),
+      )
 
       expect(await refreshSession()).toBe('unavailable')
     })

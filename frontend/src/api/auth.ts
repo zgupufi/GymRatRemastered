@@ -1,35 +1,30 @@
 import { apiClient } from './client'
+import type { Schema } from './schema'
 
-export const WeightUnit = { Kilograms: 0, Pounds: 1 } as const
+export const WeightUnit = { Kilograms: 0, Pounds: 1 } as const satisfies Record<string, Schema<'WeightUnit'>>
 
-export type WeightUnit = (typeof WeightUnit)[keyof typeof WeightUnit]
+export type WeightUnit = Schema<'WeightUnit'>
 
-export interface LoginRequest {
-  email: string
-  password: string
-}
+export type LoginRequest = Schema<'LoginRequest'>
 
-export interface LoginResponse {
-  accessToken: string
-  expiresAt: string
-}
+export type LoginResponse = Schema<'LoginResponse'>
 
-export interface RegisterRequest {
-  email: string
-  password: string
-  firstName: string
-  lastName: string | null
-  weightUnit: WeightUnit
-}
+export type RegisterRequest = Schema<'RegisterRequest'>
 
 export function login(request: LoginRequest): Promise<LoginResponse> {
   return apiClient.post<LoginResponse>('/api/auth/login', request)
 }
 
-export function logout(): Promise<void> {
-  return apiClient.post('/api/auth/logout', undefined)
+export function logout(signal?: AbortSignal): Promise<void> {
+  return apiClient.post('/api/auth/logout', undefined, signal)
 }
 
 export function register(request: RegisterRequest): Promise<void> {
   return apiClient.post('/api/auth/register', request)
+}
+
+export type ResetPasswordRequest = Schema<'ResetPasswordRequest'>
+
+export function resetPassword(request: ResetPasswordRequest): Promise<void> {
+  return apiClient.post('/api/auth/reset-password', request)
 }

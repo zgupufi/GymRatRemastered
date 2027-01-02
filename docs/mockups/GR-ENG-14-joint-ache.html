@@ -1,0 +1,120 @@
+<!doctype html><meta charset=utf-8><style>
+:root {
+  --bg: #05070d;
+  --bg-elevated: #0b0f19;
+  --surface: #111725;
+  --surface-2: #182033;
+  --surface-3: #222b40;
+  --material: rgba(17, 23, 37, 0.72);
+  --material-strong: rgba(24, 32, 51, 0.92);
+  --fill-subtle: rgba(255, 255, 255, 0.05);
+  --fill-raised: rgba(255, 255, 255, 0.06);
+  --fill-pressed: rgba(255, 255, 255, 0.12);
+  --fill-inset: rgba(0, 0, 0, 0.22);
+  --shadow-chip: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
+  --scrim: rgba(3, 5, 10, 0.55);
+  --glow-blue-soft: rgba(61, 139, 255, 0.12);
+  --glow-emerald-strong: rgba(34, 197, 139, 0.18);
+
+  --text: #f5f7fb;
+  --text-2: #b4bccc;
+  --text-3: #8b95a9;
+  --text-4: #8a94a8;
+
+  --blue: #3d8bff;
+  --emerald: #22c58b;
+  --purple: #a275ff;
+  --orange: #ff9f2e;
+  --red: #ff4d4f;
+  --cyan: #2ad1e8;
+  --on-cyan: #03141a;
+  --on-blue: #ffffff;
+  --accent: var(--emerald);
+  --on-accent: #03140d;
+  --danger: #ff6b6d;
+  --danger-solid: #d13438;
+  --on-danger: #ffffff;
+  --danger-bg: rgba(255, 77, 79, 0.12);
+  --danger-border: rgba(255, 77, 79, 0.28);
+  --danger-border-strong: rgba(255, 77, 79, 0.7);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  --radius-sm: 0.625rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+  --radius-pill: 999px;
+
+  --font-sans: -apple-system, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
+
+  --blur: blur(30px) saturate(160%);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 20px 50px -20px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 40px 80px -20px rgba(0, 0, 0, 0.8);
+  --focus-ring: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent);
+
+  --z-nav: 50;
+  --z-modal: 100;
+  --z-toast: 300;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --material: #111725;
+    --material-strong: #182033;
+    --blur: none;
+    --scrim: rgba(3, 5, 10, 0.8);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --hairline: rgba(255, 255, 255, 0.28);
+    --hairline-strong: rgba(255, 255, 255, 0.5);
+    --text-3: #aab3c5;
+    --text-4: #aab3c5;
+    --danger-border: rgba(255, 77, 79, 0.7);
+    --danger-border-strong: #ff4d4f;
+  }
+}
+*{box-sizing:border-box;margin:0}body{background:var(--bg);color:var(--text);font-family:var(--font-sans);padding:32px;display:flex;gap:32px;align-items:flex-start}
+.phone{width:390px}.label{font-size:12px;color:var(--text-3);margin-bottom:10px;text-transform:uppercase;letter-spacing:.06em}
+.card{padding:12px 16px 16px;background:var(--surface);border:1px solid var(--hairline-strong);border-radius:var(--radius-lg);margin-bottom:12px}
+h2{font-size:1rem;letter-spacing:-.01em}.row{display:flex;justify-content:space-between;align-items:center}
+.skip{color:var(--text-2);font-size:.8125rem;font-weight:600}.desc{font-size:.8125rem;color:var(--text-3);margin:4px 0 12px}
+.scale{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}.scale b{min-height:48px;display:grid;place-items:center;font-size:1.125rem;background:var(--fill-raised);border:1px solid var(--hairline-strong);border-radius:var(--radius-md)}
+.scale b.on{color:var(--emerald);background:var(--glow-emerald-strong);border-color:var(--emerald)}
+.opt{font-size:.75rem;color:var(--text-3);font-weight:500;margin-left:6px}
+.chips{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.chip{display:flex;justify-content:space-between;align-items:center;min-height:48px;padding:0 14px;background:var(--fill-raised);border:1px solid var(--hairline-strong);border-radius:var(--radius-md);font-size:.9375rem}
+.chip i{font-style:normal;font-size:.8125rem;color:var(--text-3);font-weight:600}
+.chip.on{background:rgba(255,159,46,.14);border-color:var(--orange)}.chip.on i{color:var(--orange)}
+.note{margin-top:10px;font-size:.75rem;line-height:1.45;color:var(--text-3)}
+.offer{margin-top:12px;padding-top:12px;border-top:1px solid var(--hairline-strong)}.offer h3{font-size:.9375rem}.offer p{margin-top:4px;font-size:.8125rem;line-height:1.45;color:var(--text-2)}
+.btns{display:flex;gap:8px;margin-top:12px}.btns span{flex:1;text-align:center;min-height:44px;line-height:44px;border:1px solid var(--hairline-strong);border-radius:999px;font-size:.8125rem;font-weight:600}.btns .p{background:var(--accent);color:var(--on-accent);border-color:transparent}
+.coach{background:var(--surface-2);border-radius:var(--radius-lg);padding:14px 16px;font-size:.875rem;line-height:1.45;color:var(--text-2)}.coach b{color:var(--text)}
+.sum{display:flex;justify-content:space-between;align-items:center;padding:6px 16px;background:var(--surface);border:1px solid var(--hairline);border-radius:var(--radius-lg);font-size:.875rem;color:var(--text-2);min-height:48px;margin-bottom:12px}
+</style><body>
+<div class=phone><div class=label>1 · After the session</div>
+<div class=card><div class=row><h2>How hard was the whole session?</h2><span class=skip>Skip</span></div><p class=desc>Best answered about 30 minutes after training.</p>
+<div class=scale><b>0</b><b>1</b><b>2</b><b>3</b><b>4</b><b class=on>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b>10</b></div></div>
+<div class=card><h2>Joint ache or soreness?<span class=opt>Optional</span></h2><p class=desc>Tap any exercise that left a joint achy or sore today. Leave blank if none.</p>
+<div class=chips><div class="chip on">Barbell Back Squat<i>Achy ✓</i></div><div class=chip>Romanian Deadlift<i>None</i></div><div class=chip>Leg Press<i>None</i></div></div>
+<p class=note>The app only uses this to suggest an easier week or a different variation. It is not a diagnosis. If pain is sharp or keeps coming back, see a doctor or physiotherapist.</p></div></div>
+<div class=phone><div class=label>2 · Next workout, flagged in 2 of the last 3 sessions</div>
+<div class=card><div class=row><h2>Barbell Back Squat</h2></div><p class=desc>Target 3 × 6 at 100 kg</p>
+<div class=offer><h3>Take a deload week?</h3><p>You noted joint ache or soreness on this exercise in 2 of your last 3 sessions. An easier week can help.</p><p>For one week: <b style="color:var(--text)">2 sets × 4 at 90 kg</b>, stopping with more reps left. Your saved workout does not change.</p><p>This is not a diagnosis. If the ache is sharp or does not ease, see a doctor or physiotherapist.</p>
+<div class=btns><span class=p>Start deload</span><span>Not now</span></div></div></div></div>
+<div class=phone><div class=label>3 · Coach (nothing changes until Apply)</div>
+<div class=coach><b>Repeated joint ache noted</b><br>You flagged ache on Barbell Back Squat in 2 of your last 3 sessions. A variation may load the joints differently. I can propose a swap, or the deload above. I can't tell what is causing the ache; a doctor or physiotherapist can.
+<div class=btns><span class=p>Swap to Box Squat</span><span>Dismiss</span></div></div></div>

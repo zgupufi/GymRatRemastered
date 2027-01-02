@@ -8,11 +8,18 @@ namespace GymRatService.Service.Services;
 
 public sealed class FailoverChatClient(IChatClient inner, IOptions<AiCoachSettings> options, ILogger logger) : DelegatingChatClient(inner)
 {
+    private bool _primaryFailed;
+
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? chatOptions = null, CancellationToken cancellationToken = default)
     {
         var settings = options.Value;
         var history = messages.ToList();
         var hasFallback = !string.IsNullOrWhiteSpace(settings.FallbackModel);
+
+        if (hasFallback && _primaryFailed)
+        {
+            return await base.GetResponseAsync(history, WithModel(chatOptions, settings.FallbackModel), cancellationToken);
+        }
 
         try
         {
@@ -30,7 +37,16 @@ public sealed class FailoverChatClient(IChatClient inner, IOptions<AiCoachSettin
         }
         catch (Exception exception) when (hasFallback && ShouldFailOver(exception, cancellationToken))
         {
-            logger.LogWarning(exception, "AI coach model {Model} failed, trying {FallbackModel}", settings.Model, settings.FallbackModel);
+            _primaryFailed = true;
+
+            if (StatusOf(exception) == 404)
+            {
+                logger.LogError(exception, "AI coach model {Model} was not found, change the AiCoach model setting. Trying {FallbackModel}", settings.Model, settings.FallbackModel);
+            }
+            else
+            {
+                logger.LogWarning(exception, "AI coach model {Model} failed, trying {FallbackModel}", settings.Model, settings.FallbackModel);
+            }
         }
 
         return await base.GetResponseAsync(history, WithModel(chatOptions, settings.FallbackModel), cancellationToken);
@@ -44,7 +60,12 @@ public sealed class FailoverChatClient(IChatClient inner, IOptions<AiCoachSettin
         return clone;
     }
 
-    private static bool IsUnusable(ChatResponse response) => ToolCallMarkup.IsPresentIn(response.Text) || IsEmpty(response);
+    private static bool IsUnusable(ChatResponse response) =>
+        ToolCallMarkup.IsPresentIn(response.Text) || IsEmpty(response) || IsCutBeforeFinishing(response);
+
+    private static bool IsCutBeforeFinishing(ChatResponse response) =>
+        response.FinishReason == ChatFinishReason.Length
+        && (string.IsNullOrWhiteSpace(response.Text) || response.Messages.Any(message => message.Contents.OfType<FunctionCallContent>().Any()));
 
     private static bool IsEmpty(ChatResponse response) =>
         string.IsNullOrWhiteSpace(response.Text)
@@ -60,5 +81,12 @@ public sealed class FailoverChatClient(IChatClient inner, IOptions<AiCoachSettin
         _ => false,
     };
 
-    private static bool IsRetryableStatus(int status) => status == 0 || status == 429 || status >= 500;
+    private static int? StatusOf(Exception exception) => exception switch
+    {
+        HttpRequestException { StatusCode: { } code } => (int)code,
+        ClientResultException client => client.Status,
+        _ => null,
+    };
+
+    private static bool IsRetryableStatus(int status) => status is 0 or 404 or 408 or 429 or >= 500;
 }

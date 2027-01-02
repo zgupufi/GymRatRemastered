@@ -10,6 +10,7 @@ import { AuthProvider } from '../../auth/AuthProvider'
 import { givenRestorableSession } from '../../test/sessionFixture'
 import { LoginPage } from '../LoginPage/LoginPage'
 import { RegisterPage } from './RegisterPage'
+import { expectNoA11yViolations } from '../../test/a11y'
 
 vi.mock('../../api/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/auth')>()),
@@ -53,11 +54,13 @@ describe('RegisterPage', () => {
     vi.mocked(register).mockResolvedValue(undefined)
     vi.mocked(login).mockResolvedValue({ accessToken: 'token', expiresAt: '2999-01-01T00:00:00Z' })
     vi.mocked(getUserProfile).mockResolvedValue({
+      id: 'u1',
       firstName: 'Rafael',
       lastName: null,
       email: 'rafael@example.com',
       weightUnit: WeightUnit.Kilograms,
       defaultRestTimeSeconds: 90,
+      trainingLevel: null,
     })
   })
 
@@ -71,9 +74,60 @@ describe('RegisterPage', () => {
     renderRegister()
 
     expect(screen.getByRole('heading', { level: 1, name: 'Create account' })).toBeInTheDocument()
-    expect(screen.getByText('At least 8 characters')).toBeInTheDocument()
+    expect(screen.getByText('Use 8 to 128 characters.')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Kg (Kilograms)' })).toBeChecked()
     expect(screen.getByRole('radio', { name: 'Lbs (Pounds)' })).not.toBeChecked()
+  })
+
+  it('offers each training level with intermediate selected by default', () => {
+    renderRegister()
+
+    expect(screen.getByRole('radiogroup', { name: 'Training level' })).toHaveAccessibleDescription(
+      'Your lifting experience. You can change it later in Settings.',
+    )
+    expect(screen.getByRole('radio', { name: 'Beginner' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Intermediate' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Advanced' })).not.toBeChecked()
+    expect(screen.getByRole('radio', { name: 'Beginner' })).toHaveAccessibleDescription(
+      'New to lifting, or less than about a year of regular training.',
+    )
+  })
+
+  it.each(['Beginner', 'Advanced'])('sends %s when it is chosen', async (level) => {
+    renderRegister()
+
+    await fillRequired()
+    await userEvent.click(screen.getByRole('radio', { name: level }))
+    await submit()
+
+    await screen.findByRole('heading', { name: 'Home page' })
+    expect(register).toHaveBeenCalledWith(expect.objectContaining({ trainingLevel: level }))
+  })
+
+  it('reveals and masks the same new-password field', async () => {
+    renderRegister()
+    const password = screen.getByLabelText('Password')
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
+    expect(password).toHaveAttribute('autocomplete', 'new-password')
+    expect(password).toHaveAttribute('type', 'password')
+    await userEvent.type(password, 'secret123')
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(screen.getByLabelText('Password')).toBe(password)
+    expect(password).toHaveAttribute('type', 'text')
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveValue('secret123')
+    expect(register).not.toHaveBeenCalled()
+  })
+
+  it('blocks passwords over 128 characters', async () => {
+    renderRegister()
+    await fillRequired()
+    await userEvent.paste('a'.repeat(120))
+    await submit()
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Use at most 128 characters.')
+    expect(register).not.toHaveBeenCalled()
   })
 
   it('links to the login page', async () => {
@@ -117,6 +171,7 @@ describe('RegisterPage', () => {
       firstName: 'Rafael',
       lastName: null,
       weightUnit: 0,
+      trainingLevel: 'Intermediate',
     })
     expect(login).toHaveBeenCalledWith({ email: 'rafael@example.com', password: 'secret123' })
   })
@@ -156,6 +211,7 @@ describe('RegisterPage', () => {
     expect(button).toHaveAttribute('aria-busy', 'true')
     expect(screen.getByLabelText('Email')).toBeDisabled()
     expect(screen.getByRole('radio', { name: 'Kg (Kilograms)' })).toBeDisabled()
+    expect(screen.getByRole('radio', { name: 'Intermediate' })).toBeDisabled()
   })
 
   it('marks the email field when the account already exists, and clears it on edit', async () => {
@@ -207,5 +263,12 @@ describe('RegisterPage', () => {
     renderRegister()
 
     expect(await screen.findByRole('heading', { name: 'Home page' })).toBeInTheDocument()
+  })
+
+  it('has no accessibility violations', async () => {
+    renderRegister()
+    await screen.findByLabelText('Email')
+
+    await expectNoA11yViolations()
   })
 })

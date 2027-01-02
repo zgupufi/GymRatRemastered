@@ -1,0 +1,53 @@
+.lost-sets {
+  margin: var(--space-4) 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius-md);
+  background: var(--danger-bg);
+  color: var(--text-2);
+}
+
+.lost-sets h2 {
+  margin: 0 0 var(--space-2);
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.lost-sets p {
+  margin: 0 0 var(--space-3);
+  font-size: 0.875rem;
+}
+
+.lost-sets ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lost-sets li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  font-size: 0.875rem;
+}
+
+.lost-sets__actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+
+.lost-sets__confirm {
+  margin: 0 0 var(--space-4);
+  color: var(--text-2);
+}
+
+.lost-sets__confirm-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}

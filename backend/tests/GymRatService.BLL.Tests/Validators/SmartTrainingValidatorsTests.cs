@@ -42,6 +42,39 @@ public class SmartTrainingValidatorsTests
     }
 
     [Theory]
+    [InlineData(63.498)]
+    [InlineData(0)]
+    [InlineData(2000)]
+    public async Task SaveExerciseSetsRequestValidator_AcceptsAServedTargetWeightWithAnyPrecisionInRange(double weightKg)
+    {
+        // Arrange
+        var validator = new SaveExerciseSetsRequestValidator();
+        var request = new SaveExerciseSetsRequest([], new ServedTargetRequest((decimal)weightKg, 8, ProgressionReason.IncreaseWeight));
+
+        // Act
+        var result = await validator.ValidateAsync(request);
+
+        // Assert
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(-0.01)]
+    [InlineData(2000.01)]
+    public async Task SaveExerciseSetsRequestValidator_RefusesAServedTargetWeightOutOfRange(double weightKg)
+    {
+        // Arrange
+        var validator = new SaveExerciseSetsRequestValidator();
+        var request = new SaveExerciseSetsRequest([], new ServedTargetRequest((decimal)weightKg, 8, ProgressionReason.IncreaseWeight));
+
+        // Act
+        var result = await validator.ValidateAsync(request);
+
+        // Assert
+        Assert.Equal(["Target.WeightKg"], result.Errors.Select(error => error.PropertyName));
+    }
+
+    [Theory]
     [InlineData(null, null, null, true)]
     [InlineData(6, 10, 1.25, true)]
     [InlineData(1, 30, 5.0, true)]
@@ -62,13 +95,56 @@ public class SmartTrainingValidatorsTests
     }
 
     [Theory]
+    [InlineData(null, null, true)]
+    [InlineData(0, 3, true)]
+    [InlineData(2, 2, true)]
+    [InlineData(0, 0, true)]
+    [InlineData(3, 3, true)]
+    [InlineData(-1, 2, false)]
+    [InlineData(1, 4, false)]
+    [InlineData(3, 1, false)]
+    [InlineData(1, null, false)]
+    [InlineData(null, 3, false)]
+    public async Task WorkoutExerciseRequestValidator_ChecksTheEffortZone(int? rirMin, int? rirMax, bool valid)
+    {
+        // Act
+        var result = await new WorkoutExerciseRequestValidator()
+            .ValidateAsync(new WorkoutExerciseRequest(Guid.CreateVersion7(), 3, RirMin: rirMin, RirMax: rirMax));
+
+        // Assert
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(3, 8, 12, 2.5, null)]
+    [InlineData(0, 8, 12, 2.5, "Exercises[0].TargetSets")]
+    [InlineData(3, 0, 12, 2.5, "Exercises[0].RepsMin")]
+    [InlineData(3, 10, 8, 2.5, "Exercises[0].RepsMax")]
+    [InlineData(3, 8, null, 2.5, "Exercises[0].RepsMax")]
+    [InlineData(3, 8, 12, 3.0, "Exercises[0].WeightStepKg")]
+    public async Task ProposeWorkoutReplacementRequestValidator_ChecksEveryExercise(int sets, int? repsMin, int? repsMax, double step, string? property)
+    {
+        // Arrange
+        var request = new ProposeWorkoutReplacementRequest(
+            Guid.CreateVersion7(),
+            [new ReplacementExerciseRequest(Guid.CreateVersion7(), sets, repsMin, repsMax, (decimal)step)],
+            "Why");
+
+        // Act
+        var result = await new ProposeWorkoutReplacementRequestValidator().ValidateAsync(request);
+
+        // Assert
+        Assert.Equal(property is null ? [] : new[] { property }, result.Errors.Select(error => error.PropertyName).Distinct());
+    }
+
+    [Theory]
     [InlineData(3, null, null, null, "Why", true)]
     [InlineData(null, 6, 10, 2.0, "Why", true)]
     [InlineData(null, null, null, null, "Why", false)]
     [InlineData(0, null, null, null, "Why", false)]
     [InlineData(null, 0, null, null, "Why", false)]
     [InlineData(null, null, 31, null, "Why", false)]
-    [InlineData(null, null, null, 0.5, "Why", false)]
+    [InlineData(null, null, null, 0.75, "Why", false)]
     [InlineData(3, null, null, null, "", false)]
     public async Task ProposeExerciseChangeRequestValidator_RequiresAValidChangeAndARationale(int? sets, int? repsMin, int? repsMax, double? step, string rationale, bool valid)
     {

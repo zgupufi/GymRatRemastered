@@ -8,9 +8,12 @@ public sealed record ExerciseDto(
     MuscleGroup MainMuscle,
     IReadOnlyList<Muscle> SecondaryMuscles,
     Equipment Equipment,
-    Difficulty Difficulty,
-    MovementPattern MovementPattern,
+    Difficulty? Difficulty,
+    MovementPattern? MovementPattern,
     string? Description,
     string? Setup,
     string? Execution,
-    string? YoutubeLink);
+    string? YoutubeLink,
+    bool IsCustom = false,
+    bool IsArchived = false,
+    string? Note = null);

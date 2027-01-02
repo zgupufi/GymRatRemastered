@@ -21,9 +21,17 @@ public class GymRatDbContext(DbContextOptions<GymRatDbContext> options) : DbCont
 
     public DbSet<CoachSuggestion> CoachSuggestions => Set<CoachSuggestion>();
 
+    public DbSet<Deload> Deloads => Set<Deload>();
+
+    public DbSet<SessionJointAche> SessionJointAches => Set<SessionJointAche>();
+
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
 
+    public DbSet<PasswordResetToken> PasswordResetTokens => Set<PasswordResetToken>();
+
     public DbSet<CoachUsage> CoachUsages => Set<CoachUsage>();
+
+    public DbSet<CoachAppUsage> CoachAppUsages => Set<CoachAppUsage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

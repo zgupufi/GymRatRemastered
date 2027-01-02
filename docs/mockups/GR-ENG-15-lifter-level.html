@@ -1,0 +1,115 @@
+<!doctype html><meta charset="utf-8"><style>:root {
+  --bg: #05070d;
+  --bg-elevated: #0b0f19;
+  --surface: #111725;
+  --surface-2: #182033;
+  --surface-3: #222b40;
+  --material: rgba(17, 23, 37, 0.72);
+  --material-strong: rgba(24, 32, 51, 0.92);
+  --fill-subtle: rgba(255, 255, 255, 0.05);
+  --fill-raised: rgba(255, 255, 255, 0.06);
+  --fill-pressed: rgba(255, 255, 255, 0.12);
+  --fill-inset: rgba(0, 0, 0, 0.22);
+  --shadow-chip: 0 2px 8px rgba(0, 0, 0, 0.4);
+  --hairline: rgba(255, 255, 255, 0.08);
+  --hairline-strong: rgba(255, 255, 255, 0.14);
+  --scrim: rgba(3, 5, 10, 0.55);
+  --glow-blue-soft: rgba(61, 139, 255, 0.12);
+  --glow-emerald-strong: rgba(34, 197, 139, 0.18);
+
+  --text: #f5f7fb;
+  --text-2: #b4bccc;
+  --text-3: #8b95a9;
+  --text-4: #8a94a8;
+
+  --blue: #3d8bff;
+  --emerald: #22c58b;
+  --purple: #a275ff;
+  --orange: #ff9f2e;
+  --red: #ff4d4f;
+  --cyan: #2ad1e8;
+  --on-cyan: #03141a;
+  --on-blue: #ffffff;
+  --accent: var(--emerald);
+  --on-accent: #03140d;
+  --danger: #ff6b6d;
+  --danger-solid: #d13438;
+  --on-danger: #ffffff;
+  --danger-bg: rgba(255, 77, 79, 0.12);
+  --danger-border: rgba(255, 77, 79, 0.28);
+  --danger-border-strong: rgba(255, 77, 79, 0.7);
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+
+  --radius-sm: 0.625rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.25rem;
+  --radius-xl: 1.75rem;
+  --radius-pill: 999px;
+
+  --font-sans: -apple-system, 'SF Pro Text', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Consolas, monospace;
+
+  --blur: blur(30px) saturate(160%);
+  --shadow-panel: 0 1px 0 rgba(255, 255, 255, 0.05) inset, 0 20px 50px -20px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 40px 80px -20px rgba(0, 0, 0, 0.8);
+  --focus-ring: 0 0 0 4px color-mix(in srgb, var(--accent) 28%, transparent);
+
+  --z-nav: 50;
+  --z-modal: 100;
+  --z-toast: 300;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --material: #111725;
+    --material-strong: #182033;
+    --blur: none;
+    --scrim: rgba(3, 5, 10, 0.8);
+  }
+}
+
+@media (prefers-contrast: more) {
+  :root {
+    --hairline: rgba(255, 255, 255, 0.28);
+    --hairline-strong: rgba(255, 255, 255, 0.5);
+    --text-3: #aab3c5;
+    --text-4: #aab3c5;
+    --danger-border: rgba(255, 77, 79, 0.7);
+    --danger-border-strong: #ff4d4f;
+  }
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;color:var(--text);font-family:var(--font-sans);padding:24px;display:flex;gap:24px;align-items:flex-start;width:1240px}
+.cap{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-3);margin-bottom:8px}
+.screen{background:var(--bg);border:1px solid var(--hairline);border-radius:16px;padding:24px}
+.d{width:784px}.m{width:384px;padding:16px}
+h2{font-size:13px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin:0 0 8px 4px;font-weight:600}
+.group{border-radius:var(--radius-lg);background:var(--material);border:1px solid var(--hairline)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:16px 20px;min-height:60px}
+.row+.row,.row+.level,.level+.row{border-top:1px solid var(--hairline)}
+.m .row{padding:12px 16px}
+.key{font-size:16px;display:block}.hint{font-size:14px;color:var(--text-3);line-height:1.4;display:block}
+.seg{display:inline-flex;padding:3px;border-radius:12px;background:var(--fill-raised);border:1px solid var(--hairline)}
+.seg span{padding:8px 18px;border-radius:9px;font-size:14px;font-weight:600;color:var(--text-3)}
+.seg .on{background:var(--accent);color:var(--on-accent)}
+.step{display:flex;gap:12px;align-items:center;font-weight:600}.step b{width:44px;height:44px;border-radius:10px;background:var(--fill-pressed);display:grid;place-items:center;color:var(--text-2)}
+.step small{font-weight:400;color:var(--text-3)}
+.level{padding:16px 20px;border-top:1px solid var(--hairline)}.m .level{padding:12px 16px}
+.options{display:grid;gap:8px;margin-top:12px}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:12px 16px;border-radius:var(--radius-md);background:var(--fill-subtle);border:1px solid var(--hairline-strong)}
+.dot{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--text-3);margin-top:2px}
+.opt.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.opt.on .dot{border:6px solid var(--accent);background:var(--on-accent)}
+.name{font-size:15px;font-weight:600;display:block}
+.save{margin-top:16px;display:inline-block;background:var(--accent);color:var(--on-accent);font-weight:600;font-size:14px;padding:12px 18px;border-radius:999px}
+.m .save{display:block;text-align:center}
+</style><div><div class="cap">ENG-15 · Settings · desktop · level chosen</div><div class="screen d"><h2>Preferences</h2><div class="group"><div class="row"><span class="key">Weight unit</span><div class="seg"><span class="on">Kg</span><span>Lbs</span></div></div><div class="row"><div><span class="key">Default rest time</span><span class="hint">Between sets</span></div><div class="step"><b>&minus;</b><span>90 <small>sec</small></span><b>+</b></div></div><div class="row"><div><span class="key">Vibration</span><span class="hint">Completed set, finished workout and end of rest, on phones that support it</span></div><div style="flex:none;width:51px;height:31px;border-radius:99px;background:var(--accent);position:relative"><i style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff"></i></div></div><div class="level"><span class="key">Training level</span><span class="hint">Your lifting experience</span><div class="options"><div class="opt"><i class="dot"></i><div><span class="name">Beginner</span><span class="hint">New to lifting, or less than about a year of regular training.</span></div></div><div class="opt on"><i class="dot"></i><div><span class="name">Intermediate</span><span class="hint">About one to three years of regular training.</span></div></div><div class="opt"><i class="dot"></i><div><span class="name">Advanced</span><span class="hint">More than three years of regular training.</span></div></div></div></div></div><span class="save">Save changes</span></div></div><div><div class="cap">Mobile · not chosen yet</div><div class="screen m"><h2>Preferences</h2><div class="group"><div class="row"><span class="key">Weight unit</span><div class="seg"><span class="on">Kg</span><span>Lbs</span></div></div><div class="row"><div><span class="key">Default rest</span><span class="hint">Between sets</span></div><div class="step"><b>&minus;</b><span>90 <small>sec</small></span><b>+</b></div></div><div class="row"><div><span class="key">Vibration</span><span class="hint">Sets, finish and rest end</span></div><div style="flex:none;width:51px;height:31px;border-radius:99px;background:var(--accent);position:relative"><i style="position:absolute;right:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff"></i></div></div><div class="level"><span class="key">Training level</span><span class="hint">Your lifting experience. Not chosen yet.</span><div class="options"><div class="opt"><i class="dot"></i><div><span class="name">Beginner</span><span class="hint">New to lifting, or less than about a year of regular training.</span></div></div><div class="opt"><i class="dot"></i><div><span class="name">Intermediate</span><span class="hint">About one to three years of regular training.</span></div></div><div class="opt"><i class="dot"></i><div><span class="name">Advanced</span><span class="hint">More than three years of regular training.</span></div></div></div></div></div><span class="save">Save changes</span></div></div>

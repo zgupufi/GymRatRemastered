@@ -36,6 +36,36 @@ public class ChatMessageRequestValidatorTests
     }
 
     [Fact]
+    public async Task Validate_Passes_WhenAnAssistantMessageInTheHistoryIsBlank()
+    {
+        // Act
+        var result = await _validator.ValidateAsync(new ChatMessageRequest("Hi", [new ChatHistoryItem(ChatRole.Assistant, "")]));
+
+        // Assert
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public async Task Validate_Fails_WhenAUserMessageInTheHistoryIsBlank()
+    {
+        // Act
+        var result = await _validator.ValidateAsync(new ChatMessageRequest("Hi", [new ChatHistoryItem(ChatRole.User, "")]));
+
+        // Assert
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
+    public async Task Validate_Fails_WhenTheHistoryHasANullItem()
+    {
+        // Act
+        var result = await _validator.ValidateAsync(new ChatMessageRequest("Hi", [null!]));
+
+        // Assert
+        Assert.False(result.IsValid);
+    }
+
+    [Fact]
     public async Task Validate_Fails_WhenTheHistoryHasMoreThanTwentyItems()
     {
         // Act

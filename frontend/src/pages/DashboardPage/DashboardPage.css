@@ -21,6 +21,26 @@
   color: var(--text-2);
 }
 
+.dashboard__eyebrow--live {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--emerald);
+}
+
+.dashboard__summary {
+  font-size: 0.9375rem;
+  color: var(--text-2);
+}
+
+.dashboard__exercises small.dashboard__sets--complete {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--emerald);
+}
+
 .dashboard__hint {
   text-align: center;
   font-size: 0.875rem;
@@ -80,6 +100,7 @@
 
 .dashboard__exercises li {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   padding: 0.75rem var(--space-4);
@@ -92,6 +113,73 @@
 .dashboard__exercises small {
   color: var(--text-3);
   font-size: 0.8125rem;
+}
+
+.dashboard__hint--left {
+  text-align: left;
+  margin: 0;
+}
+
+.dashboard__step-number--done {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.dashboard__starts {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--radius-lg);
+  background: var(--fill-subtle);
+}
+
+.dashboard__starts li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: 0.75rem var(--space-4);
+}
+
+.dashboard__starts li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+.dashboard__starts div {
+  display: flex;
+  flex-direction: column;
+}
+
+.dashboard__starts small {
+  color: var(--text-3);
+  font-size: 0.8125rem;
+}
+
+.dashboard__totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.dashboard__totals div {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--fill-subtle);
+}
+
+.dashboard__totals dt {
+  font-size: 0.8125rem;
+  color: var(--text-3);
+}
+
+.dashboard__totals dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
 }
 
 .dashboard__next {
@@ -151,7 +239,7 @@
 }
 
 .dashboard__jump a svg:last-child {
-  color: var(--text-4);
+  color: var(--text-3);
 }
 
 .howto__steps {

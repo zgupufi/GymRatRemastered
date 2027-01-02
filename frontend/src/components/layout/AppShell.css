@@ -41,6 +41,10 @@
   background: var(--glow-emerald-strong);
 }
 
+.app-shell__page:focus {
+  outline: none;
+}
+
 .page {
   max-width: 72rem;
   margin: 0 auto;
@@ -55,6 +59,22 @@
   .app-shell--nav .page {
     padding-bottom: var(--space-12);
   }
+}
+
+.app-shell--nav.app-shell--workout-bar .page {
+  padding-bottom: calc(var(--space-12) + 13rem);
+}
+
+@media (min-width: 48rem) {
+  .app-shell--nav.app-shell--workout-bar .page {
+    padding-bottom: calc(var(--space-12) + 5.5rem);
+  }
+}
+
+.page__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
 }
 
 .page__header {
@@ -73,6 +93,14 @@
     right: var(--space-4);
     bottom: calc(5rem + env(safe-area-inset-bottom));
   }
+
+  .app-shell--workout-bar .coach__fab {
+    bottom: calc(9.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+.page__header h1:focus {
+  outline: none;
 }
 
 .page__header h1 {

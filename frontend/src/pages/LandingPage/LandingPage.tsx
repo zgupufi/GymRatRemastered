@@ -36,7 +36,7 @@ const features: Feature[] = [
     icon: Dumbbell,
     eyebrow: 'Logging',
     title: 'Log every set, fast',
-    body: "Pick today's workout, enter weight and reps, and tick the set off. Rate how hard it felt, and a rest timer starts on its own.",
+    body: "Pick today's workout, enter weight and reps, and log it with one tap. Rate how hard it felt, and a rest timer starts on its own.",
     points: [
       'Weight, reps and effort for each set',
       'Build your own routines and weekly split',
@@ -49,7 +49,7 @@ const features: Feature[] = [
     id: 'progress',
     tone: 'emerald',
     icon: TrendingUp,
-    eyebrow: 'Progression',
+    eyebrow: 'Progress',
     title: 'Know what to lift next',
     body: 'Every exercise opens with a target for today and the reason behind it: add a rep, move up in weight, or hold. When a lift stalls, the coach can help. Your estimated one rep max is charted per exercise.',
     points: [
@@ -160,8 +160,7 @@ export function LandingPage() {
                 Free workout tracker
               </span>
               <h1 id="hero-title" className="hero__title">
-                <span>Log workouts.</span>{' '}
-                <span className="hero__title-accent">Get stronger.</span>{' '}
+                <span>Log workouts.</span> <span className="hero__title-accent">Get stronger.</span>{' '}
                 <span>Stay motivated.</span>
               </h1>
               <p className="hero__lead">

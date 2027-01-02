@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GymRat · Custom exercises</title>
+  <link rel="stylesheet" href="../../frontend/src/styles/tokens.css">
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 var(--font-sans); }
+    main { max-width: 84rem; margin: auto; padding: clamp(1rem, 4vw, 3rem); }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; }
+    h2 { font-size: 1rem; margin-bottom: var(--space-2); }
+    h3 { font-size: 1.35rem; line-height: 1.2; }
+    p, .muted { color: var(--text-2); }
+    .intro { margin-top: var(--space-2); }
+    .frames { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: var(--space-6); margin-top: var(--space-8); align-items: start; }
+    section { min-width: 0; scroll-margin-top: 1rem; }
+    section:target .screen { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .screen { display: grid; gap: var(--space-4); padding: clamp(.875rem, 2.4vw, 1.375rem); border: 1px solid var(--hairline-strong); border-radius: var(--radius-lg); background: var(--bg-elevated); }
+    .dialog { background: var(--surface-2); }
+    .card, .search, input, select, textarea { background: var(--surface); border: 1px solid var(--hairline-strong); border-radius: var(--radius-sm); color: var(--text); }
+    .card { padding: var(--space-4); display: grid; justify-items: start; gap: var(--space-2); }
+    .card p, .small, label span { font-size: .875rem; }
+    .search { padding: .75rem; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); flex-wrap: wrap; }
+    .actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: var(--space-2); }
+    .button { display: inline-flex; justify-content: center; align-items: center; min-height: 44px; padding: .5rem .9rem; background: var(--fill-raised); border: 1px solid var(--hairline-strong); border-radius: var(--radius-pill); color: var(--text); font: inherit; font-size: .875rem; font-weight: 600; text-align: center; text-decoration: none; }
+    a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .primary { background: var(--accent); color: var(--on-accent); border-color: transparent; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+    .field { display: grid; align-content: start; gap: var(--space-1); min-width: 0; font-size: .9rem; font-weight: 600; }
+    label span { color: var(--text-2); font-weight: 400; }
+    .wide { grid-column: 1 / -1; }
+    input, select, textarea { width: 100%; min-width: 0; min-height: 44px; padding: .625rem; font: inherit; font-weight: 400; }
+    input::placeholder, textarea::placeholder { color: var(--text-3); opacity: 1; }
+    textarea { resize: vertical; }
+    .chart { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); width: 100%; }
+    .chart div { display: grid; gap: var(--space-1); text-align: center; }
+    .chart i { display: block; height: 4rem; border-bottom: 1px solid var(--hairline-strong); background: linear-gradient(to top, var(--accent) var(--bar), transparent var(--bar)) no-repeat center / 55% 100%; }
+    .history { margin: 0; padding: 0; list-style: none; }
+    .history li { display: flex; justify-content: space-between; flex-wrap: wrap; column-gap: var(--space-2); padding: .6rem 0; border-bottom: 1px solid var(--hairline); }
+    .history li:last-child { border-bottom: 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Custom exercises</h1>
+      <p class="intro">FEAT-02 design review · Follow the links to preview each state. Form changes are for preview only.</p>
+    </header>
+
+    <div class="frames">
+      <section id="search" aria-labelledby="search-heading">
+        <h2 id="search-heading">Workout editor · No matches</h2>
+        <div class="screen">
+          <h3>Upper Body</h3>
+          <p class="search"><span class="muted">Search exercises</span><br>Single-arm cable row</p>
+          <div class="card">
+            <p>No exercises match “Single-arm cable row”.</p>
+            <a class="button primary" href="#create">+ Create custom exercise</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="create" aria-labelledby="create-heading">
+        <h2 id="create-heading">Workout editor · Create</h2>
+        <div class="screen dialog">
+          <h3>Create custom exercise</h3>
+          <p class="small">Only you can see your custom exercises.</p>
+          <div class="fields">
+            <label class="field wide">Name
+              <input type="text" value="Single-arm cable row" maxlength="100" required>
+            </label>
+            <label class="field">Main muscle
+              <select required>
+                <option value="">Select muscle</option><option>Back</option><option>Biceps</option><option>Chest</option><option>Core</option><option>Legs</option><option>Shoulders</option><option>Triceps</option>
+              </select>
+            </label>
+            <label class="field">Equipment
+              <select required>
+                <option value="">Select equipment</option><option>Barbell</option><option>Bench</option><option>Bodyweight</option><option>Cable</option><option>Dumbbells</option><option>Machine</option>
+              </select>
+            </label>
+            <label class="field wide">Note <span>Optional</span>
+              <textarea rows="2" placeholder="Add a setup cue or reminder"></textarea>
+            </label>
+            <label class="field wide">YouTube link <span>Optional</span>
+              <input type="url" placeholder="https://www.youtube.com/watch?v=…">
+            </label>
+          </div>
+          <div class="actions">
+            <a class="button" href="#search">Cancel</a>
+            <a class="button primary" href="#added">Create and add</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="added" aria-labelledby="added-heading">
+        <h2 id="added-heading">Workout editor · Exercise added</h2>
+        <div class="screen">
+          <h3>Upper Body</h3>
+          <div class="card">
+            <strong>Single-arm cable row</strong>
+            <p>Back · Cable</p>
+            <p>3 sets · 8–12 reps</p>
+          </div>
+          <p class="small">Custom exercise added.</p>
+          <div class="actions"><a class="button" href="#library">View in Library preview</a></div>
+        </div>
+      </section>
+
+      <section id="library" aria-labelledby="library-heading">
+        <h2 id="library-heading">Library · Search results</h2>
+        <div class="screen">
+          <div class="row">
+            <h3>Library</h3>
+            <a class="button primary" href="#library-create">+ Create exercise</a>
+          </div>
+          <p class="search"><span class="muted">Search exercises</span><br>cable row</p>
+          <div class="card">
+            <strong>Seated cable row</strong>
+            <p>Back · Cable</p>
+          </div>
+          <div class="card">
+            <a class="button" href="#details">Single-arm cable row</a>
+            <p>Back · Cable · Custom</p>
+          </div>
+        </div>
+      </section>
+
+      <section id="library-create" aria-labelledby="library-create-heading">
+        <h2 id="library-create-heading">Library · Create</h2>
+        <div class="screen dialog">
+          <h3>Create custom exercise</h3>
+          <p class="small">Only you can see your custom exercises.</p>
+          <div class="fields">
+            <label class="field wide">Name <input type="text" maxlength="100" required></label>
+            <label class="field">Main muscle
+              <select required>
+                <option value="">Select muscle</option><option>Back</option><option>Biceps</option><option>Chest</option><option>Core</option><option>Legs</option><option>Shoulders</option><option>Triceps</option>
+              </select>
+            </label>
+            <label class="field">Equipment
+              <select required>
+                <option value="">Select equipment</option><option>Barbell</option><option>Bench</option><option>Bodyweight</option><option>Cable</option><option>Dumbbells</option><option>Machine</option>
+              </select>
+            </label>
+            <label class="field wide">Note <span>Optional</span><textarea rows="2"></textarea></label>
+            <label class="field wide">YouTube link <span>Optional</span><input type="url"></label>
+          </div>
+          <div class="actions">
+            <a class="button" href="#library">Cancel</a>
+            <a class="button primary" href="#details">Create exercise</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="details" aria-labelledby="details-heading">
+        <h2 id="details-heading">Exercise details · Owner view</h2>
+        <div class="screen">
+          <h3>Single-arm cable row</h3>
+          <p>Back · Cable · Custom</p>
+          <div class="card">
+            <strong>Note</strong>
+            <p>Use the low pulley and keep your torso still.</p>
+          </div>
+          <div class="actions">
+            <a class="button" href="#edit">Edit</a>
+            <a class="button" href="#archive">Archive</a>
+            <a class="button primary" href="#added">Add to workout</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="edit" aria-labelledby="edit-heading">
+        <h2 id="edit-heading">Exercise details · Edit</h2>
+        <div class="screen dialog">
+          <h3>Edit custom exercise</h3>
+          <div class="fields">
+            <label class="field wide">Name <input type="text" value="Single-arm cable row" maxlength="100" required></label>
+            <label class="field">Main muscle
+              <select required>
+                <option selected>Back</option><option>Biceps</option><option>Chest</option><option>Core</option><option>Legs</option><option>Shoulders</option><option>Triceps</option>
+              </select>
+            </label>
+            <label class="field">Equipment
+              <select required>
+                <option>Barbell</option><option>Bench</option><option>Bodyweight</option><option selected>Cable</option><option>Dumbbells</option><option>Machine</option>
+              </select>
+            </label>
+            <label class="field wide">Note <span>Optional</span><textarea rows="2">Use the low pulley and keep your torso still.</textarea></label>
+            <label class="field wide">YouTube link <span>Optional</span><input type="url"></label>
+          </div>
+          <div class="actions">
+            <a class="button" href="#details">Cancel</a>
+            <a class="button primary" href="#details">Save changes</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="archive" aria-labelledby="archive-heading">
+        <h2 id="archive-heading">Exercise details · Confirm archive</h2>
+        <div class="screen dialog">
+          <h3>Archive custom exercise?</h3>
+          <p>“Single-arm cable row” will disappear from the Library, workout picker, and coach search. Your logged sets and progress will stay available.</p>
+          <p class="small">You can still log it in workouts that already include it.</p>
+          <div class="actions">
+            <a class="button" href="#details">Cancel</a>
+            <a class="button" href="#history">Archive exercise</a>
+          </div>
+        </div>
+      </section>
+
+      <section id="history" aria-labelledby="history-heading">
+        <h2 id="history-heading">Progress · Archived exercise</h2>
+        <div class="screen">
+          <h3>Progression</h3>
+          <div class="card">
+            <strong>Single-arm cable row</strong>
+            <p>Archived</p>
+          </div>
+          <div class="card">
+            <strong>Best sets</strong>
+            <div class="chart" aria-hidden="true">
+              <div><i style="--bar: 56%"></i><small>Nov 19</small></div>
+              <div><i style="--bar: 56%"></i><small>Nov 23</small></div>
+              <div><i style="--bar: 62.5%"></i><small>Nov 26</small></div>
+            </div>
+            <ul class="history">
+              <li><span>Nov 26</span><strong>25 kg × 10 reps</strong></li>
+              <li><span>Nov 23</span><strong>22.5 kg × 12 reps</strong></li>
+              <li><span>Nov 19</span><strong>22.5 kg × 10 reps</strong></li>
+            </ul>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

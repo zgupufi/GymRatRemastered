@@ -52,14 +52,15 @@ public class UsersRepository(GymRatDbContext context) : IUsersRepository
             .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.LastLoginAt, lastLoginAt), cancellationToken);
     }
 
-    public async Task UpdateSettingsAsync(Guid id, WeightUnit weightUnit, int defaultRestTimeSeconds, CancellationToken cancellationToken)
+    public async Task UpdateSettingsAsync(Guid id, WeightUnit weightUnit, int defaultRestTimeSeconds, TrainingLevel? trainingLevel, CancellationToken cancellationToken)
     {
         await context.Users
             .Where(user => user.Id == id)
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(user => user.WeightUnit, weightUnit)
-                    .SetProperty(user => user.DefaultRestTimeSeconds, defaultRestTimeSeconds),
+                    .SetProperty(user => user.DefaultRestTimeSeconds, defaultRestTimeSeconds)
+                    .SetProperty(user => user.TrainingLevel, trainingLevel),
                 cancellationToken);
     }
 

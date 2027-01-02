@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -42,6 +42,27 @@ function DecimalHarness() {
 }
 
 describe('ui components', () => {
+  it('lets a whole-number field give up the focus on the mouse wheel and keeps its value', async () => {
+    render(<NumberHarness />)
+    const field = screen.getByRole('spinbutton', { name: 'Weight' })
+    await userEvent.type(field, '4')
+
+    fireEvent.wheel(field, { deltaY: 100 })
+
+    expect(field).not.toHaveFocus()
+    expect(field).toHaveValue(4)
+  })
+
+  it('keeps the focus of a decimal field on the mouse wheel', async () => {
+    render(<DecimalHarness />)
+    const field = screen.getByRole('textbox', { name: 'Weight' })
+    await userEvent.type(field, '4')
+
+    fireEvent.wheel(field, { deltaY: 100 })
+
+    expect(field).toHaveFocus()
+  })
+
   beforeAll(() => {
     MotionGlobalConfig.skipAnimations = true
   })
@@ -135,6 +156,28 @@ describe('ui components', () => {
     expect(onChange).toHaveBeenCalledWith('LBS')
   })
 
+  it('moves through the segmented control with the arrow keys', async () => {
+    function Harness() {
+      const [value, setValue] = useState('a')
+      const options = ['a', 'b', 'c'].map((key) => ({ value: key, label: key }))
+      return <SegmentedControl label="Letters" options={options} value={value} onChange={setValue} />
+    }
+    const user = userEvent.setup()
+    render(<Harness />)
+
+    await user.tab()
+    expect(screen.getByRole('radio', { name: 'a' })).toHaveFocus()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('radio', { name: 'b' })).toHaveFocus()
+    expect(screen.getByRole('radio', { name: 'b' })).toBeChecked()
+    await user.keyboard('{ArrowLeft}{ArrowLeft}')
+    expect(screen.getByRole('radio', { name: 'c' })).toBeChecked()
+    await user.keyboard('{Home}')
+    expect(screen.getByRole('radio', { name: 'a' })).toBeChecked()
+    await user.tab()
+    expect(document.body).toHaveFocus()
+  })
+
   it('announces the spinner', () => {
     render(<Spinner label="Loading exercises…" />)
 
@@ -151,6 +194,135 @@ describe('ui components', () => {
     await userEvent.click(screen.getByRole('dialog').parentElement!)
 
     expect(onClose).toHaveBeenCalledTimes(3)
+  })
+
+  it('keeps typed text when the scrim is tapped, escape is pressed or a drag leaves a field', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Edit sets" onClose={onClose}>
+        <input aria-label="Reps" defaultValue="" />
+        <NumberHarness />
+        <select aria-label="Effort">
+          <option>Easy</option>
+          <option>Hard</option>
+        </select>
+      </Modal>,
+    )
+    const scrim = screen.getByRole('dialog').parentElement!
+
+    await userEvent.type(screen.getByRole('textbox', { name: 'Reps' }), '8')
+    await userEvent.click(scrim)
+    await userEvent.keyboard('{Escape}')
+    fireEvent.pointerDown(screen.getByRole('textbox', { name: 'Reps' }))
+    fireEvent.click(scrim)
+
+    expect(onClose).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps a number field and a list protected too', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Edit sets" onClose={onClose}>
+        <NumberHarness />
+        <select aria-label="Effort">
+          <option>Easy</option>
+          <option>Hard</option>
+        </select>
+      </Modal>,
+    )
+    const scrim = screen.getByRole('dialog').parentElement!
+
+    await userEvent.type(screen.getByRole('spinbutton'), '5')
+    await userEvent.click(scrim)
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps a changed list protected', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Edit sets" onClose={onClose}>
+        <select aria-label="Effort">
+          <option>Easy</option>
+          <option>Hard</option>
+        </select>
+      </Modal>,
+    )
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Effort' }), 'Hard')
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+    await userEvent.keyboard('{Escape}')
+
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('stays protected while the dialog says it holds changes and closes when it does not', async () => {
+    const onClose = vi.fn()
+    const view = render(
+      <Modal open title="Edit" dirty onClose={onClose}>
+        <button>Remove</button>
+      </Modal>,
+    )
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+    await userEvent.keyboard('{Escape}')
+    expect(onClose).not.toHaveBeenCalled()
+
+    view.rerender(
+      <Modal open title="Edit" onClose={onClose}>
+        <button>Remove</button>
+      </Modal>,
+    )
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not treat a field that was emptied again as unsaved input', async () => {
+    const onClose = vi.fn()
+    render(
+      <Modal open title="Edit" onClose={onClose}>
+        <input aria-label="Name" />
+      </Modal>,
+    )
+    const field = screen.getByRole('textbox', { name: 'Name' })
+    await userEvent.type(field, 'x')
+    await userEvent.clear(field)
+
+    await userEvent.keyboard('{Escape}')
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('ignores a press that starts in the dialog and ends on the scrim', async () => {
+    const onClose = vi.fn()
+    render(<ModalHarness onClose={onClose} />)
+
+    fireEvent.pointerDown(screen.getByText('Body'))
+    fireEvent.click(screen.getByRole('dialog').parentElement!)
+
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('closes again when the edited field is no longer shown', async () => {
+    const onClose = vi.fn()
+    function Harness() {
+      const [shown, setShown] = useState(true)
+      return (
+        <Modal open title="Edit" onClose={onClose}>
+          {shown ? <input aria-label="Name" /> : null}
+          <button onClick={() => setShown(false)}>hide</button>
+        </Modal>
+      )
+    }
+    render(<Harness />)
+    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'x')
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+    expect(onClose).not.toHaveBeenCalled()
+
+    await userEvent.click(screen.getByRole('button', { name: 'hide' }))
+    await userEvent.click(screen.getByRole('dialog').parentElement!)
+
+    expect(onClose).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the modal open when its content is clicked', async () => {
@@ -178,6 +350,28 @@ describe('ui components', () => {
     })
 
     expect(screen.queryByText('Saved')).not.toBeInTheDocument()
+  })
+
+  it('keeps an error toast for six seconds', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    render(
+      <ToastProvider>
+        <ToastTrigger />
+      </ToastProvider>,
+    )
+
+    await userEvent.click(screen.getByRole('button', { name: 'fail' }))
+    expect(await screen.findByText('Failed')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000)
+    })
+    expect(screen.getByText('Failed')).toBeInTheDocument()
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1500)
+    })
+    expect(screen.queryByText('Failed')).not.toBeInTheDocument()
   })
 
   it('replaces the current toast with a newer one', async () => {

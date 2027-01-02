@@ -1,3 +1,4 @@
+using GymRatService.Service.Interfaces;
 using System.Data.Common;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -17,6 +18,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 
@@ -38,9 +40,12 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
 
     public IChatClient? ChatClient { get; set; }
 
+    public IExportService? ExportService { get; set; }
+
     public OffsetTimeProvider Time { get; } = new();
 
     public QueryCounter Queries { get; } = new();
+    public SqliteWriteSerializer WriteSerializer { get; } = new();
 
     public Dictionary<string, string> Settings { get; } = [];
 
@@ -49,6 +54,7 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
         builder.UseEnvironment(environment);
         builder.UseSetting("JwtSettings:Key", JwtKey);
         builder.UseSetting("PasswordSettings:Pepper", "integration-test-pepper");
+        builder.UseSetting("AuthRateLimit:UserRequestLimit", "100000");
 
         foreach (var (key, value) in Settings)
         {
@@ -59,6 +65,12 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
         {
             services.RemoveAll<DbContextOptions<GymRatDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<GymRatDbContext>>();
+
+            if (ExportService is not null)
+            {
+                services.RemoveAll<IExportService>();
+                services.AddSingleton(ExportService);
+            }
 
             if (ChatClient is not null)
             {
@@ -81,7 +93,7 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
                     options
                         .UseSqlite($"Data Source={_databasePath};Pooling=False")
                         .ReplaceService<IModelCustomizer, SqliteDateTimeOffsetModelCustomizer>()
-                        .AddInterceptors(UuidFunctionInterceptor.Instance, Queries);
+                        .AddInterceptors(new UuidFunctionInterceptor(Time), Queries, WriteSerializer);
                 }
             });
 
@@ -93,6 +105,19 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
                         ? TestAuthHandler.SchemeName
                         : JwtBearerDefaults.AuthenticationScheme);
         });
+    }
+
+    protected override IHost CreateHost(IHostBuilder builder)
+    {
+        var lifetime = new GatedHostLifetime();
+        builder.ConfigureServices(services => services.AddSingleton<IHostLifetime>(lifetime));
+
+        var host = builder.Build();
+        var start = host.StartAsync();
+        lifetime.Release();
+        start.GetAwaiter().GetResult();
+
+        return host;
     }
 
     public HttpClient CreateAuthenticatedClient()
@@ -137,12 +162,18 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
 
     public static string CreateAccessToken(params Claim[] claims)
     {
+        return CreateAccessToken(DateTime.UtcNow.AddMinutes(5), claims);
+    }
+
+    public static string CreateAccessToken(DateTime expires, params Claim[] claims)
+    {
         var descriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(claims),
             Issuer = "GymRatService",
             Audience = "GymRatClient",
-            Expires = DateTime.UtcNow.AddMinutes(5),
+            NotBefore = expires.AddMinutes(-15),
+            Expires = expires,
             SigningCredentials = new SigningCredentials(
                 new SymmetricSecurityKey(Encoding.UTF8.GetBytes(JwtKey)),
                 SecurityAlgorithms.HmacSha256),
@@ -189,7 +220,9 @@ public sealed class GymRatApiFactory(string environment = "Testing") : WebApplic
 
 internal sealed class UuidFunctionInterceptor : DbConnectionInterceptor
 {
-    public static UuidFunctionInterceptor Instance { get; } = new();
+    private readonly TimeProvider _time;
+
+    public UuidFunctionInterceptor(TimeProvider time) => _time = time;
 
     public override void ConnectionOpened(DbConnection connection, ConnectionEndEventData eventData)
     {
@@ -203,10 +236,10 @@ internal sealed class UuidFunctionInterceptor : DbConnectionInterceptor
         return Task.CompletedTask;
     }
 
-    private static void Register(DbConnection connection)
+    private void Register(DbConnection connection)
     {
         var sqlite = (SqliteConnection)connection;
-        sqlite.CreateFunction("uuid_generate_v7", () => Guid.CreateVersion7().ToString().ToUpperInvariant());
+        sqlite.CreateFunction("uuid_generate_v7", () => Guid.CreateVersion7(_time.GetUtcNow()).ToString().ToUpperInvariant());
 
         using var command = sqlite.CreateCommand();
         command.CommandText = "PRAGMA journal_mode=MEMORY; PRAGMA synchronous=OFF;";

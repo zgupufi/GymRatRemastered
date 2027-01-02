@@ -19,16 +19,23 @@ public static class ServiceLayerExtensions
         services.AddSingleton<ITokenGenerator, JwtTokenGenerator>();
         services.AddSingleton<IRefreshTokenGenerator, RefreshTokenGenerator>();
         services.AddScoped<IChatUsageLimiter, ChatUsageLimiter>();
+        services.AddScoped<IChatAppLimiter, ChatAppLimiter>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ILoginAttemptLimiter, LoginAttemptLimiter>();
+        services.AddSingleton<IDeletedAccountRegistry, DeletedAccountRegistry>();
 
         services.AddScoped<IExercisesService, ExercisesService>();
         services.AddScoped<IAuthService, AuthService>();
+        services.AddScoped<IPasswordResetService, PasswordResetService>();
         services.AddScoped<IUsersService, UsersService>();
         services.AddScoped<IExportService, ExportService>();
         services.AddScoped<IWorkoutsService, WorkoutsService>();
         services.AddScoped<ISplitService, SplitService>();
+        services.AddScoped<IAbandonedSessionsService, AbandonedSessionsService>();
         services.AddScoped<ISessionsService, SessionsService>();
+        services.AddScoped<ISessionRatingsService, SessionRatingsService>();
+        services.AddScoped<IDeloadsService, DeloadsService>();
+        services.AddScoped<ITrainingLoadService, TrainingLoadService>();
         services.AddScoped<ICoachService, CoachService>();
         services.AddScoped<IChatService, ChatService>();
 

@@ -1,8 +1,37 @@
 import { describe, expect, it } from 'vitest'
 import { WeightUnit } from '../../api/auth'
-import { bestSetOf, draftsFromSaved, emptyDrafts, isValidDraft, parseWeight, previousFor, summarize, toEntries } from './sets'
+import {
+  bestSetOf,
+  draftsFromSaved,
+  emptyDrafts,
+  isAssistedExercise,
+  isValidDraft,
+  leastHelpSetOf,
+  mergeServerSets,
+  parseWeight,
+  previousFor,
+  toEntries,
+} from './sets'
 
 describe('sets', () => {
+  it('knows the two assisted exercises even when no target has loaded', () => {
+    expect(isAssistedExercise('01a17eb2-f807-7e3c-a4ac-1c1dacfa3216')).toBe(true)
+    expect(isAssistedExercise('01a17eb2-f837-750f-a94b-6ecfb2d41104', undefined)).toBe(true)
+    expect(isAssistedExercise('other', true)).toBe(true)
+    expect(isAssistedExercise('other', null)).toBe(false)
+  })
+
+  it('picks the set with the least help, then the most reps', () => {
+    const sets = [
+      { weightKg: 40, reps: 12 },
+      { weightKg: 30, reps: 8 },
+      { weightKg: 30, reps: 10 },
+    ]
+
+    expect(leastHelpSetOf(sets)).toEqual({ weightKg: 30, reps: 10 })
+    expect(leastHelpSetOf([])).toBeNull()
+  })
+
   it('creates the target number of empty drafts', () => {
     expect(emptyDrafts(4)).toHaveLength(4)
     expect(emptyDrafts(4)[0]).toEqual({ weight: '', reps: '', done: false, effort: null })
@@ -97,40 +126,65 @@ describe('sets', () => {
     expect(previousFor(undefined, 1)).toBeUndefined()
   })
 
-  it('summarizes sets, volume and the best set per exercise', () => {
-    const exercises = [
-      { id: 'a', name: 'Bench' },
-      { id: 'b', name: 'Row' },
-      { id: 'c', name: 'Skipped' },
-    ]
-    const drafts = {
-      a: [
-        { weight: '60', reps: '10', done: true, effort: null },
-        { weight: '80', reps: '5', done: true, effort: null },
-        { weight: '90', reps: '5', done: false, effort: null },
-      ],
-      b: [{ weight: '50', reps: '8', done: true, effort: null }],
-      c: [{ weight: '', reps: '', done: false, effort: null }],
-    }
-
-    const result = summarize(exercises, drafts, WeightUnit.Kilograms)
-
-    expect(result.sets).toBe(3)
-    expect(result.volumeKg).toBe(60 * 10 + 80 * 5 + 50 * 8)
-    expect(result.exercises).toEqual([
-      { name: 'Bench', best: { reps: 5, weightKg: 80 } },
-      { name: 'Row', best: { reps: 8, weightKg: 50 } },
-    ])
-  })
-
-  it('treats exercises without drafts as empty', () => {
-    expect(summarize([{ id: 'x', name: 'X' }], {}, WeightUnit.Kilograms)).toEqual({ sets: 0, volumeKg: 0, exercises: [] })
-  })
-
   it('picks the best set by estimated one rep max, then weight, then reps', () => {
     expect(bestSetOf([])).toBeNull()
-    expect(bestSetOf([{ reps: 10, weightKg: 80 }, { reps: 5, weightKg: 100 }])).toEqual({ reps: 5, weightKg: 100 })
-    expect(bestSetOf([{ reps: 12, weightKg: 100 }, { reps: 3, weightKg: 100 }])).toEqual({ reps: 12, weightKg: 100 })
-    expect(bestSetOf([{ reps: 1, weightKg: 110 }, { reps: 10, weightKg: 80 }])).toEqual({ reps: 1, weightKg: 110 })
+    expect(
+      bestSetOf([
+        { reps: 10, weightKg: 80 },
+        { reps: 5, weightKg: 100 },
+      ]),
+    ).toEqual({ reps: 5, weightKg: 100 })
+    expect(
+      bestSetOf([
+        { reps: 12, weightKg: 100 },
+        { reps: 3, weightKg: 100 },
+      ]),
+    ).toEqual({ reps: 12, weightKg: 100 })
+    expect(
+      bestSetOf([
+        { reps: 1, weightKg: 110 },
+        { reps: 10, weightKg: 80 },
+      ]),
+    ).toEqual({ reps: 1, weightKg: 110 })
+  })
+
+  it('scores effort-logged sets of up to 12 reps by reps plus reps in reserve and ignores the rest', () => {
+    expect(
+      bestSetOf([
+        { reps: 20, weightKg: 80, repsInReserve: 0 },
+        { reps: 6, weightKg: 80, repsInReserve: 1 },
+        { reps: 5, weightKg: 100 },
+      ]),
+    ).toEqual({ reps: 6, weightKg: 80, repsInReserve: 1 })
+    expect(
+      bestSetOf([
+        { reps: 5, weightKg: 100, repsInReserve: 3 },
+        { reps: 5, weightKg: 100, repsInReserve: 0 },
+      ]),
+    ).toEqual({ reps: 5, weightKg: 100, repsInReserve: 3 })
+  })
+
+  it('falls back to reps and load, then to the heaviest set, when nothing qualifies', () => {
+    expect(
+      bestSetOf([
+        { reps: 5, weightKg: 100 },
+        { reps: 20, weightKg: 150 },
+      ]),
+    ).toEqual({ reps: 5, weightKg: 100 })
+    expect(
+      bestSetOf([
+        { reps: 20, weightKg: 50 },
+        { reps: 15, weightKg: 60 },
+      ]),
+    ).toEqual({ reps: 15, weightKg: 60 })
+  })
+
+  it('keeps the same drafts when the server shows the same weight written differently', () => {
+    const drafts = [
+      { weight: '60.0', reps: '8', done: true, effort: null },
+      { weight: '', reps: '', done: false, effort: null },
+    ]
+    const merged = mergeServerSets(drafts, [{ setNumber: 1, reps: 8, weightKg: 60 }], WeightUnit.Kilograms)
+    expect(merged).toBe(drafts)
   })
 })

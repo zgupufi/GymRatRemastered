@@ -1,0 +1,36 @@
+name: Backup database
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 2 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-database
+  cancel-in-progress: false
+
+env:
+  POSTGRES_MAJOR: '18'
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Dump and encrypt the database
+        env:
+          BACKUP_DUMP_URL: ${{ secrets.BACKUP_DUMP_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: bash scripts/backup/backup.sh "gymrat-$(date -u +%Y%m%d).dump.gpg"
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: gymrat-backup
+          path: gymrat-*.dump.gpg
+          retention-days: 30
+          if-no-files-found: error

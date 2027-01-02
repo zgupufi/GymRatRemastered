@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+
+    <changeSet id="016-session-workout-name" author="gymrat">
+        <addColumn tableName="WorkoutSessions">
+            <column name="WorkoutName" type="varchar(100)" />
+        </addColumn>
+        <sql>
+            UPDATE "WorkoutSessions" AS session
+            SET "WorkoutName" = workout."Name"
+            FROM "Workouts" AS workout
+            WHERE session."WorkoutId" = workout."Id";
+        </sql>
+        <rollback>
+            <dropColumn tableName="WorkoutSessions" columnName="WorkoutName" />
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
