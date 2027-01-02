@@ -160,6 +160,7 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.Null(pending.ReliefEndsAt);
         Assert.All(pending.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
         Assert.Equal(1, pending.SetAdjustment.EarlySetCount);
+        Assert.Equal(6, pending.SetAdjustment.RepsMin);
         Assert.Equal((ProgressionReason.Deload, 100m), (running.Reason, running.LastWeightKg!.Value));
         Assert.InRange(running.ReliefEndsAt!.Value, started.AddDays(6.5), started.AddDays(6.5).AddMinutes(1));
         Assert.Equal(running.ReliefEndsAt, running.Deload!.EndsAt);

@@ -4883,6 +4883,13 @@
             "items": {
               "$ref": "#/components/schemas/SetAdjustmentTriggerDto"
             }
+          },
+          "repsMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },

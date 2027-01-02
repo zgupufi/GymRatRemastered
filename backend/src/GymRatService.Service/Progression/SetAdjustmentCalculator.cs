@@ -32,7 +32,8 @@ public static class SetAdjustmentCalculator
             adjustment.MaximumLoadDropFraction,
             adjustment.MaximumLoadRaiseFraction,
             adjustment.MaximumSessionChangeFraction,
-            triggers);
+            triggers,
+            settings.RepsMin);
     }
 
     private static SetAdjustmentTrigger Trigger(
