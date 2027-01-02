@@ -2531,6 +2531,8 @@ export interface components {
             /** Format: double */
             maximumSessionChangeFraction: number;
             triggers: components["schemas"]["SetAdjustmentTriggerDto"][];
+            /** Format: int32 */
+            repsMin?: null | number;
         };
         SetAdjustmentTriggerDto: {
             /** Format: int32 */

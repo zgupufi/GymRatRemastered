@@ -61,6 +61,37 @@ public sealed class DeloadsEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetTargets_SendsNoHeavierRule_WhileADeloadIsOffered()
+    {
+        // Arrange
+        var (client, workoutId, _) = await ArrangeDeclinesAsync("ana@example.com");
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.NotNull(target.DeloadOffer);
+        Assert.All(target.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+    }
+
+    [Fact]
+    public async Task GetTargets_SendsNoHeavierRule_WhenADeloadStartsWithTheNextSession()
+    {
+        // Arrange
+        var (client, workoutId, bench) = await ArrangeDeclinesAsync("ana@example.com");
+        var sessionId = await StartSessionAsync(client, workoutId);
+        await SaveSetsAsync(client, sessionId, bench, [new(9, 100, 1)]);
+        await AcceptAsync(client, workoutId, bench);
+
+        // Act
+        var target = await GetSingleTargetAsync(client, workoutId);
+
+        // Assert
+        Assert.True(target.Deload!.StartsNextSession);
+        Assert.All(target.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
+    }
+
+    [Fact]
     public async Task GetTargets_OffersADeload_WhenTheStallOutlastsALighterWeek()
     {
         // Arrange
@@ -129,6 +160,7 @@ public sealed class DeloadsEndpointsTests : IDisposable
         Assert.Null(pending.ReliefEndsAt);
         Assert.All(pending.SetAdjustment!.Triggers, trigger => Assert.Null(trigger.HeavierFromReps));
         Assert.Equal(1, pending.SetAdjustment.EarlySetCount);
+        Assert.Equal(6, pending.SetAdjustment.RepsMin);
         Assert.Equal((ProgressionReason.Deload, 100m), (running.Reason, running.LastWeightKg!.Value));
         Assert.InRange(running.ReliefEndsAt!.Value, started.AddDays(6.5), started.AddDays(6.5).AddMinutes(1));
         Assert.Equal(running.ReliefEndsAt, running.Deload!.EndsAt);

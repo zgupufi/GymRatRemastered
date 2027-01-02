@@ -274,7 +274,7 @@ describe('ExerciseList', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Load more' }))
     await screen.findByText('Row 2')
 
-    expect(screen.getByLabelText('address')).toHaveTextContent('/exercises?muscle=Legs&pages=2')
+    await waitFor(() => expect(screen.getByLabelText('address')).toHaveTextContent('/exercises?muscle=Legs&pages=2'))
     await userEvent.click(screen.getByRole('button', { name: 'Chest' }))
     await userEvent.click(screen.getByRole('button', { name: 'All' }))
     await userEvent.click(await screen.findByRole('link', { name: /Row 1/ }))
