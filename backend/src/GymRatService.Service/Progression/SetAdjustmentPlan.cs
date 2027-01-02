@@ -9,4 +9,5 @@ public sealed record SetAdjustmentPlan(
     decimal MaximumLoadDropFraction,
     decimal MaximumLoadRaiseFraction,
     decimal MaximumSessionChangeFraction,
-    IReadOnlyList<SetAdjustmentTrigger> Triggers);
+    IReadOnlyList<SetAdjustmentTrigger> Triggers,
+    int RepsMin);

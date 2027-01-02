@@ -9,7 +9,7 @@ import { NumberInput } from '../ui/NumberInput'
 import { adviceMessage } from './adviceMessage'
 import { EffortPicker } from './EffortPicker'
 import { LoadAdvice } from './LoadAdvice'
-import { earlyLimitSet, setAdvice } from './setAdvice'
+import { earlyLimitSet, rulesRepsMin, setAdvice } from './setAdvice'
 import { SetEditor } from './SetEditor'
 import { earlierWeightFor, resolveValues, suggestionFor, warmupSets, weightStep, type SetValues } from './setEntry'
 import { canRemoveLast, MAX_SETS, previousFor, type SetDraft } from './sets'
@@ -59,7 +59,7 @@ export function SetsCard({
   const advice = openDraft
     ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit, bodyweight)
     : null
-  const message = advice && target ? adviceMessage(advice, target.repsMin, unit, bodyweight) : ''
+  const message = advice && target ? adviceMessage(advice, rulesRepsMin(target), unit, bodyweight) : ''
 
   useEffect(() => {
     if (toggled.current === null) {
