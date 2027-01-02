@@ -9,4 +9,5 @@ public sealed record SetAdjustmentDto(
     decimal MaximumLoadDropFraction,
     decimal MaximumLoadRaiseFraction,
     decimal MaximumSessionChangeFraction,
-    IReadOnlyList<SetAdjustmentTriggerDto> Triggers);
+    IReadOnlyList<SetAdjustmentTriggerDto> Triggers,
+    int? RepsMin = null);

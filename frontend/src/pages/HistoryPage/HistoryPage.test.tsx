@@ -233,6 +233,42 @@ describe('HistoryPage corrections', () => {
     )
   })
 
+  it('keeps a removed set when the dialog is tapped outside or escaped', async () => {
+    const user = await openEditor(benchDetail())
+
+    await user.click(screen.getByRole('button', { name: 'Remove set 2 of Bench Press' }))
+    await user.click(screen.getByRole('dialog').parentElement!)
+    await user.keyboard('{Escape}')
+
+    expect(screen.getByRole('dialog', { name: 'Edit sets' })).toBeInTheDocument()
+    expect(screen.queryByRole('spinbutton', { name: 'Bench Press set 3 reps' })).not.toBeInTheDocument()
+  })
+
+  it('keeps an added set when the dialog is tapped outside', async () => {
+    const user = await openEditor(benchDetail())
+
+    await user.click(screen.getByRole('button', { name: 'Add set to Bench Press' }))
+    await user.click(screen.getByRole('dialog').parentElement!)
+
+    expect(screen.getByRole('dialog', { name: 'Edit sets' })).toBeInTheDocument()
+  })
+
+  it('closes on a tap outside when nothing was changed', async () => {
+    const user = await openEditor(benchDetail())
+
+    await user.click(screen.getByRole('dialog').parentElement!)
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Edit sets' })).not.toBeInTheDocument())
+  })
+
+  it('closes on a tap outside again after a removed set was added back', async () => {
+    const user = await openEditor(benchDetail())
+    await user.click(screen.getByRole('button', { name: 'Remove set 3 of Bench Press' }))
+    await user.click(screen.getByRole('button', { name: 'Add set to Bench Press' }))
+    await user.click(screen.getByRole('dialog').parentElement!)
+    expect(screen.getByRole('dialog', { name: 'Edit sets' })).toBeInTheDocument()
+  })
+
   it('adds a set that copies the weight and reps of the last one', async () => {
     const user = await openEditor(benchDetail())
 

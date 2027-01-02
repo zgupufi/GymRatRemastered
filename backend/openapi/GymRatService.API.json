@@ -2753,6 +2753,12 @@
           "rirMax": {
             "type": "integer",
             "format": "int32"
+          },
+          "withoutLighterWeek": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -2988,6 +2994,12 @@
           "omittedDays": {
             "type": "integer",
             "format": "int32"
+          },
+          "isAssisted": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },
@@ -4871,6 +4883,13 @@
             "items": {
               "$ref": "#/components/schemas/SetAdjustmentTriggerDto"
             }
+          },
+          "repsMin": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -5075,7 +5094,8 @@
           "ReadinessKeptStep",
           "ReadinessRaisedEffort",
           "RisingLoad",
-          "RepeatedFailures"
+          "RepeatedFailures",
+          "JointAcheHeldWeight"
         ]
       },
       "TargetReasonDetail": {
@@ -5087,7 +5107,8 @@
           "RepeatedLimitSets",
           "LoadReduced",
           "StepTooLarge",
-          "NewRepRange"
+          "NewRepRange",
+          "FlatWithoutEffort"
         ]
       },
       "TrainingLevel": {

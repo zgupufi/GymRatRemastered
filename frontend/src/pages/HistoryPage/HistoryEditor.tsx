@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Plus, X } from 'lucide-react'
 import type { WeightUnit } from '../../api/auth'
 import { ApiError } from '../../api/client'
@@ -36,6 +36,7 @@ interface HistoryEditorProps {
   detail: SessionDetail
   unit: WeightUnit
   onCancel: () => void
+  onDirtyChange?: (dirty: boolean) => void
   onDetail: (detail: SessionDetail) => void
   onSaved: (detail: SessionDetail) => void
   onChangedElsewhere: (detail: SessionDetail, someSaved: boolean) => void
@@ -94,6 +95,7 @@ export function HistoryEditor({
   detail,
   unit,
   onCancel,
+  onDirtyChange,
   onDetail,
   onSaved,
   onChangedElsewhere,
@@ -110,6 +112,17 @@ export function HistoryEditor({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string>()
   const [invalid, setInvalid] = useState<string>()
+  const dirty = detail.exercises.some(
+    (exercise) =>
+      !sameValues(
+        (rows[exercise.exerciseId] ?? []).map((row) => valuesOf(row, unit)),
+        sortedSets(exercise).map(toValues),
+      ),
+  )
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange])
   const label = unitLabel(unit).toLowerCase()
   const totalRows = Object.values(rows).reduce((sum, list) => sum + list.length, 0)
 

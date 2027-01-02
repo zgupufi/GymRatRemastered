@@ -1,0 +1,23 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--bg:#05070d;--text:#f5f7fb;--text-2:#b4bccc;--text-3:#7d879b;--emerald:#22c58b;--orange:#ff9f43;--hair:rgba(255,255,255,.1)}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.45 -apple-system,'Segoe UI',system-ui,sans-serif;padding:20px;width:400px}
+h2{font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-3);margin:18px 0 8px;font-weight:600}
+.a{--tone:var(--emerald);padding:12px;border-radius:14px;background:color-mix(in srgb,var(--tone) 14%,transparent);border:1px solid color-mix(in srgb,var(--tone) 38%,transparent)}
+.o{--tone:var(--orange)}
+.q{color:var(--text-2);background:transparent;border:1px dashed var(--hair)}
+.b{display:flex;gap:8px;margin-top:8px}
+.b span{flex:1;min-height:44px;display:grid;place-items:center;border:1px solid var(--hair);border-radius:12px;font-weight:600;font-size:13px}
+.b span.p{background:var(--emerald);color:#03140d;border:0}
+</style></head><body>
+<h2>Set rated Easy</h2>
+<div class="a"><p>Set 1 left 3 or more reps in reserve. Try 62.5 kg x 8 for the remaining sets.</p><div class="b"><span class="p">Use 62.5 kg</span><span>Keep 60 kg</span></div></div>
+<h2>More reps than the target needs</h2>
+<div class="a"><p>Set 1 went past your target. Try 62.5 kg x 8 for the remaining sets.</p><div class="b"><span class="p">Use 62.5 kg</span><span>Keep 60 kg</span></div></div>
+<h2>Small miss, one step is too much</h2>
+<div class="a q"><p>Set 1 was harder than your target, but one step down is too much here. Keep 25 kg and stop with more reps left.</p></div>
+<h2>Session limit reached</h2>
+<div class="a q"><p>Another step would take you more than 15% below your first set. Keep 55 kg for the rest of this exercise.</p></div>
+</body></html>

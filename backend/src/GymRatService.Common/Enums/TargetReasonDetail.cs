@@ -13,4 +13,5 @@ public enum TargetReasonDetail
     LoadReduced,
     StepTooLarge,
     NewRepRange,
+    FlatWithoutEffort,
 }

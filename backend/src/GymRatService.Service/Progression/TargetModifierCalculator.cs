@@ -20,7 +20,8 @@ public static class TargetModifierCalculator
         int? readiness,
         FatigueContext fatigue,
         bool hasDeloadOffer,
-        ProgressionRules rules)
+        ProgressionRules rules,
+        bool hasJointAche = false)
     {
         if (target.Reason is ProgressionReason.NoHistory or ProgressionReason.Deload || state.PointsOldestFirst.Count == 0)
         {
@@ -28,6 +29,14 @@ public static class TargetModifierCalculator
         }
 
         var modifiers = new List<TargetModifier>();
+
+        if (hasJointAche && target.Reason == ProgressionReason.IncreaseWeight
+            && Held(settings, target, ProgressionCalculator.Exposure(settings, state.PointsOldestFirst[^1], rules)) is { } kept)
+        {
+            target = kept.Target;
+            modifiers.Add(TargetModifier.JointAcheHeldWeight);
+        }
+
         var modified = target;
         var modifiedSettings = settings;
         var lostStrongTrend = false;

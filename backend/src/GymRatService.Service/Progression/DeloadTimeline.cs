@@ -2,7 +2,7 @@ using GymRatService.Common.Enums;
 
 namespace GymRatService.Service.Progression;
 
-public sealed record DeloadTimeline(DeloadRecord? Current, DateTimeOffset? TrendRestartsAt, DateTimeOffset? DeclinedAt)
+public sealed record DeloadTimeline(DeloadRecord? Current, DateTimeOffset? TrendRestartsAt, DateTimeOffset? DeclinedAt, DateTimeOffset? AcheDeclinedAt = null)
 {
     public static DeloadTimeline Empty { get; } = new(null, null, null);
 
@@ -16,6 +16,9 @@ public sealed record DeloadTimeline(DeloadRecord? Current, DateTimeOffset? Trend
             .Max(record => record.StartsAt),
         records
             .Where(record => record.Status is DeloadStatus.Declined or DeloadStatus.Cancelled)
+            .Max(record => record.ResolvedAt),
+        records
+            .Where(record => record.Status is DeloadStatus.Declined or DeloadStatus.Cancelled && record.Trigger == DeloadTrigger.JointAche)
             .Max(record => record.ResolvedAt));
 
     public static bool IsCurrent(DeloadRecord record, DateTimeOffset reference, DeloadSettings settings) =>

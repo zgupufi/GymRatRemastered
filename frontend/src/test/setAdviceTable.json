@@ -1,0 +1,934 @@
+{
+  "earlySetCount": 2,
+  "stepsPerAdjustment": 1,
+  "lighterFromSteps": 4,
+  "maximumFittedRepsToFailure": 12,
+  "maximumLoadDropFraction": 0.1,
+  "maximumLoadRaiseFraction": 0.05,
+  "maximumSessionChangeFraction": 0.15,
+  "rules": [
+    {
+      "id": "asked8",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 1,
+      "rirMax": 3,
+      "asked": 8,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 10,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 16,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 6,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 8,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "asked9",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 1,
+      "rirMax": 3,
+      "asked": 9,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 10,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 16,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 6,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 9,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "asked11",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 1,
+      "rirMax": 3,
+      "asked": 11,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 10,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 16,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 6,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 11,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "asked12",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 1,
+      "rirMax": 3,
+      "asked": 12,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 10,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 16,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 6,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 12,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "high12",
+      "repsMin": 12,
+      "repsMax": 15,
+      "rirMin": 1,
+      "rirMax": 3,
+      "asked": 12,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 14,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 12,
+          "heavierFromReps": 19,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 11,
+          "heavierFromReps": 18,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 10,
+          "heavierFromReps": 17,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 12,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "two",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 2,
+      "rirMax": 2,
+      "asked": 10,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 10,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 9,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 13,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 10,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "twoAsked8",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 2,
+      "rirMax": 2,
+      "asked": 8,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 10,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 9,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 13,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 8,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "oneTwo",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 1,
+      "rirMax": 2,
+      "asked": 10,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 10,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 6,
+          "heavierFromReps": 13,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 10,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "zero",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 0,
+      "rirMax": 0,
+      "asked": 9,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 8,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 13,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 6,
+          "heavierFromReps": 9,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 5,
+          "heavierFromReps": 8,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 8,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "three",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 3,
+      "rirMax": 3,
+      "asked": 9,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 11,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 10,
+          "heavierFromReps": 16,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 9,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 10,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "twoThree",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 2,
+      "rirMax": 3,
+      "asked": 9,
+      "allowsHeavier": true,
+      "targetRepsToFailure": 11,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 9,
+          "heavierFromReps": 16,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 8,
+          "heavierFromReps": 15,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 7,
+          "heavierFromReps": 14,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": 10,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "hold",
+      "repsMin": 8,
+      "repsMax": 12,
+      "rirMin": 1,
+      "rirMax": 3,
+      "asked": 8,
+      "allowsHeavier": false,
+      "targetRepsToFailure": 10,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 8,
+          "heavierFromReps": null,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 7,
+          "heavierFromReps": null,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 6,
+          "heavierFromReps": null,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": null,
+          "flagsEarlyLimit": false
+        }
+      ]
+    },
+    {
+      "id": "deload",
+      "repsMin": 6,
+      "repsMax": 12,
+      "rirMin": 2,
+      "rirMax": 3,
+      "asked": 6,
+      "allowsHeavier": false,
+      "targetRepsToFailure": 9,
+      "triggers": [
+        {
+          "repsInReserve": 0,
+          "lighterUpToReps": 7,
+          "heavierFromReps": null,
+          "flagsEarlyLimit": true
+        },
+        {
+          "repsInReserve": 1,
+          "lighterUpToReps": 6,
+          "heavierFromReps": null,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 2,
+          "lighterUpToReps": 5,
+          "heavierFromReps": null,
+          "flagsEarlyLimit": false
+        },
+        {
+          "repsInReserve": 3,
+          "lighterUpToReps": null,
+          "heavierFromReps": null,
+          "flagsEarlyLimit": false
+        }
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "rules": "asked8",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 8,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "asked9",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "asked9",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 10,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "9"
+      }
+    },
+    {
+      "rules": "asked9",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 11,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "9"
+      }
+    },
+    {
+      "rules": "asked9",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 12,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "9"
+      }
+    },
+    {
+      "rules": "asked12",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 12,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "11"
+      }
+    },
+    {
+      "rules": "asked11",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 8,
+      "effort": 3,
+      "expected": null
+    },
+    {
+      "rules": "asked11",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 3,
+      "expected": null
+    },
+    {
+      "rules": "high12",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 12,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "12"
+      }
+    },
+    {
+      "rules": "asked9",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 2,
+      "expected": null
+    },
+    {
+      "rules": "asked9",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 1,
+      "expected": null
+    },
+    {
+      "rules": "asked9",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 0,
+      "expected": null
+    },
+    {
+      "rules": "asked8",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 8,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "57.5",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "asked8",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 7,
+      "effort": 1,
+      "expected": {
+        "kind": "lighter",
+        "weight": "57.5",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "asked8",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 7,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "55",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "asked8",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 5,
+      "effort": 3,
+      "expected": null
+    },
+    {
+      "rules": "asked8",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 4,
+      "effort": 3,
+      "expected": null
+    },
+    {
+      "rules": "two",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 10,
+      "effort": 2,
+      "expected": null
+    },
+    {
+      "rules": "two",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 12,
+      "effort": 2,
+      "expected": null
+    },
+    {
+      "rules": "two",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 13,
+      "effort": 2,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "10"
+      }
+    },
+    {
+      "rules": "two",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 10,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "9"
+      }
+    },
+    {
+      "rules": "twoAsked8",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "57.5",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "oneTwo",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 10,
+      "effort": 2,
+      "expected": null
+    },
+    {
+      "rules": "zero",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 0,
+      "expected": null
+    },
+    {
+      "rules": "zero",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 1,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "three",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 3,
+      "expected": null
+    },
+    {
+      "rules": "three",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 10,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "twoThree",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 3,
+      "expected": null
+    },
+    {
+      "rules": "twoThree",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 10,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "62.5",
+        "reps": "8"
+      }
+    },
+    {
+      "rules": "asked9",
+      "weight": 60,
+      "step": 2.5,
+      "reps": 9,
+      "effort": null,
+      "expected": {
+        "kind": "unrated"
+      }
+    },
+    {
+      "rules": "hold",
+      "weight": 57.5,
+      "step": 2.5,
+      "reps": 8,
+      "effort": 3,
+      "expected": null
+    },
+    {
+      "rules": "deload",
+      "weight": 55,
+      "step": 2.5,
+      "reps": 6,
+      "effort": 3,
+      "expected": null
+    },
+    {
+      "rules": "deload",
+      "weight": 55,
+      "step": 2.5,
+      "reps": 6,
+      "effort": 1,
+      "expected": {
+        "kind": "lighter",
+        "weight": "52.5",
+        "reps": "6"
+      }
+    },
+    {
+      "rules": "asked8",
+      "weight": 25,
+      "step": 5,
+      "reps": 8,
+      "effort": 0,
+      "expected": {
+        "kind": "blocked"
+      }
+    },
+    {
+      "rules": "asked8",
+      "weight": 135,
+      "step": 2.5,
+      "reps": 8,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "130",
+        "reps": "8"
+      },
+      "unit": "lbs"
+    },
+    {
+      "rules": "asked8",
+      "weight": 4,
+      "step": 1.25,
+      "reps": 6,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "2.75"
+      },
+      "bodyweight": true
+    },
+    {
+      "rules": "asked8",
+      "weight": 1,
+      "step": 1.25,
+      "reps": 6,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "0"
+      },
+      "bodyweight": true
+    },
+    {
+      "rules": "asked12",
+      "weight": 10,
+      "step": 1.25,
+      "reps": 12,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "11.25"
+      },
+      "bodyweight": true
+    },
+    {
+      "rules": "asked8",
+      "weight": 40,
+      "step": 2.5,
+      "reps": 5,
+      "effort": 3,
+      "expected": null,
+      "targetWeight": 60
+    },
+    {
+      "rules": "asked9",
+      "weight": 100,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "105",
+        "reps": "8"
+      },
+      "before": [
+        {
+          "weight": 40,
+          "reps": 9,
+          "effort": 3
+        },
+        {
+          "weight": 60,
+          "reps": 9,
+          "effort": 3
+        },
+        {
+          "weight": 80,
+          "reps": 9,
+          "effort": 3
+        }
+      ]
+    },
+    {
+      "rules": "asked8",
+      "weight": 20.5,
+      "step": 2.5,
+      "reps": 5,
+      "effort": 0,
+      "expected": {
+        "kind": "blocked",
+        "sessionLimit": {
+          "direction": "lighter",
+          "percent": 15
+        }
+      },
+      "before": [
+        {
+          "weight": 23,
+          "reps": 6,
+          "effort": 0
+        }
+      ],
+      "targetWeight": 23
+    }
+  ]
+}

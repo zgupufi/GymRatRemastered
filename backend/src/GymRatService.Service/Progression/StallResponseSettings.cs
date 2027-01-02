@@ -18,6 +18,8 @@ public sealed record StallResponseSettings
 
     public int SessionsBetweenReliefs { get; init; } = 3;
 
+    public int SessionsForFlatWithoutEffort { get; init; } = 6;
+
     public TimeSpan MinimumTimeBetweenLighterWeeks { get; init; } = TimeSpan.FromDays(27.5);
 
     public int LoadStepsDown { get; init; } = 1;
