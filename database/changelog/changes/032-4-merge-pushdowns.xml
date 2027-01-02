@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="032-4-merge-pushdowns" author="gymrat">
+        <sql splitStatements="false">
+            DO $merge$
+            DECLARE
+                keep_id uuid := '01a17eb2-f7fb-72e4-ac3a-f9ef33bd40ca';
+                drop_id uuid := '01a17eb2-f838-73b4-9f3e-49407a2c20e6';
+            BEGIN
+                IF NOT EXISTS (SELECT 1 FROM "ExerciseCards" WHERE "Id" = keep_id AND "OwnerId" IS NULL AND "Name" = 'Tricep Pushdown')
+                   OR NOT EXISTS (SELECT 1 FROM "ExerciseCards" WHERE "Id" = drop_id AND "OwnerId" IS NULL AND "Name" = 'Triceps Pushdowns') THEN
+                    RETURN;
+                END IF;
+
+                CREATE TEMP TABLE "MergedWorkouts" ON COMMIT DROP AS
+                SELECT DISTINCT old_entry."WorkoutId"
+                FROM "WorkoutExercises" old_entry
+                JOIN "WorkoutExercises" kept_entry ON kept_entry."WorkoutId" = old_entry."WorkoutId" AND kept_entry."ExerciseId" = keep_id
+                WHERE old_entry."ExerciseId" = drop_id;
+
+                DELETE FROM "WorkoutExercises" old_entry
+                WHERE old_entry."ExerciseId" = drop_id
+                  AND old_entry."WorkoutId" IN (SELECT "WorkoutId" FROM "MergedWorkouts");
+
+                WITH ranked AS (
+                    SELECT "Id",
+                           ROW_NUMBER() OVER (PARTITION BY "WorkoutId" ORDER BY "Position", "Id") - 1
+                               + MIN("Position") OVER (PARTITION BY "WorkoutId") AS new_position
+                    FROM "WorkoutExercises"
+                    WHERE "WorkoutId" IN (SELECT "WorkoutId" FROM "MergedWorkouts")
+                )
+                UPDATE "WorkoutExercises" entry
+                SET "Position" = ranked.new_position
+                FROM ranked
+                WHERE entry."Id" = ranked."Id";
+
+                UPDATE "WorkoutExercises" SET "ExerciseId" = keep_id WHERE "ExerciseId" = drop_id;
+
+                UPDATE "SessionSets" old_set
+                SET "SetNumber" = old_set."SetNumber" + kept."LastSetNumber"
+                FROM (
+                    SELECT "SessionId", MAX("SetNumber") AS "LastSetNumber"
+                    FROM "SessionSets"
+                    WHERE "ExerciseId" = keep_id
+                    GROUP BY "SessionId"
+                ) kept
+                WHERE old_set."ExerciseId" = drop_id AND old_set."SessionId" = kept."SessionId";
+
+                UPDATE "SessionSets" SET "ExerciseId" = keep_id WHERE "ExerciseId" = drop_id;
+
+                DELETE FROM "Deloads" old_deload
+                WHERE old_deload."ExerciseId" = drop_id
+                  AND old_deload."Status" = 0
+                  AND old_deload."StartsAt" IS NULL
+                  AND EXISTS (
+                      SELECT 1 FROM "Deloads" kept_deload
+                      WHERE kept_deload."UserId" = old_deload."UserId"
+                        AND kept_deload."ExerciseId" = keep_id
+                        AND kept_deload."Status" = 0
+                        AND kept_deload."StartsAt" IS NULL);
+
+                UPDATE "Deloads" SET "ExerciseId" = keep_id WHERE "ExerciseId" = drop_id;
+
+                DELETE FROM "SessionJointAches" old_ache
+                WHERE old_ache."ExerciseId" = drop_id
+                  AND EXISTS (
+                      SELECT 1 FROM "SessionJointAches" kept_ache
+                      WHERE kept_ache."SessionId" = old_ache."SessionId" AND kept_ache."ExerciseId" = keep_id);
+
+                UPDATE "SessionJointAches" SET "ExerciseId" = keep_id WHERE "ExerciseId" = drop_id;
+
+                UPDATE "CoachSuggestions" SET "ExerciseId" = keep_id WHERE "ExerciseId" = drop_id;
+                UPDATE "CoachSuggestions" SET "NewExerciseId" = keep_id WHERE "NewExerciseId" = drop_id;
+
+                UPDATE "CoachSuggestions"
+                SET "BeforeExercises" = REPLACE("BeforeExercises", drop_id::text, keep_id::text)
+                WHERE "BeforeExercises" LIKE '%' || drop_id::text || '%';
+
+                UPDATE "CoachSuggestions"
+                SET "AfterExercises" = REPLACE("AfterExercises", drop_id::text, keep_id::text)
+                WHERE "AfterExercises" LIKE '%' || drop_id::text || '%';
+
+                DELETE FROM "ExerciseCards" WHERE "Id" = drop_id;
+            END
+            $merge$;
+        </sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

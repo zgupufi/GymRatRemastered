@@ -124,7 +124,7 @@ public sealed class PostgresSmokeTests : IDisposable
             new Dictionary<ExerciseClassProfile, int>
             {
                 [new(BodyRegion.Upper, ExerciseMechanic.Compound)] = 45,
-                [new(BodyRegion.Upper, ExerciseMechanic.Isolation)] = 50,
+                [new(BodyRegion.Upper, ExerciseMechanic.Isolation)] = 49,
                 [new(BodyRegion.Lower, ExerciseMechanic.Compound)] = 25,
                 [new(BodyRegion.Lower, ExerciseMechanic.Isolation)] = 13,
                 [ExerciseClassProfile.Neutral] = 21,

@@ -126,7 +126,7 @@ public sealed class ExerciseSearchCatalogTests : IDisposable
         // Assert
         var mainTriceps = triceps.Count(exercise => exercise.MainMuscle == MuscleGroup.Triceps);
         Assert.All(triceps.Take(mainTriceps), exercise => Assert.Equal(MuscleGroup.Triceps, exercise.MainMuscle));
-        Assert.True(mainTriceps >= 16);
+        Assert.True(mainTriceps >= 15);
         Assert.DoesNotContain("Triceps Kickbacks", back);
         Assert.DoesNotContain("Cable Kickbacks", back);
         Assert.All(bodyweight.Where(exercise => exercise.Equipment == Equipment.Bodyweight), exercise => Assert.NotNull(exercise.Name));
