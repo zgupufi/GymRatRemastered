@@ -22,7 +22,7 @@ The plan was challenged by a second agent. The decisions below are the agreed ou
 - "Last time" means the latest finished session of the user that has sets for that exercise, in any workout. The current workout's rep range and step always win; history only supplies weights, reps and RIR, judged against today's range.
 - A workout can hold an exercise once (`ReplaceWorkoutExercisesRequestValidator`). Matching by exercise id and occurrence index only serves old rows.
 - The coach never writes anything on its own. It only creates pending suggestions; only the user's Apply changes a workout.
-- `PUT` sets stays last-write-wins: one user, one open session, and the call is idempotent.
+- `PUT` sets carries the list the client believes the server has (`previousSets`), and a save that finds another list answers `SetsChanged`. An old page that does not send it still overwrites. One lock protects the session, and the call is idempotent. See decision record 010 (which replaced 005).
 - Backend conventions: no code comments, `BusinessLogicException` with codes in `ErrorCodes` plus en and ro resx entries (all map to 400), Liquibase changeset, GUID v7 default from the database, `TimeProvider.System`, FluentValidation validators in `API/Validators` run by the global validation filter, `[Authorize]`, `response` and `userId` variables, endpoint integration tests only over HTTP.
 
 ## Feature 1: Effort per set and flexible sets
@@ -100,8 +100,9 @@ Mockup `docs/mockups/GR-ENG-08-stall-responses.png`. `StallResponseCalculator` i
 - Lighter week (`ReducedVolume`): the trend is `Stalled` both with and without the latest session, so one reading is never enough, the latest session is not better than either of the two comparable sessions before it, and the target is neither a weight increase nor a lighter load of rule 5. Two readings on identical sessions need 5 flat sessions, one more than the 3 to 4 of the backlog.
 - Until a session is served with it, the lighter week waits for the next session of the exercise, with no end date, for 28 days after the latest session. The week is 6.5 days (08 PR 3) from the start of the first session served with it (`reliefEndsAt`), so weekly training gets one lighter session when the next one starts 7 days later or more. A served session 7 days or more after the first, or after three other sessions, starts a new week.
 - Weight and typical reps are those of the latest session before the week starts, and of the session before the week while it runs, with fewer sets. When the target of rule 3 is a hold, or a lighter day was served during the week, neither weight nor reps go above the normal target. Two struggling sessions in a row give a lighter day inside the week.
+- A new lighter week starts at least 27.5 days after the start of the last one (`MinimumTimeBetweenLighterWeeks`), so one plateau gets at most one lighter week in 28 days.
 - Outside a running week the lighter day is checked first. After a session served with either reason, three sessions must pass before a new response starts.
-- Sessions served with `ReducedVolume` or `ReducedLoadAndVolume` (`ReliefReasons`) are left out of the stall trend. They still count for the strength estimate and the working load. ENG-09 should add the deload reason to `ReliefReasons` and also leave those sessions out of the estimate.
+- Sessions served with `ReducedVolume` or `ReducedLoadAndVolume` (`ReliefReasons`) are left out of the stall trend. They still count for the strength estimate and the working load. The deload reason is in `ReliefReasons` too, and deload sessions are also left out of the estimate.
 - The user can ignore the suggestion: "Do all sets" adds the planned sets back. The served reason is saved all the same. A lighter week session done with all the planned sets (or more) counts as a normal session for the trend, the running week and the unbeaten check (08 PR 3, `SessionStrengthPoint.WasLighter`), but it still starts the pause of 28 days between lighter weeks. A lighter day stays a lighter session with all sets, because its weight was lower. The planned sets are today's plan stamped on the whole history (`StrengthState.WithPlannedSets`), because the stored set snapshot is empty for sessions served a lighter target; a session from before a plan change can be misjudged. A stalled exercise whose lighter week was done in full still gets a deload offer after 6 more sessions (`SessionsAfterRefusedLighterWeek`), counted from the first such week in the trend window; the "Not now" pause limits it. The count of normal sessions in the trend window and the "last session was lighter" guard of the deload offer keep reading `IsRelief` on purpose: a lighter week done in full is still a lighter week by its served reason. Both windows are 6.5 days, so a Monday and Sunday plan can get a lighter session on the Sunday of the same week; a weekly plan gets each weekday once whatever the minute; the stall response is measured from the start of the open workout.
 - The dashboard counts the suggested sets of a session in progress, so after "Do all sets" an exercise shows as complete at the suggested count until more sets are saved.
 - Known limits: a session whose targets did not load saves no reason, so the screen's suggestion is not recorded; a climb below the earlier best that pauses for two sessions reads as a lasting stall; the week is rebuilt from the last 8 sessions of the exercise, so with more sessions than that inside one week the end date can move later.
@@ -258,7 +259,7 @@ The coach's `get_targets` tool returns `{ exercises, trainingLoad }` as compact 
 - `failures` counts sets and RIR 0 sets of the exercise in the last 7 and 28 days, across all workouts; `withoutEffort` is sent only when above 0.
 - `trainingLoad` is the ENG-12 state: both windows, the comparison status, and the estimates and ratio only when it is `Available`. Loads are whole numbers. It is per user, not per workout.
 - The system prompt tells the model to explain these findings, to say when advice rests on low confidence or thin effort data, to quote only numbers from tools or the user, never to read the ratio as an injury risk, and to propose no further cut while the engine is already responding (`ReducedVolume`, `ReducedLoadAndVolume`, `Deload` or a present deload). ENG-19 enforces this for proposals the user did not ask for.
-- Tokens, estimated at 4 characters each on the request sent to the provider, for a workout of 6 exercises with 8 sessions: system prompt and tool schemas about 1,720 before and 2,040 after on every model call; one `get_targets` result about 810 before and 1,020 after. A chat turn that reads targets once (two model calls) grows by about 850 tokens, from about 4,260 to 5,110, of the 30,000 per day. ENG-13 adds a sentence on `modifiers` to the tool description and a deload trigger to the prompt, about 50 tokens on every model call by the added text; a result grows only when a modifier fired.
+- The size of the prompt, the tool descriptions and a `get_targets` result was measured when ENG-13 and ENG-18 were written and has changed since. Do not rely on old token figures: the limits are in `AiCoachSettings` and the README, and a message is also capped by `MaximumTokensPerMessage`.
 
 ## Coach proposals limited to detected patterns (ENG-19)
 
@@ -279,7 +280,7 @@ Read per exercise from the ENG-18 trend (personalised rules), the 28-day failure
 
 Bounds: a rep range end moves at most 4; a wider range keeps both old ends inside it; a shifted range is not narrower; each target RIR end goes up by at most 1 within 0 to 3; the weight step goes to the next smaller allowed one. A rising training load is shown as evidence and never makes a pattern by itself.
 
-One finding backs one change. After a pattern-based card is applied, the exercise (and for a swap, the variant) has no pattern in that workout until a finished session with that exercise starts after the card was applied; each of the two is released by its own training. This holds for `get_targets`, new proposals and applying other pending cards, so the bounds cannot be chained on the same sessions. The engine's own deload offer stays available.
+One finding backs one change. After a pattern-based card is applied, the exercise (and for a swap, the variant) has no pattern in that workout until 3 finished sessions with that exercise (`MinimumSessionsAfterChange`) started after the card was applied; each of the two is released by its own training. A dismissed card keeps its kind of change refused for that exercise until a finished session of it follows. This holds for `get_targets`, new proposals and applying other pending cards, so the bounds cannot be chained on the same sessions. The engine's own deload offer stays available.
 
 A variant is a catalog exercise (not custom, not archived) with the same main muscle and movement pattern that is not in the workout yet. A swap keeps sets, reps and target effort, and takes the default step of the new equipment when the equipment differs.
 
@@ -287,14 +288,14 @@ A variant is a catalog exercise (not custom, not archived) with the same main mu
 
 The server cannot tell a request from the coach's own idea, so it does not trust the model to prove it. The mechanism is:
 
-- The prompt allows `userRequested` only when the user's latest message itself asks for the change; agreeing to the coach's idea does not count. The server cannot check this.
-- The model must set `userRequested` for a change without a matching pattern. Without it the proposal is rejected (`NoDetectedPattern` or `ChangeNotSupportedByPattern`).
-- Such a card is always labelled "Your request", never "From your training", and shows the user's current chat message, copied by the server (up to 300 characters). The model cannot write that text.
+- The model passes `requestQuote`, the exact words of a message of the user that asks for the change; agreeing to the coach's idea does not count. The server checks that the quote has at least 8 characters and is found in a message of the user in this chat (the current or an earlier one; spaces and case are ignored). A quote that is not found counts as no request.
+- The model must pass a found `requestQuote` for a change without a matching pattern. Without it the proposal is rejected (`NoDetectedPattern` or `ChangeNotSupportedByPattern`).
+- Such a card is always labelled "Your request", never "From your training", and shows the quote, which the server has found in the user's own messages (up to 300 characters). The model cannot make up that text.
 - Today's bounds still apply: sets within 1, reps 1 to 30, the allowed steps, target RIR 0 to 3.
-- Replacing a workout's exercise list always needs `userRequested`. Deletion, creating and renaming are unchanged.
+- Replacing a workout's exercise list and deleting a workout always need a found `requestQuote`. Creating and renaming a workout stay direct, with at most 7 per reply.
 - A deload is never available on request alone: it needs the engine's offer.
 
-A model that sets the flag wrongly can only produce a card that says it is the user's request, quotes what the user wrote, and changes nothing until they apply it.
+A model that passes a quote wrongly gets no card, because the quote must be in the user's own messages, and a card changes nothing until the user applies it.
 
 ### Cards and apply
 
@@ -304,9 +305,9 @@ A model that sets the flag wrongly can only produce a card that says it is the u
 
 ### Coach tools
 
-`get_targets` adds `proposals { pattern, changes, variants }` per exercise when something may be proposed (up to 3 variants, same equipment first). `propose_exercise_change` gains `rirMin`, `rirMax` and `userRequested`; `propose_exercise_swap` and `propose_deload` are new.
+`get_targets` adds `proposals { pattern, changes, variants }` per exercise when something may be proposed (up to 3 variants, same equipment first). `propose_exercise_change` gains `rirMin`, `rirMax` and `requestQuote`; `propose_exercise_swap` and `propose_deload` are new. For a person who uses pounds the coach speaks in pounds: weights and weight steps in tool results and proposals are in lb (a field name ends in `Kg` or `Lb`), and the server converts them to kilograms.
 
-Tokens, estimated at 4 characters each for a workout of 6 stalled exercises with 8 sessions: system prompt and tool schemas about 1,800 before and 2,170 after on every model call; one `get_targets` result about 990 before and 1,100 after. A chat turn that reads targets once grows by about 850 tokens of the 30,000 per day.
+The size of the prompt and of a `get_targets` result grew with this change. The coach tools are described in compact form to keep a message inside its token cap; see `AiCoachSettings` for the current limits.
 
 ### Data model
 
@@ -328,7 +329,7 @@ Changeset `023-coach-patterns.xml`: `CoachSuggestions` gains nullable `RirMin`, 
 | Range precedence | Today's workout settings win |
 | Served target | Stored in nullable session set columns now |
 | Bodyweight, kg/lb | Reps-only progression at 0 kg; round-trip tests |
-| PUT sets | Last-write-wins kept |
+| PUT sets | Last-write-wins kept (replaced by decision record 010) |
 | RIR scale | 0 to 3, 3 = 3+ |
 | Coach safety | 1 pending per exercise, 3 per turn, 7-day expiry, stale check per occurrence, ±1 set |
 | Tool reliability | Tests for malformed and duplicate arguments |

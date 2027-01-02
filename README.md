@@ -1,6 +1,6 @@
 # GymRat
 
-.NET 10 Web API (`backend`), React + Vite frontend (`frontend`), PostgreSQL with Liquibase migrations (`database`). How it fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), with the reasons in [docs/decisions](docs/decisions/README.md).
+.NET 10 Web API (`backend`), React + Vite frontend (`frontend`), PostgreSQL with Liquibase migrations (`database`). How it fits together is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), with the reasons in [docs/decisions](docs/decisions/README.md). The rules of the app in plain language are in [docs/BUSINESS_LOGIC.md](docs/BUSINESS_LOGIC.md).
 
 ## Run with Docker
 

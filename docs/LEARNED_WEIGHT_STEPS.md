@@ -3,7 +3,7 @@
 ## Rules
 1. Equipment defaults. kg: Machine 5, Cable 5, Barbell 2.5, Dumbbells 1 below 10 kg else 2, others 1.25. lbs: Machine/Cable 10, Barbell 5, Dumbbells 2.5 below 20 lb else 5, others 2.5.
 2. Learning per user and exercise, in the user's display unit, returned as exact kg.
-   - Votes: non-zero changes between consecutive completed working sets in a session, and between consecutive sessions' top working weight. Last 8 sessions of the exercise. Only sets logged after the release (cutover) count. A change of 0 is not a vote.
+   - Votes: non-zero changes between consecutive logged sets with a weight in a session, in the order they were performed (warm-ups are not told apart), and between consecutive sessions' top working weight. Last 8 sessions of the exercise. Only sets logged after the release (cutover) count. A change of 0 is not a vote.
    - Each change votes for every candidate it is a whole multiple of. Candidates kg {5, 2.5, 2, 1.25, 1, 0.5}, lbs {10, 5, 2.5, 1}.
    - A small change proves that small steps exist, a big one proves nothing. A step larger than the default (or the chosen step) is learned only from changes of the top weight between sessions, and only from increases of at most 1 times that step. A smaller step may come from any change, but only from changes of at most 2 times the default or chosen step. Changes that are too big count in neither the votes nor the coverage, so warm-up sets and a heavy and a light day do not teach a larger step.
    - Pick the largest candidate covering at least 80 % of changes. Smaller than the default needs at least 3 votes, larger needs 2. Otherwise the default.
