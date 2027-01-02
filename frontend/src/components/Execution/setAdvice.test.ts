@@ -378,6 +378,42 @@ describe('warm-ups and the reps at the new weight', () => {
   })
 })
 
+describe('bodyweight and assisted exercises', () => {
+  const plated = {
+    ...target,
+    weightKg: 1,
+    setAdjustment: { ...loadAdjustment, loadChangeKg: 1.25, lighterFromWeightKg: 5 },
+  }
+
+  function advisePlated(weight: string, effort: number, reps = '6') {
+    return setAdvice([done(weight, reps, effort), emptyDraft()], plated, weight, WeightUnit.Kilograms, true)
+  }
+
+  it.each([
+    ['4', 0, '6', '2.75', 'lighter'],
+    ['1', 0, '6', '0', 'lighter'],
+    ['10', 3, '12', '11.25', 'heavier'],
+  ])('moves %s kg of added weight by one step', (weight, effort, reps, next, kind) => {
+    expect(advisePlated(weight, effort, reps)).toMatchObject({ kind, weight: next })
+  })
+
+  it('names the added weight', () => {
+    const advice = advisePlated('1', 0)
+
+    expect(advice && adviceMessage(advice, 8, WeightUnit.Kilograms, true)).toContain('Try no added weight for')
+  })
+
+  it('gives no weight advice for a set without plates', () => {
+    expect(advisePlated('0', 0)).toBeNull()
+  })
+
+  it('says nothing after a hard set of an assisted exercise', () => {
+    const assisted = { ...target, isAssisted: true, setAdjustment: null }
+
+    expect(setAdvice([done('40', '8', 0), emptyDraft()], assisted, '40', WeightUnit.Kilograms)).toBeNull()
+  })
+})
+
 describe('earlyLimitSet', () => {
   it('flags the first early set that reached the limit and was too hard', () => {
     const drafts = [done('60', '10', 2), done('60', '7', 0), emptyDraft()]

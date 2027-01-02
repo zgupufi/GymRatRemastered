@@ -283,3 +283,48 @@ describe('warmupSets', () => {
     expect(earlierWeightFor([done('95'), emptyDraft()], 1, [false, false])).toBe('95')
   })
 })
+
+describe('weight added to a bodyweight exercise', () => {
+  const plain = { ...target, weightKg: 0 }
+
+  it('carries the added weight to the next set', () => {
+    expect(suggestionFor(plain, undefined, WeightUnit.Kilograms, true, '10')).toMatchObject({
+      weight: '10',
+      source: 'Last set',
+    })
+  })
+
+  it('does not carry a typing mistake far above the added weight', () => {
+    expect(suggestionFor(plain, undefined, WeightUnit.Kilograms, true, '100')).toMatchObject({
+      weight: '0',
+      source: "Today's target",
+    })
+    expect(suggestionFor(plain, undefined, WeightUnit.Kilograms, true, '20').weight).toBe('20')
+    expect(suggestionFor(plain, undefined, WeightUnit.Kilograms, true, '60', 40).weight).toBe('60')
+    expect(suggestionFor(plain, undefined, WeightUnit.Pounds, true, '44').weight).toBe('44')
+  })
+
+  it('treats no set as a warm-up when the target is bodyweight', () => {
+    const drafts: SetDraft[] = [
+      { weight: '0', reps: '8', effort: 2, done: true },
+      { weight: '10', reps: '8', effort: 2, done: true },
+    ]
+
+    expect(warmupSets(drafts, plain, WeightUnit.Kilograms)).toEqual([false, false])
+    expect(warmupSets(drafts, plain, WeightUnit.Kilograms, true)).toEqual([false, false])
+  })
+
+  it('treats only a set without plates as a warm-up before plated sets of a bodyweight exercise', () => {
+    const plated = { ...target, weightKg: 10 }
+    const set = (weight: string): SetDraft => ({ weight, reps: '8', effort: 3, done: true })
+
+    expect(warmupSets([set('0')], plated, WeightUnit.Kilograms, true)).toEqual([true])
+    expect(warmupSets([set('5')], plated, WeightUnit.Kilograms, true)).toEqual([false])
+  })
+
+  it('treats no set of an assisted exercise as a warm-up', () => {
+    const drafts: SetDraft[] = [{ weight: '20', reps: '8', effort: 2, done: true }]
+
+    expect(warmupSets(drafts, { ...target, weightKg: 40, isAssisted: true }, WeightUnit.Kilograms)).toEqual([false])
+  })
+})

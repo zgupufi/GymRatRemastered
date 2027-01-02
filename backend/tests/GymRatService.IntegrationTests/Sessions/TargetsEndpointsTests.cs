@@ -624,6 +624,7 @@ public sealed class TargetsEndpointsTests : IDisposable
         // Assert
         Assert.Equal((expectedAssisted, 35m, 8, ProgressionReason.IncreaseWeight), (target.IsAssisted, target.WeightKg!.Value, target.Reps, target.Reason));
         Assert.Null(target.Confidence);
+        Assert.Null(target.SetAdjustment);
         Assert.Null(target.DeloadOffer);
     }
 

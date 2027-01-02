@@ -11,7 +11,7 @@ export type SetAdvice =
       kind: 'lighter' | 'heavier'
       setNumber: number
       weight: string
-      reps: string
+      reps?: string
       performed: string
       shortOfReps: boolean
       easierThanZone: boolean
@@ -90,6 +90,7 @@ export function setAdvice(
   target: ExerciseTarget | undefined,
   nextWeight: string,
   unit: WeightUnit,
+  bodyweight = false,
 ): SetAdvice | null {
   const next = drafts.findIndex((draft) => !draft.done)
   const source = drafts[next - 1]
@@ -97,7 +98,7 @@ export function setAdvice(
   if (!target || !adjustment || !source || source.adviceAnswered || !isValidDraft(source, unit)) {
     return null
   }
-  const warmups = warmupSets(drafts, target, unit)
+  const warmups = warmupSets(drafts, target, unit, bodyweight)
   if (warmups[next - 1]) {
     return null
   }
@@ -120,6 +121,18 @@ export function setAdvice(
   }
   const step = weightStep(adjustment.loadChangeKg, unit)
   const reps = Number(source.reps)
+  const cause = {
+    shortOfReps: reps < target.repsMin,
+    easierThanZone: source.effort === 3 && adjustment.targetRepsToFailure - target.repsMin < 3,
+  }
+  const entered = drafts[next].weight
+  const isAlreadyEntered = (weight: string) => entered !== '' && parseWeight(entered) === Number(weight)
+  if (bodyweight) {
+    const added = stepWeight(performed, verdict === 'lighter' ? -1 : 1, step, unit)
+    return added === null || isAlreadyEntered(added)
+      ? null
+      : { kind: verdict, setNumber, weight: added, performed, ...cause }
+  }
   const fit = fitInSteps(adjustment, source, performedWeight, step)
   const coarse = step > performedWeight * adjustment.maximumLoadDropFraction
   const fitsOnlyOneStep = reps > adjustment.maximumFittedRepsToFailure
@@ -164,8 +177,7 @@ export function setAdvice(
     return { kind: 'blocked', setNumber, performed, differs, sessionLimit: { direction: verdict, percent } }
   }
   const weight = stepWeight(performed, direction, step * steps, unit)
-  const entered = drafts[next].weight
-  if (weight === null || (entered !== '' && parseWeight(entered) === Number(weight))) {
+  if (weight === null || isAlreadyEntered(weight)) {
     return null
   }
   return {
@@ -174,8 +186,7 @@ export function setAdvice(
     weight,
     reps: repsAt(adjustment, target, source, performedWeight, Number(weight)),
     performed,
-    shortOfReps: reps < target.repsMin,
-    easierThanZone: source.effort === 3 && adjustment.targetRepsToFailure - target.repsMin < 3,
+    ...cause,
   }
 }
 
