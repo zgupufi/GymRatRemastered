@@ -17,6 +17,7 @@ class FakeAudio {
   setAttribute = vi.fn()
 
   src: string
+  onended: (() => void) | null = null
 
   constructor(src: string) {
     this.src = src
@@ -386,5 +387,136 @@ describe('restNowPlaying', () => {
     expect(bytes).toHaveLength(44 + 8000)
     expect(String.fromCharCode(...bytes.slice(0, 4))).toBe('RIFF')
     expect(bytes.slice(44).every((value) => value === 128)).toBe(true)
+  })
+
+  it('writes a wave file with two tones', async () => {
+    const lib = await load()
+    const bytes = new Uint8Array(await lib.toneWav().arrayBuffer())
+
+    expect(bytes).toHaveLength(44 + 5600)
+    expect(bytes.slice(44, 44 + 2000).some((value) => value !== 128)).toBe(true)
+    expect(bytes.slice(44 + 2000, 44 + 2800).every((value) => value === 128)).toBe(true)
+    expect(bytes.slice(44 + 2800, 44 + 4800).some((value) => value !== 128)).toBe(true)
+  })
+
+  describe('end of the rest', () => {
+    const shown = async (enabled = true) => {
+      localStorage.setItem('gymrat.restNowPlaying', enabled ? 'on' : 'off')
+      vi.spyOn(URL, 'createObjectURL').mockReset().mockReturnValueOnce('blob:silence').mockReturnValue('blob:tone')
+      const lib = await load()
+      lib.showRestNowPlaying(rest())
+      await Promise.resolve()
+      return { lib, audio: FakeAudio.instances[0] }
+    }
+
+    it('plays the tone on the same audio and hides the entry when the tone has ended', async () => {
+      const { lib, audio } = await shown()
+
+      expect(lib.endRestNowPlaying(true, Date.now(), vi.fn())).toBe(true)
+
+      expect(audio.loop).toBe(false)
+      expect(audio.src).not.toBe('blob:silence')
+      expect(audio.paused).toBe(false)
+      expect(session.metadata).not.toBeNull()
+      audio.onended?.()
+      expect(audio.paused).toBe(true)
+      expect(session.metadata).toBeNull()
+      expect(audio.loop).toBe(true)
+    })
+
+    it('hides the entry after a safety timeout when the tone never ends', async () => {
+      const { lib, audio } = await shown()
+      lib.endRestNowPlaying(true, Date.now(), vi.fn())
+
+      vi.advanceTimersByTime(1499)
+      expect(session.metadata).not.toBeNull()
+      vi.advanceTimersByTime(2)
+
+      expect(session.metadata).toBeNull()
+      expect(audio.paused).toBe(true)
+    })
+
+    it('plays no tone when muted or late and hides at once', async () => {
+      const first = await shown()
+      expect(first.lib.endRestNowPlaying(false, Date.now(), vi.fn())).toBe(false)
+      expect(session.metadata).toBeNull()
+
+      const second = await shown()
+      expect(second.lib.endRestNowPlaying(true, Date.now() - 20_000, vi.fn())).toBe(false)
+      expect(session.metadata).toBeNull()
+    })
+
+    it('hides at once on skip while the tone plays', async () => {
+      const { lib, audio } = await shown()
+      lib.endRestNowPlaying(true, Date.now(), vi.fn())
+
+      lib.hideRestNowPlaying()
+
+      expect(audio.paused).toBe(true)
+      expect(audio.loop).toBe(true)
+      expect(session.metadata).toBeNull()
+    })
+
+    it('keeps a rest that starts during the tone', async () => {
+      const { lib, audio } = await shown()
+      lib.endRestNowPlaying(true, Date.now(), vi.fn())
+
+      lib.showRestNowPlaying(rest())
+      vi.advanceTimersByTime(2000)
+      audio.onended?.()
+
+      expect(session.metadata).not.toBeNull()
+      expect(audio.loop).toBe(true)
+      expect(audio.paused).toBe(false)
+    })
+
+    it('asks for the normal beep when the tone is refused', async () => {
+      const { lib, audio } = await shown()
+      const onSilent = vi.fn()
+      audio.play.mockImplementationOnce(() => Promise.reject(new Error('blocked')))
+
+      lib.endRestNowPlaying(true, Date.now(), onSilent)
+      await Promise.resolve()
+
+      expect(onSilent).toHaveBeenCalledTimes(1)
+      expect(session.metadata).toBeNull()
+    })
+
+    it('asks for the normal beep when the tone never starts', async () => {
+      const { lib, audio } = await shown()
+      const onSilent = vi.fn()
+      audio.play.mockImplementationOnce(() => new Promise(() => undefined))
+
+      lib.endRestNowPlaying(true, Date.now(), onSilent)
+      vi.advanceTimersByTime(1500)
+
+      expect(onSilent).toHaveBeenCalledTimes(1)
+    })
+
+    it('asks for no beep when the tone is cut off by a skip', async () => {
+      const { lib, audio } = await shown()
+      const onSilent = vi.fn()
+      let refuse: (reason: Error) => void = () => undefined
+      audio.play.mockImplementationOnce(
+        () =>
+          new Promise((_, reject) => {
+            refuse = reject
+          }),
+      )
+
+      lib.endRestNowPlaying(true, Date.now(), onSilent)
+      lib.hideRestNowPlaying()
+      refuse(new Error('aborted'))
+      await Promise.resolve()
+      vi.advanceTimersByTime(2000)
+
+      expect(onSilent).not.toHaveBeenCalled()
+    })
+
+    it('reports nothing shown when the lock screen timer is off', async () => {
+      const lib = await load()
+
+      expect(lib.endRestNowPlaying(true, Date.now(), vi.fn())).toBe(false)
+    })
   })
 })

@@ -94,11 +94,13 @@ function playTone(context: AudioContext): void {
   }
 }
 
-export function signalRestOver(soundEnabled: boolean, endedAt: number = Date.now()): void {
+export function signalRestOver(soundEnabled: boolean, endedAt: number = Date.now(), vibrate = true): void {
   if (Date.now() - endedAt > LATE_SIGNAL_MS) {
     return
   }
-  restOverHaptic()
+  if (vibrate) {
+    restOverHaptic()
+  }
   if (!soundEnabled) {
     return
   }
