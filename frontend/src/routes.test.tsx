@@ -10,7 +10,7 @@ import { AuthProvider } from './auth/AuthProvider'
 import { givenRestorableSession } from './test/sessionFixture'
 import { getActiveSession, getPendingRating } from './api/sessions'
 import { noPendingRating } from './test/pendingRating'
-import { correctSession, deleteSession, getSessionDetail, getSessionHistory } from './api/sessionHistory'
+import { deleteSession, getSessionDetail, getSessionHistory, saveCorrectedSets } from './api/sessionHistory'
 import { getSplit } from './api/split'
 import { getWorkoutSummaries } from './api/workouts'
 import { AppRoutes } from './routes'
@@ -189,7 +189,7 @@ describe('AppRoutes', () => {
 
     it('corrects a logged set and shows the updated values', async () => {
       const user = userEvent.setup()
-      vi.mocked(correctSession).mockResolvedValue(undefined)
+      vi.mocked(saveCorrectedSets).mockResolvedValue(undefined)
       renderAt('/history')
 
       await user.click(await screen.findByRole('button', { name: /Upper Body A/ }))
@@ -197,11 +197,24 @@ describe('AppRoutes', () => {
       const reps = screen.getByRole('spinbutton', { name: 'Bench Press set 1 reps' })
       await user.clear(reps)
       await user.type(reps, '10')
+      vi.mocked(getSessionDetail).mockResolvedValue({
+        ...entry,
+        exercises: [
+          {
+            exerciseId: 'bench',
+            exerciseName: 'Bench Press',
+            sets: [{ setNumber: 1, reps: 10, weightKg: 60, repsInReserve: null }],
+          },
+        ],
+      })
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
-      expect(correctSession).toHaveBeenCalledWith('session', [
-        { exerciseId: 'bench', setNumber: 1, reps: 10, weightKg: 60, repsInReserve: null },
-      ])
+      expect(saveCorrectedSets).toHaveBeenCalledWith(
+        'session',
+        'bench',
+        [{ reps: 10, weightKg: 60, repsInReserve: null }],
+        [{ reps: 8, weightKg: 60, repsInReserve: null }],
+      )
       expect(await screen.findByRole('cell', { name: '10' })).toBeInTheDocument()
     })
 
@@ -261,6 +274,38 @@ describe('AppRoutes', () => {
     await screen.findByRole('heading', { level: 1, name: 'Library' })
 
     expect(window.scrollTo).toHaveBeenCalledWith({ top: 0, left: 0, behavior: 'instant' })
+  })
+
+  it('announces a page change and moves the focus to the new page', async () => {
+    renderAt('/workouts')
+    await screen.findByRole('heading', { level: 1, name: 'Workouts' })
+    const region = document.querySelector('.app-shell__page')
+    expect(region).not.toHaveFocus()
+    expect(screen.queryByText('Split · GymRat')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getAllByRole('link', { name: 'Split' })[0])
+
+    await screen.findByRole('heading', { level: 1, name: 'Split' })
+    expect(region).toHaveFocus()
+    expect(screen.getByText('Split · GymRat')).toHaveAttribute('role', 'status')
+    expect(region).not.toHaveAccessibleName()
+    expect(region).not.toHaveAttribute('role')
+  })
+
+  it('stays quiet when the first address redirects before the user did anything', async () => {
+    renderAt('/workout-execution')
+    await screen.findByRole('heading', { level: 1, name: 'Rest day' })
+
+    expect(document.querySelector('.app-shell__page')).not.toHaveFocus()
+    expect(screen.queryByText('Workout · GymRat')).not.toBeInTheDocument()
+  })
+
+  it('leaves the focus alone when the address changes inside a workout', async () => {
+    renderAt('/workout/old-session')
+    await screen.findByRole('heading', { level: 1, name: 'Rest day' })
+
+    expect(document.querySelector('.app-shell__page')).not.toHaveFocus()
+    expect(screen.queryByText('Workout · GymRat')).not.toBeInTheDocument()
   })
 
   it('goes back to the library from an exercise opened directly', async () => {

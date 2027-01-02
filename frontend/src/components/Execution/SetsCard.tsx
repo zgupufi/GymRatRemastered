@@ -9,9 +9,9 @@ import { NumberInput } from '../ui/NumberInput'
 import { adviceMessage } from './adviceMessage'
 import { EffortPicker } from './EffortPicker'
 import { LoadAdvice } from './LoadAdvice'
-import { earlyLimitSet, setAdvice } from './setAdvice'
+import { earlyLimitSet, rulesRepsMin, setAdvice } from './setAdvice'
 import { SetEditor } from './SetEditor'
-import { resolveValues, suggestionFor, weightStep, type SetValues } from './setEntry'
+import { earlierWeightFor, resolveValues, suggestionFor, warmupSets, weightStep, type SetValues } from './setEntry'
 import { canRemoveLast, MAX_SETS, previousFor, type SetDraft } from './sets'
 
 interface SetsCardProps {
@@ -25,7 +25,7 @@ interface SetsCardProps {
   onToggle: (index: number, values?: SetValues) => boolean
   onAdd: () => void
   onRemove: () => void
-  onAnswerAdvice: (sourceIndex: number, weight: string) => void
+  onAnswerAdvice: (sourceIndex: number, weight: string, reps?: string) => void
 }
 
 export function SetsCard({
@@ -44,19 +44,24 @@ export function SetsCard({
   const card = useRef<HTMLElement>(null)
   const toggled = useRef<number | null>(null)
   const firstOpen = drafts.findIndex((draft) => !draft.done)
+  const lastLogged = drafts.map((draft) => draft.done).lastIndexOf(true)
   const step = weightStep(weightStepKg, unit)
   const flaggedSet = earlyLimitSet(drafts, target)
   const openDraft = drafts[firstOpen]
+  const warmups = warmupSets(drafts, target, unit, bodyweight)
+  const heaviestPreviousKg = Math.max(0, ...(previous ?? []).map((set) => set.weightKg))
   const openSuggestion = suggestionFor(
     target,
     previousFor(previous, firstOpen + 1),
     unit,
     bodyweight,
-    drafts[firstOpen - 1]?.done ? drafts[firstOpen - 1]?.weight : undefined,
-    firstOpen === 1,
+    earlierWeightFor(drafts, firstOpen, warmups),
+    heaviestPreviousKg,
   )
-  const advice = openDraft ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit) : null
-  const message = advice && target ? adviceMessage(advice, target.repsMin, unit) : ''
+  const advice = openDraft
+    ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit, bodyweight)
+    : null
+  const message = advice && target ? adviceMessage(advice, rulesRepsMin(target), unit, bodyweight) : ''
 
   useEffect(() => {
     if (toggled.current === null) {
@@ -73,9 +78,9 @@ export function SetsCard({
     }
   }
 
-  const answer = (weight: string) => {
+  const answer = (weight: string, reps?: string) => {
     toggled.current = firstOpen + 1
-    onAnswerAdvice(firstOpen - 1, weight)
+    onAnswerAdvice(firstOpen - 1, weight, reps)
   }
 
   return (
@@ -93,8 +98,8 @@ export function SetsCard({
           previousFor(previous, number),
           unit,
           bodyweight,
-          drafts[index - 1]?.done ? drafts[index - 1]?.weight : undefined,
-          index === 1,
+          earlierWeightFor(drafts, index, warmups),
+          heaviestPreviousKg,
         )
         if (index === firstOpen) {
           return (
@@ -106,7 +111,11 @@ export function SetsCard({
               step={step}
               unit={unit}
               bodyweight={bodyweight}
-              advice={advice ? <LoadAdvice advice={advice} message={message} unit={unit} onAnswer={answer} /> : null}
+              advice={
+                advice ? (
+                  <LoadAdvice advice={advice} message={message} unit={unit} bodyweight={bodyweight} onAnswer={answer} />
+                ) : null
+              }
               onChange={(patch) => onChange(index, patch)}
               onLog={(values) => toggle(index, values)}
             />
@@ -150,6 +159,8 @@ export function SetsCard({
               <EffortPicker
                 setNumber={number}
                 value={draft.effort}
+                collapsible
+                openWhenUnrated={index === lastLogged}
                 onChange={(effort) => onChange(index, { effort })}
               />
             ) : null}

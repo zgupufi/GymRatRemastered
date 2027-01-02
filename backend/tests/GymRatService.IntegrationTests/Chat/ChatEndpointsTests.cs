@@ -438,7 +438,7 @@ public sealed class ChatEndpointsTests : IDisposable
         {
             0 => ScriptedChatClient.CallTool("read_split"),
             1 => ScriptedChatClient.CallTool("search_exercises", new { term = "squat" }),
-            2 => ScriptedChatClient.CallTool("search_exercises", new { muscle = "Chest" }),
+            2 => ScriptedChatClient.CallTool("search_exercises", new { muscles = new[] { "Chest" } }),
             3 => ScriptedChatClient.CallTool("search_exercises"),
             _ => ScriptedChatClient.Reply("Done."),
         });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { createWorkout, getWorkoutSummaries, type WorkoutSortField, type WorkoutSummary } from '../../api/workouts'
 import type { PagedResult, SortDirection } from '../../api/pagination'
@@ -39,6 +39,8 @@ export function WorkoutsPage() {
   const [creating, setCreating] = useState(false)
   const [createdId, setCreatedId] = useState<string | null>(null)
   const debouncedTerm = useDebouncedValue(term.trim(), SEARCH_DELAY_MS)
+
+  const headingRef = useRef<HTMLHeadingElement>(null)
 
   const reload = useCallback(() => setReloadKey((key) => key + 1), [])
   useWorkoutsChanged(reload)
@@ -96,7 +98,9 @@ export function WorkoutsPage() {
     <main className="page workouts-page">
       <header className="page__header workouts-page__header">
         <div>
-          <h1>Workouts</h1>
+          <h1 ref={headingRef} tabIndex={-1}>
+            Workouts
+          </h1>
           <p>Create, edit, and organize your routines.</p>
         </div>
         <Button onClick={create} loading={creating}>
@@ -158,8 +162,7 @@ export function WorkoutsPage() {
                 key={workout.id}
                 workout={workout}
                 startExpanded={workout.id === createdId}
-                onChanged={reload}
-                onDeleted={reload}
+                onDeleted={() => headingRef.current?.focus({ preventScroll: true })}
               />
             ))}
           </ul>
@@ -174,11 +177,11 @@ export function WorkoutsPage() {
                   size="sm"
                   variant="secondary"
                   disabled={result.page <= 1}
-                  onClick={() => setPage((value) => value - 1)}
+                  onClick={() => setPage(result.page - 1)}
                 >
                   Previous
                 </Button>
-                <Button size="sm" variant="secondary" disabled={!hasNext} onClick={() => setPage((value) => value + 1)}>
+                <Button size="sm" variant="secondary" disabled={!hasNext} onClick={() => setPage(result.page + 1)}>
                   Next
                 </Button>
               </div>

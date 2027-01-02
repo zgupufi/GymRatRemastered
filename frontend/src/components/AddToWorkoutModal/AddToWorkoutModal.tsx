@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Check } from 'lucide-react'
 import { friendlyErrorMessage } from '../../api/errors'
 import { getWorkout, getAllWorkoutSummaries, replaceWorkoutExercises, type WorkoutSummary } from '../../api/workouts'
+import { isWorkoutChangedError, WORKOUT_CHANGED_TEXT } from '../../lib/workoutChangedError'
 import { Modal } from '../ui/Modal'
 import { Spinner } from '../ui/Spinner'
 import { useToast } from '../ui/ToastContext'
@@ -48,18 +49,23 @@ function WorkoutChoices({ exerciseId, onClose }: Omit<AddToWorkoutModalProps, 'o
     setBusyId(workout.id)
     try {
       const current = await getWorkout(workout.id)
-      const requests = current.exercises.map((entry) => ({
+      const ordered = [...current.exercises].sort((a, b) => a.order - b.order)
+      const previousIds = ordered.map((entry) => entry.exercise.id)
+      const requests = ordered.map((entry) => ({
         exerciseId: entry.exercise.id,
         targetSets: entry.targetSets,
       }))
       if (!requests.some((entry) => entry.exerciseId === exerciseId)) {
         requests.push({ exerciseId, targetSets: DEFAULT_TARGET_SETS })
-        await replaceWorkoutExercises(workout.id, requests)
+        await replaceWorkoutExercises(workout.id, requests, previousIds)
       }
       setAddedId(workout.id)
       closeTimer.current = setTimeout(onClose, CLOSE_DELAY_MS)
     } catch (error) {
-      showToast('error', friendlyErrorMessage(error))
+      showToast(
+        'error',
+        isWorkoutChangedError(error) ? `${WORKOUT_CHANGED_TEXT} Try again.` : friendlyErrorMessage(error),
+      )
     } finally {
       setBusyId(null)
     }

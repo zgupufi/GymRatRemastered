@@ -14,6 +14,7 @@ import { ToastProvider } from '../ui/Toast'
 import { AppNav } from './AppNav'
 import { PageErrorBoundary } from './PageErrorBoundary'
 import { PageLoading } from './PageLoading'
+import { PageRegion } from './PageRegion'
 import { ScrollToTop } from './ScrollToTop'
 import './AppShell.css'
 
@@ -30,7 +31,7 @@ export function AppShell() {
 function ShellLayout() {
   const activeWorkout = useActiveWorkout()
   const { pathname } = useLocation()
-  const { status } = useAuth()
+  const { status, user } = useAuth()
   useEffect(() => {
     document.title = pageTitle(pathname)
   }, [pathname])
@@ -54,11 +55,13 @@ function ShellLayout() {
           <div className="app-shell__glow app-shell__glow--blue" aria-hidden="true" />
           <div className="app-shell__glow app-shell__glow--emerald" aria-hidden="true" />
           {showNav ? <AppNav /> : null}
-          <PageErrorBoundary resetKey={pathname}>
-            <Suspense fallback={<PageLoading />}>
-              <Outlet />
-            </Suspense>
-          </PageErrorBoundary>
+          <PageRegion>
+            <PageErrorBoundary resetKey={pathname}>
+              <Suspense fallback={<PageLoading />}>
+                <Outlet />
+              </Suspense>
+            </PageErrorBoundary>
+          </PageRegion>
           {activeWorkout.status === 'active' ? (
             <WorkoutBar
               sessionId={activeWorkout.sessionId}
@@ -66,10 +69,10 @@ function ShellLayout() {
               startedAt={activeWorkout.startedAt}
             />
           ) : null}
-          {status === 'authenticated' && !onWorkout && pathname !== '/settings' ? (
-            <ChatErrorBoundary>
+          {status === 'authenticated' && user ? (
+            <ChatErrorBoundary key={user.id}>
               <Suspense fallback={null}>
-                <ChatWidget />
+                <ChatWidget key={user.id} owner={user.id} hidden={onWorkout || pathname === '/settings'} />
               </Suspense>
             </ChatErrorBoundary>
           ) : null}

@@ -55,7 +55,7 @@
 .deload-list {
   --tone: var(--blue);
   padding: var(--space-4);
-  background: var(--surface-1);
+  background: var(--surface);
   border: 1px solid var(--hairline);
   border-radius: var(--radius-lg);
 }

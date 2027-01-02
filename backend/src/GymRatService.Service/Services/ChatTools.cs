@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -39,19 +40,29 @@ public sealed class ChatTools(
 {
     private const int SearchResultLimit = 20;
 
+    private const int SearchResultLimitPerMuscle = 6;
+
     private const int MaximumProposalsPerTurn = 3;
 
     private const int MaximumWorkoutEditsPerTurn = 7;
 
+    public static readonly TimeSpan RepeatedWorkoutWindow = TimeSpan.FromMinutes(30);
+
+    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> CreateGates = new();
+
     private static readonly JsonSerializerOptions CompactJson = new(AIJsonUtilities.DefaultOptions) { WriteIndented = false };
 
     private readonly List<CoachSuggestionDto> _suggestions = [];
+
+    private readonly List<string> _createdWorkouts = [];
 
     private int _proposalCount;
 
     private int _workoutEditCount;
 
     public bool WorkoutsChanged { get; private set; }
+
+    public IReadOnlyList<string> CreatedWorkouts => _createdWorkouts;
 
     public IReadOnlyList<CoachSuggestionDto> Suggestions => _suggestions;
 
@@ -68,9 +79,9 @@ public sealed class ChatTools(
             Compact(CreateWorkoutAsync, "create_workout", "Creates a workout for the user, optionally with exercises."),
             Compact(RenameWorkoutAsync, "rename_workout", "Renames a workout of the user."),
             Compact(ReadSplitAsync, "read_split", "Reads the weekly training split of the user, days 1 to 7."),
-            Compact(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or main muscle group. term also finds smaller muscles such as Glutes. Returns at most 20 of total matches."),
+            Compact(SearchExercisesAsync, "search_exercises", "Searches catalog and custom exercises by name and/or main muscle groups. Pass every muscle group you need in muscles in one call. term also finds smaller muscles such as Glutes. Returns at most 20 of total matches, or a few per group when you pass several."),
             Compact(GetExerciseHistoryAsync, "get_exercise_history", "Gets the last sessions of one exercise with reps, weight and reps in reserve (0 = max effort)."),
-            Compact(GetTargetsAsync, "get_targets", "Gets the engine findings for a workout: per exercise today's target (weight in kg, reps, sets, rep range, reason, confidence, deload, and deloadOffer, which only the user can accept in the app), the trend and sets at failure; plus the training load. Reasons: Hold, AddRep, IncreaseWeight, NoHistory, Stalled (no progress over comparable sessions), ReducedVolume (fewer sets for one week after a lasting stall; ends at reliefEndsAt, and when that is absent it has not started and begins with the next session), ReducedLoadAndVolume (fewer sets, any lighter weight next time after repeated limit sets), Deload (a recovery week the user accepted). reasonDetails says why and LoadReduced means a lighter weight; sets is the suggested count and plannedSets the saved one. modifiers: Readiness* is what low readiness today changed (adjustedRirMin/Max: raised effort), others flag recent fatigue. recentCards: what happened to the cards of the exercise in the last 14 days (Dismissed by the user; Expired: replaced or outdated). proposals: the pattern found and what you may propose for the exercise, with swap variants and the next smaller weight step."),
+            Compact(GetTargetsAsync, "get_targets", "Gets the engine findings for a workout: per exercise today's target (weight in kg, reps, sets, rep range, reason, confidence, deload, and deloadOffer, which only the user can accept in the app), the trend and sets at failure; plus the training load. Reasons: Hold, AddRep, IncreaseWeight, NoHistory, Stalled (no progress over comparable sessions), ReducedVolume (fewer sets for one week after a lasting stall; ends at reliefEndsAt, and when that is absent it has not started and begins with the next session), ReducedLoadAndVolume (fewer sets, any lighter weight next time after repeated limit sets), Deload (a recovery week the user accepted). reasonDetails says why and LoadReduced means a lighter weight; FlatWithoutEffort only means the same reps and weight for several sessions without any effort rating, it is not a plateau finding, so ask the user to rate sets and do not call it a stall; sets is the suggested count and plannedSets the saved one. modifiers: Readiness* is what low readiness today changed (adjustedRirMin/Max: raised effort), JointAcheHeldWeight means the weight is held because the exercise was flagged for joint ache in 2 of the last 3 sessions (never diagnose or name a cause), RisingLoad and RepeatedFailures flag recent fatigue. recentCards: what happened to the cards of the exercise in the last 14 days (Dismissed by the user; Expired: replaced or outdated). proposals: the pattern found and what you may propose for the exercise, with swap variants and the next smaller weight step. For an exercise with isAssisted true the weight is the help of the machine: IncreaseWeight means less help (stronger), LoadReduced means more help, and the trend is not available."),
             Compact(ProposeExerciseChangeAsync, "propose_exercise_change", $"Proposes new target sets (at most 1 more or fewer), rep range (1 to 30), weight step in {symbol} ({steps}) and/or target effort in reps in reserve (0 to 3) for one exercise in a workout of the user, with a short rationale. Without requestQuote, only one change from proposals: FewerSets (1 fewer), WiderReps or ShiftReps (each end moves at most 4), RaiseEffortTarget (each end at most 1 up) or SmallerStep (next smaller step). The user confirms it."),
             Compact(ProposeExerciseSwapAsync, "propose_exercise_swap", "Proposes swapping an exercise of a workout for a catalog variant with the same muscle and movement. Needs SwapVariant in proposals without requestQuote. The user confirms it."),
             Compact(ProposeDeloadAsync, "propose_deload", "Proposes starting the deload offered for an exercise (Deload in proposals). The user confirms it."),
@@ -255,24 +266,46 @@ public sealed class ChatTools(
         var createRequest = new CreateWorkoutRequest(name);
         await inputValidator.ValidateAsync(createRequest, cancellationToken);
 
+        var gate = CreateGates.GetOrAdd(userId, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
         CreateWorkoutResponse created;
 
-        if (exercises is { Count: > 0 })
+        try
         {
-            var replaceRequest = new ReplaceWorkoutExercisesRequest(WithKnownSteps(exercises));
-            await inputValidator.ValidateAsync(replaceRequest, cancellationToken);
-            created = await workoutsService.CreateWorkoutWithExercisesAsync(userId, createRequest, replaceRequest, cancellationToken);
+            var exerciseIds = exercises?.Select(entry => entry.ExerciseId).ToList() ?? [];
+
+            if (await FindRecentCopyAsync(createRequest.Name, exerciseIds) is { } savedId)
+            {
+                return new { error = ErrorCodes.CoachWorkoutAlreadySaved, workoutId = savedId, hint = HintFor(ErrorCodes.CoachWorkoutAlreadySaved) };
+            }
+
+            if (exercises is { Count: > 0 })
+            {
+                var replaceRequest = new ReplaceWorkoutExercisesRequest(WithKnownSteps(exercises));
+                await inputValidator.ValidateAsync(replaceRequest, cancellationToken);
+                created = await workoutsService.CreateWorkoutWithExercisesAsync(userId, createRequest, replaceRequest, cancellationToken);
+            }
+            else
+            {
+                created = await workoutsService.CreateWorkoutAsync(userId, createRequest, cancellationToken);
+            }
         }
-        else
+        finally
         {
-            created = await workoutsService.CreateWorkoutAsync(userId, createRequest, cancellationToken);
+            gate.Release();
         }
 
         WorkoutsChanged = true;
         _workoutEditCount++;
+        _createdWorkouts.Add(createRequest.Name.Trim());
 
         return created;
     });
+
+    private async Task<Guid?> FindRecentCopyAsync(string name, IReadOnlyList<Guid> exerciseIds) =>
+        (await workoutsService.GetRecentWorkoutsAsync(userId, RepeatedWorkoutWindow, cancellationToken))
+            .FirstOrDefault(workout => string.Equals(workout.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) && workout.ExerciseIds.SequenceEqual(exerciseIds))
+            ?.Id;
 
     private Task<object> RenameWorkoutAsync(Guid workoutId, string name) => RunAsync(async () =>
     {
@@ -292,20 +325,36 @@ public sealed class ChatTools(
             .Select(day => new { day = day.Day, dayName = ((DayOfWeek)(day.Day % 7)).ToString(), workout = day.Workout })
             .ToList());
 
-    private Task<object> SearchExercisesAsync(string? term = null, MuscleGroup? muscle = null) => RunAsync(async () =>
+    private Task<object> SearchExercisesAsync(string? term = null, IReadOnlyList<MuscleGroup>? muscles = null) => RunAsync(async () =>
     {
-        var filter = new ExerciseFilter
+        IReadOnlyList<string?> wanted = muscles is { Count: > 0 } ? [.. muscles.Distinct().Select(muscle => muscle.ToString())] : [null];
+        var pageSize = Math.Max(SearchResultLimit / wanted.Count, SearchResultLimitPerMuscle);
+        var exercises = new List<ToolExercise>();
+        var total = 0;
+        var groupsWithMore = new List<string>();
+
+        foreach (var muscle in wanted)
         {
-            Muscle = muscle?.ToString(),
-            Search = new SearchFilter { Term = term },
-            Pagination = new PaginationFilter { PageSize = SearchResultLimit },
-        };
+            var filter = new ExerciseFilter
+            {
+                Muscle = muscle,
+                Search = new SearchFilter { Term = term },
+                Pagination = new PaginationFilter { PageSize = pageSize },
+            };
 
-        await inputValidator.ValidateAsync(filter, cancellationToken);
+            await inputValidator.ValidateAsync(filter, cancellationToken);
 
-        var found = await exercisesService.GetExercisesAsync(userId, filter, cancellationToken);
+            var found = await exercisesService.GetExercisesAsync(userId, filter, cancellationToken);
+            exercises.AddRange(found.Items.Select(ToolExercise.From));
+            total += found.TotalCount;
 
-        return new { shown = found.Items.Count, total = found.TotalCount, exercises = found.Items.Select(ToolExercise.From).ToList() };
+            if (muscle is not null && found.TotalCount > found.Items.Count)
+            {
+                groupsWithMore.Add(muscle);
+            }
+        }
+
+        return new { shown = exercises.Count, total, groupsWithMore, exercises };
     });
 
     private static string? HintFor(string code) => code switch
@@ -315,6 +364,7 @@ public sealed class ChatTools(
         ErrorCodes.CoachChangeNotSupported => "Choose a change that proposals of get_targets lists, or, when the user asked for it, copy their words into requestQuote.",
         ErrorCodes.CoachNoDetectedPattern => "Propose a change by yourself only when proposals lists one, otherwise only with the words of the user in requestQuote.",
         ErrorCodes.CoachUserRequestRequired => "requestQuote must copy the words of a message of the user that asks for this, at least 8 characters. Never quote yourself or a plain agreement.",
+        ErrorCodes.CoachWorkoutAlreadySaved => "This workout was saved a few minutes ago with the same name and exercises. Do not save it again; tell the user it already exists. Only if they ask for a second copy, create it under another name.",
         ErrorCodes.CoachTooManyProposals or ErrorCodes.CoachTooManyWorkoutEdits => "Stop here and answer the user.",
         _ => null,
     };

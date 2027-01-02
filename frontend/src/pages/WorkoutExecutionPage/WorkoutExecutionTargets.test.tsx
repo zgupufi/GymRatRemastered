@@ -348,9 +348,13 @@ describe('WorkoutExecutionPage targets and effort', () => {
     await user.click(setButton(1))
     const effort = within(screen.getByRole('group', { name: 'Effort for set 1' }))
     await user.click(effort.getByRole('button', { name: 'Max' }))
-    expect(effort.getByRole('button', { name: 'Max' })).toHaveAttribute('aria-pressed', 'true')
-    await user.click(effort.getByRole('button', { name: 'Max' }))
-    expect(effort.getByRole('button', { name: 'Max' })).toHaveAttribute('aria-pressed', 'false')
+    await user.click(screen.getByRole('button', { name: 'Effort: Max, set 1' }))
+    const reopened = within(screen.getByRole('group', { name: 'Effort for set 1' }))
+    expect(reopened.getByRole('button', { name: 'Max' })).toHaveAttribute('aria-pressed', 'true')
+    await user.click(reopened.getByRole('button', { name: 'Max' }))
+    expect(
+      within(screen.getByRole('group', { name: 'Effort for set 1' })).getByRole('button', { name: 'Max' }),
+    ).toHaveAttribute('aria-pressed', 'false')
 
     await user.click(screen.getByRole('button', { name: 'Remove last' }))
     expect(screen.getByRole('button', { name: 'Remove last' })).toBeDisabled()
@@ -382,6 +386,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
       ),
     )
 
+    await user.click(screen.getByRole('button', { name: 'Effort: Good, set 1' }))
     await user.click(
       within(screen.getByRole('group', { name: 'Effort for set 1' })).getByRole('button', { name: 'Max' }),
     )
@@ -425,7 +430,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     await logAtLimit(user)
 
     expect(advice()).toHaveTextContent(
-      'Set 1 left fewer reps in reserve than your target. Try 60 kg for the remaining sets.',
+      'Set 1 left fewer reps in reserve than your target. Try 60 kg x 8 for the remaining sets.',
     )
     expect(screen.getByLabelText('Set 2 weight')).toHaveValue('')
     expect(screen.getByText(/You reached your limit early, on set 1\./)).toBeInTheDocument()
@@ -465,6 +470,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     expect(screen.getByLabelText('Set 2 weight')).toHaveValue('62.5')
     expect(advice()).not.toBeInTheDocument()
 
+    await user.click(screen.getByRole('button', { name: 'Effort: Max, set 1' }))
     const effort = within(screen.getByRole('group', { name: 'Effort for set 1' }))
     await user.click(effort.getByRole('button', { name: 'Max' }))
 
@@ -502,7 +508,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     renderPage()
 
     expect(await screen.findByRole('group', { name: 'Load advice' })).toHaveTextContent(
-      'Set 1 fell short of 8 reps. Try 57.5 kg for the remaining sets.',
+      'Set 1 fell short of 8 reps. Try 57.5 kg x 8 for the remaining sets.',
     )
     expect(screen.getByText(/You reached your limit early, on set 1\./)).toBeInTheDocument()
     expect(saveExerciseSets).not.toHaveBeenCalled()
@@ -554,8 +560,8 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     await logRated(user, { weight: '60', reps: '9', effort: 'Easy' })
 
-    expect(advice()).toHaveTextContent('Set 1 felt easier than your target. Try 62.5 kg for the remaining sets.')
-    expect(announcement()).toHaveTextContent('Try 62.5 kg')
+    expect(advice()).toHaveTextContent('Set 1 left 3 or more reps in reserve. Try 62.5 kg x 8 for the remaining sets.')
+    expect(announcement()).toHaveTextContent('Try 62.5 kg x 8')
 
     await user.click(screen.getByRole('button', { name: 'Use 62.5 kg' }))
 
@@ -564,7 +570,9 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
   it('explains a step down that is too big and offers the lifted weight when the next set differs', async () => {
     const user = userEvent.setup()
-    await startWithRules(user)
+    vi.mocked(getTargets).mockResolvedValue([{ ...benchTarget, weightKg: 3.5, setAdjustment: loadAdjustment }])
+    renderPage()
+    await startToday(user)
 
     await logRated(user, { weight: '6', reps: '6', effort: 'Max' })
 
@@ -596,7 +604,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
     await logRated(user, { weight: '135', reps: '8', effort: 'Max', unit: 'lbs' })
 
     expect(advice()).toHaveTextContent(
-      'Set 1 left fewer reps in reserve than your target. Try 130 lbs for the remaining sets.',
+      'Set 1 left fewer reps in reserve than your target. Try 130 lbs x 8 for the remaining sets.',
     )
     expect(screen.getByRole('button', { name: 'Keep 135 lbs' })).toBeInTheDocument()
 

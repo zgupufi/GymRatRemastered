@@ -145,12 +145,12 @@ export function applyTarget(drafts: SetDraft[], target: ExerciseTarget, unit: We
   )
 }
 
-export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string): SetDraft[] {
+export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string, reps?: string): SetDraft[] {
   return drafts.map((draft, index) => {
     if (index === sourceIndex) {
       return { ...draft, adviceAnswered: true }
     }
-    return draft.done ? draft : { ...draft, weight }
+    return draft.done ? draft : { ...draft, weight, reps: reps ?? draft.reps }
   })
 }
 
@@ -186,17 +186,6 @@ export function toEntries(drafts: SetDraft[], unit: WeightUnit): SessionSetEntry
 
 export function previousFor(previous: SessionSet[] | undefined, setNumber: number): SessionSet | undefined {
   return previous?.find((set) => set.setNumber === setNumber)
-}
-
-export interface ExerciseResult {
-  name: string
-  best: { weightKg: number; reps: number } | null
-}
-
-export interface WorkoutResult {
-  sets: number
-  volumeKg: number
-  exercises: ExerciseResult[]
 }
 
 const MAX_ESTIMATE_REPS = 12
@@ -243,20 +232,12 @@ function compareLoads(a: ComparableSet, b: ComparableSet): number {
   return a.weightKg - b.weightKg || a.reps - b.reps
 }
 
-export function summarize(
-  exercises: { id: string; name: string }[],
-  drafts: Record<string, SetDraft[]>,
-  unit: WeightUnit,
-): WorkoutResult {
-  let sets = 0
-  let volumeKg = 0
-  const results = exercises.map((exercise) => {
-    const entries = toEntries(drafts[exercise.id] ?? [], unit)
-    for (const entry of entries) {
-      sets += 1
-      volumeKg += entry.weightKg * entry.reps
-    }
-    return { name: exercise.name, best: bestSetOf(entries) }
-  })
-  return { sets, volumeKg, exercises: results.filter((result) => result.best !== null) }
+export function leastHelpSetOf<T extends ComparableSet>(sets: T[]): T | null {
+  return pickBest(sets, (a, b) => b.weightKg - a.weightKg || a.reps - b.reps)
+}
+
+const ASSISTED_EXERCISE_IDS = new Set(['01a17eb2-f807-7e3c-a4ac-1c1dacfa3216', '01a17eb2-f837-750f-a94b-6ecfb2d41104'])
+
+export function isAssistedExercise(exerciseId: string, flagged?: boolean | null): boolean {
+  return flagged === true || ASSISTED_EXERCISE_IDS.has(exerciseId)
 }
