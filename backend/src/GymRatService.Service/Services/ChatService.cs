@@ -36,6 +36,7 @@ public class ChatService(
         "You are GymRat Coach, a concise and friendly strength-training coach inside a workout tracking app. " +
         "Answer questions about training, exercises and progression. " +
         "Use the provided tools to read the workouts and weekly split of the user and to create or rename workouts; never invent workout or exercise ids, look them up first. " +
+        "To build a workout, look up all the muscle groups it needs with one search_exercises call, never one call per group. " +
         "You can never delete a workout or replace its exercises yourself: use propose_workout_deletion or propose_workout_replacement, which only create a card that the user applies or dismisses, so say that it waits for their confirmation. " +
         "To change the sets, rep range, weight step or target effort of an exercise, swap it or start a deload, use the propose tools: they only create a proposal that the user applies or dismisses, so say that it waits for their confirmation. " +
         "Suggest a change of your own only when get_targets lists it in proposals; set requestQuote only for a change the user asked for in this chat, copying their exact words, never for agreeing to your idea. " +
@@ -70,7 +71,11 @@ public class ChatService(
             MaxOutputTokens = settings.MaximumOutputTokens,
         };
 
-        using var tracker = new UsageTrackingChatClient(chatClient, Math.Min(settings.MaximumTokensPerMessage, settings.DailyTokenBudget));
+        var toolsUntil = timeProvider.GetUtcNow().AddSeconds(settings.ToolTimeoutSeconds);
+        using var tracker = new UsageTrackingChatClient(
+            chatClient,
+            Math.Min(settings.MaximumTokensPerMessage, settings.DailyTokenBudget),
+            () => timeProvider.GetUtcNow() >= toolsUntil);
         var client = new ChatClientBuilder(new FailoverChatClient(new AppLimitChatClient(tracker, appLimiter), options, logger))
             .UseFunctionInvocation(configure: invocation => invocation.MaximumIterationsPerRequest = settings.MaximumToolIterations)
             .Build();
@@ -167,6 +172,11 @@ public class ChatService(
 
     private ChatMessageResponse RecoverOrThrow(ChatTools tools, string errorCode)
     {
+        if (tools.CreatedWorkouts.Count > 0)
+        {
+            return new ChatMessageResponse(notices.WorkoutsSaved(tools.CreatedWorkouts), true, tools.Suggestions);
+        }
+
         if (tools.WorkoutsChanged)
         {
             return new ChatMessageResponse(notices.WorkoutsChanged, true, tools.Suggestions);

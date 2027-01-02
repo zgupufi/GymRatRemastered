@@ -3,7 +3,7 @@ using Microsoft.Extensions.AI;
 
 namespace GymRatService.Service.Services;
 
-public sealed class UsageTrackingChatClient(IChatClient inner, long tokenCeiling = long.MaxValue) : DelegatingChatClient(inner)
+public sealed class UsageTrackingChatClient(IChatClient inner, long tokenCeiling = long.MaxValue, Func<bool>? isOutOfToolTime = null) : DelegatingChatClient(inner)
 {
     public long UsedTokens { get; private set; }
 
@@ -11,7 +11,7 @@ public sealed class UsageTrackingChatClient(IChatClient inner, long tokenCeiling
     {
         var sent = messages.ToList();
 
-        if (UsedTokens >= tokenCeiling && options?.Tools is { Count: > 0 })
+        if (options?.Tools is { Count: > 0 } && (UsedTokens >= tokenCeiling || isOutOfToolTime?.Invoke() == true))
         {
             options = options.Clone();
             options.Tools = null;
