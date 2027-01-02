@@ -49,12 +49,14 @@ export function SetsCard({
   const flaggedSet = earlyLimitSet(drafts, target)
   const openDraft = drafts[firstOpen]
   const warmups = warmupSets(drafts, target, unit, bodyweight)
+  const heaviestPreviousKg = Math.max(0, ...(previous ?? []).map((set) => set.weightKg))
   const openSuggestion = suggestionFor(
     target,
     previousFor(previous, firstOpen + 1),
     unit,
     bodyweight,
     earlierWeightFor(drafts, firstOpen, warmups),
+    heaviestPreviousKg,
   )
   const advice = openDraft
     ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit, bodyweight)
@@ -97,6 +99,7 @@ export function SetsCard({
           unit,
           bodyweight,
           earlierWeightFor(drafts, index, warmups),
+          heaviestPreviousKg,
         )
         if (index === firstOpen) {
           return (
