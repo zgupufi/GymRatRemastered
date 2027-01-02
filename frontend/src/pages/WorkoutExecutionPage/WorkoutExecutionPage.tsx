@@ -1,5 +1,5 @@
 import { forgetOtherDrafts } from '../../components/Execution/draftStore'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Play, Target } from 'lucide-react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
@@ -76,7 +76,12 @@ export function WorkoutExecutionPage() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [starting, setStarting] = useState(false)
   const [reloadKey, setReloadKey] = useState(0)
-  const { pathname } = useLocation()
+  const { pathname, state: locationState } = useLocation()
+  const requestedWorkoutId = useRef<string | null>(
+    typeof (locationState as { workoutId?: unknown } | null)?.workoutId === 'string'
+      ? (locationState as { workoutId: string }).workoutId
+      : null,
+  )
   const navigate = useNavigate()
   const settled = phase.name !== 'loading' && phase.name !== 'error'
   const expectedPath = phase.name === 'running' ? workoutPath(phase.sessionId) : WORKOUT_PATH
@@ -131,8 +136,9 @@ export function WorkoutExecutionPage() {
           setPhase(resumed)
           return
         }
+        const requested = summaries.items.find((item) => item.id === requestedWorkoutId.current)
         const today = days.find((day) => day.day === todayNumber())
-        setPhase({ name: 'idle', workout: today?.workout ?? null })
+        setPhase({ name: 'idle', workout: requested ?? today?.workout ?? null })
       })
       .catch(() => {
         if (!controller.signal.aborted) {

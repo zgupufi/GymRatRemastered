@@ -156,6 +156,9 @@
   <data name="Chat_WorkoutsChanged" xml:space="preserve">
     <value>Your workouts were changed, but I could not finish my answer. Check them before you ask again.</value>
   </data>
+  <data name="Chat_WorkoutsSaved" xml:space="preserve">
+    <value>I saved your new workouts: {0}. I could not finish my answer. Check them before you ask again.</value>
+  </data>
   <data name="Chat_SuggestionsOnly" xml:space="preserve">
     <value>Here is my suggestion. I could not finish my answer.</value>
   </data>

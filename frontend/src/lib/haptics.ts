@@ -19,8 +19,12 @@ export function writeHapticsEnabled(enabled: boolean): void {
   }
 }
 
+export function canVibrate(): boolean {
+  return typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function'
+}
+
 function vibrate(pattern: VibratePattern): void {
-  if (readHapticsEnabled() && typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
+  if (readHapticsEnabled() && canVibrate()) {
     navigator.vibrate(pattern)
   }
 }

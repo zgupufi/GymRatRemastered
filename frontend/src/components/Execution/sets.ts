@@ -145,12 +145,12 @@ export function applyTarget(drafts: SetDraft[], target: ExerciseTarget, unit: We
   )
 }
 
-export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string): SetDraft[] {
+export function answerAdvice(drafts: SetDraft[], sourceIndex: number, weight: string, reps?: string): SetDraft[] {
   return drafts.map((draft, index) => {
     if (index === sourceIndex) {
       return { ...draft, adviceAnswered: true }
     }
-    return draft.done ? draft : { ...draft, weight }
+    return draft.done ? draft : { ...draft, weight, reps: reps ?? draft.reps }
   })
 }
 
@@ -230,4 +230,14 @@ function compareEstimates(a: ComparableSet, b: ComparableSet): number {
 
 function compareLoads(a: ComparableSet, b: ComparableSet): number {
   return a.weightKg - b.weightKg || a.reps - b.reps
+}
+
+export function leastHelpSetOf<T extends ComparableSet>(sets: T[]): T | null {
+  return pickBest(sets, (a, b) => b.weightKg - a.weightKg || a.reps - b.reps)
+}
+
+const ASSISTED_EXERCISE_IDS = new Set(['01a17eb2-f807-7e3c-a4ac-1c1dacfa3216', '01a17eb2-f837-750f-a94b-6ecfb2d41104'])
+
+export function isAssistedExercise(exerciseId: string, flagged?: boolean | null): boolean {
+  return flagged === true || ASSISTED_EXERCISE_IDS.has(exerciseId)
 }

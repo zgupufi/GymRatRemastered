@@ -20,5 +20,6 @@ internal static class TargetMappings
                 trigger.LighterUpToReps,
                 trigger.HeavierFromReps,
                 trigger.FlagsEarlyLimit))
-            .ToList());
+            .ToList(),
+        plan.RepsMin);
 }

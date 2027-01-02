@@ -1,0 +1,33 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>
+:root{--bg:#05070d;--surface:#111725;--text:#f5f7fb;--text-2:#b4bccc;--text-3:#7d879b;--emerald:#22c58b;--hair:rgba(255,255,255,.08)}
+*{box-sizing:border-box;margin:0}
+body{background:#000;color:var(--text);font-family:-apple-system,'Segoe UI',system-ui,sans-serif;padding:28px;width:1240px}
+.lab{font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--text-3);margin-bottom:10px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px}
+.frame{background:var(--bg);border:1px solid var(--hair);border-radius:24px;padding:20px;height:430px;position:relative}
+.ex{background:var(--surface);border:1px solid var(--hair);border-radius:16px;padding:12px 14px;margin-bottom:8px;display:flex;justify-content:space-between}
+.ex small{color:var(--text-3);display:block}
+.toast{position:absolute;left:20px;right:20px;bottom:20px;background:#1b2334;border:1px solid var(--hair);border-radius:16px;padding:12px 14px;display:flex;justify-content:space-between;align-items:center}
+.undo{color:var(--emerald);font-weight:700;min-height:44px;display:grid;place-items:center;padding:0 8px}
+.group{background:var(--surface);border:1px solid var(--hair);border-radius:18px}
+.r{display:flex;justify-content:space-between;align-items:center;padding:14px 16px;border-bottom:1px solid var(--hair)}.r:last-child{border:0}
+.h{font-size:13px;color:var(--text-3)}.sw{width:50px;height:30px;border-radius:15px;background:var(--emerald)}
+.bub{background:var(--surface);border:1px solid var(--hair);border-radius:16px;padding:12px;margin-bottom:10px;font-size:14px;color:var(--text-2)}
+.chip{display:inline-block;border-radius:999px;background:rgba(34,197,139,.14);color:var(--emerald);padding:3px 10px;font-size:12px;margin-right:6px}
+.tgt{font-size:22px;font-weight:700}
+</style></head><body>
+<div class="row">
+<div><div class="lab">Remove an exercise: Undo</div><div class="frame"><h3 style="margin-bottom:12px">Push Day</h3>
+<div class="ex"><div>Incline Press<small>3 sets · 8–12 reps</small></div></div>
+<div class="ex"><div>Lateral Raise<small>3 sets · 12–15 reps</small></div></div>
+<div class="toast"><span>Removed Bench Press</span><span class="undo">Undo</span></div></div></div>
+<div><div class="lab">Vibration row: only on phones that can vibrate</div><div class="frame"><h3 style="margin-bottom:12px">Settings · iPhone</h3>
+<div class="group"><div class="r"><div><b>Rest sound</b><div class="h">Plays when the rest is over</div></div><div class="sw"></div></div>
+<div class="r"><div><b>Keep screen on</b><div class="h">During a workout</div></div><div class="sw"></div></div></div>
+<p class="h" style="margin-top:14px">The Vibration row is hidden here, because the browser cannot vibrate.</p></div></div>
+<div><div class="lab">Landing page: a suggestion the app would make</div><div class="frame"><div class="bub">My bench press has stalled for two weeks.</div>
+<div class="bub"><b style="color:var(--text)">Bench Press</b><div style="margin:8px 0"><span class="chip">Sets unchanged</span><span class="chip">Reps 8–10 → 6–8</span></div>One change at a time: fewer reps lets you add load next week.</div>
+<div class="bub"><div class="h">Today’s target</div><div class="tgt">34 kg × 10</div><div class="h">Estimated one-rep max 45 kg · log it with one tap</div></div></div></div>
+</div></body></html>

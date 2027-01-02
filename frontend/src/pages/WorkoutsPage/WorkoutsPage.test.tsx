@@ -17,6 +17,7 @@ import { ActiveWorkoutContext, type ActiveWorkoutState } from '../../components/
 import { ToastProvider } from '../../components/ui/Toast'
 import { resetDeletedWorkouts } from '../../components/Workouts/workoutSaveQueue'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
+import { ApiError } from '../../api/client'
 import { WorkoutsPage } from './WorkoutsPage'
 import { expectNoA11yViolations } from '../../test/a11y'
 
@@ -296,6 +297,66 @@ describe('WorkoutsPage', () => {
     await waitFor(() => expect(deleteWorkout).toHaveBeenCalledWith('w1'))
   })
 
+  it('focuses Cancel in the delete question and the menu button after it', async () => {
+    renderPage()
+    await openMenu('Push day', 'Delete')
+
+    const cancel = within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' })
+    expect(cancel).toHaveFocus()
+    await userEvent.click(cancel)
+
+    expect(screen.getByRole('button', { name: 'More actions for Push day' })).toHaveFocus()
+  })
+
+  it('cancels the delete question with Escape', async () => {
+    renderPage()
+    await openMenu('Push day', 'Delete')
+    await userEvent.keyboard('{Escape}')
+
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More actions for Push day' })).toHaveFocus()
+    expect(deleteWorkout).not.toHaveBeenCalled()
+  })
+
+  it('moves the focus to the page heading after a delete', async () => {
+    vi.mocked(deleteWorkout).mockResolvedValue()
+    renderPage()
+    await openMenu('Push day', 'Delete')
+    vi.mocked(getWorkoutSummaries).mockResolvedValue(page([pull]))
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete' }))
+
+    await waitFor(() => expect(screen.queryByText('Push day')).not.toBeInTheDocument())
+    expect(screen.getByRole('heading', { level: 1, name: 'Workouts' })).toHaveFocus()
+  })
+
+  it('goes on from the menu button when Tab closes the workout menu', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    const more = await screen.findByRole('button', { name: 'More actions for Push day' })
+    await user.click(more)
+    await user.tab({ shift: true })
+
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Push day' })).toHaveFocus()
+  })
+
+  it('moves through the workout menu with the arrow keys', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'More actions for Push day' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitem', { name: 'Rename' })).toHaveFocus()
+    await user.keyboard('{End}')
+    expect(screen.getByRole('menuitem', { name: 'Delete' })).toHaveFocus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toHaveFocus()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More actions for Push day' })).toHaveFocus()
+  })
+
   it('says what a deletion removes', async () => {
     renderPage()
     await openMenu('Push day', 'Delete')
@@ -349,6 +410,7 @@ describe('WorkoutsPage', () => {
         expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
           'w1',
           expect.arrayContaining([expect.objectContaining({ exerciseId: 'e1', targetSets: 6 })]),
+          expect.any(Array),
         ),
       { timeout: 3000 },
     )
@@ -445,10 +507,14 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 6, repsMax: 10, rirMin: 2, rirMax: 2 },
-          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e1', targetSets: 4, repsMin: 6, repsMax: 10, rirMin: 2, rirMax: 2 },
+            { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
   })
@@ -485,10 +551,14 @@ describe('WorkoutsPage', () => {
     expect(bench).toHaveDisplayValue('Hard–Max · 1 to 0 left')
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 0, rirMax: 1 },
-          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 0, rirMax: 1 },
+            { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
   })
@@ -512,14 +582,164 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-          { exerciseId: 'e3', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+            { exerciseId: 'e3', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
     expect(await screen.findByText('Saved')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+  })
+
+  it('brings a removed exercise back at its old place with its weight step', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bench Press' }))
+    const rowEntry = { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 }
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [rowEntry], expect.any(Array)), {
+      timeout: 3000,
+    })
+
+    expect(screen.getByText('Removed Bench Press')).toBeInTheDocument()
+    await expectNoA11yViolations()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    await waitFor(
+      () =>
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2, weightStepKg: 2.5 },
+            rowEntry,
+          ],
+          expect.any(Array),
+        ),
+      { timeout: 3000 },
+    )
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+
+    const sets = screen.getByRole('spinbutton', { name: 'Sets for Bench Press' })
+    await userEvent.clear(sets)
+    await userEvent.type(sets, '5')
+
+    await waitFor(
+      () =>
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [{ exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }, rowEntry],
+          expect.any(Array),
+        ),
+      { timeout: 3000 },
+    )
+  })
+
+  it('sends the order it last stored with every save', async () => {
+    vi.mocked(replaceWorkoutExercises).mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1), { timeout: 3000 })
+    expect(vi.mocked(replaceWorkoutExercises).mock.lastCall?.[2]).toEqual(['e1', 'e2'])
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(2), { timeout: 3000 })
+    expect(vi.mocked(replaceWorkoutExercises).mock.lastCall?.[2]).toEqual(['e1'])
+  })
+
+  it('says so and loads the workout again when it was changed on another device', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValueOnce(
+      new ApiError(409, 'changed', 'BLException_WorkoutsService_WorkoutChanged'),
+    )
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    vi.mocked(getWorkout).mockResolvedValue({
+      id: 'w1',
+      name: 'Push day',
+      exercises: [
+        { order: 1, targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2, weightStepKg: 2.5, exercise: squat },
+      ],
+    })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+
+    expect(
+      await screen.findByText(
+        'This workout was changed on another device. Your changes since the last save were not kept.',
+        {},
+        { timeout: 3000 },
+      ),
+    ).toBeInTheDocument()
+    expect(await screen.findByRole('spinbutton', { name: 'Sets for Squat' })).toHaveValue(5)
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+    expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1)
+  })
+
+  it('undoes two removals one after the other and keeps the order', async () => {
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bench Press' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+
+    expect(screen.getByText('Removed Barbell Row')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByText('Removed Bench Press')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    const names = screen.getAllByRole('button', { name: /^Remove / }).map((button) => button.getAttribute('aria-label'))
+    expect(names).toEqual(['Remove Bench Press', 'Remove Barbell Row'])
+    expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
+  })
+
+  it('puts a removed exercise back after the one that stood before it', async () => {
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search exercises' }), 'sq')
+    await userEvent.click(await screen.findByRole('button', { name: 'Add Squat' }))
+    fireEvent.keyDown(screen.getByRole('button', { name: /Reorder Squat/ }), { key: 'ArrowUp' })
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+
+    const names = screen.getAllByRole('button', { name: /^Remove / }).map((button) => button.getAttribute('aria-label'))
+    expect(names).toEqual(['Remove Squat', 'Remove Bench Press', 'Remove Barbell Row'])
+  })
+
+  it('moves the focus to Undo after a removal with the keyboard and back to the exercise', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    screen.getByRole('button', { name: 'Remove Bench Press' }).focus()
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus()
+    await user.keyboard('{Enter}')
+
+    expect(screen.getByRole('button', { name: 'Remove Bench Press' })).toHaveFocus()
+  })
+
+  it('sends nothing when a removal is undone before it is saved', async () => {
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Bench Press' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await new Promise((resolve) => setTimeout(resolve, 900))
+
+    expect(screen.getByRole('spinbutton', { name: 'Sets for Bench Press' })).toHaveValue(4)
+    expect(replaceWorkoutExercises).not.toHaveBeenCalled()
   })
 
   it('does not save while a set count is out of range', async () => {
@@ -575,9 +795,11 @@ describe('WorkoutsPage', () => {
     expect(replaceWorkoutExercises).toHaveBeenCalledTimes(1)
     await act(async () => finishFirst())
     await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(2))
-    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-      { exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-    ])
+    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+      'w1',
+      [{ exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+      expect.any(Array),
+    )
     expect(await screen.findByText('Saved')).toBeInTheDocument()
   })
 
@@ -656,9 +878,11 @@ describe('WorkoutsPage', () => {
     await expand()
 
     await waitFor(() =>
-      expect(replaceWorkoutExercises).toHaveBeenCalledWith('w1', [
-        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-      ]),
+      expect(replaceWorkoutExercises).toHaveBeenCalledWith(
+        'w1',
+        [{ exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+        expect.any(Array),
+      ),
     )
   })
 
@@ -679,10 +903,14 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [
+            { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+            { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+          ],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
   })
@@ -762,9 +990,11 @@ describe('WorkoutsPage', () => {
     view.unmount()
 
     await waitFor(() =>
-      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-        { exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-      ]),
+      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+        'w1',
+        [{ exerciseId: 'e1', targetSets: 5, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+        expect.any(Array),
+      ),
     )
   })
 
@@ -779,9 +1009,11 @@ describe('WorkoutsPage', () => {
 
     await waitFor(
       () =>
-        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-          { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-        ]),
+        expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+          'w1',
+          [{ exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+          expect.any(Array),
+        ),
       { timeout: 3000 },
     )
   })
@@ -822,10 +1054,14 @@ describe('WorkoutsPage', () => {
     await act(async () => finish())
 
     await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(2), { timeout: 3000 })
-    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-      { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-      { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-    ])
+    expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+      'w1',
+      [
+        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
+        { exerciseId: 'e2', targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
+      ],
+      expect.any(Array),
+    )
   })
 
   it('shows an error when the save made on closing the editor fails', async () => {
@@ -837,6 +1073,43 @@ describe('WorkoutsPage', () => {
     await expand()
 
     expect(await screen.findByText('Could not save your last changes to the workout.')).toBeInTheDocument()
+  })
+
+  it('says so when the save made on closing the editor is refused', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValue(
+      new ApiError(409, 'changed', 'BLException_WorkoutsService_WorkoutChanged'),
+    )
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await expand()
+
+    expect(
+      await screen.findByText(
+        'This workout was changed on another device. Your changes since the last save were not kept.',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
+    expect(getWorkout).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends the same save again when the answer was lost', async () => {
+    vi.mocked(replaceWorkoutExercises).mockRejectedValueOnce(new ApiError(0, 'down')).mockResolvedValue()
+    renderPage()
+    await expand()
+    await screen.findAllByRole('spinbutton')
+    await userEvent.click(screen.getByRole('button', { name: 'Remove Barbell Row' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }, { timeout: 3000 }))
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    const [first, second] = vi.mocked(replaceWorkoutExercises).mock.calls
+    expect(first[2]).toEqual(['e1', 'e2'])
+    expect(second).toEqual(first)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(replaceWorkoutExercises).toHaveBeenCalledTimes(3), { timeout: 3000 })
+    expect(vi.mocked(replaceWorkoutExercises).mock.lastCall?.[2]).toEqual(['e1'])
   })
 
   it('shows an error when a save that was running when the editor closed fails', async () => {
@@ -871,6 +1144,27 @@ describe('WorkoutsPage', () => {
     expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
   })
 
+  it('offers Start in the menu of a workout with exercises', async () => {
+    renderPage()
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions for Push day' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Start' })).toBeInTheDocument()
+  })
+
+  it('hides Start while another workout is running', async () => {
+    renderPage({
+      status: 'active',
+      sessionId: 's1',
+      startedAt: Date.now(),
+      workout: { id: 'w2', name: 'Pull day', exercises: [] },
+      exercises: [],
+    })
+    await userEvent.click(await screen.findByRole('button', { name: 'More actions for Push day' }))
+
+    expect(screen.getByRole('menuitem', { name: 'Rename' })).toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: 'Start' })).not.toBeInTheDocument()
+  })
+
   it('still saves a pending edit when deleting the workout fails', async () => {
     vi.mocked(replaceWorkoutExercises).mockResolvedValue()
     vi.mocked(deleteWorkout).mockRejectedValue(new Error('boom'))
@@ -886,9 +1180,11 @@ describe('WorkoutsPage', () => {
     await expand()
 
     await waitFor(() =>
-      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith('w1', [
-        { exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 },
-      ]),
+      expect(replaceWorkoutExercises).toHaveBeenLastCalledWith(
+        'w1',
+        [{ exerciseId: 'e1', targetSets: 4, repsMin: 8, repsMax: 12, rirMin: 2, rirMax: 2 }],
+        expect.any(Array),
+      ),
     )
     expect(screen.queryByText('Could not save your last changes to the workout.')).not.toBeInTheDocument()
   })
@@ -1001,9 +1297,11 @@ describe('WorkoutsPage', () => {
 
     expect(await screen.findByRole('spinbutton', { name: `Sets for ${custom.name}` })).toHaveValue(3)
     await waitFor(() =>
-      expect(replaceWorkoutExercises).toHaveBeenCalledWith('w1', [
-        { exerciseId: custom.id, targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 },
-      ]),
+      expect(replaceWorkoutExercises).toHaveBeenCalledWith(
+        'w1',
+        [{ exerciseId: custom.id, targetSets: 3, repsMin: 8, repsMax: 12, rirMin: 1, rirMax: 3 }],
+        expect.any(Array),
+      ),
     )
   })
 })

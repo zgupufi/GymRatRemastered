@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
-import { Check, ChevronDown, Ellipsis, Pencil, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, Ellipsis, Pencil, Play, Trash2 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { deleteWorkout, renameWorkout, type WorkoutSummary } from '../../api/workouts'
 import { spring } from '../../lib/motion'
+import { WORKOUT_PATH } from '../../lib/workoutPath'
 import { announceWorkoutsChanged } from '../../lib/workoutsChanged'
 import { useActiveWorkout } from '../ActiveWorkout/ActiveWorkoutContext'
 import { Button } from '../ui/Button'
@@ -16,10 +18,12 @@ const MAX_NAME_LENGTH = 100
 interface WorkoutCardProps {
   workout: WorkoutSummary
   startExpanded?: boolean
+  onDeleted?: () => void
 }
 
-export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps) {
+export function WorkoutCard({ workout, startExpanded = false, onDeleted }: WorkoutCardProps) {
   const { showToast } = useToast()
+  const navigate = useNavigate()
   const activeWorkout = useActiveWorkout()
   const isRunning = activeWorkout.status === 'active' && activeWorkout.workout.id === workout.id
   const [expanded, setExpanded] = useState(startExpanded)
@@ -30,6 +34,9 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
   const [menuOpen, setMenuOpen] = useState(false)
   const cardRef = useRef<HTMLLIElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const cancelDeleteRef = useRef<HTMLButtonElement>(null)
+  const deleteTextId = useId()
 
   useEffect(() => {
     if (!menuOpen) {
@@ -39,6 +46,7 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
       if (event instanceof KeyboardEvent) {
         if (event.key === 'Escape') {
           setMenuOpen(false)
+          menuButtonRef.current?.focus()
         }
         return
       }
@@ -53,6 +61,50 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
       document.removeEventListener('keydown', close)
     }
   }, [menuOpen])
+
+  useEffect(() => {
+    if (menuOpen) {
+      menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus()
+    }
+  }, [menuOpen])
+
+  useEffect(() => {
+    if (confirmingDelete) {
+      cancelDeleteRef.current?.focus()
+    }
+  }, [confirmingDelete])
+
+  const handleMenuKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Tab') {
+      menuButtonRef.current?.focus()
+      setMenuOpen(false)
+      return
+    }
+    const entries = [...event.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+    const index = entries.indexOf(document.activeElement as HTMLElement)
+    const targets: Record<string, number> = {
+      ArrowDown: (index + 1) % entries.length,
+      ArrowUp: (Math.max(index, 0) - 1 + entries.length) % entries.length,
+      Home: 0,
+      End: entries.length - 1,
+    }
+    const target = targets[event.key]
+    if (target !== undefined) {
+      event.preventDefault()
+      entries[target].focus()
+    }
+  }
+
+  const cancelDelete = () => {
+    setConfirmingDelete(false)
+    menuButtonRef.current?.focus()
+  }
+
+  const handleConfirmKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === 'Escape' && !busy) {
+      cancelDelete()
+    }
+  }
 
   useEffect(() => {
     if (startExpanded) {
@@ -103,6 +155,7 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
     try {
       await deleteWorkout(workout.id)
       markWorkoutDeleted(workout.id)
+      onDeleted?.()
       announceWorkoutsChanged('page')
     } catch {
       showToast('error', 'Could not delete the workout. Try again.')
@@ -154,6 +207,7 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
             </button>
             <div className="workout-card__menu" ref={menuRef}>
               <button
+                ref={menuButtonRef}
                 type="button"
                 className="icon-button"
                 aria-label={`More actions for ${workout.name}`}
@@ -164,7 +218,20 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
                 <Ellipsis size={18} aria-hidden="true" />
               </button>
               {menuOpen ? (
-                <div className="workout-card__popover" role="menu">
+                <div className="workout-card__popover" role="menu" tabIndex={-1} onKeyDown={handleMenuKeyDown}>
+                  {workout.exerciseCount > 0 && activeWorkout.status === 'none' ? (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false)
+                        void navigate(WORKOUT_PATH, { state: { workoutId: workout.id } })
+                      }}
+                    >
+                      <Play size={16} aria-hidden="true" />
+                      Start
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     role="menuitem"
@@ -196,8 +263,13 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
         )}
       </div>
       {confirmingDelete ? (
-        <div className="workout-card__confirm" role="alertdialog" aria-label={`Delete ${workout.name}?`}>
-          <p>
+        <div
+          className="workout-card__confirm"
+          role="alertdialog"
+          aria-label={`Delete ${workout.name}?`}
+          aria-describedby={deleteTextId}
+        >
+          <p id={deleteTextId}>
             <strong>Delete “{workout.name}”?</strong>
             <span>
               {isRunning
@@ -206,10 +278,24 @@ export function WorkoutCard({ workout, startExpanded = false }: WorkoutCardProps
             </span>
           </p>
           <div>
-            <Button size="sm" variant="secondary" onClick={() => setConfirmingDelete(false)} disabled={busy}>
+            <Button
+              ref={cancelDeleteRef}
+              size="sm"
+              variant="secondary"
+              onClick={cancelDelete}
+              onKeyDown={handleConfirmKeyDown}
+              disabled={busy}
+            >
               Cancel
             </Button>
-            <Button size="sm" variant="danger" onClick={remove} loading={busy} disabled={isRunning}>
+            <Button
+              size="sm"
+              variant="danger"
+              onClick={remove}
+              onKeyDown={handleConfirmKeyDown}
+              loading={busy}
+              disabled={isRunning}
+            >
               Delete
             </Button>
           </div>

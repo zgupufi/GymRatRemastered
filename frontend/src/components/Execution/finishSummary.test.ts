@@ -25,6 +25,45 @@ function run(today: ReturnType<typeof done>[], last: LastSession, targets: Exerc
 }
 
 describe('finishSummary', () => {
+  it('leaves assisted sets out of the volume and picks the set with the least help', () => {
+    const exercises = [
+      { id: 'a', name: 'Assisted Pull-ups', isAssisted: true },
+      { id: 'b', name: 'Row' },
+    ]
+    const drafts = {
+      a: [done('40', '12'), done('30', '8'), done('30', '10')],
+      b: [done('50', '8')],
+    }
+
+    const result = summarize(exercises, drafts, kg)
+
+    expect(result.sets).toBe(4)
+    expect(result.volumeKg).toBe(50 * 8)
+    expect(result.exercises[0]).toMatchObject({ name: 'Assisted Pull-ups', best: { reps: 10, weightKg: 30 } })
+  })
+
+  it('compares assisted exercises by the help and leaves them out of last time volume', () => {
+    const exercises = [
+      { id: 'a', name: 'Assisted Pull-ups', isAssisted: true },
+      { id: 'b', name: 'Row' },
+    ]
+    const last = lastSession({
+      a: [
+        { reps: 8, weightKg: 40 },
+        { reps: 10, weightKg: 35 },
+      ],
+      b: [{ reps: 8, weightKg: 50 }],
+    })
+
+    const less = summarize(exercises, { a: [done('30', '8')], b: [done('50', '8')] }, kg, { last, targets: [] })
+    const more = summarize(exercises, { a: [done('45', '8')], b: [done('50', '8')] }, kg, { last, targets: [] })
+
+    expect(compareText(less.exercises[0], kg)).toBe('5 kg less help, 2 reps fewer since last time')
+    expect(compareText(more.exercises[0], kg)).toBe('Last time 35 kg × 10')
+    expect(less.lastVolumeKg).toBe(50 * 8)
+    expect(volumeCompareText(less, kg)).toBe('Volume same as last time')
+  })
+
   it('summarizes sets, volume, reps and the best set per exercise', () => {
     const exercises = [
       { id: 'a', name: 'Bench' },

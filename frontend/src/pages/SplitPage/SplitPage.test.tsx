@@ -115,37 +115,104 @@ describe('SplitPage', () => {
     expect(getSplit).toHaveBeenCalledTimes(2)
   })
 
-  it('saves only the changed days', async () => {
+  it('waits for a running save before it reloads after a coach change', async () => {
+    const user = userEvent.setup()
+    let finish: () => void = () => undefined
+    vi.mocked(assignSplitDay).mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    renderPage()
+    await user.click(await screen.findByRole('button', { name: 'Tuesday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Push day' }))
+
+    act(() => announceWorkoutsChanged())
+    expect(getSplit).toHaveBeenCalledTimes(1)
+    vi.mocked(getSplit).mockResolvedValue(days({ 1: push, 2: push }))
+    finish()
+
+    await waitFor(() => expect(getSplit).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: 'Tuesday workout' })).toHaveTextContent('Push day')
+  })
+
+  it('keeps the loaded page when a reload in the background fails', async () => {
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    vi.mocked(getSplit).mockRejectedValue(new Error('boom'))
+
+    act(() => announceWorkoutsChanged())
+
+    await waitFor(() => expect(getSplit).toHaveBeenCalledTimes(2))
+    expect(screen.queryByText('Could not load your split')).not.toBeInTheDocument()
+    expect(screen.getByRole('listitem', { name: 'Monday' })).toBeInTheDocument()
+  })
+
+  it('saves a day as soon as it is chosen', async () => {
     const user = userEvent.setup()
     renderPage()
-    const save = await screen.findByRole('button', { name: 'Save split' })
-    expect(save).toBeDisabled()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    expect(screen.queryByRole('button', { name: 'Save split' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Monday workout' }))
     await user.click(screen.getByRole('option', { name: 'Rest day' }))
     await user.click(screen.getByRole('button', { name: 'Wednesday workout' }))
     await user.click(screen.getByRole('option', { name: 'Leg day' }))
-    expect(within(screen.getByRole('listitem', { name: 'Wednesday' })).getByText('Quads')).toBeInTheDocument()
-    await user.click(save)
 
-    expect(await screen.findByText('Split saved')).toBeInTheDocument()
+    await waitFor(() => expect(document.querySelector('.split-page__status')).toHaveTextContent('Saved'))
     expect(assignSplitDay).toHaveBeenCalledTimes(2)
     expect(assignSplitDay).toHaveBeenCalledWith(1, null)
     expect(assignSplitDay).toHaveBeenCalledWith(3, 'w2')
-    expect(save).toBeDisabled()
+    expect(within(screen.getByRole('listitem', { name: 'Wednesday' })).getByText('Quads')).toBeInTheDocument()
   })
 
-  it('reports a failed save', async () => {
+  it('goes back to the stored workout and says so when a save fails', async () => {
     vi.mocked(assignSplitDay).mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
     renderPage()
 
     await user.click(await screen.findByRole('button', { name: 'Tuesday workout' }))
     await user.click(screen.getByRole('option', { name: 'Push day' }))
-    await user.click(screen.getByRole('button', { name: 'Save split' }))
 
-    expect(await screen.findByText('Could not save your split. Try again.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save split' })).toBeEnabled()
+    expect(await screen.findByText('Could not save Tuesday. Your last change was undone.')).toBeInTheDocument()
+    expect(document.querySelector('.split-page__status')).toHaveTextContent('Could not save')
+    expect(screen.getByRole('button', { name: 'Tuesday workout' })).not.toHaveTextContent('Push day')
+  })
+
+  it('does not show a reverted split when a reload that started before a save ends after it', async () => {
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+    let answer: (value: ReturnType<typeof days>) => void = () => undefined
+    vi.mocked(getSplit).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+    vi.mocked(getSplit).mockResolvedValue(days({ 1: push, 5: legs }))
+    act(() => announceWorkoutsChanged())
+    await waitFor(() => expect(getSplit).toHaveBeenCalledTimes(2))
+    await user.click(screen.getByRole('button', { name: 'Friday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Leg day' }))
+    await waitFor(() => expect(document.querySelector('.split-page__status')).toHaveTextContent('Saved'))
+
+    await act(async () => answer(days({ 1: push })))
+
+    await waitFor(() => expect(getSplit).toHaveBeenCalledTimes(3))
+    expect(
+      within(screen.getByRole('listitem', { name: 'Friday' })).getByRole('button', { name: 'Friday workout' }),
+    ).toHaveTextContent('Leg day')
+  })
+
+  it('ends with the second choice when one day is changed twice quickly', async () => {
+    const user = userEvent.setup()
+    let finish: () => void = () => undefined
+    vi.mocked(assignSplitDay).mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    renderPage()
+    await screen.findByRole('listitem', { name: 'Monday' })
+
+    await user.click(screen.getByRole('button', { name: 'Tuesday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Push day' }))
+    await user.click(screen.getByRole('button', { name: 'Tuesday workout' }))
+    await user.click(screen.getByRole('option', { name: 'Leg day' }))
+    expect(assignSplitDay).toHaveBeenCalledTimes(1)
+    finish()
+
+    await waitFor(() => expect(assignSplitDay).toHaveBeenLastCalledWith(2, 'w2'))
+    await waitFor(() => expect(document.querySelector('.split-page__status')).toHaveTextContent('Saved'))
+    expect(screen.getByRole('button', { name: 'Tuesday workout' })).toHaveTextContent('Leg day')
   })
 
   it('closes the menu on escape and outside click, and supports keyboard choice', async () => {
