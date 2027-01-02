@@ -2,7 +2,7 @@ namespace GymRatService.API.Health;
 
 public static class SchemaVersion
 {
-    public const string NewestChangeset = "032-3-catalogue-tags";
+    public const string NewestChangeset = "032-4-merge-pushdowns";
 
     public static readonly string[] RequiredChangesets =
     [

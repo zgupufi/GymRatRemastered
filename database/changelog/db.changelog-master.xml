@@ -38,5 +38,6 @@
     <include file="changes/032-1-catalogue-descriptions.xml" relativeToChangelogFile="true" />
     <include file="changes/032-2-exercise-search.xml" relativeToChangelogFile="true" />
     <include file="changes/032-3-catalogue-tags.xml" relativeToChangelogFile="true" />
+    <include file="changes/032-4-merge-pushdowns.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>
