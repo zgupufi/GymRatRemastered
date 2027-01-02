@@ -135,6 +135,9 @@
   <data name="BLException_UsersService_InvalidPassword" xml:space="preserve">
     <value>Parola este incorectă.</value>
   </data>
+  <data name="BLException_CoachService_WorkoutAlreadySaved" xml:space="preserve">
+    <value>Acest antrenament a fost salvat acum câteva minute.</value>
+  </data>
   <data name="BLException_Validation_InvalidRequest" xml:space="preserve">
     <value>Cererea nu este validă.</value>
   </data>
@@ -152,6 +155,9 @@
   </data>
   <data name="Chat_WorkoutsChanged" xml:space="preserve">
     <value>Antrenamentele tale au fost modificate, dar nu am putut termina răspunsul. Verifică-le înainte să întrebi din nou.</value>
+  </data>
+  <data name="Chat_WorkoutsSaved" xml:space="preserve">
+    <value>Am salvat antrenamentele noi: {0}. Nu am putut termina răspunsul. Verifică-le înainte să întrebi din nou.</value>
   </data>
   <data name="Chat_SuggestionsOnly" xml:space="preserve">
     <value>Iată sugestia mea. Nu am putut termina răspunsul.</value>

@@ -39,7 +39,7 @@ public sealed class ChatLimitsEndpointsTests : IDisposable
         var client = await CreateClientAsync("ana@example.com");
         _chat.Script = (messages, _) => ScriptedChatClient.ToolResults(messages).Any()
             ? ScriptedChatClient.Reply("Done.")
-            : ScriptedChatClient.CallTool("search_exercises", new { muscle = "Chest" });
+            : ScriptedChatClient.CallTool("search_exercises", new { muscles = new[] { "Chest" } });
 
         // Act
         await client.PostAsJsonAsync("/api/chat/messages", new ChatMessageRequest("Chest?", null));
