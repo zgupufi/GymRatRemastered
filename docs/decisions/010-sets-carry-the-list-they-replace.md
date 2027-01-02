@@ -13,6 +13,9 @@ Status: accepted. Replaces [005](005-last-write-wins-for-sets.md).
 - On `SetsChanged` the app reads the server's list and compares it with its own, in this order: a list it sent itself earlier, or a list that is a start of its own, is sent again on top of the server's list; its own list being a start of the server's list means the other device logged more, so the server's list is taken; anything else is a conflict and the user chooses between "Keep this phone's sets" and "Use the other sets". Two different lists are never joined.
 - When the workout was ended on another device, the app sends the unsent sets with `corrected-sets` and says so. Sets of a workout that no longer exists stay on the phone, in a card on the start page, until the user removes them.
 
+- A save changes the stored rows in place by set number: rows that are still in the list are updated, new ones are added, missing ones are removed. A unique index on session, exercise and set number (changeset `027`) refuses doubled rows.
+- One lock protects the session: every save, correction and end of a session first does an update of the session row in the same transaction, so two saves of one session run one after the other.
+
 ## Consequences
 
 - No set is dropped without the user knowing. The app asks only when it cannot combine the lists itself.
