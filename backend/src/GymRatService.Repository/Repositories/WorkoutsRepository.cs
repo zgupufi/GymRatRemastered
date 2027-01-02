@@ -65,6 +65,17 @@ public class WorkoutsRepository(GymRatDbContext context) : IWorkoutsRepository
             .ExecuteUpdateAsync(setters => setters.SetProperty(workout => workout.Name, name), cancellationToken);
     }
 
+    public async Task<IReadOnlyList<Workout>> GetNewestAsync(Guid userId, int count, CancellationToken cancellationToken)
+    {
+        return await context.Workouts
+            .AsNoTracking()
+            .Where(workout => workout.UserId == userId)
+            .OrderByDescending(workout => workout.Id)
+            .Take(count)
+            .Include(workout => workout.Exercises)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<string?> GetNameAsync(Guid userId, Guid id, CancellationToken cancellationToken)
     {
         return await context.Workouts
