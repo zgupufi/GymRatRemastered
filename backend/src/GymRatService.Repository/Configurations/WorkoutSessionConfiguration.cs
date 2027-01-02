@@ -32,6 +32,8 @@ public class WorkoutSessionConfiguration : IEntityTypeConfiguration<WorkoutSessi
 
         builder.HasIndex(session => new { session.UserId, session.WorkoutId });
 
+        builder.HasIndex(session => session.WorkoutId);
+
         builder.HasIndex(session => new { session.UserId, session.FinishedAt });
 
         builder.HasIndex(session => session.UserId)
