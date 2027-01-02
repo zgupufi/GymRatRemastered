@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MotionGlobalConfig } from 'motion/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
@@ -20,16 +20,19 @@ import { ToastProvider } from '../../components/ui/Toast'
 import { saveBlob } from '../../lib/download'
 import { givenRestorableSession } from '../../test/sessionFixture'
 import { SettingsPage } from './SettingsPage'
+import { expectNoA11yViolations } from '../../test/a11y'
 
 vi.mock('../../api/users')
 vi.mock('../../lib/download')
 
 const PROFILE: UserProfile = {
+  id: 'u1',
   firstName: 'Rafael',
   lastName: 'Foica',
   email: 'rafael@example.com',
   weightUnit: WeightUnit.Kilograms,
   defaultRestTimeSeconds: 90,
+  trainingLevel: null,
 }
 
 function LoginProbe() {
@@ -70,6 +73,7 @@ describe('SettingsPage', () => {
   })
 
   beforeEach(() => {
+    Object.defineProperty(navigator, 'vibrate', { value: () => true, configurable: true })
     vi.mocked(getUserProfile).mockResolvedValue(PROFILE)
     vi.mocked(updateUserSettings).mockResolvedValue(undefined)
     vi.mocked(changePassword).mockResolvedValue(undefined)
@@ -78,6 +82,7 @@ describe('SettingsPage', () => {
 
   afterEach(() => {
     cleanup()
+    Reflect.deleteProperty(navigator, 'vibrate')
     localStorage.clear()
     setAccessToken(null)
     vi.resetAllMocks()
@@ -119,20 +124,140 @@ describe('SettingsPage', () => {
     expect(screen.queryByRole('heading', { name: 'Settings' })).not.toBeInTheDocument()
   })
 
-  it('saves the changed unit and rest time and stays on the page', async () => {
+  it('saves the unit at once and the rest time shortly after the last tap', async () => {
     await openSettings()
 
     await userEvent.click(screen.getByRole('radio', { name: 'Lbs' }))
+    await waitFor(() =>
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Pounds,
+        defaultRestTimeSeconds: 90,
+        trainingLevel: null,
+      }),
+    )
     await userEvent.click(screen.getByRole('button', { name: 'Increase rest time' }))
     await userEvent.click(screen.getByRole('button', { name: 'Increase rest time' }))
     await userEvent.click(screen.getByRole('button', { name: 'Decrease rest time' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
-      expect(updateUserSettings).toHaveBeenCalledWith({ weightUnit: WeightUnit.Pounds, defaultRestTimeSeconds: 105 }),
+      expect(updateUserSettings).toHaveBeenLastCalledWith({
+        weightUnit: WeightUnit.Pounds,
+        defaultRestTimeSeconds: 105,
+        trainingLevel: null,
+      }),
     )
-    expect(await screen.findByText('Settings saved.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument()
+    expect(updateUserSettings).toHaveBeenCalledTimes(2)
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
+  })
+
+  it('selects no training level until one is chosen and says so', async () => {
+    await openSettings()
+
+    const group = screen.getByRole('radiogroup', { name: 'Training level' })
+    expect(group).toHaveAccessibleDescription('Your lifting experience. Not chosen yet.')
+    const levels = within(group).getAllByRole('radio')
+    expect(levels).toHaveLength(3)
+    for (const level of levels) {
+      expect(level).not.toBeChecked()
+    }
+  })
+
+  it('describes each training level in plain words', async () => {
+    await openSettings()
+
+    expect(screen.getByRole('radio', { name: 'Beginner' })).toHaveAccessibleDescription(
+      'New to lifting, or less than about a year of regular training.',
+    )
+    expect(screen.getByRole('radio', { name: 'Intermediate' })).toHaveAccessibleDescription(
+      'About one to three years of regular training.',
+    )
+    expect(screen.getByRole('radio', { name: 'Advanced' })).toHaveAccessibleDescription(
+      'More than three years of regular training.',
+    )
+  })
+
+  it('shows the saved training level as selected', async () => {
+    vi.mocked(getUserProfile).mockResolvedValue({ ...PROFILE, trainingLevel: 'Advanced' })
+
+    await openSettings()
+
+    expect(screen.getByRole('radio', { name: 'Advanced' })).toBeChecked()
+    expect(screen.getByRole('radiogroup', { name: 'Training level' })).toHaveAccessibleDescription(
+      'Your lifting experience',
+    )
+  })
+
+  it('stores the chosen training level at once', async () => {
+    await openSettings()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Beginner' }))
+
+    expect(screen.getByRole('radio', { name: 'Beginner' })).toBeChecked()
+    await waitFor(() =>
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Kilograms,
+        defaultRestTimeSeconds: 90,
+        trainingLevel: 'Beginner',
+      }),
+    )
+  })
+
+  it('has vibration on by default and stores the choice on the phone at once', async () => {
+    await openSettings()
+    const vibration = screen.getByRole('switch', { name: 'Vibration' })
+    expect(vibration).toBeChecked()
+
+    await userEvent.click(vibration)
+
+    expect(vibration).not.toBeChecked()
+    expect(localStorage.getItem('gymrat.haptics')).toBe('off')
+    expect(updateUserSettings).not.toHaveBeenCalled()
+  })
+
+  it('hides vibration where the browser cannot vibrate', async () => {
+    Reflect.deleteProperty(navigator, 'vibrate')
+
+    await openSettings()
+
+    expect(screen.queryByText('Vibration')).not.toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Rest on lock screen' })).toBeInTheDocument()
+  })
+
+  it('shows vibration as off when it was turned off on this device', async () => {
+    localStorage.setItem('gymrat.haptics', 'off')
+
+    await openSettings()
+
+    expect(screen.getByRole('switch', { name: 'Vibration' })).not.toBeChecked()
+  })
+
+  it('keeps the vibration choice on the phone when the server cannot be reached', async () => {
+    vi.mocked(updateUserSettings).mockRejectedValue(new ApiError(500, 'Boom'))
+    await openSettings()
+
+    await userEvent.click(screen.getByRole('switch', { name: 'Vibration' }))
+
+    expect(localStorage.getItem('gymrat.haptics')).toBe('off')
+  })
+
+  it('has the lock screen rest timer off by default and stores it at once', async () => {
+    await openSettings()
+    const lockScreen = screen.getByRole('switch', { name: 'Rest on lock screen' })
+    expect(lockScreen).not.toBeChecked()
+
+    await userEvent.click(lockScreen)
+
+    expect(localStorage.getItem('gymrat.restNowPlaying')).toBe('on')
+    expect(updateUserSettings).not.toHaveBeenCalled()
+  })
+
+  it('shows the lock screen rest timer as on when it was turned on on this device', async () => {
+    localStorage.setItem('gymrat.restNowPlaying', 'on')
+
+    await openSettings()
+
+    expect(screen.getByRole('switch', { name: 'Rest on lock screen' })).toBeChecked()
   })
 
   it('saves kilograms when kilograms is selected', async () => {
@@ -140,10 +265,13 @@ describe('SettingsPage', () => {
     await openSettings()
 
     await userEvent.click(screen.getByRole('radio', { name: 'Kg' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
 
     await waitFor(() =>
-      expect(updateUserSettings).toHaveBeenCalledWith({ weightUnit: WeightUnit.Kilograms, defaultRestTimeSeconds: 90 }),
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Kilograms,
+        defaultRestTimeSeconds: 90,
+        trainingLevel: null,
+      }),
     )
   })
 
@@ -164,14 +292,66 @@ describe('SettingsPage', () => {
     expect(screen.getByRole('button', { name: 'Increase rest time' })).toBeDisabled()
   })
 
-  it('shows an error and keeps the button usable when saving fails', async () => {
+  it('goes back to the stored choice and says so when saving fails', async () => {
     vi.mocked(updateUserSettings).mockRejectedValue(new ApiError(500, 'Boom'))
     await openSettings()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Lbs' }))
 
+    expect(await screen.findByText(/Could not save the weight unit/)).toBeInTheDocument()
     expect(await screen.findByText(/went wrong|try again|Boom/i)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save changes' })).toBeEnabled()
+    expect(screen.getByRole('radio', { name: 'Kg' })).toBeChecked()
+  })
+
+  it('saves a waiting rest time when the tab is hidden', async () => {
+    renderSettings()
+    await screen.findByRole('heading', { level: 1, name: 'Settings' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Increase rest time' }))
+    window.dispatchEvent(new Event('pagehide'))
+
+    await waitFor(() =>
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Kilograms,
+        defaultRestTimeSeconds: 105,
+        trainingLevel: null,
+      }),
+    )
+  })
+
+  it('ends with the second choice when two are made quickly', async () => {
+    let finish: () => void = () => undefined
+    vi.mocked(updateUserSettings).mockReturnValueOnce(new Promise<void>((resolve) => (finish = resolve)))
+    vi.mocked(updateUserSettings).mockResolvedValue(undefined)
+    await openSettings()
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Lbs' }))
+    await userEvent.click(screen.getByRole('radio', { name: 'Advanced' }))
+    expect(updateUserSettings).toHaveBeenCalledTimes(1)
+    finish()
+
+    await waitFor(() => expect(updateUserSettings).toHaveBeenCalledTimes(2))
+    expect(updateUserSettings).toHaveBeenLastCalledWith({
+      weightUnit: WeightUnit.Pounds,
+      defaultRestTimeSeconds: 90,
+      trainingLevel: 'Advanced',
+    })
+  })
+
+  it('saves a rest time that is still waiting when the page is left', async () => {
+    const view = renderSettings()
+    await screen.findByRole('heading', { level: 1, name: 'Settings' })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Increase rest time' }))
+    view.unmount()
+
+    await waitFor(() =>
+      expect(updateUserSettings).toHaveBeenCalledWith({
+        weightUnit: WeightUnit.Kilograms,
+        defaultRestTimeSeconds: 105,
+        trainingLevel: null,
+      }),
+    )
   })
 
   it('downloads the JSON export', async () => {
@@ -265,8 +445,36 @@ describe('SettingsPage', () => {
       expect(await screen.findByText('Password changed. Log in again with the new one.')).toBeInTheDocument()
     })
 
+    it('blames the new password and sends nothing when it equals the current one', async () => {
+      await openForm()
+      await userEvent.type(screen.getByLabelText('Current password'), 'same-password-1')
+      await userEvent.type(screen.getByLabelText('New password'), 'same-password-1')
+      await userEvent.type(screen.getByLabelText('Confirm new password'), 'same-password-1')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
+
+      expect(screen.getByText('Choose a password that differs from the current one.')).toBeInTheDocument()
+      expect(changePassword).not.toHaveBeenCalled()
+    })
+
+    it('shows a connection error above the buttons and not under a field', async () => {
+      vi.mocked(changePassword).mockRejectedValue(new TypeError('Failed to fetch'))
+      await openForm()
+      await userEvent.type(screen.getByLabelText('Current password'), 'old-password')
+      await userEvent.type(screen.getByLabelText('New password'), 'new-password-1')
+      await userEvent.type(screen.getByLabelText('Confirm new password'), 'new-password-1')
+
+      await userEvent.click(screen.getByRole('button', { name: 'Update password' }))
+
+      await waitFor(() => expect(document.querySelector('.settings-page__form-error')).toHaveTextContent(/./))
+      expect(document.querySelector('.settings-page__form-error')).toHaveAttribute('role', 'alert')
+      expect(screen.getByLabelText('Current password')).not.toHaveAttribute('aria-invalid', 'true')
+    })
+
     it('shows the server error when the current password is wrong', async () => {
-      vi.mocked(changePassword).mockRejectedValue(new ApiError(400, 'The password is not correct.', 'BLException_UsersService_InvalidPassword'))
+      vi.mocked(changePassword).mockRejectedValue(
+        new ApiError(400, 'The password is not correct.', 'BLException_UsersService_InvalidPassword'),
+      )
       await openForm()
       await userEvent.type(screen.getByLabelText('Current password'), 'wrong-password')
       await userEvent.type(screen.getByLabelText('New password'), 'new-password-1')
@@ -298,6 +506,69 @@ describe('SettingsPage', () => {
       expect(deleteAccount).not.toHaveBeenCalled()
     })
 
+    it('cannot be cancelled while the deletion is running', async () => {
+      vi.mocked(deleteAccount).mockReturnValue(new Promise(() => undefined))
+      const dialog = await openDialog()
+      await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+      await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+
+      expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeDisabled()
+      await userEvent.keyboard('{Escape}')
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+
+      expect(screen.getByRole('dialog', { name: 'Delete your account?' })).toBeInTheDocument()
+      expect(within(dialog).getByText('Deleting your account…')).toBeInTheDocument()
+    })
+
+    it('tells the user when a deletion fails after the dialog was closed', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        let fail: (error: Error) => void = () => undefined
+        vi.mocked(deleteAccount).mockReturnValue(new Promise((_, reject) => (fail = reject)))
+        const dialog = await openDialog()
+        await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+        await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(31_000)
+        })
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+        await act(async () => fail(new Error('boom')))
+
+        expect(await screen.findByText('Your account could not be deleted. Try again.')).toBeInTheDocument()
+        await userEvent.click(screen.getByRole('button', { name: 'Delete account' }))
+        const reopened = await screen.findByRole('dialog', { name: 'Delete your account?' })
+        expect(within(reopened).getByLabelText('Enter your current password to confirm')).toHaveValue('')
+        expect(within(reopened).queryByText(/Check your connection|not correct/)).not.toBeInTheDocument()
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
+    it('lets the user close the dialog when the deletion hangs', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      try {
+        vi.mocked(deleteAccount).mockReturnValue(new Promise(() => undefined))
+        const dialog = await openDialog()
+        await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'my-password')
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Delete account' }))
+        await waitFor(() => expect(deleteAccount).toHaveBeenCalled())
+
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(31_000)
+        })
+        expect(within(dialog).getByText(/taking longer than expected/)).toBeInTheDocument()
+        await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+
+        await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+
     it('asks for the password before deleting', async () => {
       const dialog = await openDialog()
 
@@ -316,11 +587,15 @@ describe('SettingsPage', () => {
       await waitFor(() => expect(deleteAccount).toHaveBeenCalledWith('my-password'))
       expect(await screen.findByRole('heading', { level: 1, name: 'Login page' })).toBeInTheDocument()
       expect(await screen.findByText('Your account was deleted.')).toBeInTheDocument()
-      await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Login page' })).toHaveAttribute('data-from', '{}'))
+      await waitFor(() =>
+        expect(screen.getByRole('heading', { level: 1, name: 'Login page' })).toHaveAttribute('data-from', '{}'),
+      )
     })
 
     it('keeps the dialog open and shows the error when the password is wrong', async () => {
-      vi.mocked(deleteAccount).mockRejectedValue(new ApiError(400, 'The password is not correct.', 'BLException_UsersService_InvalidPassword'))
+      vi.mocked(deleteAccount).mockRejectedValue(
+        new ApiError(400, 'The password is not correct.', 'BLException_UsersService_InvalidPassword'),
+      )
       const dialog = await openDialog()
       await userEvent.type(within(dialog).getByLabelText('Enter your current password to confirm'), 'wrong')
 
@@ -345,5 +620,11 @@ describe('SettingsPage', () => {
       expect(within(reopened).getByLabelText('Enter your current password to confirm')).toHaveValue('')
       expect(within(reopened).queryByText('Enter your password.')).not.toBeInTheDocument()
     })
+  })
+
+  it('has no accessibility violations', async () => {
+    await openSettings()
+
+    await expectNoA11yViolations()
   })
 })

@@ -21,4 +21,14 @@ public sealed record CoachSuggestionDto(
     IReadOnlyList<int> ScheduledDays,
     int SessionCount,
     string Rationale,
-    SuggestionStatus Status);
+    SuggestionStatus Status,
+    int? RirMin = null,
+    int? RirMax = null,
+    int? CurrentRirMin = null,
+    int? CurrentRirMax = null,
+    Guid? NewExerciseId = null,
+    string? NewExerciseName = null,
+    CoachProposalBasis? Basis = null,
+    CoachPattern? Pattern = null,
+    CoachEvidenceDto? Evidence = null,
+    string? UserMessage = null);

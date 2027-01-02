@@ -7,5 +7,7 @@ public sealed record WorkoutExerciseDto(
     int TargetSets,
     int RepsMin,
     int RepsMax,
+    int RirMin,
+    int RirMax,
     decimal WeightStepKg,
     ExerciseDto Exercise);

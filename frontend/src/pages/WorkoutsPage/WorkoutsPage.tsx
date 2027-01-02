@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Plus, Search } from 'lucide-react'
 import { createWorkout, getWorkoutSummaries, type WorkoutSortField, type WorkoutSummary } from '../../api/workouts'
 import type { PagedResult, SortDirection } from '../../api/pagination'
@@ -22,10 +22,7 @@ const SORTS: Record<SortOption, { sortBy: WorkoutSortField; direction: SortDirec
   name: { sortBy: 'Name', direction: 'Ascending' },
 }
 
-type State =
-  | { status: 'loading' }
-  | { status: 'error' }
-  | { status: 'loaded'; result: PagedResult<WorkoutSummary> }
+type State = { status: 'loading' } | { status: 'error' } | { status: 'loaded'; result: PagedResult<WorkoutSummary> }
 
 function newWorkoutName(): string {
   const day = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -43,15 +40,14 @@ export function WorkoutsPage() {
   const [createdId, setCreatedId] = useState<string | null>(null)
   const debouncedTerm = useDebouncedValue(term.trim(), SEARCH_DELAY_MS)
 
+  const headingRef = useRef<HTMLHeadingElement>(null)
+
   const reload = useCallback(() => setReloadKey((key) => key + 1), [])
   useWorkoutsChanged(reload)
 
   useEffect(() => {
     const controller = new AbortController()
-    getWorkoutSummaries(
-      { term: debouncedTerm, ...SORTS[sort], page, pageSize: PAGE_SIZE },
-      controller.signal,
-    )
+    getWorkoutSummaries({ term: debouncedTerm, ...SORTS[sort], page, pageSize: PAGE_SIZE }, controller.signal)
       .then((result) => {
         if (result.items.length === 0 && result.page > 1) {
           setPage(result.page - 1)
@@ -102,7 +98,9 @@ export function WorkoutsPage() {
     <main className="page workouts-page">
       <header className="page__header workouts-page__header">
         <div>
-          <h1>My workouts</h1>
+          <h1 ref={headingRef} tabIndex={-1}>
+            Workouts
+          </h1>
           <p>Create, edit, and organize your routines.</p>
         </div>
         <Button onClick={create} loading={creating}>
@@ -164,25 +162,30 @@ export function WorkoutsPage() {
                 key={workout.id}
                 workout={workout}
                 startExpanded={workout.id === createdId}
-                onChanged={reload}
-                onDeleted={reload}
+                onDeleted={() => headingRef.current?.focus({ preventScroll: true })}
               />
             ))}
           </ul>
           {result.totalCount > result.pageSize ? (
-          <nav className="workouts-page__pager" aria-label="Workouts pages">
-            <span>
-              Showing {firstShown}–{lastShown} of {result.totalCount} {result.totalCount === 1 ? 'workout' : 'workouts'}
-            </span>
-            <div>
-              <Button size="sm" variant="secondary" disabled={result.page <= 1} onClick={() => setPage((value) => value - 1)}>
-                Previous
-              </Button>
-              <Button size="sm" variant="secondary" disabled={!hasNext} onClick={() => setPage((value) => value + 1)}>
-                Next
-              </Button>
-            </div>
-          </nav>
+            <nav className="workouts-page__pager" aria-label="Workouts pages">
+              <span>
+                Showing {firstShown}–{lastShown} of {result.totalCount}{' '}
+                {result.totalCount === 1 ? 'workout' : 'workouts'}
+              </span>
+              <div>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={result.page <= 1}
+                  onClick={() => setPage(result.page - 1)}
+                >
+                  Previous
+                </Button>
+                <Button size="sm" variant="secondary" disabled={!hasNext} onClick={() => setPage(result.page + 1)}>
+                  Next
+                </Button>
+              </div>
+            </nav>
           ) : null}
         </>
       ) : null}

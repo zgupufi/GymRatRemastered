@@ -16,6 +16,8 @@ public class UsersServiceTests
     private readonly IUsersRepository _repository = Substitute.For<IUsersRepository>();
     private readonly IPasswordHasher _passwordHasher = Substitute.For<IPasswordHasher>();
     private readonly ILoginAttemptLimiter _loginAttemptLimiter = Substitute.For<ILoginAttemptLimiter>();
+
+    private readonly IDeletedAccountRegistry _deletedAccounts = Substitute.For<IDeletedAccountRegistry>();
     private readonly DateTimeOffset _now = new(2026, 5, 1, 12, 0, 0, TimeSpan.Zero);
     private readonly AdjustableTimeProvider _time;
     private readonly UsersService _service;
@@ -23,7 +25,7 @@ public class UsersServiceTests
     public UsersServiceTests()
     {
         _time = new AdjustableTimeProvider(_now);
-        _service = new UsersService(_repository, _passwordHasher, _loginAttemptLimiter, _time);
+        _service = new UsersService(_repository, _passwordHasher, _loginAttemptLimiter, _deletedAccounts, _time);
     }
 
     [Fact]
@@ -38,6 +40,7 @@ public class UsersServiceTests
             LastName = "Pop",
             WeightUnit = WeightUnit.Pounds,
             DefaultRestTimeSeconds = 120,
+            TrainingLevel = TrainingLevel.Advanced,
         };
         _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
 
@@ -45,7 +48,7 @@ public class UsersServiceTests
         var profile = await _service.GetProfileAsync(user.Id, CancellationToken.None);
 
         // Assert
-        Assert.Equal(new UserProfileDto("Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120), profile);
+        Assert.Equal(new UserProfileDto(user.Id, "Ana", "Pop", "ana@example.com", WeightUnit.Pounds, 120, TrainingLevel.Advanced), profile);
     }
 
     [Fact]
@@ -72,6 +75,7 @@ public class UsersServiceTests
         // Assert
         Assert.Equal(WeightUnit.Kilograms, user.WeightUnit);
         Assert.Equal(90, user.DefaultRestTimeSeconds);
+        Assert.Null(user.TrainingLevel);
     }
 
     [Theory]
@@ -92,7 +96,7 @@ public class UsersServiceTests
         // Act
         await _service.UpdateSettingsAsync(
             user.Id,
-            new UpdateUserSettingsRequest(weightUnit, defaultRestTimeSeconds),
+            new UpdateUserSettingsRequest(weightUnit, defaultRestTimeSeconds, null),
             CancellationToken.None);
 
         // Assert
@@ -100,6 +104,33 @@ public class UsersServiceTests
             user.Id,
             expectedWeightUnit,
             expectedDefaultRestTimeSeconds,
+            null,
+            Arg.Any<CancellationToken>());
+    }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(null, TrainingLevel.Advanced, TrainingLevel.Advanced)]
+    [InlineData(TrainingLevel.Beginner, null, TrainingLevel.Beginner)]
+    [InlineData(TrainingLevel.Beginner, TrainingLevel.Intermediate, TrainingLevel.Intermediate)]
+    public async Task UpdateSettingsAsync_StoresTheGivenTrainingLevelOrKeepsTheCurrentOne(
+        TrainingLevel? current,
+        TrainingLevel? requested,
+        TrainingLevel? expected)
+    {
+        // Arrange
+        var user = new User { Id = Guid.CreateVersion7(), TrainingLevel = current };
+        _repository.GetByIdAsync(user.Id, Arg.Any<CancellationToken>()).Returns(user);
+
+        // Act
+        await _service.UpdateSettingsAsync(user.Id, new UpdateUserSettingsRequest(null, null, requested), CancellationToken.None);
+
+        // Assert
+        await _repository.Received(1).UpdateSettingsAsync(
+            user.Id,
+            WeightUnit.Kilograms,
+            90,
+            expected,
             Arg.Any<CancellationToken>());
     }
 
@@ -113,7 +144,7 @@ public class UsersServiceTests
         // Act
         var exception = await Assert.ThrowsAsync<BusinessLogicException>(() => _service.UpdateSettingsAsync(
             id,
-            new UpdateUserSettingsRequest(WeightUnit.Pounds, 120),
+            new UpdateUserSettingsRequest(WeightUnit.Pounds, 120, null),
             CancellationToken.None));
 
         // Assert
@@ -122,6 +153,7 @@ public class UsersServiceTests
             Arg.Any<Guid>(),
             Arg.Any<WeightUnit>(),
             Arg.Any<int>(),
+            Arg.Any<TrainingLevel?>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -139,8 +171,8 @@ public class UsersServiceTests
 
         // Assert
         await _repository.Received(1).UpdatePasswordAndRevokeSessionsAsync(user.Id, "new-hash", "new-salt", _now, Arg.Any<CancellationToken>());
-        _loginAttemptLimiter.Received(1).RegisterAttempt("ana@example.com");
-        _loginAttemptLimiter.Received(1).Reset("ana@example.com");
+        _loginAttemptLimiter.Received(1).RegisterAttempt($"confirm:{user.Id}");
+        _loginAttemptLimiter.Received(1).Reset($"confirm:{user.Id}");
     }
 
     [Fact]
@@ -189,6 +221,7 @@ public class UsersServiceTests
 
         // Assert
         await _repository.Received(1).DeleteAsync(user.Id, Arg.Any<CancellationToken>());
+        _deletedAccounts.Received(1).Add(user.Id);
     }
 
     [Fact]
@@ -206,6 +239,7 @@ public class UsersServiceTests
         // Assert
         Assert.Equal(ErrorCodes.InvalidPassword, exception.Code);
         await _repository.DidNotReceive().DeleteAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>());
+        _deletedAccounts.DidNotReceive().Add(Arg.Any<Guid>());
     }
 
     [Fact]

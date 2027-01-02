@@ -72,9 +72,11 @@ public sealed class SchemaParityTests
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT table_name, column_name, data_type, is_nullable
-            FROM information_schema.columns
-            WHERE table_schema = 'public' AND table_name NOT IN ('databasechangelog', 'databasechangeloglock')
+            SELECT columns.table_name, columns.column_name, columns.data_type, columns.is_nullable
+            FROM information_schema.columns AS columns
+            JOIN information_schema.tables AS tables USING (table_catalog, table_schema, table_name)
+            WHERE columns.table_schema = 'public' AND tables.table_type = 'BASE TABLE'
+                AND columns.table_name NOT IN ('databasechangelog', 'databasechangeloglock')
             """;
 
         var columns = new Dictionary<string, string>();

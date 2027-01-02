@@ -18,5 +18,24 @@
     <include file="changes/012-structured-exercise-catalog.xml" relativeToChangelogFile="true" />
     <include file="changes/013-coach-workout-proposals.xml" relativeToChangelogFile="true" />
     <include file="changes/014-coach-usage.xml" relativeToChangelogFile="true" />
+    <include file="changes/015-custom-exercises.xml" relativeToChangelogFile="true" />
+    <include file="changes/016-session-workout-name.xml" relativeToChangelogFile="true" />
+    <include file="changes/017-session-readiness.xml" relativeToChangelogFile="true" />
+    <include file="changes/018-training-level.xml" relativeToChangelogFile="true" />
+    <include file="changes/019-target-effort-zone.xml" relativeToChangelogFile="true" />
+    <include file="changes/020-session-rating.xml" relativeToChangelogFile="true" />
+    <include file="changes/021-deloads.xml" relativeToChangelogFile="true" />
+    <include file="changes/022-deload-readiness-trigger.xml" relativeToChangelogFile="true" />
+    <include file="changes/023-coach-patterns.xml" relativeToChangelogFile="true" />
+    <include file="changes/024-learned-weight-steps.xml" relativeToChangelogFile="true" />
+    <include file="changes/025-session-early-limit.xml" relativeToChangelogFile="true" />
+    <include file="changes/026-joint-ache.xml" relativeToChangelogFile="true" />
+    <include file="changes/028-password-reset-tokens.xml" relativeToChangelogFile="true" />
+    <include file="changes/028-refresh-token-successors.xml" relativeToChangelogFile="true" />
+    <include file="changes/031-1-coach-app-usage.xml" relativeToChangelogFile="true" />
+    <include file="changes/031-2-coach-step-precision.xml" relativeToChangelogFile="true" />
+    <include file="changes/032-1-catalogue-descriptions.xml" relativeToChangelogFile="true" />
+    <include file="changes/032-2-exercise-search.xml" relativeToChangelogFile="true" />
+    <include file="changes/032-3-catalogue-tags.xml" relativeToChangelogFile="true" />
 
 </databaseChangeLog>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="020-session-rating" author="gymrat">
+        <addColumn tableName="WorkoutSessions">
+            <column name="SessionRpe" type="integer" />
+            <column name="SessionRpeRecordedAt" type="timestamptz" />
+            <column name="DurationOverrideSeconds" type="integer" />
+        </addColumn>
+        <sql>
+            ALTER TABLE "WorkoutSessions"
+                ADD CONSTRAINT "CK_WorkoutSessions_SessionRpe"
+                CHECK ("SessionRpe" IS NULL OR "SessionRpe" BETWEEN 0 AND 10);
+            ALTER TABLE "WorkoutSessions"
+                ADD CONSTRAINT "CK_WorkoutSessions_DurationOverrideSeconds"
+                CHECK ("DurationOverrideSeconds" IS NULL OR "DurationOverrideSeconds" &gt; 0);
+        </sql>
+        <rollback>
+            <dropColumn tableName="WorkoutSessions">
+                <column name="SessionRpe" />
+                <column name="SessionRpeRecordedAt" />
+                <column name="DurationOverrideSeconds" />
+            </dropColumn>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

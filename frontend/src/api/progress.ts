@@ -1,15 +1,11 @@
 import { apiClient } from './client'
+import type { Schema } from './schema'
 
-export interface BestSet {
-  reps: number
-  weightKg: number
-}
+export type BestSet = Schema<'BestSetDto'>
 
-export interface ProgressPoint {
-  date: string
-  bestSet: BestSet
-  estimatedOneRepMax: number
-}
+export type ProgressPoint = Schema<'ExerciseProgressDto'>
+
+export type ExerciseProgress = Schema<'ExerciseProgressResponseDto'>
 
 function localTimeZone(): string | undefined {
   try {
@@ -21,11 +17,15 @@ function localTimeZone(): string | undefined {
 
 export type ProgressRange = 'ThreeMonths' | 'OneYear' | 'All'
 
-export function getExerciseProgress(exerciseId: string, signal?: AbortSignal, range?: ProgressRange): Promise<ProgressPoint[]> {
+export function getExerciseProgress(
+  exerciseId: string,
+  signal?: AbortSignal,
+  range?: ProgressRange,
+): Promise<ExerciseProgress> {
   const params = new URLSearchParams()
   const timeZone = localTimeZone()
   if (timeZone) params.set('timeZone', timeZone)
   if (range) params.set('range', range)
   const query = params.size > 0 ? `?${params.toString()}` : ''
-  return apiClient.get<ProgressPoint[]>(`/api/exercises/${exerciseId}/progress${query}`, signal)
+  return apiClient.get<ExerciseProgress>(`/api/exercises/${exerciseId}/progress${query}`, signal)
 }

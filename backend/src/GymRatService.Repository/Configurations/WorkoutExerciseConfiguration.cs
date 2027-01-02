@@ -22,7 +22,13 @@ public class WorkoutExerciseConfiguration : IEntityTypeConfiguration<WorkoutExer
 
         builder.Property(entry => entry.RepsMax).IsRequired();
 
+        builder.Property(entry => entry.RirMin).IsRequired();
+
+        builder.Property(entry => entry.RirMax).IsRequired();
+
         builder.Property(entry => entry.WeightStepKg).HasPrecision(5, 2).IsRequired();
+
+        builder.Property(entry => entry.WeightStepChosenAt);
 
         builder.HasOne<Workout>().WithMany(workout => workout.Exercises).HasForeignKey(entry => entry.WorkoutId).OnDelete(DeleteBehavior.Cascade);
 

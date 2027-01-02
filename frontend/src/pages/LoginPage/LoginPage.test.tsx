@@ -9,6 +9,7 @@ import { getUserProfile } from '../../api/users'
 import { AuthProvider } from '../../auth/AuthProvider'
 import { givenRestorableSession } from '../../test/sessionFixture'
 import { LoginPage } from './LoginPage'
+import { expectNoA11yViolations } from '../../test/a11y'
 
 vi.mock('../../api/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../api/auth')>()),
@@ -48,11 +49,13 @@ describe('LoginPage', () => {
   beforeEach(() => {
     vi.mocked(login).mockResolvedValue({ accessToken: 'token', expiresAt: '2999-01-01T00:00:00Z' })
     vi.mocked(getUserProfile).mockResolvedValue({
+      id: 'u1',
       firstName: 'Rafael',
       lastName: null,
       email: 'rafael@example.com',
       weightUnit: WeightUnit.Kilograms,
       defaultRestTimeSeconds: 90,
+      trainingLevel: null,
     })
   })
 
@@ -62,11 +65,48 @@ describe('LoginPage', () => {
     vi.resetAllMocks()
   })
 
+  it('hides the password help line while no contact address is configured', () => {
+    vi.stubEnv('VITE_SUPPORT_EMAIL', '')
+    renderLogin()
+
+    expect(screen.queryByText(/Forgot your password/)).not.toBeInTheDocument()
+    vi.unstubAllEnvs()
+  })
+
+  it('shows the contact address under the password when it is configured', () => {
+    vi.stubEnv('VITE_SUPPORT_EMAIL', 'help@example.com')
+    renderLogin()
+
+    expect(screen.getByText(/Forgot your password/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'help@example.com' })).toHaveAttribute('href', 'mailto:help@example.com')
+    vi.unstubAllEnvs()
+  })
+
   it('shows the welcome heading and a way back to the landing page', () => {
     renderLogin()
 
     expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/')
+  })
+
+  it('toggles the same password input by keyboard without submitting', async () => {
+    renderLogin()
+    const password = screen.getByLabelText('Password')
+    expect(screen.getByLabelText('Email')).toHaveAttribute('autocomplete', 'username')
+    expect(password).toHaveAttribute('autocomplete', 'current-password')
+    expect(password).toHaveAttribute('type', 'password')
+
+    await userEvent.type(password, 'secret123')
+    await userEvent.tab()
+    expect(screen.getByRole('button', { name: 'Show password' })).toHaveFocus()
+    await userEvent.keyboard('{Enter}')
+    expect(screen.getByLabelText('Password')).toBe(password)
+    expect(password).toHaveAttribute('type', 'text')
+    expect(password).toHaveValue('secret123')
+    await userEvent.keyboard(' ')
+    expect(password).toHaveAttribute('type', 'password')
+    expect(password).toHaveValue('secret123')
+    expect(login).not.toHaveBeenCalled()
   })
 
   it('links to the register page', async () => {
@@ -154,5 +194,12 @@ describe('LoginPage', () => {
     renderLogin()
 
     expect(await screen.findByRole('heading', { name: 'Home page' })).toBeInTheDocument()
+  })
+
+  it('has no accessibility violations', async () => {
+    renderLogin()
+    await screen.findByLabelText('Email')
+
+    await expectNoA11yViolations()
   })
 })

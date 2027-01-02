@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using GymRatService.API.Health;
 using GymRatService.Common.Enums;
 using GymRatService.Repository;
 using GymRatService.Repository.Entities;
@@ -28,11 +29,27 @@ public sealed partial class LiquibaseChangelogTests
     }
 
     [Fact]
-    public void InitialSchema_DefinesEveryColumnOfTheExerciseEntity()
+    public void SchemaVersion_NamesTheNewestChangesetOfTheMasterChangelog()
+    {
+        // Arrange
+        var master = File.ReadAllText(Path.Combine(ChangelogDirectory, "db.changelog-master.xml"));
+        var lastFile = IncludedFileRegex().Matches(master).Select(match => match.Groups[1].Value).Last();
+        var changes = File.ReadAllText(Path.Combine(ChangelogDirectory, lastFile));
+
+        // Act
+        var newest = ChangeSetIdRegex().Matches(changes).Select(match => match.Groups[1].Value).Last();
+
+        // Assert
+        Assert.Equal(SchemaVersion.NewestChangeset, newest);
+    }
+
+    [Fact]
+    public void ExercisesSchema_DefinesEveryColumnOfTheExerciseEntity()
     {
         // Arrange
         var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "001-initial-schema.xml"))
-            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "012-structured-exercise-catalog.xml"));
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "012-structured-exercise-catalog.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "015-custom-exercises.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -43,8 +60,8 @@ public sealed partial class LiquibaseChangelogTests
         var columns = entityType.GetProperties().Select(property => property.GetColumnName()).ToList();
 
         // Assert
-        Assert.Equal("Exercises", entityType.GetTableName());
-        Assert.Equal(7, columns.Count);
+        Assert.Equal("ExerciseCards", entityType.GetTableName());
+        Assert.Equal(11, columns.Count);
         Assert.All(columns, column => Assert.Contains($"<column name=\"{column}\"", schema));
     }
 
@@ -52,7 +69,8 @@ public sealed partial class LiquibaseChangelogTests
     public void UsersSchema_DefinesEveryColumnOfTheUserEntity()
     {
         // Arrange
-        var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "003-users.xml"));
+        var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "003-users.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "018-training-level.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -64,7 +82,7 @@ public sealed partial class LiquibaseChangelogTests
 
         // Assert
         Assert.Equal("Users", entityType.GetTableName());
-        Assert.Equal(10, columns.Count);
+        Assert.Equal(11, columns.Count);
         Assert.All(columns, column => Assert.Contains($"<column name=\"{column}\"", schema));
         Assert.Contains("indexName=\"IX_Users_Email\" unique=\"true\"", schema);
         Assert.Contains("CREATE OR REPLACE FUNCTION uuid_generate_v7()", schema);
@@ -77,7 +95,9 @@ public sealed partial class LiquibaseChangelogTests
     {
         // Arrange
         var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "004-workouts.xml"))
-            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"));
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "019-target-effort-zone.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "024-learned-weight-steps.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -93,7 +113,7 @@ public sealed partial class LiquibaseChangelogTests
         Assert.Equal("Workouts", workout.GetTableName());
         Assert.Equal("WorkoutExercises", workoutExercise.GetTableName());
         Assert.Equal(4, workoutColumns.Count);
-        Assert.Equal(8, workoutExerciseColumns.Count);
+        Assert.Equal(11, workoutExerciseColumns.Count);
         Assert.All(workoutColumns.Concat(workoutExerciseColumns), column => Assert.Contains($"<column name=\"{column}\"", schema));
         Assert.Contains("<column name=\"Id\" type=\"uuid\" defaultValueComputed=\"uuid_generate_v7()\">", schema);
     }
@@ -103,7 +123,11 @@ public sealed partial class LiquibaseChangelogTests
     {
         // Arrange
         var schema = File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "006-workout-sessions.xml"))
-            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"));
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "007-smart-training.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "016-session-workout-name.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "017-session-readiness.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "020-session-rating.xml"))
+            + File.ReadAllText(Path.Combine(ChangelogDirectory, "changes", "025-session-early-limit.xml"));
         var options = new DbContextOptionsBuilder<GymRatDbContext>()
             .UseNpgsql("Host=localhost;Database=gymrat_model_check")
             .Options;
@@ -118,11 +142,14 @@ public sealed partial class LiquibaseChangelogTests
         // Assert
         Assert.Equal("WorkoutSessions", session.GetTableName());
         Assert.Equal("SessionSets", set.GetTableName());
-        Assert.Equal(6, sessionColumns.Count);
-        Assert.Equal(10, setColumns.Count);
+        Assert.Equal(11, sessionColumns.Count);
+        Assert.Equal(14, setColumns.Count);
         Assert.All(sessionColumns.Concat(setColumns), column => Assert.Contains($"<column name=\"{column}\"", schema));
         Assert.Contains("<column name=\"Id\" type=\"uuid\" defaultValueComputed=\"uuid_generate_v7()\">", schema);
         Assert.Contains("onDelete=\"SET NULL\"", schema);
+        Assert.Contains("CHECK (\"Readiness\" IS NULL OR \"Readiness\" BETWEEN 1 AND 5)", schema);
+        Assert.Contains("CHECK (\"SessionRpe\" IS NULL OR \"SessionRpe\" BETWEEN 0 AND 10)", schema);
+        Assert.Contains("CHECK (\"DurationOverrideSeconds\" IS NULL OR \"DurationOverrideSeconds\" &gt; 0)", schema);
     }
 
     [Fact]
@@ -177,6 +204,9 @@ public sealed partial class LiquibaseChangelogTests
         return directory?.FullName ?? throw new InvalidOperationException("infra directory was not found above the test output directory.");
     }
 
+    [GeneratedRegex("<changeSet\\s+id=\"([^\"]+)\"")]
+    private static partial Regex ChangeSetIdRegex();
+
     [GeneratedRegex("<include file=\"([^\"]+)\"")]
     private static partial Regex IncludedFileRegex();
 
@@ -188,4 +218,21 @@ public sealed partial class LiquibaseChangelogTests
 
     [GeneratedRegex("^\"([0-9a-f-]{36})\",\"((?:[^\"]|\"\")*)\"", RegexOptions.Multiline)]
     private static partial Regex SeedRowRegex();
+
+    [Theory]
+    [InlineData("exercise-catalog.csv", "e0efcb90d2e518af92c5afbb17a72b5613cf6c0905b3421b70e7bed5803fdb48")]
+    [InlineData("exercise-instructions.csv", "59b16c4eb4a8970491e217d907dd84d5bae9642bf3ed50c9fb60494e8980d12c")]
+    public void SeedFile_IsUnchangedBecauseItsChangesetWasAlreadyApplied(string file, string expectedHash)
+    {
+        // Arrange
+        var text = File.ReadAllText(Path.Combine(ChangelogDirectory, "data", file)).Replace("\r\n", "\n");
+
+        // Act
+        var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text)));
+
+        // Assert
+        Assert.True(
+            expectedHash == hash,
+            $"{file} changed. It was applied by an earlier database change, so add a new changeset that corrects the data instead of editing the file.");
+    }
 }

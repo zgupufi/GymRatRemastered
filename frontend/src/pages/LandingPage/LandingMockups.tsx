@@ -1,4 +1,5 @@
 import { ArrowLeft, ArrowUp, Bot, Check, Clock, Search, TrendingUp } from 'lucide-react'
+import '../../components/ui/Chip.css'
 
 type SetState = 'done' | 'current' | 'next'
 
@@ -109,14 +110,14 @@ export function WorkoutCardMockup() {
 
 const chartWidth = 436
 const chartHeight = 220
-const chartValues = [92, 95, 94, 99, 103, 102, 108, 111, 110, 115, 118]
+const chartValues = [39.5, 40, 39.5, 41, 42, 41.5, 43, 43.5, 43, 44, 45]
 const chartTop = 6.5
 const chartBottom = chartHeight - 6.5
 
 function chartPoints() {
   return chartValues.map((value, index) => ({
     x: 4 + (index * (chartWidth - 12)) / (chartValues.length - 1),
-    y: chartBottom - ((value - 88) / 32) * (chartBottom - chartTop),
+    y: chartBottom - ((value - 38) / 8) * (chartBottom - chartTop),
   }))
 }
 
@@ -148,7 +149,7 @@ export function ProgressChartMockup() {
           <span className="mock__chart-sub">Estimated 1 rep max (kg)</span>
         </span>
         <span className="mock__chart-stat">
-          <span className="mock__chart-value">118 kg</span>
+          <span className="mock__chart-value">45 kg</span>
           <span className="mock__chart-delta">
             <TrendingUp size={12} strokeWidth={2.5} />
             +14%
@@ -167,7 +168,7 @@ export function ProgressChartMockup() {
       </div>
       <div className="mock__chart">
         <span className="mock__chart-y">
-          {['120', '112', '104', '96', '88'].map((label) => (
+          {['46', '44', '42', '40', '38'].map((label) => (
             <span key={label}>{label}</span>
           ))}
         </span>
@@ -214,18 +215,14 @@ export function CoachChatMockup() {
           <span className="chat__suggestion-eyebrow">Suggested change</span>
           <strong>Bench press · Push day</strong>
           <span className="chat__suggestion-change">
-            <span>Sets</span>
-            <span>
-              <s>4</s> → <strong>5</strong>
-            </span>
-          </span>
-          <span className="chat__suggestion-change">
             <span>Reps</span>
             <span>
-              <s>8–10</s> → <strong>5–8</strong>
+              <s>8–10</s> → <strong>6–8</strong>
             </span>
           </span>
-          <span className="chat__suggestion-why">Lower reps with a fifth set lets you add load without extra fatigue.</span>
+          <span className="chat__suggestion-why">
+            One change at a time: fewer reps let you add load, and your sets stay the same.
+          </span>
           <span className="chat__suggestion-actions">
             <span className="chat__suggestion-apply">Apply</span>
             <span>Not now</span>

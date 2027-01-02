@@ -12,6 +12,7 @@ public class UsersService(
     IUsersRepository usersRepository,
     IPasswordHasher passwordHasher,
     ILoginAttemptLimiter loginAttemptLimiter,
+    IDeletedAccountRegistry deletedAccountRegistry,
     TimeProvider timeProvider) : IUsersService
 {
     public async Task<UserProfileDto> GetProfileAsync(Guid userId, CancellationToken cancellationToken)
@@ -31,6 +32,7 @@ public class UsersService(
             userId,
             request.WeightUnit ?? user.WeightUnit,
             request.DefaultRestTimeSeconds ?? user.DefaultRestTimeSeconds,
+            request.TrainingLevel ?? user.TrainingLevel,
             cancellationToken);
     }
 
@@ -48,6 +50,8 @@ public class UsersService(
         await ConfirmPasswordAsync(userId, request.Password, cancellationToken);
 
         await usersRepository.DeleteAsync(userId, cancellationToken);
+
+        deletedAccountRegistry.Add(userId);
     }
 
     private async Task ConfirmPasswordAsync(Guid userId, string password, CancellationToken cancellationToken)
@@ -55,13 +59,15 @@ public class UsersService(
         var user = await usersRepository.GetByIdAsync(userId, cancellationToken)
             ?? throw new BusinessLogicException(ErrorCodes.UserNotFound);
 
-        loginAttemptLimiter.RegisterAttempt(user.Email);
+        var attemptKey = $"confirm:{userId}";
+
+        loginAttemptLimiter.RegisterAttempt(attemptKey);
 
         if (!passwordHasher.Verify(password, user.PasswordHash, user.PasswordSalt))
         {
             throw new BusinessLogicException(ErrorCodes.InvalidPassword);
         }
 
-        loginAttemptLimiter.Reset(user.Email);
+        loginAttemptLimiter.Reset(attemptKey);
     }
 }

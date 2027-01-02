@@ -44,6 +44,7 @@ public class AuthService(
             FirstName = request.FirstName.Trim(),
             LastName = string.IsNullOrWhiteSpace(request.LastName) ? null : request.LastName.Trim(),
             WeightUnit = request.WeightUnit,
+            TrainingLevel = request.TrainingLevel,
             CreatedAt = timeProvider.GetUtcNow(),
         };
 
@@ -57,7 +58,7 @@ public class AuthService(
     {
         var email = request.Email.NormalizeEmail();
 
-        loginAttemptLimiter.RegisterAttempt(email);
+        loginAttemptLimiter.RegisterAttempt($"login:{email}");
 
         var user = await usersRepository.GetByEmailAsync(email, cancellationToken);
 
@@ -66,7 +67,7 @@ public class AuthService(
             throw new BusinessLogicException(ErrorCodes.InvalidCredentials);
         }
 
-        loginAttemptLimiter.Reset(email);
+        loginAttemptLimiter.Reset($"login:{email}");
 
         var now = timeProvider.GetUtcNow();
 
@@ -97,14 +98,16 @@ public class AuthService(
             throw new BusinessLogicException(ErrorCodes.InvalidRefreshToken);
         }
 
-        var reuseGrace = TimeSpan.FromSeconds(refreshTokenOptions.Value.ReuseGraceSeconds);
-
-        if (stored.RotatedAt is { } rotatedAt && now - rotatedAt > reuseGrace)
+        if (stored.SupersededAt is not null)
         {
             await refreshTokensRepository.RevokeFamilyAsync(stored.FamilyId, now, cancellationToken);
 
             throw new BusinessLogicException(ErrorCodes.InvalidRefreshToken);
         }
+
+        var reuseGrace = TimeSpan.FromSeconds(refreshTokenOptions.Value.ReuseGraceSeconds);
+        var lateByTime = stored.RotatedAt is { } rotatedAt && now - rotatedAt > reuseGrace;
+        var lateByCount = stored.RotationCount >= MaxRotations;
 
         var user = await usersRepository.GetByIdAsync(stored.UserId, cancellationToken)
             ?? throw new BusinessLogicException(ErrorCodes.InvalidRefreshToken);
@@ -114,13 +117,35 @@ public class AuthService(
         var slidingExpiry = now.AddDays(settings.LifetimeDays);
         var absoluteExpiry = stored.SessionStartedAt.AddDays(settings.AbsoluteLifetimeDays);
         var expiresAt = slidingExpiry < absoluteExpiry ? slidingExpiry : absoluteExpiry;
-        var successor = CreateToken(user.Id, stored.FamilyId, generated.Hash, stored.SessionStartedAt, now, expiresAt);
+        var successor = CreateToken(user.Id, stored.FamilyId, generated.Hash, stored.SessionStartedAt, now, expiresAt, stored.Id);
+
+        if (lateByTime || lateByCount)
+        {
+            var outcome = await refreshTokensRepository.TrySupersedeAndRotateAsync(stored.Id, successor, now, now - reuseGrace, cancellationToken);
+
+            if (outcome != SupersedeOutcome.Superseded)
+            {
+                if (lateByTime || outcome == SupersedeOutcome.SuccessorUsed)
+                {
+                    await refreshTokensRepository.RevokeFamilyAsync(stored.FamilyId, now, cancellationToken);
+                }
+
+                throw new BusinessLogicException(ErrorCodes.InvalidRefreshToken);
+            }
+
+            return await CompleteRefreshAsync(user, stored, generated.Token, expiresAt, now, cancellationToken);
+        }
 
         if (!await refreshTokensRepository.TryRotateAsync(stored.Id, successor, now, MaxRotations, cancellationToken))
         {
             throw new BusinessLogicException(ErrorCodes.InvalidRefreshToken);
         }
 
+        return await CompleteRefreshAsync(user, stored, generated.Token, expiresAt, now, cancellationToken);
+    }
+
+    private async Task<AuthSession> CompleteRefreshAsync(User user, RefreshToken stored, string token, DateTimeOffset expiresAt, DateTimeOffset now, CancellationToken cancellationToken)
+    {
         if (await refreshTokensRepository.IsFamilyRevokedAsync(stored.FamilyId, cancellationToken))
         {
             await refreshTokensRepository.RevokeFamilyAsync(stored.FamilyId, now, cancellationToken);
@@ -128,7 +153,7 @@ public class AuthService(
             throw new BusinessLogicException(ErrorCodes.InvalidRefreshToken);
         }
 
-        return new AuthSession(tokenGenerator.Generate(user), generated.Token, expiresAt);
+        return new AuthSession(tokenGenerator.Generate(user), token, expiresAt);
     }
 
     public async Task LogoutAsync(string? refreshToken, CancellationToken cancellationToken)
@@ -152,7 +177,8 @@ public class AuthService(
         string tokenHash,
         DateTimeOffset sessionStartedAt,
         DateTimeOffset createdAt,
-        DateTimeOffset expiresAt)
+        DateTimeOffset expiresAt,
+        Guid? parentId = null)
     {
         return new RefreshToken
         {
@@ -162,6 +188,7 @@ public class AuthService(
             SessionStartedAt = sessionStartedAt,
             CreatedAt = createdAt,
             ExpiresAt = expiresAt,
+            ParentId = parentId,
         };
     }
 }

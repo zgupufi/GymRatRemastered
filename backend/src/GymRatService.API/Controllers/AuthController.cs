@@ -12,7 +12,7 @@ namespace GymRatService.API.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public class AuthController(IAuthService authService, RefreshTokenCookie refreshTokenCookie) : ControllerBase
+public class AuthController(IAuthService authService, IPasswordResetService passwordResetService, RefreshTokenCookie refreshTokenCookie) : ControllerBase
 {
     [AllowAnonymous]
     [HttpPost("register")]
@@ -27,7 +27,7 @@ public class AuthController(IAuthService authService, RefreshTokenCookie refresh
     [AllowAnonymous]
     [HttpPost("login")]
     [EnableRateLimiting(RateLimitingExtensions.LoginPolicy)]
-    public async Task<IActionResult> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
+    public async Task<ActionResult<LoginResponse>> LoginAsync(LoginRequest request, CancellationToken cancellationToken)
     {
         var response = await authService.LoginAsync(request, cancellationToken);
 
@@ -37,10 +37,20 @@ public class AuthController(IAuthService authService, RefreshTokenCookie refresh
     }
 
     [AllowAnonymous]
+    [HttpPost("reset-password")]
+    [EnableRateLimiting(RateLimitingExtensions.LoginPolicy)]
+    public async Task<IActionResult> ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken)
+    {
+        await passwordResetService.ResetPasswordAsync(request, cancellationToken);
+
+        return NoContent();
+    }
+
+    [AllowAnonymous]
     [HttpPost("refresh")]
     [ServiceFilter(typeof(AllowedOriginFilter))]
     [EnableRateLimiting(RateLimitingExtensions.RefreshPolicy)]
-    public async Task<IActionResult> RefreshAsync(CancellationToken cancellationToken)
+    public async Task<ActionResult<LoginResponse>> RefreshAsync(CancellationToken cancellationToken)
     {
         var response = await authService.RefreshAsync(refreshTokenCookie.Read(Request), cancellationToken);
 
@@ -52,7 +62,7 @@ public class AuthController(IAuthService authService, RefreshTokenCookie refresh
     [AllowAnonymous]
     [HttpPost("logout")]
     [ServiceFilter(typeof(AllowedOriginFilter))]
-    [EnableRateLimiting(RateLimitingExtensions.RefreshPolicy)]
+    [EnableRateLimiting(RateLimitingExtensions.LogoutPolicy)]
     public async Task<IActionResult> LogoutAsync(CancellationToken cancellationToken)
     {
         await authService.LogoutAsync(refreshTokenCookie.Read(Request), cancellationToken);

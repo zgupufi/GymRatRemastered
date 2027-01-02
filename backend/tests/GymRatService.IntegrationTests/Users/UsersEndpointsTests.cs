@@ -3,6 +3,8 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using GymRatService.Common.DTOs.Auth;
+using GymRatService.Common.DTOs.Export;
+using GymRatService.Common.DTOs.Exercises;
 using GymRatService.Common.DTOs.Users;
 using GymRatService.Common.Enums;
 using GymRatService.Common.DTOs.Sessions;
@@ -65,7 +67,9 @@ public sealed class UsersEndpointsTests : IDisposable
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var profile = await response.Content.ReadFromJsonAsync<UserProfileDto>();
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Pounds, 90), profile);
+        Assert.NotNull(profile);
+        Assert.NotEqual(Guid.Empty, profile.Id);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Pounds, 90, null), profile);
     }
 
     [Theory]
@@ -116,7 +120,7 @@ public sealed class UsersEndpointsTests : IDisposable
         var client = _factory.CreateClient();
 
         // Act
-        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(WeightUnit.Pounds, 120));
+        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(WeightUnit.Pounds, 120, null));
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -134,14 +138,16 @@ public sealed class UsersEndpointsTests : IDisposable
         var client = _factory.CreateBearerClient(accessToken);
 
         // Act
-        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(WeightUnit.Pounds, 150));
+        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(WeightUnit.Pounds, 150, null));
 
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Pounds, 150), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Pounds, 150, null), profile);
         var otherProfile = await _factory.CreateBearerClient(otherAccessToken).GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Other", null, "other@example.com", WeightUnit.Kilograms, 90), otherProfile);
+        Assert.NotNull(otherProfile);
+        Assert.Equal(new UserProfileDto(otherProfile.Id, "Other", null, "other@example.com", WeightUnit.Kilograms, 90, null), otherProfile);
     }
 
     [Theory]
@@ -167,7 +173,87 @@ public sealed class UsersEndpointsTests : IDisposable
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", expectedWeightUnit, expectedDefaultRestTimeSeconds), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", expectedWeightUnit, expectedDefaultRestTimeSeconds, null), profile);
+    }
+
+    [Theory]
+    [InlineData("Beginner", TrainingLevel.Beginner)]
+    [InlineData("Intermediate", TrainingLevel.Intermediate)]
+    [InlineData("Advanced", TrainingLevel.Advanced)]
+    public async Task UpdateUserSettings_StoresTheTrainingLevelAndKeepsItWhenNotSentAgain(string level, TrainingLevel expected)
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        // Act
+        var response = await client.PatchAsync(
+            "/api/users/me/settings",
+            new StringContent($"{{\"trainingLevel\":\"{level}\"}}", Encoding.UTF8, "application/json"));
+        var secondResponse = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(null, 120, null));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, secondResponse.StatusCode);
+        var body = await client.GetStringAsync("/api/users/me");
+        Assert.Contains($"\"trainingLevel\":\"{level}\"", body);
+        var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Kilograms, 120, expected), profile);
+        var export = await client.GetFromJsonAsync<UserExportDto>("/api/users/me/export");
+        Assert.Equal(expected, export?.Profile.TrainingLevel);
+    }
+
+    [Fact]
+    public async Task UpdateUserSettings_ReturnsBadRequest_WhenTheTrainingLevelIsUnknown()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        // Act
+        var response = await client.PatchAsJsonAsync(
+            "/api/users/me/settings",
+            new UpdateUserSettingsRequest(null, null, (TrainingLevel)7));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
+        Assert.NotNull(error);
+        Assert.Equal(ErrorCodes.InvalidRequest, error.Code);
+        var validationError = Assert.Single(error.Errors!);
+        Assert.Equal(new ValidationError("TrainingLevel", "'Training Level' has a range of values which does not include '7'."), validationError);
+        var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
+    }
+
+    [Fact]
+    public async Task UpdateUserSettings_ReturnsBadRequest_WhenTheTrainingLevelNameDoesNotExist()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        // Act
+        var response = await client.PatchAsync(
+            "/api/users/me/settings",
+            new StringContent("{\"trainingLevel\":\"Elite\"}", Encoding.UTF8, "application/json"));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("\"$.trainingLevel\"", body);
+        Assert.Contains("The JSON value could not be converted", body);
+        var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
+        Assert.Null(profile?.TrainingLevel);
     }
 
     [Fact]
@@ -180,7 +266,7 @@ public sealed class UsersEndpointsTests : IDisposable
         var client = _factory.CreateBearerClient(accessToken);
 
         // Act
-        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest((WeightUnit)5, 601));
+        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest((WeightUnit)5, 601, null));
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -194,7 +280,8 @@ public sealed class UsersEndpointsTests : IDisposable
             new ValidationError("DefaultRestTimeSeconds", "'Default Rest Time Seconds' must be between 30 and 600. You entered 601."),
         ], error.Errors);
         var profile = await client.GetFromJsonAsync<UserProfileDto>("/api/users/me");
-        Assert.Equal(new UserProfileDto("Ana", null, "ana@example.com", WeightUnit.Kilograms, 90), profile);
+        Assert.NotNull(profile);
+        Assert.Equal(new UserProfileDto(profile.Id, "Ana", null, "ana@example.com", WeightUnit.Kilograms, 90, null), profile);
     }
 
     [Fact]
@@ -208,7 +295,7 @@ public sealed class UsersEndpointsTests : IDisposable
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd("ro");
 
         // Act
-        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(null, 10));
+        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(null, 10, null));
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -233,7 +320,7 @@ public sealed class UsersEndpointsTests : IDisposable
         client.DefaultRequestHeaders.AcceptLanguage.ParseAdd(language);
 
         // Act
-        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(WeightUnit.Pounds, 120));
+        var response = await client.PatchAsJsonAsync("/api/users/me/settings", new UpdateUserSettingsRequest(WeightUnit.Pounds, 120, null));
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -344,6 +431,44 @@ public sealed class UsersEndpointsTests : IDisposable
     }
 
     [Fact]
+    public async Task ChangePassword_Succeeds_WhenStrangersFailedToLogInAsTheUserFiveTimes()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        for (var attempt = 0; attempt < 5; attempt++)
+        {
+            await _factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("ana@example.com", "wrong-password"));
+        }
+
+        // Act
+        var response = await client.PostAsJsonAsync("/api/users/me/password", new ChangePasswordRequest("password123", "new-password-456"));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetUserProfile_ReturnsUnauthorized_WhenTheAccessTokenExpiredTwoMinutesAgo()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = GymRatApiFactory.CreateAccessToken(
+            DateTime.UtcNow.AddMinutes(-2),
+            new Claim(JwtRegisteredClaimNames.Sub, Guid.CreateVersion7().ToString()));
+        var client = _factory.CreateBearerClient(accessToken);
+
+        // Act
+        var response = await client.GetAsync("/api/users/me");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
     public async Task ChangePassword_ReturnsBadRequestWithTooManyAttempts_AfterRepeatedWrongPasswords()
     {
         // Arrange
@@ -363,6 +488,36 @@ public sealed class UsersEndpointsTests : IDisposable
         Assert.NotNull(response);
         var error = await response.Content.ReadFromJsonAsync<ErrorResponse>();
         Assert.Equal(ErrorCodes.TooManyAttempts, error?.Code);
+    }
+
+    [Fact]
+    public async Task DeleteAccount_MakesTheAccessTokenUnusableAtOnce_AndLeavesOtherUsersAlone()
+    {
+        // Arrange
+        await _factory.SeedAsync(_ => { });
+        var accessToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
+        var otherToken = await _factory.RegisterAndLoginAsync(
+            new RegisterRequest("bogdan@example.com", "password123", "Bogdan", null, WeightUnit.Kilograms));
+        var client = _factory.CreateBearerClient(accessToken);
+        var other = _factory.CreateBearerClient(otherToken);
+
+        // Act
+        var deleted = await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/users/me")
+        {
+            Content = JsonContent.Create(new DeleteAccountRequest("password123")),
+        });
+        var profile = await client.GetAsync("/api/users/me");
+        var workouts = await client.GetAsync("/api/workouts");
+        var created = await client.PostAsJsonAsync("/api/workouts", new { });
+        var otherProfile = await other.GetAsync("/api/users/me");
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, profile.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, workouts.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, created.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, otherProfile.StatusCode);
     }
 
     [Fact]
@@ -408,15 +563,22 @@ public sealed class UsersEndpointsTests : IDisposable
         var created = await (await client.PostAsJsonAsync("/api/workouts", new CreateWorkoutRequest("Push Day")))
             .Content.ReadFromJsonAsync<CreateWorkoutResponse>();
         var workoutId = created!.Id;
+        var customExercise = await (await client.PostAsJsonAsync("/api/exercises",
+            new SaveCustomExerciseRequest("Custom press", MuscleGroup.Chest, Equipment.Machine, null, null)))
+            .Content.ReadFromJsonAsync<ExerciseDto>();
         (await client.PutAsJsonAsync(
             $"/api/workouts/{workoutId}/exercises",
-            new ReplaceWorkoutExercisesRequest([new WorkoutExerciseRequest(bench.Id, 3)]))).EnsureSuccessStatusCode();
+            new ReplaceWorkoutExercisesRequest([
+                new WorkoutExerciseRequest(bench.Id, 3),
+                new WorkoutExerciseRequest(customExercise!.Id, 3),
+            ]))).EnsureSuccessStatusCode();
         (await client.PutAsJsonAsync("/api/split/1", new AssignSplitDayRequest(workoutId))).EnsureSuccessStatusCode();
         var started = await (await client.PostAsJsonAsync("/api/sessions", new StartSessionRequest(workoutId)))
             .Content.ReadFromJsonAsync<StartSessionResponse>();
         (await client.PutAsJsonAsync(
             $"/api/sessions/{started!.Id}/exercises/{bench.Id}/sets",
             new SaveExerciseSetsRequest([new SessionSetRequest(8, 60)]))).EnsureSuccessStatusCode();
+        (await client.DeleteAsync($"/api/exercises/{customExercise.Id}")).EnsureSuccessStatusCode();
 
         // Act
         var response = await client.SendAsync(new HttpRequestMessage(HttpMethod.Delete, "/api/users/me")
@@ -427,8 +589,7 @@ public sealed class UsersEndpointsTests : IDisposable
         // Assert
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var profile = await client.GetAsync("/api/users/me");
-        var profileError = await profile.Content.ReadFromJsonAsync<ErrorResponse>();
-        Assert.Equal(ErrorCodes.UserNotFound, profileError?.Code);
+        Assert.Equal(HttpStatusCode.Unauthorized, profile.StatusCode);
         var login = await _factory.CreateClient().PostAsJsonAsync("/api/auth/login", new LoginRequest("ana@example.com", "password123"));
         var loginError = await login.Content.ReadFromJsonAsync<ErrorResponse>();
         Assert.Equal(ErrorCodes.InvalidCredentials, loginError?.Code);
@@ -437,6 +598,7 @@ public sealed class UsersEndpointsTests : IDisposable
         var reRegistered = await _factory.RegisterAndLoginAsync(
             new RegisterRequest("ana@example.com", "password123", "Ana", null, WeightUnit.Kilograms));
         var freshClient = _factory.CreateBearerClient(reRegistered);
+        Assert.Equal(HttpStatusCode.BadRequest, (await freshClient.GetAsync($"/api/exercises/{customExercise.Id}")).StatusCode);
         var freshWorkouts = await freshClient.GetFromJsonAsync<PagedResult<WorkoutSummaryDto>>("/api/workouts");
         Assert.Empty(freshWorkouts!.Items);
         var freshSplit = await freshClient.GetFromJsonAsync<List<SplitDayDto>>("/api/split");

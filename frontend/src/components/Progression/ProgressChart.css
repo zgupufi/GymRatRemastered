@@ -126,3 +126,15 @@
     opacity: 0;
   }
 }
+
+.progress-chart__rough {
+  fill: var(--bg);
+  stroke: var(--emerald);
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.progress-chart__dot--rough {
+  fill: var(--bg);
+  stroke: var(--emerald);
+}

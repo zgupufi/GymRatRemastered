@@ -13,21 +13,39 @@ describe('chatStorage', () => {
   })
 
   it('round-trips the saved entries and clears them', () => {
-    saveChatEntries(entries)
-    expect(loadChatEntries()).toEqual(entries)
+    saveChatEntries('ana', entries)
+    expect(loadChatEntries('ana')).toEqual(entries)
 
     clearChatEntries()
-    expect(loadChatEntries()).toEqual([])
+    expect(loadChatEntries('ana')).toEqual([])
   })
 
-  it.each(['not json', '{"a":1}', '[{"id":"x","kind":"user","content":"Hi"}]', '[null]'])(
-    'ignores invalid stored data %s',
-    (raw) => {
-      sessionStorage.setItem('gymrat_chat_history', raw)
+  it.each([
+    'not json',
+    '{"a":1}',
+    '{"owner":"ana","entries":[{"id":"x","kind":"user","content":"Hi"}]}',
+    '{"owner":"ana","entries":[null]}',
+    '[{"id":0,"kind":"user","content":"Hi"}]',
+    '[]',
+  ])('ignores invalid stored data %s', (raw) => {
+    sessionStorage.setItem('gymrat_chat_history', raw)
 
-      expect(loadChatEntries()).toEqual([])
-    },
-  )
+    expect(loadChatEntries('ana')).toEqual([])
+  })
+
+  it('shows nothing of another owner and removes it', () => {
+    saveChatEntries('ana', entries)
+
+    expect(loadChatEntries('bogdan')).toEqual([])
+    expect(sessionStorage.getItem('gymrat_chat_history')).toBeNull()
+  })
+
+  it('removes a chat stored in the old format', () => {
+    sessionStorage.setItem('gymrat_chat_history', JSON.stringify(entries))
+
+    expect(loadChatEntries('ana')).toEqual([])
+    expect(sessionStorage.getItem('gymrat_chat_history')).toBeNull()
+  })
 
   it('does not throw when storage is unavailable', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
@@ -40,8 +58,8 @@ describe('chatStorage', () => {
       throw new Error('blocked')
     })
 
-    expect(loadChatEntries()).toEqual([])
-    expect(() => saveChatEntries(entries)).not.toThrow()
+    expect(loadChatEntries('ana')).toEqual([])
+    expect(() => saveChatEntries('ana', entries)).not.toThrow()
     expect(() => clearChatEntries()).not.toThrow()
   })
 })

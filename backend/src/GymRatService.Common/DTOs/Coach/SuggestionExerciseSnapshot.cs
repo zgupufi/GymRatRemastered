@@ -5,4 +5,6 @@ public sealed record SuggestionExerciseSnapshot(
     int TargetSets,
     int? RepsMin,
     int? RepsMax,
-    decimal? WeightStepKg);
+    decimal? WeightStepKg,
+    int? RirMin = null,
+    int? RirMax = null);

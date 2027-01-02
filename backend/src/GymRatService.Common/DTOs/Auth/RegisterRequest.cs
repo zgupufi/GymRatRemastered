@@ -7,4 +7,5 @@ public sealed record RegisterRequest(
     string Password,
     string FirstName,
     string? LastName,
-    WeightUnit WeightUnit);
+    WeightUnit WeightUnit,
+    TrainingLevel? TrainingLevel = null);

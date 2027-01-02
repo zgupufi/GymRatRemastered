@@ -21,6 +21,8 @@ function workoutWith(...exerciseIds: string[]): Workout {
       targetSets: 4,
       repsMin: 8,
       repsMax: 12,
+      rirMin: 1,
+      rirMax: 3,
       weightStepKg: 2.5,
       exercise: { id } as Exercise,
     })),
@@ -58,7 +60,10 @@ describe('AddToWorkoutModal', () => {
   })
 
   it('adds the exercise to the chosen workout and closes after a moment', async () => {
-    vi.mocked(getAllWorkoutSummaries).mockResolvedValue([summary, { ...summary, id: 'w2', name: 'Legs', exerciseCount: 0 }])
+    vi.mocked(getAllWorkoutSummaries).mockResolvedValue([
+      summary,
+      { ...summary, id: 'w2', name: 'Legs', exerciseCount: 0 },
+    ])
     vi.mocked(getWorkout).mockResolvedValue(workoutWith('e1'))
     vi.mocked(replaceWorkoutExercises).mockResolvedValue()
     const onClose = renderModal()
@@ -69,10 +74,14 @@ describe('AddToWorkoutModal', () => {
     await userEvent.click(screen.getByRole('button', { name: /Push Day/ }))
 
     expect(await screen.findByText('Added')).toBeInTheDocument()
-    expect(replaceWorkoutExercises).toHaveBeenCalledWith('w1', [
-      { exerciseId: 'e1', targetSets: 4 },
-      { exerciseId: 'e2', targetSets: 3 },
-    ])
+    expect(replaceWorkoutExercises).toHaveBeenCalledWith(
+      'w1',
+      [
+        { exerciseId: 'e1', targetSets: 4 },
+        { exerciseId: 'e2', targetSets: 3 },
+      ],
+      ['e1'],
+    )
     expect(onClose).not.toHaveBeenCalled()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1500)
@@ -89,6 +98,20 @@ describe('AddToWorkoutModal', () => {
 
     expect(await screen.findByText('Added')).toBeInTheDocument()
     expect(replaceWorkoutExercises).not.toHaveBeenCalled()
+  })
+
+  it('says so when the workout was changed on another device', async () => {
+    vi.mocked(getAllWorkoutSummaries).mockResolvedValue([summary])
+    vi.mocked(getWorkout).mockResolvedValue(workoutWith('e1'))
+    vi.mocked(replaceWorkoutExercises).mockRejectedValue(
+      new ApiError(409, 'changed', 'BLException_WorkoutsService_WorkoutChanged'),
+    )
+    renderModal()
+
+    await userEvent.click(await screen.findByRole('button', { name: /Push Day/ }))
+
+    expect(await screen.findByText('This workout was changed on another device. Try again.')).toBeInTheDocument()
+    expect(screen.queryByText('Added')).not.toBeInTheDocument()
   })
 
   it('shows a toast when adding fails', async () => {

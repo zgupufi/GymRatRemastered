@@ -18,10 +18,38 @@ public class UpdateUserSettingsRequestValidatorTests
     public async Task Validate_Passes_WhenTheRequestIsValid(WeightUnit? weightUnit, int? defaultRestTimeSeconds)
     {
         // Act
-        var result = await _validator.ValidateAsync(new UpdateUserSettingsRequest(weightUnit, defaultRestTimeSeconds));
+        var result = await _validator.ValidateAsync(new UpdateUserSettingsRequest(weightUnit, defaultRestTimeSeconds, null));
 
         // Assert
         Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(TrainingLevel.Beginner)]
+    [InlineData(TrainingLevel.Intermediate)]
+    [InlineData(TrainingLevel.Advanced)]
+    public async Task Validate_Passes_ForEveryTrainingLevel(TrainingLevel trainingLevel)
+    {
+        // Act
+        var result = await _validator.ValidateAsync(new UpdateUserSettingsRequest(null, null, trainingLevel));
+
+        // Assert
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public async Task Validate_Fails_WhenTheTrainingLevelIsUnknown()
+    {
+        // Arrange
+        CultureInfo.CurrentUICulture = new CultureInfo("en");
+
+        // Act
+        var result = await _validator.ValidateAsync(new UpdateUserSettingsRequest(null, null, (TrainingLevel)7));
+
+        // Assert
+        var error = Assert.Single(result.Errors);
+        Assert.Equal("TrainingLevel", error.PropertyName);
+        Assert.Equal("'Training Level' has a range of values which does not include '7'.", error.ErrorMessage);
     }
 
     [Theory]
@@ -33,7 +61,7 @@ public class UpdateUserSettingsRequestValidatorTests
         CultureInfo.CurrentUICulture = new CultureInfo("en");
 
         // Act
-        var result = await _validator.ValidateAsync(new UpdateUserSettingsRequest(null, defaultRestTimeSeconds));
+        var result = await _validator.ValidateAsync(new UpdateUserSettingsRequest(null, defaultRestTimeSeconds, null));
 
         // Assert
         var error = Assert.Single(result.Errors);
@@ -45,7 +73,7 @@ public class UpdateUserSettingsRequestValidatorTests
     public async Task Validate_ReportsEveryFailingRule()
     {
         // Act
-        var result = await _validator.ValidateAsync(new UpdateUserSettingsRequest((WeightUnit)5, 0));
+        var result = await _validator.ValidateAsync(new UpdateUserSettingsRequest((WeightUnit)5, 0, null));
 
         // Assert
         Assert.Equal(

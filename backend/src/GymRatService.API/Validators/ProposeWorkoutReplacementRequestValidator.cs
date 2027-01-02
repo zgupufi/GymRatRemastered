@@ -27,6 +27,6 @@ public class ProposeWorkoutReplacementRequestValidator : AbstractValidator<Propo
             .When(request => request.Exercises is not null);
 
         RuleForEach(request => request.Exercises)
-            .SetValidator(new WorkoutExerciseRequestValidator());
+            .SetValidator(new ReplacementExerciseRequestValidator());
     }
 }

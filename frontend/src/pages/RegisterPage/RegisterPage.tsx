@@ -1,11 +1,13 @@
-import { useState, type FormEvent } from 'react'
-import { ArrowRight, Lock, Mail, User } from 'lucide-react'
+import { useId, useState, type FormEvent } from 'react'
+import { ArrowRight, Mail, User } from 'lucide-react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { WeightUnit } from '../../api/auth'
 import { ApiError } from '../../api/client'
 import { friendlyErrorMessage } from '../../api/errors'
+import type { TrainingLevel } from '../../api/users'
 import { LoginAfterRegisterError, useAuth } from '../../auth/AuthContext'
 import {
+  MAXIMUM_PASSWORD_LENGTH,
   MINIMUM_PASSWORD_LENGTH,
   validateEmail,
   validateFirstName,
@@ -13,6 +15,8 @@ import {
   validateNewPassword,
 } from '../../auth/validation'
 import { AuthBanner, AuthLayout } from '../../components/auth/AuthLayout'
+import { TrainingLevelOptions } from '../../components/TrainingLevel/TrainingLevelOptions'
+import { PasswordInput } from '../../components/auth/PasswordInput'
 import { Button } from '../../components/ui/Button'
 import { Input } from '../../components/ui/Input'
 import { SegmentedControl } from '../../components/ui/SegmentedControl'
@@ -43,6 +47,8 @@ export function RegisterPage() {
   const navigate = useNavigate()
   const [values, setValues] = useState<Record<Field, string>>({ firstName: '', lastName: '', email: '', password: '' })
   const [unit, setUnit] = useState<UnitChoice>('kg')
+  const [trainingLevel, setTrainingLevel] = useState<TrainingLevel>('Intermediate')
+  const levelId = useId()
   const [touched, setTouched] = useState<Record<Field, boolean>>({
     firstName: false,
     lastName: false,
@@ -89,10 +95,11 @@ export function RegisterPage() {
         firstName: values.firstName.trim(),
         lastName: values.lastName.trim() || null,
         weightUnit: unit === 'kg' ? WeightUnit.Kilograms : WeightUnit.Pounds,
+        trainingLevel,
       })
     } catch (error) {
       if (error instanceof LoginAfterRegisterError) {
-        navigate('/login', { replace: true, state: { notice: ACCOUNT_CREATED } })
+        void navigate('/login', { replace: true, state: { notice: ACCOUNT_CREATED } })
         return
       }
       if (error instanceof ApiError && error.code === EMAIL_EXISTS_CODE) {
@@ -160,7 +167,8 @@ export function RegisterPage() {
             label="Email"
             type="email"
             name="email"
-            autoComplete="email"
+            id="register-email"
+            autoComplete="username"
             placeholder="name@example.com"
             icon={<Mail size={20} />}
             value={values.email}
@@ -168,14 +176,9 @@ export function RegisterPage() {
             onChange={(event) => update('email', event.target.value)}
             onBlur={() => touch('email')}
           />
-          <Input
-            label="Password"
-            type="password"
-            name="password"
+          <PasswordInput
             autoComplete="new-password"
-            placeholder="••••••••"
-            icon={<Lock size={20} />}
-            hint={`At least ${MINIMUM_PASSWORD_LENGTH} characters`}
+            hint={`Use ${MINIMUM_PASSWORD_LENGTH} to ${MAXIMUM_PASSWORD_LENGTH} characters.`}
             value={values.password}
             error={errorFor('password')}
             onChange={(event) => update('password', event.target.value)}
@@ -184,6 +187,20 @@ export function RegisterPage() {
           <div className="auth__group">
             <span className="auth__group-label">Weight unit</span>
             <SegmentedControl label="Weight unit" options={UNIT_OPTIONS} value={unit} onChange={setUnit} wide />
+          </div>
+          <div className="auth__group">
+            <span id={`${levelId}-label`} className="auth__group-label">
+              Training level
+            </span>
+            <TrainingLevelOptions
+              value={trainingLevel}
+              onChange={setTrainingLevel}
+              labelledBy={`${levelId}-label`}
+              describedBy={`${levelId}-hint`}
+            />
+            <span id={`${levelId}-hint`} className="auth__group-hint">
+              Your lifting experience. You can change it later in Settings.
+            </span>
           </div>
         </fieldset>
         <Button type="submit" size="lg" fullWidth loading={loading} className="auth__submit">

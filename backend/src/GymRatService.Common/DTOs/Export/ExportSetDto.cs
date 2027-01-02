@@ -11,4 +11,8 @@ public sealed record ExportSetDto(
     int? RepsInReserve,
     decimal? TargetWeightKg,
     int? TargetReps,
-    ProgressionReason? TargetReason);
+    ProgressionReason? TargetReason,
+    bool HitLimitEarly = false,
+    int? PlannedSets = null,
+    int? PlannedRepsMin = null,
+    int? PlannedRirMin = null);

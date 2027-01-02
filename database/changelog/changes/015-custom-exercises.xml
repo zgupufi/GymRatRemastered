@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="015-custom-exercises" author="gymrat">
+        <addColumn tableName="Exercises">
+            <column name="OwnerId" type="uuid" />
+            <column name="NormalizedName" type="varchar(400)" />
+            <column name="Note" type="varchar(2000)" />
+            <column name="ArchivedAt" type="timestamp with time zone" />
+        </addColumn>
+        <addForeignKeyConstraint baseTableName="Exercises" baseColumnNames="OwnerId"
+            referencedTableName="Users" referencedColumnNames="Id"
+            constraintName="FK_Exercises_Users_OwnerId" onDelete="CASCADE" />
+        <sql>
+            ALTER TABLE "Exercises"
+                ALTER COLUMN "Difficulty" DROP NOT NULL,
+                ALTER COLUMN "MovementPattern" DROP NOT NULL,
+                ADD CONSTRAINT "CK_Exercises_Ownership" CHECK (
+                    ("OwnerId" IS NULL AND "NormalizedName" IS NULL AND "Note" IS NULL
+                        AND "ArchivedAt" IS NULL AND "Difficulty" IS NOT NULL AND "MovementPattern" IS NOT NULL)
+                    OR ("OwnerId" IS NOT NULL AND "NormalizedName" IS NOT NULL));
+
+            DROP INDEX "IX_Exercises_Name";
+            CREATE UNIQUE INDEX "IX_Exercises_Name" ON "Exercises" ("Name") WHERE "OwnerId" IS NULL;
+            CREATE INDEX "IX_Exercises_OwnerId" ON "Exercises" ("OwnerId");
+            CREATE UNIQUE INDEX "IX_Exercises_OwnerId_NormalizedName"
+                ON "Exercises" ("OwnerId", "NormalizedName")
+                WHERE "OwnerId" IS NOT NULL;
+
+            ALTER TABLE "Exercises" RENAME TO "ExerciseCards";
+            CREATE VIEW "Exercises" AS
+                SELECT "Id", "Name", "MainMuscle", "Equipment", "Difficulty", "MovementPattern", "YoutubeLink"
+                FROM "ExerciseCards" WHERE "OwnerId" IS NULL;
+        </sql>
+        <rollback>
+            <sql splitStatements="false">
+                DO $$
+                BEGIN
+                    IF EXISTS (SELECT 1 FROM "ExerciseCards" WHERE "OwnerId" IS NOT NULL) THEN
+                        RAISE EXCEPTION 'Custom exercises exist; rollback would lose ownership and history.';
+                    END IF;
+                END $$;
+            </sql>
+            <sql>
+                DROP VIEW "Exercises";
+                ALTER TABLE "ExerciseCards" RENAME TO "Exercises";
+                DROP INDEX "IX_Exercises_OwnerId_NormalizedName";
+                DROP INDEX "IX_Exercises_OwnerId";
+                DROP INDEX "IX_Exercises_Name";
+                CREATE UNIQUE INDEX "IX_Exercises_Name" ON "Exercises" ("Name");
+
+                ALTER TABLE "Exercises"
+                    DROP CONSTRAINT "CK_Exercises_Ownership",
+                    DROP COLUMN "ArchivedAt",
+                    DROP COLUMN "Note",
+                    DROP COLUMN "NormalizedName",
+                    DROP COLUMN "OwnerId",
+                    ALTER COLUMN "MovementPattern" SET NOT NULL,
+                    ALTER COLUMN "Difficulty" SET NOT NULL;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

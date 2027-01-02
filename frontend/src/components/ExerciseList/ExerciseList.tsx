@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Search } from 'lucide-react'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router-dom'
 import { friendlyErrorMessage } from '../../api/errors'
 import { MUSCLE_GROUPS, searchExercises, type Exercise } from '../../api/exercises'
+import type { PagedResult } from '../../api/pagination'
 import { AddToWorkoutModal } from '../AddToWorkoutModal/AddToWorkoutModal'
+import { CustomExerciseForm } from '../CustomExerciseForm/CustomExerciseForm'
 import { ExerciseCard } from '../ExerciseCard/ExerciseCard'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
@@ -11,6 +14,13 @@ import './ExerciseList.css'
 
 const PAGE_SIZE = 24
 const SEARCH_DELAY_MS = 300
+const MAX_PAGES = 20
+const SCROLL_KEY = 'exercise-list-scroll:'
+
+function readPages(value: string | null): number {
+  const pages = Number(value)
+  return value !== null && Number.isInteger(pages) && pages >= 1 && pages <= MAX_PAGES ? pages : 1
+}
 
 type Status = 'loading' | 'ready' | 'error'
 
@@ -50,14 +60,22 @@ interface MoreState {
 }
 
 export function ExerciseList() {
-  const [input, setInput] = useState('')
-  const [term, setTerm] = useState('')
-  const [muscle, setMuscle] = useState('')
+  const navigate = useNavigate()
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const [params, setParams] = useSearchParams()
+  const term = params.get('q') ?? ''
+  const requestedMuscle = params.get('muscle') ?? ''
+  const muscle = MUSCLE_GROUPS.some((group) => group === requestedMuscle) ? requestedMuscle : ''
+  const pagesRef = useRef(1)
+  const scrolled = useRef(false)
+  const [input, setInput] = useState(term)
   const [reloadKey, setReloadKey] = useState(0)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
   const [more, setMore] = useState<MoreState | null>(null)
   const [addingId, setAddingId] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
   const controller = useRef<AbortController | null>(null)
 
   const queryKey = [term, muscle, reloadKey].join('|')
@@ -68,22 +86,76 @@ export function ExerciseList() {
   const moreFailed = more !== null && more.key === queryKey && more.failed
   const errorMessage = failure?.message ?? ''
 
+  const requestedPages = readPages(params.get('pages'))
   useEffect(() => {
-    const timer = setTimeout(() => setTerm(input), SEARCH_DELAY_MS)
+    pagesRef.current = requestedPages
+  }, [requestedPages])
+
+  const updateParams = useCallback(
+    (changes: Record<string, string>) => {
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          for (const [name, value] of Object.entries(changes)) {
+            if (value === '' || (name === 'pages' && value === '1')) {
+              next.delete(name)
+            } else {
+              next.set(name, value)
+            }
+          }
+          return next
+        },
+        { replace: true },
+      )
+    },
+    [setParams],
+  )
+
+  useEffect(() => {
+    if (input.trim() === term) {
+      return
+    }
+    const timer = setTimeout(() => updateParams({ q: input.trim(), pages: '1' }), SEARCH_DELAY_MS)
     return () => clearTimeout(timer)
-  }, [input])
+  }, [input, term, updateParams])
 
   useEffect(() => {
     const request = new AbortController()
     controller.current = request
-    searchExercises({ term, muscle, sortBy: 'MainMuscle', page: 1, pageSize: PAGE_SIZE }, request.signal)
-      .then((result) => setLoaded({ key: queryKey, items: result.items, total: result.totalCount, page: 1 }))
+    const pages = pagesRef.current
+    Promise.allSettled(
+      Array.from({ length: pages }, (_, index) =>
+        searchExercises({ term, muscle, sortBy: 'MainMuscle', page: index + 1, pageSize: PAGE_SIZE }, request.signal),
+      ),
+    )
+      .then((outcomes) => {
+        const results: PagedResult<Exercise>[] = []
+        for (const outcome of outcomes) {
+          if (outcome.status === 'rejected') {
+            if (results.length === 0) {
+              throw outcome.reason
+            }
+            break
+          }
+          results.push(outcome.value)
+        }
+        setLoaded({
+          key: queryKey,
+          items: results.flatMap((result) => result.items),
+          total: results[0].totalCount,
+          page: results.length,
+        })
+      })
       .catch((error: unknown) => {
         if (!request.signal.aborted) {
           setFailure({ key: queryKey, message: friendlyErrorMessage(error) })
         }
       })
-    return () => controller.current?.abort()
+    return () => {
+      controller.current?.abort()
+      setFailure(null)
+      setMore(null)
+    }
   }, [term, muscle, queryKey])
 
   const loadMore = useCallback(() => {
@@ -95,27 +167,49 @@ export function ExerciseList() {
     setMore({ key: queryKey, failed: false })
     searchExercises({ term, muscle, sortBy: 'MainMuscle', page: loaded.page + 1, pageSize: PAGE_SIZE }, request.signal)
       .then((result) => {
-        setLoaded({ key: queryKey, items: [...loaded.items, ...result.items], total: result.totalCount, page: result.page })
+        setLoaded({
+          key: queryKey,
+          items: [...loaded.items, ...result.items],
+          total: result.totalCount,
+          page: result.page,
+        })
         setMore(null)
+        updateParams({ pages: String(result.page) })
       })
       .catch(() => {
         if (!request.signal.aborted) {
           setMore({ key: queryKey, failed: true })
         }
       })
-  }, [loaded, term, muscle, queryKey])
+  }, [loaded, term, muscle, queryKey, updateParams])
 
   const clearSearch = () => {
     setInput('')
-    setTerm('')
-    setMuscle('')
+    updateParams({ q: '', muscle: '', pages: '1' })
+  }
+
+  useEffect(() => {
+    if (status !== 'ready' || scrolled.current || navigationType !== 'POP') {
+      return
+    }
+    scrolled.current = true
+    const saved = Number(sessionStorage.getItem(SCROLL_KEY + location.key))
+    if (saved > 0) {
+      window.scrollTo({ top: saved, left: 0, behavior: 'instant' })
+    }
+  }, [status, navigationType, location.key])
+
+  const rememberPosition = (event: MouseEvent<HTMLElement>) => {
+    if (event.target instanceof Element && event.target.closest('a')) {
+      sessionStorage.setItem(SCROLL_KEY + location.key, String(window.scrollY))
+    }
   }
 
   const searching = term.trim() !== '' || muscle !== ''
   const groups = groupByMuscle(items)
 
   return (
-    <section className="exercise-list">
+    <section className="exercise-list" onClickCapture={rememberPosition}>
       <div className="exercise-list__controls">
         <Input
           type="search"
@@ -125,7 +219,18 @@ export function ExerciseList() {
           value={input}
           onChange={(event) => setInput(event.target.value)}
         />
+        <Button onClick={() => setCreating(true)}>Create exercise</Button>
       </div>
+      {creating ? (
+        <CustomExerciseForm
+          submitLabel="Create exercise"
+          onClose={() => setCreating(false)}
+          onSaved={(exercise) => {
+            setCreating(false)
+            void navigate(`/exercises/${exercise.id}`)
+          }}
+        />
+      ) : null}
       <div className="exercise-list__chips" role="group" aria-label="Muscle group">
         {['', ...MUSCLE_GROUPS].map((group) => (
           <button
@@ -133,7 +238,7 @@ export function ExerciseList() {
             type="button"
             className="exercise-list__chip"
             aria-pressed={muscle === group}
-            onClick={() => setMuscle(group)}
+            onClick={() => updateParams({ muscle: group, pages: '1' })}
           >
             {group || 'All'}
           </button>
@@ -144,7 +249,7 @@ export function ExerciseList() {
 
       {status === 'error' ? (
         <div className="exercise-list__state" role="alert">
-          <h3>Could not load exercises</h3>
+          <h2>Could not load exercises</h2>
           <p>{errorMessage}</p>
           <Button variant="danger" onClick={() => setReloadKey((key) => key + 1)}>
             Try again
@@ -154,7 +259,7 @@ export function ExerciseList() {
 
       {status === 'ready' && items.length === 0 ? (
         <div className="exercise-list__state">
-          <h3>{term.trim() ? `No exercises match “${term.trim()}”` : 'No exercises found'}</h3>
+          <h2>{term.trim() ? `No exercises match “${term.trim()}”` : 'No exercises found'}</h2>
           {searching ? (
             <Button variant="secondary" onClick={clearSearch}>
               Clear search
@@ -172,10 +277,12 @@ export function ExerciseList() {
             <section key={group.muscle} className="exercise-list__group" aria-label={group.muscle}>
               {muscle === '' ? (
                 <div className="exercise-list__heading">
-                  <h3>{group.muscle}</h3>
+                  <h2>{group.muscle}</h2>
                   <span aria-hidden="true" />
                 </div>
-              ) : null}
+              ) : (
+                <h2 className="visually-hidden">{group.muscle}</h2>
+              )}
               <div className="exercise-list__grid">
                 {group.exercises.map((exercise) => (
                   <ExerciseCard key={exercise.id} exercise={exercise} onAdd={(chosen) => setAddingId(chosen.id)} />
@@ -193,7 +300,15 @@ export function ExerciseList() {
           ) : null}
         </>
       ) : null}
-      {addingId ? <AddToWorkoutModal key={addingId} open exerciseId={addingId} exerciseName={items.find((item) => item.id === addingId)?.name} onClose={() => setAddingId(null)} /> : null}
+      {addingId ? (
+        <AddToWorkoutModal
+          key={addingId}
+          open
+          exerciseId={addingId}
+          exerciseName={items.find((item) => item.id === addingId)?.name}
+          onClose={() => setAddingId(null)}
+        />
+      ) : null}
     </section>
   )
 }
