@@ -1,6 +1,6 @@
 # Architecture
 
-A gym workout tracker: a React single-page app, a .NET 10 Web API and PostgreSQL, with the schema managed by Liquibase. Setup and settings are in the [README](../README.md), operations in the [runbook](RUNBOOK.md), and the main choices in [decisions](decisions/README.md).
+A gym workout tracker: a React single-page app, a .NET 10 Web API and PostgreSQL, with the schema managed by Liquibase. Setup and settings are in the [README](../README.md), operations in the [runbook](RUNBOOK.md), and the main choices in [decisions](decisions/README.md). What the app does, in plain language, is in [BUSINESS_LOGIC.md](BUSINESS_LOGIC.md).
 
 ## Layers
 
