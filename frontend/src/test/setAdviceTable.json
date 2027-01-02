@@ -1,5 +1,7 @@
 {
   "earlySetCount": 2,
+  "stepsPerAdjustment": 1,
+  "lighterFromSteps": 4,
   "maximumFittedRepsToFailure": 12,
   "maximumLoadDropFraction": 0.1,
   "maximumLoadRaiseFraction": 0.05,
@@ -818,6 +820,115 @@
       "expected": {
         "kind": "blocked"
       }
+    },
+    {
+      "rules": "asked8",
+      "weight": 135,
+      "step": 2.5,
+      "reps": 8,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "130",
+        "reps": "8"
+      },
+      "unit": "lbs"
+    },
+    {
+      "rules": "asked8",
+      "weight": 4,
+      "step": 1.25,
+      "reps": 6,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "2.75"
+      },
+      "bodyweight": true
+    },
+    {
+      "rules": "asked8",
+      "weight": 1,
+      "step": 1.25,
+      "reps": 6,
+      "effort": 0,
+      "expected": {
+        "kind": "lighter",
+        "weight": "0"
+      },
+      "bodyweight": true
+    },
+    {
+      "rules": "asked12",
+      "weight": 10,
+      "step": 1.25,
+      "reps": 12,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "11.25"
+      },
+      "bodyweight": true
+    },
+    {
+      "rules": "asked8",
+      "weight": 40,
+      "step": 2.5,
+      "reps": 5,
+      "effort": 3,
+      "expected": null,
+      "targetWeight": 60
+    },
+    {
+      "rules": "asked9",
+      "weight": 100,
+      "step": 2.5,
+      "reps": 9,
+      "effort": 3,
+      "expected": {
+        "kind": "heavier",
+        "weight": "105",
+        "reps": "8"
+      },
+      "before": [
+        {
+          "weight": 40,
+          "reps": 9,
+          "effort": 3
+        },
+        {
+          "weight": 60,
+          "reps": 9,
+          "effort": 3
+        },
+        {
+          "weight": 80,
+          "reps": 9,
+          "effort": 3
+        }
+      ]
+    },
+    {
+      "rules": "asked8",
+      "weight": 20.5,
+      "step": 2.5,
+      "reps": 5,
+      "effort": 0,
+      "expected": {
+        "kind": "blocked",
+        "sessionLimit": {
+          "direction": "lighter",
+          "percent": 15
+        }
+      },
+      "before": [
+        {
+          "weight": 23,
+          "reps": 6,
+          "effort": 0
+        }
+      ],
+      "targetWeight": 23
     }
   ]
 }

@@ -11,6 +11,19 @@ public class SetAdviceTableTests
 
     public static TheoryData<string> RuleIds => new(Shared.Rules.Select(rules => rules.Id));
 
+    public static TheoryData<decimal> Steps => new(Shared.Cases.Select(item => item.Step).Distinct());
+
+    [Theory]
+    [MemberData(nameof(Steps))]
+    public void Calculate_SizesTheLoadChangeTheWayTheSharedTableExpects(decimal step)
+    {
+        var plan = SetAdjustmentCalculator.Calculate(new ProgressionSettings(8, 12, step), 3);
+
+        Assert.Equal(
+            (step * Shared.StepsPerAdjustment, step * Shared.LighterFromSteps),
+            (plan.LoadChangeKg, plan.LighterFromWeightKg));
+    }
+
     [Theory]
     [MemberData(nameof(RuleIds))]
     public void Calculate_SendsTheRulesTheSharedTableExpects(string id)
@@ -32,11 +45,16 @@ public class SetAdviceTableTests
 
     private sealed record Table(
         int EarlySetCount,
+        int StepsPerAdjustment,
+        int LighterFromSteps,
         int MaximumFittedRepsToFailure,
         decimal MaximumLoadDropFraction,
         decimal MaximumLoadRaiseFraction,
         decimal MaximumSessionChangeFraction,
-        IReadOnlyList<Rules> Rules);
+        IReadOnlyList<Rules> Rules,
+        IReadOnlyList<Case> Cases);
+
+    private sealed record Case(decimal Step);
 
     private sealed record Rules(
         string Id,
