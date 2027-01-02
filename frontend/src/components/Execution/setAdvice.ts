@@ -8,13 +8,21 @@ import { isValidDraft, parseWeight, type SetDraft } from './sets'
 type SetAdjustment = NonNullable<ExerciseTarget['setAdjustment']>
 
 export type SetAdvice =
-  | { kind: 'lighter' | 'heavier'; setNumber: number; weight: string; performed: string; shortOfReps: boolean }
+  | {
+      kind: 'lighter' | 'heavier'
+      setNumber: number
+      weight: string
+      performed: string
+      shortOfReps: boolean
+      easierThanZone: boolean
+    }
   | { kind: 'keep'; setNumber: number; performed: string }
   | {
       kind: 'blocked'
       setNumber: number
       performed: string
       differs: boolean
+      coarse?: boolean
       sessionLimit?: { direction: 'lighter' | 'heavier'; percent: number }
     }
   | { kind: 'unrated'; setNumber: number }
@@ -34,36 +42,26 @@ function wholeSteps(value: number): number {
   return Math.floor(value + FLOAT_TOLERANCE)
 }
 
-function fittedSteps(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number): number | null {
+function fitInSteps(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number): number {
   const repsToFailure = Number(draft.reps) + (draft.effort ?? 0)
-  if (draft.effort === null || repsToFailure < 1 || repsToFailure > adjustment.maximumFittedRepsToFailure) {
-    return null
-  }
   const fitted = weight * oneRepMaxFactor(repsToFailure) * loadFactor(adjustment.targetRepsToFailure)
   return (fitted - weight) / step
 }
 
-function stepsToLower(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number): number {
-  const fit = fittedSteps(adjustment, draft, weight, step)
-  const wanted = fit === null ? 1 : Math.ceil(Math.round(-fit * 1e6) / 1e6 - 0.5)
-  return Math.max(1, Math.min(wanted, wholeSteps((weight * adjustment.maximumLoadDropFraction) / step)))
+function roundHalfDown(value: number): number {
+  return Math.ceil(Math.round(value * 1e6) / 1e6 - 0.5)
 }
 
-function stepsToRaise(adjustment: SetAdjustment, draft: SetDraft, weight: number, step: number): number | null {
-  const fit = fittedSteps(adjustment, draft, weight, step)
-  if (fit === null || fit < 0.5 - FLOAT_TOLERANCE) {
-    return null
-  }
-  const wanted = Math.ceil(Math.round(fit * 1e6) / 1e6 - 0.5)
-  return Math.max(1, Math.min(wanted, wholeSteps((weight * adjustment.maximumLoadRaiseFraction) / step)))
-}
-
-function sessionAnchor(drafts: SetDraft[], target: ExerciseTarget, unit: WeightUnit): number {
+function firstWorkingWeight(drafts: SetDraft[], target: ExerciseTarget, unit: WeightUnit): number {
   const first = drafts.find((draft) => draft.done)
   const lifted = first ? parseWeight(first.weight) : 0
   if (lifted > 0) {
     return lifted
   }
+  return target.weightKg !== null && target.weightKg > 0 ? displayWeight(target.weightKg, unit) : 0
+}
+
+function targetWeight(target: ExerciseTarget, unit: WeightUnit): number {
   return target.weightKg !== null && target.weightKg > 0 ? displayWeight(target.weightKg, unit) : 0
 }
 
@@ -109,29 +107,46 @@ export function setAdvice(
     return differs ? { kind: 'keep', setNumber, performed } : null
   }
   const step = weightStep(adjustment.loadChangeKg, unit)
+  const reps = Number(source.reps)
+  const fit = fitInSteps(adjustment, source, performedWeight, step)
+  const coarse = step > performedWeight * adjustment.maximumLoadDropFraction
+  const fitsOnlyOneStep = reps > adjustment.maximumFittedRepsToFailure
   const maximumDropFraction = adjustment.loadChangeKg / adjustment.lighterFromWeightKg
-  if (verdict === 'lighter' && step > performedWeight * maximumDropFraction) {
-    return { kind: 'blocked', setNumber, performed, differs }
-  }
-  const raises = verdict === 'heavier' ? stepsToRaise(adjustment, source, performedWeight, step) : null
-  if (verdict === 'heavier' && raises === null) {
-    return differs ? { kind: 'keep', setNumber, performed } : null
+  let steps: number
+  if (verdict === 'lighter') {
+    if (step > performedWeight * maximumDropFraction) {
+      return { kind: 'blocked', setNumber, performed, differs }
+    }
+    if (coarse && -fit < 0.5 - FLOAT_TOLERANCE) {
+      return { kind: 'blocked', setNumber, performed, differs, coarse: true }
+    }
+    steps = fitsOnlyOneStep
+      ? 1
+      : Math.max(
+          1,
+          Math.min(roundHalfDown(-fit), wholeSteps((performedWeight * adjustment.maximumLoadDropFraction) / step)),
+        )
+  } else {
+    if (fit < (coarse ? 1 : 0.5) - FLOAT_TOLERANCE) {
+      return differs ? { kind: 'keep', setNumber, performed } : null
+    }
+    steps = fitsOnlyOneStep
+      ? 1
+      : Math.max(
+          1,
+          Math.min(roundHalfDown(fit), wholeSteps((performedWeight * adjustment.maximumLoadRaiseFraction) / step)),
+        )
   }
   const direction = verdict === 'lighter' ? -1 : 1
-  const anchor = sessionAnchor(drafts, target, unit)
-  const room =
-    anchor > 0
-      ? wholeSteps(
-          (direction === 1
-            ? anchor * (1 + adjustment.maximumSessionChangeFraction) - performedWeight
-            : performedWeight - anchor * (1 - adjustment.maximumSessionChangeFraction)) / step,
-        )
-      : Number.MAX_SAFE_INTEGER
-  const bandIsNarrow = anchor * adjustment.maximumSessionChangeFraction < step
-  const steps = Math.min(
-    raises ?? stepsToLower(adjustment, source, performedWeight, step),
-    bandIsNarrow ? Math.max(1, room) : room,
-  )
+  const first = firstWorkingWeight(drafts, target, unit)
+  const reference = direction === 1 ? Math.max(first, targetWeight(target, unit)) : first
+  if (reference > 0) {
+    const allowed = Math.max(reference * adjustment.maximumSessionChangeFraction, step)
+    const room = wholeSteps(
+      (direction === 1 ? reference + allowed - performedWeight : performedWeight - (reference - allowed)) / step,
+    )
+    steps = Math.min(steps, room)
+  }
   if (steps < 1) {
     const percent = Math.round(adjustment.maximumSessionChangeFraction * 100)
     return { kind: 'blocked', setNumber, performed, differs, sessionLimit: { direction: verdict, percent } }
@@ -141,7 +156,14 @@ export function setAdvice(
   if (weight === null || (entered !== '' && parseWeight(entered) === Number(weight))) {
     return null
   }
-  return { kind: verdict, setNumber, weight, performed, shortOfReps: Number(source.reps) < target.repsMin }
+  return {
+    kind: verdict,
+    setNumber,
+    weight,
+    performed,
+    shortOfReps: reps < target.repsMin,
+    easierThanZone: source.effort === 3 && adjustment.targetRepsToFailure - target.repsMin < 3,
+  }
 }
 
 export function earlyLimitSet(drafts: SetDraft[], target: ExerciseTarget | undefined): number | null {

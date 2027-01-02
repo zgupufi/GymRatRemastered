@@ -560,7 +560,7 @@ describe('WorkoutExecutionPage targets and effort', () => {
 
     await logRated(user, { weight: '60', reps: '9', effort: 'Easy' })
 
-    expect(advice()).toHaveTextContent('Set 1 felt easier than your target. Try 62.5 kg for the remaining sets.')
+    expect(advice()).toHaveTextContent('Set 1 left 3 or more reps in reserve. Try 62.5 kg for the remaining sets.')
     expect(announcement()).toHaveTextContent('Try 62.5 kg')
 
     await user.click(screen.getByRole('button', { name: 'Use 62.5 kg' }))
