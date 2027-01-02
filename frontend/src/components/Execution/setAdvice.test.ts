@@ -12,7 +12,7 @@ const target: ExerciseTarget = {
   sets: 3,
   repsMin: 8,
   repsMax: 12,
-  weightKg: 60,
+  weightKg: null,
   reps: 9,
   reason: 'AddRep',
   lastWeightKg: 60,
@@ -34,6 +34,7 @@ describe('setAdvice', () => {
       kind: 'lighter',
       setNumber: 1,
       weight: '57.5',
+      reps: '8',
       performed: '60',
       shortOfReps: false,
       easierThanZone: false,
@@ -321,6 +322,62 @@ describe('setAdvice', () => {
   })
 })
 
+describe('warm-ups and the reps at the new weight', () => {
+  const kilograms = WeightUnit.Kilograms
+  const planned = { ...target, weightKg: 60 }
+
+  it.each([
+    ['40', '5', 3],
+    ['20', '10', 3],
+    ['40', '5', null],
+  ])('gives no advice after a warm-up of %s kg x %s rated %s', (weight, reps, effort) => {
+    expect(setAdvice([done(weight, reps, effort), emptyDraft()], planned, '60', kilograms)).toBeNull()
+  })
+
+  it('says nothing through a ramp and advises from the first set at the target', () => {
+    const heavy = { ...target, weightKg: 100, reps: 9 }
+    const ramp = [done('40', '9', 3), done('60', '9', 3), done('80', '9', 3)]
+
+    expect(setAdvice([...ramp, emptyDraft()], heavy, '100', kilograms)).toBeNull()
+    expect(setAdvice([...ramp, done('100', '9', 3), emptyDraft()], heavy, '100', kilograms)).toMatchObject({
+      kind: 'heavier',
+      setNumber: 4,
+      weight: '105',
+    })
+  })
+
+  it('counts the second of two equal sets after a warm-up as working', () => {
+    const drafts = [done('40', '9', 3), done('50', '9', 3), done('50', '9', 3), emptyDraft()]
+
+    expect(setAdvice(drafts.slice(0, 2).concat(emptyDraft()), planned, '60', kilograms)).toBeNull()
+    expect(setAdvice(drafts, planned, '50', kilograms)).toMatchObject({ kind: 'heavier', setNumber: 3 })
+  })
+
+  it('advises a lighter weight when a light first set was rated Max', () => {
+    expect(setAdvice([done('40', '3', 0), emptyDraft()], planned, '60', kilograms)).toMatchObject({ kind: 'lighter' })
+  })
+
+  it('measures the session limit from the first working set', () => {
+    const drafts = [done('40', '5', 3), done('60', '9', 3), emptyDraft()]
+
+    expect(setAdvice(drafts, planned, '60', kilograms)).toMatchObject({ kind: 'heavier', weight: '62.5' })
+  })
+
+  it.each([
+    [9, '9', '8'],
+    [12, '12', '11'],
+  ])('asks for fewer reps at the heavier weight after %i easy reps', (asked, reps, next) => {
+    expect(setAdvice([done('60', reps, 3), emptyDraft()], { ...planned, reps: asked }, '60', kilograms)).toMatchObject({
+      weight: '62.5',
+      reps: next,
+    })
+  })
+
+  it('never asks for more reps than the target or fewer than the range', () => {
+    expect(advise(done('60', '8', 0))).toMatchObject({ kind: 'lighter', reps: '8' })
+  })
+})
+
 describe('earlyLimitSet', () => {
   it('flags the first early set that reached the limit and was too hard', () => {
     const drafts = [done('60', '10', 2), done('60', '7', 0), emptyDraft()]
@@ -379,5 +436,18 @@ describe('answerAdvice', () => {
       { ...emptyDraft(), weight: '57.5' },
       { ...emptyDraft(), reps: '8', weight: '57.5' },
     ])
+  })
+
+  it('writes the new reps over reps typed ahead in a later open set', () => {
+    const drafts = [done('60', '9', 3), emptyDraft(), { ...emptyDraft(), reps: '12' }]
+
+    expect(answerAdvice(drafts, 0, '62.5', '8')[2]).toMatchObject({ weight: '62.5', reps: '8' })
+  })
+
+  it('fills the reps for the new weight and leaves them on Keep', () => {
+    const drafts = [done('60', '9', 3), emptyDraft()]
+
+    expect(answerAdvice(drafts, 0, '62.5', '8')[1]).toMatchObject({ weight: '62.5', reps: '8' })
+    expect(answerAdvice(drafts, 0, '60')[1]).toMatchObject({ weight: '60', reps: '' })
   })
 })

@@ -2,8 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget } from '../../api/sessions'
 import { displayWeight } from '../../lib/weight'
-import { logLabel, resolveValues, stepReps, stepWeight, suggestionFor, weightStep } from './setEntry'
-import { emptyDraft, toEntries } from './sets'
+import {
+  earlierWeightFor,
+  logLabel,
+  resolveValues,
+  stepReps,
+  stepWeight,
+  suggestionFor,
+  warmupSets,
+  weightStep,
+} from './setEntry'
+import { emptyDraft, toEntries, type SetDraft } from './sets'
 
 const target: ExerciseTarget = {
   order: 1,
@@ -94,17 +103,8 @@ describe('suggestionFor', () => {
     })
   })
 
-  it('does not carry a warm-up far below the target', () => {
-    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '20').weight).toBe('62.5')
-    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, true, '0').weight).toBe('62.5')
-  })
-
-  it('carries a deliberate drop below the warm-up line after the first set', () => {
-    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '20', false).weight).toBe('20')
-  })
-
   it('ignores a carried weight far above the target', () => {
-    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '625', false).weight).toBe('62.5')
+    expect(suggestionFor(target, undefined, WeightUnit.Kilograms, false, '625').weight).toBe('62.5')
   })
 
   it('treats a pound weight within rounding of the target as the target', () => {
@@ -223,5 +223,63 @@ describe('logLabel', () => {
     [{ weight: '10', reps: '9' }, 'Log bodyweight + 10 kg × 9'],
   ])('describes %o on a bodyweight exercise', (values, expected) => {
     expect(logLabel(values, true, WeightUnit.Kilograms, true)).toBe(expected)
+  })
+})
+
+describe('warmupSets', () => {
+  const heavy: ExerciseTarget = { ...target, weightKg: 100 }
+  const done = (weight: string): SetDraft => ({ weight, reps: '5', effort: 3, done: true })
+  const flags = (weights: string[], against: ExerciseTarget | undefined = heavy) =>
+    warmupSets([...weights.map(done), emptyDraft()], against, WeightUnit.Kilograms)
+
+  it.each([
+    [['40'], [true, false]],
+    [
+      ['40', '50', '60', '100'],
+      [true, true, true, false, false],
+    ],
+    [
+      ['40', '40'],
+      [true, false, false],
+    ],
+    [
+      ['100', '40'],
+      [false, false, false],
+    ],
+    [['70'], [false, false]],
+    [
+      ['40', '60', '80', '100'],
+      [true, true, true, false, false],
+    ],
+    [
+      ['40', '90'],
+      [true, false, false],
+    ],
+  ])('marks the light sets before the first working set of %j', (weights, expected) => {
+    expect(flags(weights)).toEqual(expected)
+  })
+
+  it.each([0, 1])('counts a light set rated %i as working', (effort) => {
+    const drafts: SetDraft[] = [{ weight: '40', reps: '3', effort, done: true }, emptyDraft()]
+
+    expect(warmupSets(drafts, heavy, WeightUnit.Kilograms)).toEqual([false, false])
+    expect(warmupSets([done('40'), { ...done('80'), effort }, emptyDraft()], heavy, WeightUnit.Kilograms)).toEqual([
+      true,
+      false,
+      false,
+    ])
+  })
+
+  it('compares with the heaviest set when the target has no weight', () => {
+    expect(flags(['20', '60'], { ...target, weightKg: null })).toEqual([true, false, false])
+    expect(flags(['20'], { ...target, weightKg: null })).toEqual([false, false])
+  })
+
+  it('shows the target after a warm-up and carries a working set', () => {
+    const drafts = [done('40'), emptyDraft()]
+    const warmups = warmupSets(drafts, heavy, WeightUnit.Kilograms)
+
+    expect(earlierWeightFor(drafts, 1, warmups)).toBeUndefined()
+    expect(earlierWeightFor([done('95'), emptyDraft()], 1, [false, false])).toBe('95')
   })
 })

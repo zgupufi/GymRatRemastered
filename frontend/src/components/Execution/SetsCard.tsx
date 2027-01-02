@@ -11,7 +11,7 @@ import { EffortPicker } from './EffortPicker'
 import { LoadAdvice } from './LoadAdvice'
 import { earlyLimitSet, setAdvice } from './setAdvice'
 import { SetEditor } from './SetEditor'
-import { resolveValues, suggestionFor, weightStep, type SetValues } from './setEntry'
+import { earlierWeightFor, resolveValues, suggestionFor, warmupSets, weightStep, type SetValues } from './setEntry'
 import { canRemoveLast, MAX_SETS, previousFor, type SetDraft } from './sets'
 
 interface SetsCardProps {
@@ -25,7 +25,7 @@ interface SetsCardProps {
   onToggle: (index: number, values?: SetValues) => boolean
   onAdd: () => void
   onRemove: () => void
-  onAnswerAdvice: (sourceIndex: number, weight: string) => void
+  onAnswerAdvice: (sourceIndex: number, weight: string, reps?: string) => void
 }
 
 export function SetsCard({
@@ -48,13 +48,13 @@ export function SetsCard({
   const step = weightStep(weightStepKg, unit)
   const flaggedSet = earlyLimitSet(drafts, target)
   const openDraft = drafts[firstOpen]
+  const warmups = warmupSets(drafts, target, unit)
   const openSuggestion = suggestionFor(
     target,
     previousFor(previous, firstOpen + 1),
     unit,
     bodyweight,
-    drafts[firstOpen - 1]?.done ? drafts[firstOpen - 1]?.weight : undefined,
-    firstOpen === 1,
+    earlierWeightFor(drafts, firstOpen, warmups),
   )
   const advice = openDraft ? setAdvice(drafts, target, resolveValues(openDraft, openSuggestion).weight, unit) : null
   const message = advice && target ? adviceMessage(advice, target.repsMin, unit) : ''
@@ -74,9 +74,9 @@ export function SetsCard({
     }
   }
 
-  const answer = (weight: string) => {
+  const answer = (weight: string, reps?: string) => {
     toggled.current = firstOpen + 1
-    onAnswerAdvice(firstOpen - 1, weight)
+    onAnswerAdvice(firstOpen - 1, weight, reps)
   }
 
   return (
@@ -94,8 +94,7 @@ export function SetsCard({
           previousFor(previous, number),
           unit,
           bodyweight,
-          drafts[index - 1]?.done ? drafts[index - 1]?.weight : undefined,
-          index === 1,
+          earlierWeightFor(drafts, index, warmups),
         )
         if (index === firstOpen) {
           return (

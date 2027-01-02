@@ -1,7 +1,6 @@
 import type { WeightUnit } from '../../api/auth'
 import type { ExerciseTarget } from '../../api/sessions'
-import { displayWeight } from '../../lib/weight'
-import { stepWeight, weightStep } from './setEntry'
+import { plannedWeight, stepWeight, warmupSets, weightStep } from './setEntry'
 import { earlySetLimit } from './targetExplanation'
 import { isValidDraft, parseWeight, type SetDraft } from './sets'
 
@@ -12,6 +11,7 @@ export type SetAdvice =
       kind: 'lighter' | 'heavier'
       setNumber: number
       weight: string
+      reps: string
       performed: string
       shortOfReps: boolean
       easierThanZone: boolean
@@ -52,17 +52,25 @@ function roundHalfDown(value: number): number {
   return Math.ceil(Math.round(value * 1e6) / 1e6 - 0.5)
 }
 
-function firstWorkingWeight(drafts: SetDraft[], target: ExerciseTarget, unit: WeightUnit): number {
-  const first = drafts.find((draft) => draft.done)
+function firstWorkingWeight(drafts: SetDraft[], warmups: boolean[], target: ExerciseTarget, unit: WeightUnit): number {
+  const first = drafts.find((draft, index) => draft.done && !warmups[index])
   const lifted = first ? parseWeight(first.weight) : 0
-  if (lifted > 0) {
-    return lifted
-  }
-  return target.weightKg !== null && target.weightKg > 0 ? displayWeight(target.weightKg, unit) : 0
+  return lifted > 0 ? lifted : plannedWeight(target, unit)
 }
 
-function targetWeight(target: ExerciseTarget, unit: WeightUnit): number {
-  return target.weightKg !== null && target.weightKg > 0 ? displayWeight(target.weightKg, unit) : 0
+function repsAt(
+  adjustment: SetAdjustment,
+  target: ExerciseTarget,
+  source: SetDraft,
+  performed: number,
+  weight: number,
+): string {
+  const repsToFailure = Number(source.reps) + (source.effort ?? 0)
+  const fitted = Math.floor(
+    EPLEY_REPS_DIVISOR * ((performed * oneRepMaxFactor(repsToFailure)) / weight - 1) + FLOAT_TOLERANCE,
+  )
+  const middleOfZone = adjustment.targetRepsToFailure - target.repsMin
+  return String(Math.min(target.reps, Math.max(target.repsMin, fitted - middleOfZone)))
 }
 
 function verdictFor(adjustment: SetAdjustment, draft: SetDraft): 'lighter' | 'heavier' | 'keep' | null {
@@ -87,6 +95,10 @@ export function setAdvice(
   const source = drafts[next - 1]
   const adjustment = target?.setAdjustment
   if (!target || !adjustment || !source || source.adviceAnswered || !isValidDraft(source, unit)) {
+    return null
+  }
+  const warmups = warmupSets(drafts, target, unit)
+  if (warmups[next - 1]) {
     return null
   }
   const performedWeight = parseWeight(source.weight)
@@ -138,8 +150,8 @@ export function setAdvice(
         )
   }
   const direction = verdict === 'lighter' ? -1 : 1
-  const first = firstWorkingWeight(drafts, target, unit)
-  const reference = direction === 1 ? Math.max(first, targetWeight(target, unit)) : first
+  const first = firstWorkingWeight(drafts, warmups, target, unit)
+  const reference = direction === 1 ? Math.max(first, plannedWeight(target, unit)) : first
   if (reference > 0) {
     const allowed = Math.max(reference * adjustment.maximumSessionChangeFraction, step)
     const room = wholeSteps(
@@ -160,6 +172,7 @@ export function setAdvice(
     kind: verdict,
     setNumber,
     weight,
+    reps: repsAt(adjustment, target, source, performedWeight, Number(weight)),
     performed,
     shortOfReps: reps < target.repsMin,
     easierThanZone: source.effort === 3 && adjustment.targetRepsToFailure - target.repsMin < 3,

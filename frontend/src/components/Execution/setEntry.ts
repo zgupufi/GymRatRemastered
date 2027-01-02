@@ -5,7 +5,8 @@ import { MAX_REPS, MAX_WEIGHT_KG, parseWeight, type SetDraft } from './sets'
 
 const POUND_STEPS: Record<number, number> = { 1: 2.5, 1.25: 2.5, 2: 5, 2.5: 5, 5: 10 }
 
-const WORKING_FRACTION = 0.6
+const WARMUP_FRACTION = 0.7
+const RAMP_FRACTION = 0.9
 const CARRY_CEILING = 1.5
 const WEIGHT_TOLERANCE = 0.01
 
@@ -20,13 +21,42 @@ export interface SetValues {
   reps: string
 }
 
+export function plannedWeight(target: ExerciseTarget | undefined, unit: WeightUnit): number {
+  return target && target.weightKg !== null && target.weightKg > 0 ? displayWeight(target.weightKg, unit) : 0
+}
+
+export function warmupSets(drafts: SetDraft[], target: ExerciseTarget | undefined, unit: WeightUnit): boolean[] {
+  const done = drafts.filter((draft) => draft.done)
+  const reference = plannedWeight(target, unit) || Math.max(0, ...done.map((draft) => parseWeight(draft.weight)))
+  let previous: number | null = null
+  let working = false
+  let ramping = false
+  return drafts.map((draft) => {
+    if (!draft.done) {
+      return false
+    }
+    const weight = parseWeight(draft.weight)
+    const heavier = previous === null || weight > previous
+    const limit = reference * (ramping ? RAMP_FRACTION : WARMUP_FRACTION)
+    const warmup = !working && heavier && weight < limit && draft.effort !== 0 && draft.effort !== 1
+    ramping = warmup
+    working ||= !warmup
+    previous = weight
+    return warmup
+  })
+}
+
+export function earlierWeightFor(drafts: SetDraft[], index: number, warmups: boolean[]): string | undefined {
+  const earlier = drafts[index - 1]
+  return earlier?.done && !warmups[index - 1] ? earlier.weight : undefined
+}
+
 export function suggestionFor(
   target: ExerciseTarget | undefined,
   last: SessionSet | undefined,
   unit: WeightUnit,
   bodyweight = false,
   earlierWeight = '',
-  earlierIsFirst = true,
 ): SetSuggestion {
   if (target && target.weightKg !== null) {
     const targetWeight = displayWeight(target.weightKg, unit)
@@ -34,8 +64,7 @@ export function suggestionFor(
     const carried =
       Number.isFinite(lifted) &&
       Math.abs(lifted - targetWeight) > WEIGHT_TOLERANCE &&
-      lifted <= targetWeight * CARRY_CEILING &&
-      (!earlierIsFirst || lifted >= targetWeight * WORKING_FRACTION)
+      lifted <= targetWeight * CARRY_CEILING
     return {
       weight: carried ? earlierWeight : String(targetWeight),
       reps: String(target.reps),

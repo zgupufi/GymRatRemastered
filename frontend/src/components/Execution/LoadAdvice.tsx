@@ -6,7 +6,7 @@ interface LoadAdviceProps {
   advice: SetAdvice
   message: string
   unit: WeightUnit
-  onAnswer: (weight: string) => void
+  onAnswer: (weight: string, reps?: string) => void
 }
 
 function tone(advice: SetAdvice): string {
@@ -17,11 +17,11 @@ function tone(advice: SetAdvice): string {
 }
 
 export function LoadAdvice({ advice, message, unit, onAnswer }: LoadAdviceProps) {
-  const action = (label: string, weight: string, primary: boolean) => (
+  const action = (label: string, weight: string, primary: boolean, reps?: string) => (
     <button
       type="button"
       className={`load-advice__action${primary ? ' load-advice__action--primary' : ''}`}
-      onClick={() => onAnswer(weight)}
+      onClick={() => onAnswer(weight, reps)}
     >
       {label} {weightName(weight, unit)}
     </button>
@@ -36,7 +36,7 @@ export function LoadAdvice({ advice, message, unit, onAnswer }: LoadAdviceProps)
         {advice.kind === 'keep' ? action('Use', advice.performed, true) : null}
         {advice.kind === 'lighter' || advice.kind === 'heavier' ? (
           <>
-            {action('Use', advice.weight, true)}
+            {action('Use', advice.weight, true, advice.reps)}
             {action('Keep', advice.performed, false)}
           </>
         ) : null}
