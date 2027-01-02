@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Net;
 using System.Net.Http.Json;
 using GymRatService.Common.DTOs.Auth;
@@ -187,14 +188,18 @@ public sealed class SessionSetsConflictTests : IDisposable
     {
         var (client, sessionId, bench, _) = await ArrangeAsync();
         await SaveAsync(client, sessionId, bench.Id, [new(8, 60)], null);
-        await _factory.SeedAsync(context => context.SessionSets.Add(new SessionSet
+        await _factory.SeedAsync(context =>
         {
-            SessionId = sessionId,
-            ExerciseId = bench.Id,
-            SetNumber = 1,
-            Reps = 5,
-            WeightKg = 50,
-        }));
+            context.Database.ExecuteSqlRaw("DROP INDEX UX_SessionSets_SessionId_ExerciseId_SetNumber");
+            context.SessionSets.Add(new SessionSet
+            {
+                SessionId = sessionId,
+                ExerciseId = bench.Id,
+                SetNumber = 1,
+                Reps = 5,
+                WeightKg = 50,
+            });
+        });
 
         var response = await SaveAsync(client, sessionId, bench.Id, [new(9, 62.5m)], null);
 

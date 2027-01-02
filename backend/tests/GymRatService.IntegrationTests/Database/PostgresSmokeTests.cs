@@ -23,6 +23,7 @@ using Npgsql;
 namespace GymRatService.IntegrationTests.Database;
 
 [Trait("Category", "Postgres")]
+[Collection("Postgres")]
 public sealed class PostgresSmokeTests : IDisposable
 {
     private readonly GymRatApiFactory _factory = new();

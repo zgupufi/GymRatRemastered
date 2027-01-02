@@ -25,5 +25,7 @@ public class SessionJointAcheConfiguration : IEntityTypeConfiguration<SessionJoi
         builder.HasIndex(ache => new { ache.SessionId, ache.ExerciseId }, "UX_SessionJointAches_SessionId_ExerciseId").IsUnique();
 
         builder.HasIndex(ache => new { ache.UserId, ache.ExerciseId }, "IX_SessionJointAches_UserId_ExerciseId");
+
+        builder.HasIndex(ache => ache.ExerciseId);
     }
 }

@@ -8,7 +8,10 @@ public class WorkoutExerciseConfiguration : IEntityTypeConfiguration<WorkoutExer
 {
     public void Configure(EntityTypeBuilder<WorkoutExercise> builder)
     {
-        builder.ToTable("WorkoutExercises");
+        builder.ToTable("WorkoutExercises", table =>
+        {
+            table.HasCheckConstraint("CK_WorkoutExercises_TargetSets", "\"TargetSets\" >= 1 AND \"TargetSets\" <= 20");
+        });
 
         builder.HasKey(entry => entry.Id);
 
@@ -32,8 +35,12 @@ public class WorkoutExerciseConfiguration : IEntityTypeConfiguration<WorkoutExer
 
         builder.HasOne<Workout>().WithMany(workout => workout.Exercises).HasForeignKey(entry => entry.WorkoutId).OnDelete(DeleteBehavior.Cascade);
 
-        builder.HasOne(entry => entry.Exercise).WithMany().HasForeignKey(entry => entry.ExerciseId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(entry => entry.Exercise).WithMany().HasForeignKey(entry => entry.ExerciseId).OnDelete(DeleteBehavior.NoAction);
 
-        builder.HasIndex(entry => new { entry.WorkoutId, entry.Position });
+        builder.HasIndex(entry => new { entry.WorkoutId, entry.Position })
+            .IsUnique()
+            .HasDatabaseName("UX_WorkoutExercises_WorkoutId_Position");
+
+        builder.HasIndex(entry => entry.ExerciseId);
     }
 }

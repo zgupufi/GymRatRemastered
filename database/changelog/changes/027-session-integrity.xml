@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="027-1-unique-sets-and-positions" author="gymrat">
+        <sql>
+            SET LOCAL lock_timeout = '10s';
+            LOCK TABLE "SessionSets", "WorkoutExercises" IN SHARE ROW EXCLUSIVE MODE;
+
+            CREATE TEMP TABLE doubled_workouts ON COMMIT DROP AS
+                SELECT DISTINCT "WorkoutId" FROM "WorkoutExercises"
+                GROUP BY "WorkoutId", "Position" HAVING count(*) &gt; 1;
+
+            DELETE FROM "SessionSets" AS item USING (
+                SELECT "Id", row_number() OVER (
+                    PARTITION BY "SessionId", "ExerciseId", "SetNumber" ORDER BY "Id" DESC) AS place
+                FROM "SessionSets") AS ranked
+            WHERE ranked."Id" = item."Id" AND ranked.place &gt; 1;
+
+            DELETE FROM "WorkoutExercises" AS item USING (
+                SELECT "Id", row_number() OVER (
+                    PARTITION BY "WorkoutId", "Position" ORDER BY "Id" DESC) AS place
+                FROM "WorkoutExercises") AS ranked
+            WHERE ranked."Id" = item."Id" AND ranked.place &gt; 1;
+
+            DELETE FROM "WorkoutExercises" AS item USING (
+                SELECT "Id", row_number() OVER (
+                    PARTITION BY "WorkoutId", "ExerciseId" ORDER BY "Id" DESC) AS place
+                FROM "WorkoutExercises"
+                WHERE "WorkoutId" IN (SELECT "WorkoutId" FROM doubled_workouts)) AS ranked
+            WHERE ranked."Id" = item."Id" AND ranked.place &gt; 1;
+
+            CREATE UNIQUE INDEX "UX_SessionSets_SessionId_ExerciseId_SetNumber"
+                ON "SessionSets" ("SessionId", "ExerciseId", "SetNumber");
+            CREATE UNIQUE INDEX "UX_WorkoutExercises_WorkoutId_Position"
+                ON "WorkoutExercises" ("WorkoutId", "Position");
+            DROP INDEX "IX_SessionSets_SessionId_ExerciseId_SetNumber";
+            DROP INDEX "IX_WorkoutExercises_WorkoutId_Position";
+        </sql>
+        <rollback>
+            <sql>
+                DROP INDEX "UX_SessionSets_SessionId_ExerciseId_SetNumber";
+                CREATE INDEX "IX_SessionSets_SessionId_ExerciseId_SetNumber"
+                    ON "SessionSets" ("SessionId", "ExerciseId", "SetNumber");
+                DROP INDEX "UX_WorkoutExercises_WorkoutId_Position";
+                CREATE INDEX "IX_WorkoutExercises_WorkoutId_Position"
+                    ON "WorkoutExercises" ("WorkoutId", "Position");
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="027-2-value-checks" author="gymrat">
+        <sql>
+            SET LOCAL lock_timeout = '10s';
+            ALTER TABLE "SessionSets"
+                ADD CONSTRAINT "CK_SessionSets_Reps" CHECK ("Reps" BETWEEN 1 AND 1000) NOT VALID,
+                ADD CONSTRAINT "CK_SessionSets_WeightKg" CHECK ("WeightKg" BETWEEN 0 AND 2000) NOT VALID,
+                ADD CONSTRAINT "CK_SessionSets_RepsInReserve" CHECK ("RepsInReserve" IS NULL OR "RepsInReserve" BETWEEN 0 AND 3) NOT VALID,
+                ADD CONSTRAINT "CK_SessionSets_SetNumber" CHECK ("SetNumber" &gt;= 1) NOT VALID;
+            ALTER TABLE "WorkoutExercises"
+                ADD CONSTRAINT "CK_WorkoutExercises_TargetSets" CHECK ("TargetSets" BETWEEN 1 AND 20) NOT VALID;
+            ALTER TABLE "SplitDays"
+                ADD CONSTRAINT "CK_SplitDays_Day" CHECK ("Day" BETWEEN 1 AND 7) NOT VALID;
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE "SessionSets"
+                    DROP CONSTRAINT "CK_SessionSets_Reps",
+                    DROP CONSTRAINT "CK_SessionSets_WeightKg",
+                    DROP CONSTRAINT "CK_SessionSets_RepsInReserve",
+                    DROP CONSTRAINT "CK_SessionSets_SetNumber";
+                ALTER TABLE "WorkoutExercises" DROP CONSTRAINT "CK_WorkoutExercises_TargetSets";
+                ALTER TABLE "SplitDays" DROP CONSTRAINT "CK_SplitDays_Day";
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="027-3-validate-value-checks" author="gymrat" failOnError="false">
+        <sql>
+            ALTER TABLE "SessionSets" VALIDATE CONSTRAINT "CK_SessionSets_Reps";
+            ALTER TABLE "SessionSets" VALIDATE CONSTRAINT "CK_SessionSets_WeightKg";
+            ALTER TABLE "SessionSets" VALIDATE CONSTRAINT "CK_SessionSets_RepsInReserve";
+            ALTER TABLE "SessionSets" VALIDATE CONSTRAINT "CK_SessionSets_SetNumber";
+            ALTER TABLE "WorkoutExercises" VALIDATE CONSTRAINT "CK_WorkoutExercises_TargetSets";
+            ALTER TABLE "SplitDays" VALIDATE CONSTRAINT "CK_SplitDays_Day";
+        </sql>
+        <rollback />
+    </changeSet>
+
+    <changeSet id="027-4-catalogue-exercise-delete-refused" author="gymrat">
+        <sql>
+            SET LOCAL lock_timeout = '10s';
+            ALTER TABLE "SessionSets" DROP CONSTRAINT "FK_SessionSets_Exercises";
+            ALTER TABLE "SessionSets"
+                ADD CONSTRAINT "FK_SessionSets_Exercises" FOREIGN KEY ("ExerciseId")
+                REFERENCES "ExerciseCards" ("Id") ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED;
+            ALTER TABLE "WorkoutExercises" DROP CONSTRAINT "FK_WorkoutExercises_Exercises";
+            ALTER TABLE "WorkoutExercises"
+                ADD CONSTRAINT "FK_WorkoutExercises_Exercises" FOREIGN KEY ("ExerciseId")
+                REFERENCES "ExerciseCards" ("Id") ON DELETE NO ACTION DEFERRABLE INITIALLY DEFERRED;
+        </sql>
+        <rollback>
+            <sql>
+                ALTER TABLE "SessionSets" DROP CONSTRAINT "FK_SessionSets_Exercises";
+                ALTER TABLE "SessionSets"
+                    ADD CONSTRAINT "FK_SessionSets_Exercises" FOREIGN KEY ("ExerciseId")
+                    REFERENCES "ExerciseCards" ("Id") ON DELETE CASCADE;
+                ALTER TABLE "WorkoutExercises" DROP CONSTRAINT "FK_WorkoutExercises_Exercises";
+                ALTER TABLE "WorkoutExercises"
+                    ADD CONSTRAINT "FK_WorkoutExercises_Exercises" FOREIGN KEY ("ExerciseId")
+                    REFERENCES "ExerciseCards" ("Id") ON DELETE CASCADE;
+            </sql>
+        </rollback>
+    </changeSet>
+
+    <changeSet id="027-5-foreign-key-indexes" author="gymrat">
+        <createIndex tableName="WorkoutSessions" indexName="IX_WorkoutSessions_WorkoutId">
+            <column name="WorkoutId" />
+        </createIndex>
+        <createIndex tableName="SessionJointAches" indexName="IX_SessionJointAches_ExerciseId">
+            <column name="ExerciseId" />
+        </createIndex>
+    </changeSet>
+</databaseChangeLog>

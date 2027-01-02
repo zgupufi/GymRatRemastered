@@ -313,6 +313,23 @@ public class WorkoutsServiceTests
     }
 
     [Fact]
+    public async Task ReplaceWorkoutExercisesAsync_ThrowsWorkoutNotFound_WhenTheWorkoutWasDeletedMeanwhile()
+    {
+        // Arrange
+        var workout = new Workout { Id = Guid.NewGuid(), UserId = _userId, Name = "Push" };
+        _workouts.GetByIdAsync(workout.Id, Arg.Any<CancellationToken>()).Returns(workout);
+        _workouts.ReplaceExercisesAsync(workout.Id, Arg.Any<IReadOnlyList<WorkoutExercise>>(), Arg.Any<IReadOnlyList<Guid>?>(), Arg.Any<CancellationToken>())
+            .Returns(ReplaceExercisesResult.WorkoutNotFound);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<BusinessLogicException>(
+            () => _service.ReplaceWorkoutExercisesAsync(_userId, workout.Id, new ReplaceWorkoutExercisesRequest([]), CancellationToken.None));
+
+        // Assert
+        Assert.Equal(ErrorCodes.WorkoutNotFound, exception.Code);
+    }
+
+    [Fact]
     public async Task ReplaceWorkoutExercisesAsync_ThrowsWorkoutNotFound_WhenTheWorkoutBelongsToAnotherUser()
     {
         // Arrange
